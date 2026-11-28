@@ -87,7 +87,7 @@ New-Item $legal -ItemType Directory | Out-Null
 try {
     # From git rather than the working tree: a CRLF checkout fails the supplements' hashes.
     $archive = Join-Path $legal 'legal.zip'
-    git -C $source -c core.autocrlf=false archive --format=zip -o $archive HEAD scripts/collect-dependency-notices.py docs/dependency-licences
+    git -C $source -c core.autocrlf=false archive --format=zip -o $archive HEAD scripts/collect-dependency-notices.py scripts/package_xml.py docs/dependency-licences
     if ($LASTEXITCODE -ne 0) { throw "Couldn't read the MCP repo's licence evidence." }
     Expand-Archive -LiteralPath $archive -DestinationPath $legal
 
@@ -103,8 +103,9 @@ try {
     }
     $shippedAssets = Join-Path $legal 'project.assets.json'
     $assets | ConvertTo-Json -Depth 64 -Compress | Set-Content -LiteralPath $shippedAssets -Encoding utf8NoBOM
-    # UTF-8 mode: -I ignores PYTHONUTF8, and a NuGet cache under a non-ASCII user name must still resolve.
-    & $python -I -X utf8 (Join-Path $legal 'scripts/collect-dependency-notices.py') $shippedAssets (Join-Path $output 'third-party') (Join-Path $legal 'docs/dependency-licences')
+    # Ignore Python environment and user-site configuration, but allow the collector's
+    # sibling package_xml helper. Explicit UTF-8 also supports non-ASCII NuGet cache paths.
+    & $python -E -s -X utf8 (Join-Path $legal 'scripts/collect-dependency-notices.py') $shippedAssets (Join-Path $output 'third-party') (Join-Path $legal 'docs/dependency-licences')
     if ($LASTEXITCODE -ne 0) { throw 'The network tools'' dependency notices are incomplete.' }
 
     $framework = $assets.project.frameworks.Values | Select-Object -First 1
