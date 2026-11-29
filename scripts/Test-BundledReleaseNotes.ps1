@@ -7,7 +7,7 @@ try {
     [xml]$props = Get-Content Directory.Build.props
     $baseVersion = [string]$props.Project.PropertyGroup.Version
     $version = "$baseVersion-nightly.999999"
-    $notes = Join-Path $root "docs/releases/$baseVersion.md"
+    $notes = Join-Path $root "src/DesktopNMS.Presentation/WhatsNew.md"
     $env:DASHYNMS_EXPECTED_RELEASE_NOTES = $notes
     dotnet test tests/DesktopNMS.Presentation.Tests -c Release "-p:Version=$version" -p:RequireReleaseNotes=true --filter FullyQualifiedName~BundledWhatsNewTests
     if ($LASTEXITCODE -ne 0) { throw 'The release build did not embed the notes for its version.' }

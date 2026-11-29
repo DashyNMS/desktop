@@ -36,6 +36,7 @@ on:
       - .github/workflows/*-build.yml
       - Directory.Build.props
       - docs/releases/**
+      - src/DesktopNMS.Presentation/WhatsNew.md
       - installer/**
       - scripts/*MacOS*.ps1
       - scripts/Mcp-VersionMetadata.ps1

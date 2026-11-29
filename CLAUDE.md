@@ -25,5 +25,6 @@ Avalonia/.NET 9 desktop client for LibreNMS on Windows, macOS and Linux. `src/De
 ## Validation and releases
 
 - Building, tests, layout and storage are covered in [the developer guide](docs/DEVELOPMENT.md). Validate affected desktop platforms and report unavailable checks.
-- A change users would notice adds or updates its line in `docs/releases/<version>.md`, using the version in `Directory.Build.props`, in the same PR. The app embeds it as What's New; GitHub release notes come from that file.
+- A change users would notice adds or updates its line in `docs/releases/<version>.md`, using the version in `Directory.Build.props`, in the same PR. GitHub release notes come from that file.
+- `src/DesktopNMS.Presentation/WhatsNew.md` is a separate, curated set of user highlights with topic `{icon}` markers, embedded in published builds for the in-app What's New dialog. Update it when a change merits highlighting; it does not duplicate every release-note entry.
 - Changes to app behaviour also update `docs/guide` in the same PR. Before editing the guide or wiki publishing, read [User guide and wiki](docs/DEVELOPMENT.md#user-guide-and-wiki).

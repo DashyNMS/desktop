@@ -10,11 +10,12 @@ using DesktopNMS.Infrastructure;
 namespace DesktopNMS.ViewModels;
 
 /// <summary>
-/// The version's release notes, embedded from docs/releases: one list that
-/// grows until the version is released. Local builds carry none.
+/// The version's curated What's New highlights, embedded from WhatsNew.md for
+/// published builds. Local builds carry none.
 /// </summary>
 public static class BundledWhatsNew
 {
+    internal const string ResourceName = "DesktopNMS.WhatsNew.md";
     private static readonly Regex PublishedVersion = new(@"^\d+\.\d+\.\d+(-(nightly|edge)\.\d+)?$", RegexOptions.CultureInvariant);
     private static readonly Regex AnnouncedVersion = new(@"^\d+\.\d+\.\d+(-nightly\.\d+)?$", RegexOptions.CultureInvariant);
     private static readonly Lazy<WhatsNewNotes?> Notes = new(Load);
@@ -40,8 +41,19 @@ public static class BundledWhatsNew
     internal static WhatsNewNotes? ParseRelease(string version, string markdown)
     {
         if (!PublishedVersion.IsMatch(version)) return null;
-        // Release files are the source used by GitHub publishing. Supply their
-        // version to the shared parser without maintaining a second changelog.
+        // Accept either WhatsNew.md with its own "# <base>" heading or headerless markdown.
+        var parsedOwn = WhatsNewNotes.Parse(markdown);
+        if (parsedOwn is not null)
+        {
+            var baseVersion = Normalise(version).Split('-')[0];
+            if (!string.Equals(Normalise(parsedOwn.Version), baseVersion, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+
+            return parsedOwn with { Version = version, Released = null };
+        }
+
         var notes = WhatsNewNotes.Parse("# " + version + "\n\n" + markdown);
         return notes is null ? null : notes with { Version = version, Released = null };
     }
@@ -52,7 +64,7 @@ public static class BundledWhatsNew
         var version = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
             .FirstOrDefault(item => item.Key == "ReleaseNotesVersion")?.Value;
         if (version is null) return null;
-        using var stream = assembly.GetManifestResourceStream("DesktopNMS.ReleaseNotes.md");
+        using var stream = assembly.GetManifestResourceStream(ResourceName);
         if (stream is null) return null;
         using var reader = new StreamReader(stream);
         return ParseRelease(version, reader.ReadToEnd());
@@ -153,7 +165,7 @@ public sealed class WhatsNewTabViewModel : ObservableObject
 
 public sealed class WhatsNewItemViewModel
 {
-    /// <summary>Icon names release notes can use (a trailing "{name}"), as Segoe Fluent Icons glyphs.</summary>
+    /// <summary>Icon names WhatsNew.md can use (a trailing "{name}"), as Segoe Fluent Icons glyphs.</summary>
     private static readonly Dictionary<string, string> Glyphs = new(StringComparer.OrdinalIgnoreCase)
     {
         ["map"] = "",
@@ -175,11 +187,27 @@ public sealed class WhatsNewItemViewModel
         ["package"] = "",
         ["bell"] = "",
         ["device"] = "",
+        ["desktop"] = "",
+        ["intelligence"] = "",
+        ["spotlight"] = "",
+        ["networksearch"] = "",
+        ["health"] = "",
+        ["ports"] = "",
+        ["dashboard"] = "",
+        ["refresh"] = "",
+        ["help"] = "",
+        ["export"] = "",
+        ["qr"] = "",
         ["settings"] = "",
         ["search"] = "",
         ["star"] = "",
         ["wrench"] = "",
+        ["check"] = "",
     };
+
+    public static IReadOnlyCollection<string> KnownIcons => Glyphs.Keys;
+
+    public static bool IsKnownIcon(string? name) => !string.IsNullOrWhiteSpace(name) && Glyphs.ContainsKey(name);
 
     public WhatsNewItemViewModel(WhatsNewItem item, WhatsNewTone tone)
     {

@@ -138,7 +138,7 @@ Every DashyNMS repository writes its release notes the same way. **`docs/release
 | Edge | a tag and prerelease with links to the file and to the changes since the last edge build |
 | Nightly | a tag and prerelease with a copy of the file, and a link to the changes since the last build |
 | Release | the last step creates the release with the file as its notes |
-| What's New | every package embeds the file, so the app shows the same growing list |
+| What's New | every package embeds `src/DesktopNMS.Presentation/WhatsNew.md`, a curated set of user highlights with topic `{icon}` markers |
 
 **Raising `<Version>`:** the same pull request adds `docs/releases/<new version>.md` with its first line, because CI won't pass without it.
 
@@ -599,12 +599,13 @@ offer. People who had **Include preview builds** on are on Nightly.
 
 ### What's New after an upgrade
 
-Packages embed `docs/releases/<version>.md`, the [notes](#release-notes) GitHub
-publishes, so What's New is one list that grows until the version is released.
+Packages embed `src/DesktopNMS.Presentation/WhatsNew.md`, a curated set of
+user-facing highlights with topic `{icon}` markers, while still requiring
+`docs/releases/<version>.md` for GitHub's nightlies and releases.
 It's shown once after each release and each nightly, and Settings always has it.
 Edge builds come with every change, so theirs is only in Settings. Local builds
-carry none. The package builder refuses to build without the notes, and package
-verification checks the parsed embedded ones. The app can show them offline.
+carry none. The package builder refuses to build without both files, and package
+verification checks the parsed embedded highlights. The app can show them offline.
 
 Automatic presentation waits for a connected, visible main window with sign-in
 finished. The queued UI callback checks readiness and the saved version again.
