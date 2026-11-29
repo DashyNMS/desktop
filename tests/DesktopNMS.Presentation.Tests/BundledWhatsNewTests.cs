@@ -17,7 +17,7 @@ public sealed class BundledWhatsNewTests
         if (declared is null)
         {
             Assert.Null(BundledWhatsNew.Current);
-            Assert.Null(assembly.GetManifestResourceStream("DesktopNMS.ReleaseNotes.md"));
+            Assert.Null(assembly.GetManifestResourceStream(BundledWhatsNew.ResourceName));
             return;
         }
         var notes = Assert.IsType<DesktopNMS.Core.Updates.WhatsNewNotes>(BundledWhatsNew.Current);
@@ -25,7 +25,7 @@ public sealed class BundledWhatsNewTests
         var built = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
         Assert.True(BundledWhatsNew.Matches(notes, built));
         Assert.False(string.IsNullOrWhiteSpace(notes.Summary()));
-        using var stream = assembly.GetManifestResourceStream("DesktopNMS.ReleaseNotes.md");
+        using var stream = assembly.GetManifestResourceStream(BundledWhatsNew.ResourceName);
         Assert.NotNull(stream);
         using var reader = new StreamReader(stream);
         var markdown = reader.ReadToEnd();
@@ -35,6 +35,55 @@ public sealed class BundledWhatsNewTests
         Assert.NotNull(parsed);
         Assert.Equal(notes.Version, parsed.Version);
         Assert.Equal(notes.Sections.SelectMany(s => s.Items), parsed.Sections.SelectMany(s => s.Items));
+    }
+
+    [Fact]
+    public void Curated_whats_new_matches_project_version_and_maps_every_topic_icon()
+    {
+        var root = FindRepositoryRoot();
+        var props = File.ReadAllText(Path.Combine(root, "Directory.Build.props"));
+        var versionMatch = System.Text.RegularExpressions.Regex.Match(props, @"<Version>([^<]+)</Version>");
+        Assert.True(versionMatch.Success);
+        var baseVersion = versionMatch.Groups[1].Value;
+
+        var markdown = File.ReadAllText(Path.Combine(root, "src", "DesktopNMS.Presentation", "WhatsNew.md"));
+        var notes = DesktopNMS.Core.Updates.WhatsNewNotes.Parse(markdown);
+        Assert.NotNull(notes);
+        Assert.Equal(baseVersion, notes.Version);
+        Assert.NotEmpty(notes.Sections);
+
+        foreach (var section in notes.Sections)
+        {
+            Assert.NotEmpty(section.Items);
+            foreach (var item in section.Items)
+            {
+                Assert.False(string.IsNullOrWhiteSpace(item.Title));
+                Assert.False(string.IsNullOrWhiteSpace(item.Text));
+                Assert.True(
+                    WhatsNewItemViewModel.IsKnownIcon(item.Icon),
+                    $"What's New item '{item.Title}' uses missing or unknown icon '{item.Icon ?? "<none>"}'.");
+            }
+        }
+
+        var nightly = BundledWhatsNew.ParseRelease(baseVersion + "-nightly.1", markdown);
+        Assert.NotNull(nightly);
+        Assert.Equal(baseVersion + "-nightly.1", nightly.Version);
+        Assert.Equal(notes.Count, nightly.Count);
+        Assert.Null(BundledWhatsNew.ParseRelease("0.0.0-nightly.1", markdown));
+    }
+
+    private static string FindRepositoryRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "Directory.Build.props")))
+            {
+                return dir.FullName;
+            }
+            dir = dir.Parent;
+        }
+        throw new InvalidOperationException("Could not locate repository root.");
     }
 
     [Theory]
