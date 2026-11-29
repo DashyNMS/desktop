@@ -6,7 +6,7 @@ Use Network Search when you have an address, a MAC address or a name and need to
 
 ## Search
 
-1. Open **Network Search** from the search icon under Intelligence in the sidebar, or press **Ctrl+Shift+F** (**Cmd+Shift+F** on macOS) from any page.
+1. Open **Network Search** from the compass icon (labelled **Search** when the sidebar is expanded) under Intelligence in the sidebar, or press **Ctrl+Shift+F** (**Cmd+Shift+F** on macOS) from any page.
 2. Type or paste what you're looking for, then press **Enter**:
    - an IPv4 or IPv6 address, such as `192.0.2.117`;
    - a network, such as `192.0.2.0/24`;

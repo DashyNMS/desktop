@@ -23,11 +23,11 @@ Set **Display time zone**, for example `Europe/London`, if you want Graylog's UT
 
 ## Connect Unimus
 
-1. Open **Settings → Unimus**.
-2. Enter the Unimus address and API token. Generate a token in Unimus under **User management → API tokens**.
-3. If LibreNMS uses a `mydomain` discovery setting, enter it in **LibreNMS discovery domain** to help match devices.
+1. Open **Settings → Unimus** and enable **Enable Unimus integration**.
+2. Enter the **Unimus URL** and **API token**. Generate a token in Unimus under **User management → API tokens**.
+3. If LibreNMS uses a `mydomain` discovery setting, enter it in **LibreNMS discovery domain (optional)** to help match devices.
 4. Choose **Test connection**.
-5. Apply and save, then open a device to inspect its configuration backups.
+5. Choose **Apply & Save**, then open a device's **Unimus** section in Device Details to view its configuration backups, compare two revisions, or trigger a backup on demand.
 
 If the connection test succeeds but a device has no backup, check that Unimus has a backup for that device and that its identity matches the LibreNMS entry.
 

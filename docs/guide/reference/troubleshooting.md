@@ -4,7 +4,7 @@ Start with the section closest to what you see. Keep the error message and the t
 
 ## Find help in the app
 
-Choose **Help** in the sidebar, or press **F1** on a page or in Settings. Use **Search help** (**Ctrl+F**, or **Cmd+F** on macOS) to find a word. **Alt+Left** and **Alt+Right** go back and forward (**Cmd+[** and **Cmd+]** on macOS). **Help** on the sign-in window opens it before you've signed in.
+Choose **Help** in the sidebar (or in the tray menu, or the **Help** menu on macOS), or press **F1** on a page or in Settings. Use **Search help** (**Ctrl+F**, or **Cmd+F** on macOS) to find a word. **Alt+Left** and **Alt+Right** go back and forward (**Cmd+[** and **Cmd+]** on macOS). **Help** on the sign-in window opens it before you've signed in.
 
 The foot of the contents list says which version the help describes. Help comes with the app, so it works without an internet connection.
 
@@ -22,7 +22,7 @@ Do not post your API token, sign-in QR code or passwords in an issue.
 
 1. Clear search and filters, including severity and acknowledged-alert choices.
 2. Check the same device or alert in LibreNMS using the same account.
-3. Check that account's access to the device and the API.
+3. Check that account's access to the device and the API. Restricted accounts only see counts, devices and alerts they have permission to view, and DashyNMS notes when an account cannot see or acknowledge an item.
 4. For a graph, try a wider time range and confirm LibreNMS has collected samples.
 5. If both the app and website show old data, check LibreNMS polling and discovery.
 
@@ -52,10 +52,10 @@ Check that `secret-tool` is installed and your desktop's keyring is running and 
 
 ## Report a problem
 
-1. Note the DashyNMS version, operating system and whether this is a nightly or edge build.
+1. Open **Settings → Diagnostics** and choose **Report a bug** to open a pre-filled GitHub issue in your browser (opening the link passes your DashyNMS, system and LibreNMS versions to GitHub in the address, and the issue is only posted when you submit it), or copy the component versions from **Settings → About**.
 2. Write the steps that reproduce the problem, what you expected and what happened.
 3. Open **Settings → Diagnostics → Open log folder** and inspect the log for the time of the problem.
 4. Remove credentials and private network details from any excerpt or screenshot you share.
-5. [Open an issue](https://github.com/DashyNMS/desktop/issues) with those details and the relevant error text.
+5. Submit the [GitHub issue](https://github.com/DashyNMS/desktop/issues) with those details and the relevant error text.
 
 Keep your settings while investigating. If you decide to reset the app, read [what signing out and deleting data remove](your-data.md#starting-again-from-scratch) first.

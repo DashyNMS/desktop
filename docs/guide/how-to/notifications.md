@@ -11,7 +11,7 @@ Notification settings control what this computer tells you. Alerts you leave out
 5. Choose whether critical and warning alerts should notify you, and set their persistence options.
 6. Choose **Apply & Save**.
 
-For a choice limited to one device, right-click that device's alert on the Alerts page and use its notification options. Review the resulting list in Settings. If you choose to notify only for listed rules and leave the list empty, nothing will notify you.
+For a choice limited to one device, right-click that device's alert on the Alerts page and use its notification options. You can also right-click a rule on the Rules page to add or remove it for every device. Review the resulting list in Settings. If you choose to notify only for listed rules and leave the list empty, nothing will notify you.
 
 ## Set quiet hours
 

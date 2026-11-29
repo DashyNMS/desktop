@@ -15,7 +15,7 @@ For a new sign-in, follow [Getting started](../getting-started.md). Signing out 
 
 Enter **Backup address** under **Settings → Server**. It must be another route to the same LibreNMS server, rather than a separate network or installation.
 
-DashyNMS uses the backup after the main address fails twice in a row, and stays on it until you switch back. Check that your computer can reach both routes and that HTTPS certificates are valid for your setup.
+DashyNMS uses the backup after the main address fails twice in a row, and stays on it until you switch back. While on the backup address, an amber swap icon appears in the title bar; open its menu and choose **Switch back to the server address** to return to the main address. Check that your computer can reach both routes and that HTTPS certificates are valid for your setup.
 
 ## Change refresh timing
 
@@ -25,9 +25,9 @@ A shorter interval asks LibreNMS for data more often. It does not make LibreNMS 
 
 ## Choose your appearance and opening tab
 
-- In **Settings → Theme**, choose Dark, Light or Match the system and adjust the accent colour.
-- In **Settings → Window and start-up**, choose the opening tab, default log and default map.
-- In **Settings → Devices**, choose whether a device's Ports view shows a table or cards. See [ports as a table or cards](devices.md#see-ports-as-a-table-or-cards).
+- In **Settings → Theme**, choose **Dark**, **Light** or **Match the system**, adjust the accent colour, and toggle **Show device logos**.
+- In **Settings → Window and start-up**, choose **Tab to show at startup**, **Default log** and **Default map**.
+- In **Settings → Devices**, choose whether a device's Ports view shows a table or cards, how many recently viewed devices to remember, whether pinning is enabled, and how Network Search formats MAC addresses. See [ports as a table or cards](devices.md#see-ports-as-a-table-or-cards).
 - On supported systems, choose whether to start at sign-in and whether closing the window leaves DashyNMS running in the tray.
 
 See [platform differences](../reference/platform-differences.md) for the behaviour on your operating system.
@@ -36,7 +36,8 @@ See [platform differences](../reference/platform-differences.md) for the behavio
 
 1. Open **Settings → Updates**.
 2. Under **Update preferences**, choose an **Update channel**. DashyNMS checks it straight away.
-3. Choose **Apply** to keep it.
+3. Choose whether to leave **Download updates automatically** on. With it off, DashyNMS still checks and notifies you, and you can download and install an update when you choose.
+4. Choose **Apply** to keep your choices.
 
 | Channel | What you're offered |
 | --- | --- |
@@ -54,3 +55,9 @@ Your settings stay as they are when you switch. Moving from Nightly or Edge to S
 4. Choose **Hide now** when finished. The code also hides after a minute or when you leave the page.
 
 The code contains your API token. Keep it out of screenshots and shared screens. The phone shares this computer's token, so revoking that token signs out both. Enter a separate token on the phone if you need to revoke its access independently.
+
+## App information, server details and diagnostics
+
+- **Settings → About** shows component versions, **View what's new**, release notes and open-source licences.
+- **Settings → Server information** shows read-only version details reported by your connected LibreNMS server.
+- **Settings → Diagnostics** lets you open the log folder, start a pre-filled bug report, and turn **Send crash reports** and **Share usage and performance metrics** on or off. Both sharing options are off by default and exclude network data; see the [privacy notice](../../../PRIVACY.md).

@@ -9,8 +9,9 @@ DashyNMS saves:
 - Your Intelligence chats, encrypted in the same way. If Codex, Claude Code, GitHub Copilot or Gemini answers a saved chat, that agent also keeps its own record of it in its own folder (`.codex`, `.claude`, `.copilot` or `.gemini` in your home folder), as it does for any conversation. A custom personality for Dashy is saved with your settings. [Intelligence](../how-to/intelligence.md#whats-sent-and-whats-kept) has the details.
 - Logs of what DashyNMS did each day, kept for 14 days. They help when you report a problem.
 - Downloaded updates, until they're installed.
+- Downloaded sensor definitions and your choice of where they come from.
 - Map tiles, kept for a week so maps load faster.
-- A copy of the help pages for your version.
+- Device logos from your LibreNMS server and a copy of the help pages for your version, refreshed at most every 30 days.
 
 The quickest way to find the folder is **Settings → Diagnostics → Open log folder**. Your settings are in the folder above the one that opens.
 
@@ -49,7 +50,7 @@ If you've set `XDG_CONFIG_HOME` or `XDG_DATA_HOME`, DashyNMS uses those folders 
 
 ## Starting again from scratch
 
-**Sign out** is usually all you need. It's at the bottom of the bar down the left of the main window, and on the DashyNMS icon in the notification area or menu bar. It removes your settings, saved passwords and chats, keeps your logs and downloaded updates, and restarts DashyNMS ready to sign in again.
+**Sign out** is usually all you need. It's at the bottom of the bar down the left of the main window, and on the DashyNMS icon in the notification area or menu bar. It removes your settings, saved passwords and chats, keeps your logs, downloaded updates and sensor definitions source choice, and restarts DashyNMS ready to sign in again.
 
 To remove everything, for example after uninstalling:
 

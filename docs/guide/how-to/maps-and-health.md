@@ -17,18 +17,31 @@ The map depends on the neighbours LibreNMS has discovered. An absent link does n
 
 Choose the geographical map from Maps to see devices by location. If a device is missing or misplaced, check the location and coordinates recorded in LibreNMS.
 
-In **Settings → Maps**, you can change the map tile server. Leave it blank to use the default OpenStreetMap tiles. A custom tile address needs the `{z}/{x}/{y}` placeholders. Your computer needs access to that tile service as well as to LibreNMS.
+In **Settings → Maps**, you can change the map tile server. Leave it blank to use the default OpenStreetMap tiles. Enter an address with `{z}/{x}/{y}` placeholders, or paste a plain tile host such as LibreNMS's `leaflet.tile_url` setting. Your computer needs access to that tile service as well as to LibreNMS. Custom maps with a geographical background use the same tile server.
 
 Use **Settings → Window and start-up → Default map** to choose which map opens when you click Maps. Custom maps, where present, are also available in that choice.
+
+## Build or import a custom map
+
+1. Open **Maps** and choose **Custom Maps**.
+2. Create a new map or import a LibreNMS `.map` file.
+3. Choose **Edit**, then add nodes and links, set a background (plain, image or geographical) and arrange the layout.
+4. Choose **Save** to keep your changes. Custom maps are saved locally on your computer.
 
 ## Check readings across the network
 
 1. Open **Health**.
-2. Choose the sensor category you need, such as temperature, fan speed or optical power.
+2. Choose the sensor category you need: **dBm**, **Signal**, **Temperature**, **Fan speed** or **State**.
 3. Search or filter to the relevant devices.
 4. Open a device to compare a concerning reading with its history.
 
 ![Health readings across devices](../../screenshots/health.png)
+
+### Sensor state definitions
+
+State sensors show names and colours for numeric states using independently updated definitions. They are on by default and come from the official repository, checked at most once a day.
+
+In **Settings → Sensor definitions**, you can turn them off (applying that removes downloaded definitions), switch to a custom public GitHub repository you trust, or choose **Update definitions** to check straight away. Your choice stays with this installation after signing out.
 
 ## Understand warning and critical colours
 

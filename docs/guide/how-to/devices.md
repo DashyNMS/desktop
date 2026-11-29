@@ -7,11 +7,15 @@ Start with its status, then compare the measurements and events around the time 
 ## Find and pin a device
 
 1. Open **Devices** and search for the device.
-2. Use the list's filters to narrow a large network, and click a column heading to sort it.
+2. Use the state badges or the filter button (type, location and device group) to narrow a large network, and click a column heading to sort it.
 3. Open the device to see its details.
-4. To keep it nearby, select it in the Devices list and use the right-click pin action.
+4. To keep it nearby, click the star beside the device in the list, or use **Pin** in the right-click menu or detail pane.
 
-Pinned devices appear at the top of the list and can appear in a [dashboard widget](dashboard.md). To remove a pin, use the unpin action in the same menu.
+Pinned devices appear at the top of the list and can appear in a [dashboard widget](dashboard.md). To remove a pin, click the star again or choose **Unpin**.
+
+If your LibreNMS account has permission to add devices, use the **+** button on the toolbar to add one device, or the list button beside it to add several devices at once. In **Bulk add devices**, set shared SNMP or ping options on the left, then either **Paste a list** of hostnames or IP addresses or choose **Import a CSV** (**Save template…** exports a sample file). Only the `hostname` column is required; filled CSV cells override the shared settings. If any entries fail, fix them and choose **Retry failed**.
+
+Device Details shows each device's logo from LibreNMS in its header by default. You can turn this off under **Settings → Theme → Show device logos**.
 
 ## Check a busy or failing interface
 
@@ -52,7 +56,7 @@ Use [Health](maps-and-health.md#check-readings-across-the-network) when you need
 
 ## Follow the connection to another device
 
-Open the device's neighbours to see the links LibreNMS knows about. Use the related device to continue the investigation, or switch to the network map for a wider view. Missing neighbours usually need checking in LibreNMS discovery and the devices' neighbour protocols.
+Open the device's **Neighbours** section to see the links LibreNMS knows about, or open **Neighbours** in the main sidebar for a network-wide list. Selecting a neighbouring device opens it in the same window; use the breadcrumbs or **Alt+Left** and **Alt+Right** to move back and forward. Switch to the network map for a wider view. Missing neighbours usually need checking in LibreNMS discovery and the devices' neighbour protocols.
 
 ## Open the device in another tool
 

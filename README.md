@@ -6,7 +6,7 @@
 
 <p align="center">
   <strong>Your LibreNMS network, right on your desktop.</strong><br>
-  Version 2.0 development targets Windows, macOS and Linux.
+  For Windows, macOS and Linux.
 </p>
 
 <p align="center">
@@ -17,7 +17,7 @@
 
 ---
 
-Keep an eye on your network without living in a browser tab. Sign in once and DashyNMS watches your LibreNMS server from the notification area, tells you the moment something changes, and gives you a full desktop app for devices, alerts, rules, maps and graphs when you need to dig in.
+Keep an eye on your network without living in a browser tab. Sign in once and DashyNMS watches your LibreNMS server from the notification area, tells you as soon as an alert check spots a change, and gives you a full desktop app for devices, alerts, rules, maps and graphs when you need to dig in.
 
 It works with any [LibreNMS](https://www.librenms.org/) server, and has a companion app for your phone, [DashyNMS Mobile](https://github.com/DashyNMS/mobile).
 
@@ -28,7 +28,7 @@ No server to hand? Choose **Try the demo** on the sign-in window to look around 
 ## What you can do
 
 **Know when something's wrong**
-A desktop notification when an alert fires or clears, with Acknowledge right on it. Choose which alerts notify you: leave out the noisy rules, or only hear about the ones that matter, on every device or just one. Choose how insistent each severity is, and set quiet hours. The tray icon turns amber or red with the number of open alerts, and a click on it shows the worst of them without opening the app.
+A desktop notification when an alert fires or clears, with **Acknowledge** right on it on Windows, macOS and supported Linux desktops (see [platform differences](docs/guide/reference/platform-differences.md#notifications)). Choose which alerts notify you: leave out the noisy rules, or only hear about the ones that matter, on every device or just one. Choose how insistent each severity is, and set quiet hours. The tray icon turns amber or red with the number of open alerts, and a click on it shows the worst of them without opening the app.
 
 **See what matters first**
 Build your own dashboard from widgets: open alerts, device status, sensor readings, graphs, the event log, Graylog messages, pinned and recently viewed devices. Spotlight an event log or Graylog card on some devices, a group or a location to see only their entries. Drag and resize the widgets however you like, or start from a ready-made one.
@@ -46,13 +46,19 @@ Add devices one at a time or in bulk, put them into maintenance, ask LibreNMS to
 A full alert rule editor, as on the LibreNMS website: build conditions, import from another rule or an SQL query, and choose which devices, groups and locations a rule covers. Edit alert templates and see which rules use each one.
 
 **Every log in one place**
-The Logs tab brings LibreNMS's event log and alert log for your whole network together with Graylog. Search and filter them, go back up to 1,000 entries, and open any entry's device. Copy or save CSV from Graylog and each device's Event log and Alert history. Exports include the current Graylog page or the loaded log entries, with the current search and row sort order applied.
+The Logs tab brings LibreNMS's event log and alert log for your whole network together with Graylog. Search and filter them, turn on auto-update, go back up to 1,000 entries, and double-click an entry to open its device. Copy or save CSV from the network event and alert logs, Graylog, and each device's Event log and Alert history. Exports include the current Graylog page or the loaded log entries, with the current search and row sort order applied.
 
 **See how it all connects**
 Network and geographical maps, maps of your own, and a view of each device's neighbours. Health brings temperature, fan, optical power and signal readings from across your network into one place.
 
+**Find anything on the network**
+Search an IP address, subnet, MAC address or device name from one box with Network Search (**Ctrl+Shift+F**, or **Cmd+Shift+F** on macOS). See which switch port and VLAN an endpoint plugs into, which routers know it, any conflicts, and which sources could not be read.
+
+**Ask about your network with Intelligence**
+Ask questions in plain words using your own ChatGPT plan or a local agent (Codex, Claude Code, GitHub Copilot or Gemini). Agents run with only DashyNMS's read-only network tools, show what they checked, and can export answers as PDF or Markdown.
+
 **More when you need it**
-Connect Graylog to search its messages under Logs and alongside each device, and Unimus to see each device's configuration backups. If your server has a backup address, DashyNMS switches to it when the main one stops answering.
+Connect Graylog to search its messages under Logs and alongside each device, and Unimus to see each device's configuration backups. If your server has a backup address, DashyNMS switches to it when the main one stops answering. Read the full [user guide](docs/guide/README.md) offline inside the app from **Help** in the sidebar or by pressing **F1**.
 
 **At home on your desktop**
 Dark or light, with your choice of accent colour. It checks for new versions and offers the update available for your platform.
@@ -78,17 +84,21 @@ Dark or light, with your choice of accent colour. It checks for new versions and
 
 ## Private by design
 
-DashyNMS talks to your own LibreNMS server, and to Graylog and Unimus only if you set them up. There's no DashyNMS account to create. Optional error reports and basic launch statistics stay off until you choose to share them. Your API token never leaves your computer except to go to your server, or to your phone if you show it the sign-in QR code. Read the full [privacy notes](PRIVACY.md).
+DashyNMS talks to your own LibreNMS server, and to Graylog, Unimus or an Intelligence provider only if you set them up. There's no DashyNMS account to create. Optional error reports and usage and performance metrics stay off until you choose to share them. Your API token never leaves your computer except to go to your server, or to your phone if you show it the sign-in QR code. Read the full [privacy notes](PRIVACY.md).
 
 ## Get the app
 
-The current release, 1.1, is for Windows. Download the installer from the [latest release](https://github.com/DashyNMS/desktop/releases/latest) and run it. It installs just for your Windows account, so you don't need admin rights.
+Download DashyNMS from the [latest release](https://github.com/DashyNMS/desktop/releases/latest):
 
-Version 2.0 runs on Windows, macOS and Linux, and you can try it now from the [nightly builds](https://github.com/DashyNMS/desktop/releases). The [user guide](docs/guide/README.md) explains how to install, update and remove it on each system.
+- **Windows**: `DashyNMS-Setup-<version>.exe`. Installs for your own Windows account, so you don't need admin rights.
+- **macOS**: signed and notarised disk images for Apple silicon and Intel Macs.
+- **Linux**: AppImages for 64-bit Intel/AMD (x64) and ARM64.
+
+The [user guide](docs/guide/README.md) explains how to install, update and remove it on each system.
 
 ## What you need
 
-- Windows 10 (version 1809 or later) or Windows 11, macOS 13 or later, or Linux with a desktop. macOS and Linux need version 2.0.
+- Windows 10 (version 1809 or later) or Windows 11, macOS 13 or later, or Linux with a desktop.
 - A LibreNMS server you can reach from your computer, with its API turned on, and an account on it with API access.
 
 Open DashyNMS, enter your server's address and choose **Sign in with LibreNMS**. You sign in on your server's own page, however it signs people in, and DashyNMS creates its API token for you. That's it. This needs LibreNMS 26.4 or later and an https address.

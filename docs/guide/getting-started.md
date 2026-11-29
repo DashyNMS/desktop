@@ -30,23 +30,29 @@ DashyNMS then creates an API token for itself, so you don't have to. This needs 
 
 If your server is older, or **Sign in with LibreNMS** doesn't work for you, paste an API token:
 
-1. In LibreNMS, open the settings menu and go to **API → API Tokens**.
+1. In LibreNMS, open the settings menu and go to **API → API Tokens**, or choose **Open the API Tokens page** in DashyNMS.
 2. Create a token and copy it.
 3. In DashyNMS, choose **Use an API token instead**, paste the token and choose **Connect**.
 
-If your server uses a self-signed certificate, tick **Allow an untrusted or self-signed certificate**. DashyNMS shows you the certificate and asks before trusting it.
-
-Not ready to connect to a real server? Choose **Try the demo** to look around an example network.
+Keep **Remember this token** ticked if you want DashyNMS to save it encrypted for your user account. If your server uses a self-signed certificate, tick **Allow an untrusted or self-signed certificate**. DashyNMS shows you the certificate and asks before trusting it.
 
 If you can't create tokens, ask your LibreNMS administrator. It takes them a couple of minutes.
 
+### Try the demo
+
+Not ready to connect to a real server? Choose **Try the demo** on the sign-in window. DashyNMS restarts against a built-in example network in its own temporary folder, so none of your real settings or sign-ins are touched, and nothing is sent to any external server. To return to the sign-in window, choose **Sign out** in the sidebar and confirm **Leave the demo**.
+
 ## What happens next
 
-DashyNMS opens on your dashboard. From here:
+DashyNMS opens on your dashboard. Use the sidebar on the left to move between pages (choose the menu icon at the top to show or hide page labels):
 
-- **Alerts** lists everything that's open right now. A notification appears when an alert fires or clears.
-- **Devices** lists every device on your network. Open one to see its ports, sensors, graphs and event log.
+- **Dashboard** shows your chosen widgets, or a welcome card with a starter layout on your first run.
+- **Devices** lists every device on your network, with **Groups** and **Locations** under it. Open a device to see its ports, sensors, graphs and event log.
+- **Neighbours**, **Maps** and **Health** show links between devices, network and geographical maps, and sensor readings across the network.
 - **Logs** brings the event log, the alert log and Graylog together.
+- **Alerts** lists everything that's open right now, with **Rules** and **Templates** under it. A notification appears when an alert fires or clears.
+- **Intelligence** (the sparkle icon) answers questions about your network using read-only tools.
+- **Network Search** (the compass icon, or **Ctrl+Shift+F** / **Cmd+Shift+F**) finds where an IP address, subnet, MAC address or device is connected.
 - **Help** (the question mark) is this guide, inside the app. Press **F1** on any page for help with it.
 - **Settings** (the gear icon) is where you choose which alerts notify you, the theme, and whether DashyNMS starts when you sign in to your computer.
 

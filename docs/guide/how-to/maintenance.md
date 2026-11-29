@@ -8,8 +8,8 @@ These actions change your LibreNMS server. Your account needs permission for the
 2. Right-click and choose **Maintenance…**.
 3. Choose **Now**, or **At a scheduled time** for work later.
 4. Check the start date, time and duration in the dialog. Scheduled times use a 24-hour clock, such as `17:30`.
-5. Add a title or notes for your team, and review **Alert behaviour**.
-6. Choose **Schedule** and check the result before starting work.
+5. Add a title or notes for your team, and choose **Alert behaviour**: skip alerts (the default, so rules are not evaluated during the window), mute alerts (rules still run, without notifications), or run alerts normally.
+6. Choose **Schedule** and check the result before starting work. Once active, the device shows as in maintenance on the **Devices** list.
 
 For several devices, select them together first. The menu shows how many devices the maintenance action covers. Check that count and your selection before submitting.
 

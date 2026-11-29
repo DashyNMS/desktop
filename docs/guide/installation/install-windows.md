@@ -6,7 +6,7 @@ DashyNMS runs on Windows 10 (version 1809 or later) and Windows 11, on 64-bit In
 
 1. Go to the [releases page](https://github.com/DashyNMS/desktop/releases) and download `DashyNMS-Setup-<version>.exe`.
 2. Open the file you downloaded.
-3. Windows may show **Windows protected your PC**, because the installer isn't signed yet. Choose **More info**, then **Run anyway**.
+3. Windows may show **Windows protected your PC**, because the installer isn't signed. Choose **More info**, then **Run anyway**.
 4. Follow the steps in the installer.
 
 DashyNMS goes into `%LOCALAPPDATA%\Programs\DashyNMS` and adds itself to the Start menu. Open it from there.

@@ -2,7 +2,7 @@
 
 DashyNMS for Linux comes as an AppImage, a single file that runs on most distributions without installing anything. There's one for 64-bit Intel and AMD computers (x64) and one for 64-bit ARM computers (ARM64). You need a desktop session, such as GNOME, KDE Plasma, Cinnamon or Xfce.
 
-There's no Flatpak, Snap, `.deb` or `.rpm` package yet.
+Flatpak, Snap, `.deb` and `.rpm` packages aren't provided.
 
 ## Before you start
 
