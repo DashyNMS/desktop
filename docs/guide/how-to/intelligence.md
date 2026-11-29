@@ -11,11 +11,11 @@ An answer comes from one of these providers, each with your own account:
 | GitHub Copilot | On this computer, through the Copilot CLI | The Copilot CLI's own sign-in, on any Copilot plan, Free included |
 | Gemini | On this computer, through Antigravity CLI | Antigravity's own sign-in with your Google account: free, AI Pro or Ultra |
 
-ChatGPT, Codex, Claude Code and Gemini can search the web for current public information, such as firmware releases, while **Allow web search** is on in **Settings › Intelligence**. Web search is unavailable through GitHub Copilot in DashyNMS. The model picker shows that limitation.
+ChatGPT, Codex, Claude Code and Gemini can search the web for current public information, such as firmware releases, while **Allow web search** is on in **Settings → Intelligence**. Web search is unavailable through GitHub Copilot in DashyNMS. The model picker shows that limitation.
 
 ## Set up a provider
 
-Open **Settings › Providers**. The list shows the providers you've added, each with whether it's ready. Choose one to see its connection, account, usage, models and executable. **Add provider** under the list shows every provider DashyNMS supports: choose one to add it, or, if it isn't installed yet, to open its install page.
+Open **Settings → Providers**. The list shows the providers you've added, each with whether it's ready. Choose one to see its connection, account, usage, models and executable. **Add provider** under the list shows every provider DashyNMS supports: choose one to add it, or, if it isn't installed yet, to open its install page.
 
 To remove a provider, choose the bin beside it. Its chats are kept for when you add it again. Removing ChatGPT also signs DashyNMS out of your ChatGPT account. The agents on this computer keep their own sign-in.
 
@@ -58,15 +58,27 @@ DashyNMS looks for each agent on your PATH and in its installer's usual folders.
 
 ## Choose who answers
 
-**Default provider** in **Settings › Providers** sets who answers new chats. Each provider's **Default setup** sets its model and reasoning level for new chats, and **Available models** chooses which of its models the picker shows.
+**Default provider** in **Settings → Providers** sets who answers new chats. Each provider's **Default setup** sets its model and reasoning level for new chats, and **Available models** chooses which of its models the picker shows.
 
 To change it for one chat, use the model picker beside the question box. It has a tab for each provider that's ready, the provider's models, and, where the model has them, reasoning levels. More reasoning gives more careful answers, but they take longer and use more of your plan.
 
 Each chat keeps the provider it started with. If you move a chat that already has messages to another provider, DashyNMS asks first. The chat's earlier questions and answers then go to the new provider so it can carry on. Lookup results, and anything the previous provider kept privately, stay behind. The conversation marks the move with an **Agent changed** line, from the old model to the new one.
 
+## Ask, spotlight and export chats
+
+1. Open **Intelligence** from the sparkle icon in the sidebar. Before your first question, DashyNMS explains what's sent and to whom.
+2. Type a question and press **Enter** (**Shift+Enter** for a new line). Choose **Stop** while an answer is running to cancel it.
+3. Choose **Detail** beside the model picker to set how much answers say, from **Brief** through **Balanced** and **Detailed** to **Full report**. You can set the default and toggle **Colour status indicators** in **Settings → Intelligence**.
+
+Use the **Chats** sidebar on the left to start a **New conversation** (**Ctrl+N**), switch between saved chats, or pin, rename and delete them. To keep a single temporary conversation in memory instead of saving chats, turn on **Single chat mode** in **Settings → Intelligence** and use **Reset temporary conversation** (**Ctrl+N**) to clear it. You can also turn **Show Intelligence** off there to hide the tab and stop its network tools, or turn **Show Dashy Companion** on for the mascot beside the question box.
+
+To focus a chat on specific devices, ports, groups, locations or alerts, add them under **Spotlight** in the **Context** sidebar on the right, or right-click a device, alert or other item anywhere in DashyNMS and choose **Ask Intelligence**. The **Context** sidebar also lists devices mentioned in the chat with their current state, their open alerts, and **Looked at** (what tools were called).
+
+To share or archive a conversation, choose the share icon (**Export this chat**) in the conversation header and pick **Save as PDF…** or **Save as Markdown…**.
+
 ## Give Dashy a personality
 
-In **Settings › Intelligence › Personality**, describe how you'd like Dashy to sound, for example "Be blunt and brief. Lead with what's broken." Tick **Use a custom personality** and apply. While it's on, **Custom personality** shows under the question box.
+In **Settings → Intelligence → Personality**, describe how you'd like Dashy to sound, for example "Be blunt and brief. Lead with what's broken." Tick **Use a custom personality** and apply. While it's on, **Custom personality** shows under the question box.
 
 A personality changes tone and wording only. Dashy still checks its facts, uses only the read-only tools, says what it couldn't confirm and keeps to the chat's detail level, whatever the description asks. It can be up to 600 characters. It's sent with each question to the provider answering it, and saved with your settings on this computer, not in chats. Turning it off keeps the text for later. Copilot and Gemini take no separate instructions, so for them DashyNMS sends the personality with a chat's first question, and a change applies from the next new chat.
 
@@ -97,7 +109,7 @@ If an agent tries to use anything else, DashyNMS stops the answer and says so.
 
 ## What's sent and what's kept
 
-Your questions, and what DashyNMS looks up to answer them, go to the company behind the provider: OpenAI for ChatGPT and Codex (or, for Codex, whichever model provider its own configuration names), Anthropic for Claude Code, GitHub for Copilot (which passes them on to the chosen model's maker) and Google for Gemini. That includes device names, addresses, alerts, ports and log lines, and your personality description if you've set one. Passwords, tokens and SNMP communities are never sent. Config backups are summarised unless you choose otherwise in **Settings › Intelligence**.
+Your questions, and what DashyNMS looks up to answer them, go to the company behind the provider: OpenAI for ChatGPT and Codex (or, for Codex, whichever model provider its own configuration names), Anthropic for Claude Code, GitHub for Copilot (which passes them on to the chosen model's maker) and Google for Gemini. That includes device names, addresses, alerts, ports and log lines, and your personality description if you've set one. Passwords, tokens and SNMP communities are never sent. Config backups are summarised unless you choose otherwise in **Settings → Intelligence**.
 
 DashyNMS keeps saved chats encrypted on this computer. The agents also keep their own record of each saved chat in their own folders, as they do for any conversation, and deleting a chat in DashyNMS leaves that record where it is. **Single chat mode** keeps one temporary chat:
 
@@ -114,6 +126,6 @@ See [Where DashyNMS keeps your data](../reference/your-data.md) and the [privacy
 | **Not installed** | Install the agent, or choose its executable with **Browse…**, then choose **Check again**. |
 | **Signed out** | Run the sign-in command shown for the provider in a terminal, then choose **Check again**. |
 | **Unavailable** | Read the reason shown. For Copilot it's usually the account's plan, or MCP servers turned off. |
-| A provider is missing from the model picker | The picker lists only providers that are ready. Check it in **Settings › Providers**. |
+| A provider is missing from the model picker | The picker lists only providers that are ready. Check it in **Settings → Providers**. |
 | "couldn't reach DashyNMS's network tools" | Ask again. If it keeps happening, restart DashyNMS. |
 | "tried to use one of its own tools" | DashyNMS stopped an answer that went outside its read-only tools. Ask again; if it happens every time, update the agent. |

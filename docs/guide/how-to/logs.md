@@ -6,19 +6,20 @@ Use logs to compare what happened before and after a fault. Start with a device 
 
 ## Find events around an incident
 
-1. Open **Logs** and choose the Event log or Alert log from its navigation menu.
-2. Set the available filters and search for the device or event text.
-3. Load more entries if the period you need is not visible. The network log views support up to 1,000 entries.
-4. Open an entry's device to compare its status and graphs.
+1. Open **Logs** and choose **Event log** or **Alert log** from its sidebar menu.
+2. Set the available filters and search for the device, message, rule or detail.
+3. Turn on **Auto-update** and choose an interval if you want the log to refresh while keeping your filters and selection.
+4. Load more entries if the period you need is not visible. The network log views support up to 1,000 entries.
+5. Double-click an entry to open that device's log in Device Details and compare its status and graphs.
 
-For one device, open its **Event log** or **Alert history**. These keep the investigation focused on that device.
+For one device, open its **Event log** or **Alerts** section in Device Details. These keep the investigation focused on that device.
 
 Search filters the entries the view has loaded. If you cannot find an older event, widen the available filters or load more history before concluding that it is absent.
 
 ## Search Graylog messages
 
 1. [Connect Graylog](integrations.md#connect-graylog) if you have not set it up.
-2. Choose Graylog under **Logs**, or open a device's Graylog view.
+2. Choose **Graylog** under **Logs**, or open a device's **Graylog** view.
 3. Adjust the time range, severity and search controls for your investigation.
 4. Check the device match if messages appear in the network view but not under the device.
 
@@ -26,10 +27,10 @@ Graylog uses its own server, credentials and stored messages. A working LibreNMS
 
 ## Copy or save the entries
 
-In Graylog, or a device's Event log or Alert history, use the CSV export control and choose to copy or save the results.
+In the network **Event log** or **Alert log**, in **Graylog**, or in a device's **Event log** or **Alert history**, open the export menu (the share icon) and choose **Copy as CSV** or **Save as CSV…**.
 
 - Graylog exports the current page of messages.
-- Device Event log and Alert history export loaded entries.
+- Event logs and alert logs export the loaded entries.
 - The current search and row sort order apply to these exports.
 
 An export is not a full archive of the server's logs. Check that the entries and period you need are loaded before sharing the file.

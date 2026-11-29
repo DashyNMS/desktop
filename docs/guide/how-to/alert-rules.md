@@ -6,12 +6,12 @@ Alert rules belong to LibreNMS and affect everyone using the server. Use local [
 
 ## Review an existing rule
 
-1. Open **Rules** and search by name, severity, notes or target.
-2. Read the rule's condition, target and template in the list.
+1. Open **Rules** under **Alerts** in the sidebar and search by name, severity, notes or target.
+2. Read the rule's condition, target and template in the list. Use the export button on the toolbar to copy or save the visible rules as CSV.
 3. Choose **Edit this rule** to inspect its full definition.
 4. Check which devices, groups or locations it covers before changing it.
 
-Your LibreNMS permissions determine which create, edit and delete actions are available.
+Your LibreNMS permissions determine which create, edit and delete actions are available. To edit alert templates or see which rules use a template, open **Templates** under **Alerts** in the sidebar.
 
 ## Create or adapt a rule
 
@@ -19,10 +19,13 @@ Your LibreNMS permissions determine which create, edit and delete actions are av
 2. Give it a name that describes the fault an operator should investigate.
 3. Build its conditions. **AND** requires the conditions in a group to match together; **OR** allows alternatives.
 4. Check the target selection so the rule covers the intended equipment.
-5. Review the severity and template, then choose **Save**.
-6. Reopen the rule and check the saved definition. Review its alerts after LibreNMS has evaluated it.
+5. On LibreNMS 26.10 and later, review **Notify per entity** and **Max entities** if you want separate alerts for each matching port, sensor or core.
+6. Review the severity and template, then choose **Save**.
+7. Reopen the rule and check the saved definition. Review its alerts after LibreNMS has evaluated it.
 
 Importing conditions from another rule replaces the condition tree. Review the imported conditions alongside the target and other settings before saving.
+
+If a rule tests columns that LibreNMS 26.10 or 26.11 has removed, DashyNMS flags it with a **Review** badge and lists the affected columns in the editor. DashyNMS never rewrites a rule's conditions or custom SQL for you.
 
 If the editor cannot read stored conditions, it shows them as stored and preserves them. Use LibreNMS's web interface for that rule, or deliberately replace its conditions through the import option.
 

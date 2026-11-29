@@ -12,7 +12,7 @@ Use Alerts to work out what needs attention and leave a note for the next person
 4. Include acknowledged alerts if you are following up work already claimed.
 5. Select an alert to read its details.
 
-The filter button also lets you narrow the list by device group. Clear search and filters if an expected alert is missing.
+The filter button also lets you narrow the list by device group. Clear search and filters if an expected alert is missing. Counts and lists only cover devices your LibreNMS account can see, so an empty list on a restricted account does not guarantee the whole network is clear.
 
 ## Work out why it fired
 
@@ -22,18 +22,18 @@ The filter button also lets you narrow the list by device group. Clear search an
 4. Choose **Open device** to compare ports, sensors, graphs and logs.
 5. Choose **Open procedure** if the rule supplies a procedure link.
 
-An alert can contain several faults. Expand it to inspect those faults before taking action. If LibreNMS cannot act on one fault without changing the whole group, DashyNMS refuses that individual action and explains why.
+An alert can contain several faults, such as a rule firing on several sensors or cores of one device. Expand the row with its chevron to inspect each fault before taking action. You can acknowledge or return a single fault to active when the rule notifies per entity. If LibreNMS cannot act on one fault without changing the whole group, DashyNMS refuses that individual action and explains why.
 
 ## Acknowledge with a note
 
 1. Select the alert.
 2. Enter a note, such as `Investigating uplink errors; next check at 14:30`.
-3. Choose **Acknowledge**.
+3. Choose **Acknowledge** (or press **Ctrl+A**).
 4. Check the resulting state or action message before moving on.
 
 Use **Return to active** if the alert needs attention again. An **Undo** action appears for supported acknowledgement changes. If the controls are unavailable, check your LibreNMS account's permissions.
 
-For several alerts, select the intended rows before acknowledging them. Review any bulk-action confirmation so you do not claim unrelated work.
+For several alerts, select the intended rows before acknowledging them. Review any bulk-action confirmation so you do not claim unrelated work. Press **F5** to refresh the list or **Ctrl+L** to clear active filters.
 
 ## Export a handover list
 
