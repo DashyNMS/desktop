@@ -1,12 +1,12 @@
 # DashyNMS user guide
 
-<img src="https://dashynms.pckp.net/assets/img/favicon.svg" alt="DashyNMS" width="80" height="80">
+<img src="https://dashynms.net/assets/img/favicon.svg" alt="DashyNMS" width="80" height="80">
 
 **Your LibreNMS network, right on your desktop.**
 
 Find an alert, check a device, follow its traffic and keep the information you need on your dashboard. This guide walks you through the jobs you do in DashyNMS.
 
-[Website](https://dashynms.pckp.net/desktop/) · [Downloads](https://github.com/DashyNMS/desktop/releases) · [Report a problem](https://github.com/DashyNMS/desktop/issues)
+[Website](https://dashynms.net/desktop/) · [Downloads](https://github.com/DashyNMS/desktop/releases) · [Report a problem](https://github.com/DashyNMS/desktop/issues)
 
 ![DashyNMS dashboard with alerts, device status, pinned sensors and traffic](../screenshots/dashboard.png)
 

@@ -2,7 +2,7 @@
 
 DashyNMS does not require a DashyNMS account. Error reports and usage/performance sharing are optional and off until you explicitly allow them.
 
-This document describes DashyNMS 2.0 on Windows, macOS and Linux, and is the source for the [website privacy page](https://dashynms.pckp.net/desktop/privacy/), which says the same in shorter form. Version 1.x shares no error reports or usage measurements.
+This document describes DashyNMS 2.0 on Windows, macOS and Linux, and is the source for the [website privacy page](https://dashynms.net/desktop/privacy/), which says the same in shorter form. Version 1.x shares no error reports or usage measurements.
 
 ## Who it talks to
 

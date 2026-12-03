@@ -40,7 +40,7 @@ AppVersion={#AppVersion}
 AppVerName={#AppName}
 AppPublisher={#AppPublisher}
 ; Shown in Settings > Apps for DashyNMS (#64).
-AppPublisherURL=https://dashynms.pckp.net/
+AppPublisherURL=https://dashynms.net/
 AppSupportURL=https://github.com/DashyNMS/desktop/issues
 AppUpdatesURL=https://github.com/DashyNMS/desktop/releases
 VersionInfoVersion={#NumericVersion}
