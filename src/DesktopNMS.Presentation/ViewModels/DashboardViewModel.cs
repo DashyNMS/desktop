@@ -208,6 +208,9 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
     /// <summary>Raised with a just-added widget, so the view can scroll it into sight.</summary>
     public event EventHandler<DashboardWidgetViewModel>? WidgetAdded;
 
+    /// <summary>Raised whenever persisted widget positions or spans change (e.g. More › Size, Tidy up, Undo), so the view recomputes its responsive column width (#673).</summary>
+    public event EventHandler? LayoutUpdated;
+
     /// <summary>
     /// "Edit dashboard" (#274): the one edit mode - the edit bar, ⠿ to drag,
     /// corners to resize, the "+" space. Cancel puts the dashboard back as it
@@ -819,6 +822,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
         OnPropertyChanged(nameof(AddSpaceLeft));
         OnPropertyChanged(nameof(AddSpaceTop));
         TidyUpCommand.RaiseCanExecuteChanged();
+        LayoutUpdated?.Invoke(this, EventArgs.Empty);
 
         // A brand new widget has nothing to show yet (SyncFrom only re-applies
         // a widget's own last-seen fleet). Seed it from the last real fetch
@@ -875,7 +879,9 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
 
         foreach (var model in models)
         {
-            if (hasCollidingAlertTitles && string.Equals(model.Title, "Alerts", StringComparison.OrdinalIgnoreCase))
+            if (hasCollidingAlertTitles
+                && (model.WidgetType == DashboardWidgetTypes.Alerts || model.WidgetType == DashboardWidgetTypes.AlertsGauge)
+                && string.Equals(model.Title, "Alerts", StringComparison.OrdinalIgnoreCase))
             {
                 model.Title = model.WidgetType == DashboardWidgetTypes.AlertsGauge ? "Alert totals" : "Active alerts";
             }

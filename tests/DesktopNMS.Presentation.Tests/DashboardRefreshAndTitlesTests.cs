@@ -42,6 +42,7 @@ public sealed class DashboardRefreshAndTitlesTests
         {
             new() { WidgetType = DashboardWidgetTypes.Alerts, Title = "Alerts", Column = 0, Row = 0, ColumnSpan = 16, RowSpan = 8 },
             new() { WidgetType = DashboardWidgetTypes.AlertsGauge, Title = "Alerts", Column = 16, Row = 0, ColumnSpan = 12, RowSpan = 8 },
+            new() { WidgetType = DashboardWidgetTypes.Sensors, Title = "Alerts", Column = 28, Row = 0, ColumnSpan = 12, RowSpan = 8 },
         };
         var settings = new AppSettings { PollIntervalSeconds = 15, DashboardWidgets = widgets };
         var store = Proxy<ISettingsStore>((method, _) => method.Name == "get_Current" ? settings : null);
@@ -66,10 +67,9 @@ public sealed class DashboardRefreshAndTitlesTests
         using var sensorMonitor = new SensorMonitor(client, session, store, cache, alertMonitor, activity, NullLogger<SensorMonitor>.Instance);
         using var vm = new DashboardViewModel(sensorMonitor, session, store, cache, windows, layout, alertMonitor, deviceMonitor, client, fleetPorts, graylog, unimus, NullLogger<DashboardViewModel>.Instance);
 
-        var titles = vm.Widgets.Select(w => w.Title).ToList();
-        Assert.Contains("Active alerts", titles);
-        Assert.Contains("Alert totals", titles);
-        Assert.Equal(titles.Count, titles.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal("Active alerts", vm.Widgets.Single(w => w.WidgetType == DashboardWidgetTypes.Alerts).Title);
+        Assert.Equal("Alert totals", vm.Widgets.Single(w => w.WidgetType == DashboardWidgetTypes.AlertsGauge).Title);
+        Assert.Equal("Alerts", vm.Widgets.Single(w => w.WidgetType == DashboardWidgetTypes.Sensors).Title);
         Assert.Equal("Not yet updated · refreshes every 15 s", vm.FreshnessText);
     }
 

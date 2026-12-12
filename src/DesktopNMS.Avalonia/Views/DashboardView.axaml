@@ -757,15 +757,15 @@
              stream and range; the Spotlight (#552); the search toggle; the count. -->
         <DataTemplate DataType="vm:LogFeedHeader">
             <StackPanel Orientation="Horizontal" Spacing="4">
-                <ComboBox Classes="compact" MinWidth="96" MaxWidth="150" ToolTip.Tip="Only this type of event"
+                <ComboBox Classes="compact" MinWidth="68" MaxWidth="150" ToolTip.Tip="Only this type of event"
                           AutomationProperties.Name="Event type filter"
                           ItemsSource="{ReflectionBinding Widget.TypeChoices}" SelectedItem="{ReflectionBinding Widget.SelectedType}"
                           DisplayMemberBinding="{ReflectionBinding Label}" IsVisible="{Binding Widget.OffersTypeFilter}" />
-                <ComboBox Classes="compact" MinWidth="96" MaxWidth="150" ToolTip.Tip="Graylog stream"
+                <ComboBox Classes="compact" MinWidth="64" MaxWidth="150" ToolTip.Tip="Graylog stream"
                           AutomationProperties.Name="Graylog stream"
                           ItemsSource="{ReflectionBinding Widget.StreamChoices}" SelectedItem="{ReflectionBinding Widget.SelectedStream}"
                           DisplayMemberBinding="{ReflectionBinding Label}" IsVisible="{Binding Widget.OffersStream}" />
-                <ComboBox Classes="compact" MinWidth="72" ToolTip.Tip="How far back"
+                <ComboBox Classes="compact" MinWidth="54" ToolTip.Tip="How far back"
                           AutomationProperties.Name="Time range"
                           ItemsSource="{ReflectionBinding Widget.Ranges}" SelectedItem="{ReflectionBinding Widget.SelectedRange}"
                           DisplayMemberBinding="{ReflectionBinding Label}" IsVisible="{Binding Widget.OffersStream}" />
@@ -777,7 +777,7 @@
                               AutomationProperties.Name="Search log entries">
                     <fi:SymbolIcon Symbol="Search" />
                 </ToggleButton>
-                <ComboBox Classes="compact" MinWidth="56" ItemsSource="{Binding CountChoices}" SelectedItem="{Binding Widget.SelectedCount}"
+                <ComboBox Classes="compact" MinWidth="46" ItemsSource="{Binding CountChoices}" SelectedItem="{Binding Widget.SelectedCount}"
                           ToolTip.Tip="How many to show" AutomationProperties.Name="Number of entries to show" />
             </StackPanel>
         </DataTemplate>

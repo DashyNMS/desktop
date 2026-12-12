@@ -53,6 +53,7 @@ public partial class DashboardView : UserControl
     private DashboardWidgetViewModel? _movingWidget;
     private DashboardWidgetViewModel? _resizingWidget;
     private Point _gestureStart;
+    private double _gestureCellWidth = DashboardWidget.CellSize;
     private int _originColumn;
     private int _originRow;
     private int _originColumnSpan;
@@ -87,6 +88,7 @@ public partial class DashboardView : UserControl
         {
             _viewModel.Widgets.CollectionChanged -= OnWidgetsChanged;
             _viewModel.WidgetAdded -= OnWidgetAdded;
+            _viewModel.LayoutUpdated -= OnLayoutUpdated;
         }
 
         _viewModel = ViewModel;
@@ -94,10 +96,13 @@ public partial class DashboardView : UserControl
         {
             _viewModel.Widgets.CollectionChanged += OnWidgetsChanged;
             _viewModel.WidgetAdded += OnWidgetAdded;
+            _viewModel.LayoutUpdated += OnLayoutUpdated;
         }
 
         UpdateCanvasExtent();
     }
+
+    private void OnLayoutUpdated(object? sender, EventArgs e) => UpdateCanvasExtent();
 
     /// <summary>Places each widget on the canvas at its cell, scaling columns with <see cref="CellWidth"/>.</summary>
     private void OnContainerPrepared(object? sender, ContainerPreparedEventArgs e)
@@ -180,6 +185,7 @@ public partial class DashboardView : UserControl
         {
             _movingWidget = widget;
             _gestureStart = e.GetPosition(this);
+            _gestureCellWidth = CellWidth > 0 ? CellWidth : DashboardWidget.CellSize;
             _originColumn = widget.Column;
             _originRow = widget.Row;
             e.Pointer.Capture(handle);
@@ -221,6 +227,7 @@ public partial class DashboardView : UserControl
         {
             _resizingWidget = widget;
             _gestureStart = e.GetPosition(this);
+            _gestureCellWidth = CellWidth > 0 ? CellWidth : DashboardWidget.CellSize;
             _originColumnSpan = widget.ColumnSpan;
             _originRowSpan = widget.RowSpan;
             e.Pointer.Capture(handle);
@@ -259,7 +266,7 @@ public partial class DashboardView : UserControl
     private (int Columns, int Rows) CellsMoved(PointerEventArgs e)
     {
         var current = e.GetPosition(this);
-        var cellWidth = CellWidth > 0 ? CellWidth : DashboardWidget.CellSize;
+        var cellWidth = _gestureCellWidth > 0 ? _gestureCellWidth : DashboardWidget.CellSize;
         return ((int)Math.Round((current.X - _gestureStart.X) / cellWidth),
                 (int)Math.Round((current.Y - _gestureStart.Y) / DashboardWidget.CellSize));
     }
@@ -267,8 +274,8 @@ public partial class DashboardView : UserControl
     private void AfterGestureStep(DashboardWidgetViewModel widget)
     {
         ViewModel?.Reflow(widget);
-        ShowGuides(widget);
         UpdateCanvasExtent();
+        ShowGuides(widget);
     }
 
     private void EndGesture()
