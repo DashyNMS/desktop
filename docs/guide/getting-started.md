@@ -44,7 +44,7 @@ Not ready to connect to a real server? Choose **Try the demo** on the sign-in wi
 
 ## What happens next
 
-DashyNMS opens on your dashboard. Use the sidebar on the left to move between pages (choose the menu icon at the top to show or hide page labels):
+DashyNMS opens on your dashboard. Use the sidebar on the left to move between pages. When the DashyNMS window is at least 1280 pixels wide, the sidebar starts expanded with page labels and active sub-pages visible; choose **Collapse** at the top to fold it to icons (your choice is remembered), where sub-pages open on hover or with the **Right** arrow key. The status bar at the bottom shows when the current page was last updated and carries the **Refresh now** button (or press **F5**):
 
 - **Dashboard** shows your chosen widgets, or a welcome card with a starter layout on your first run.
 - **Devices** lists every device on your network, with **Groups** and **Locations** under it. Open a device to see its ports, sensors, graphs and event log.

@@ -28,6 +28,15 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = viewModel;
         WindowPlacementMemory.Attach(this, settings);
+        ClampInitialSizeToWorkArea(settings);
+        ApplyInitialNavState(viewModel);
+        Opened += (_, _) =>
+        {
+            ClampInitialSizeToWorkArea(settings);
+            ApplyInitialNavState(viewModel);
+        };
+        viewModel.PropertyChanged += OnViewModelPropertyChanged;
+        Closed += (_, _) => viewModel.PropertyChanged -= OnViewModelPropertyChanged;
 
         TitleBarFit.Attach(this, TitleBarContent, left: 19);
 
@@ -72,7 +81,22 @@ public partial class MainWindow : Window
                 if (_viewModel is { IsNavExpanded: false } && !flyout.IsOpen)
                 {
                     HideSectionFlyouts();
+                    flyout.ShowMode = FlyoutShowMode.TransientWithDismissOnPointerMoveAway;
                     FlyoutBase.ShowAttachedFlyout(section);
+                }
+            };
+            section.KeyDown += (_, e) =>
+            {
+                if (_viewModel is not { IsNavExpanded: false })
+                {
+                    return;
+                }
+
+                if (e.Key is Avalonia.Input.Key.Right or Avalonia.Input.Key.Apps
+                    || (e.Key == Avalonia.Input.Key.F10 && e.KeyModifiers == Avalonia.Input.KeyModifiers.Shift))
+                {
+                    OpenFlyoutForKeyboard(section, flyout);
+                    e.Handled = true;
                 }
             };
             section.Click += (_, _) => HideSectionFlyouts();
@@ -84,6 +108,7 @@ public partial class MainWindow : Window
             if (flyout.Content is Control content)
             {
                 content.AddHandler(Button.ClickEvent, (_, _) => Dispatcher.UIThread.Post(flyout.Hide), RoutingStrategies.Bubble);
+                content.AddHandler(KeyDownEvent, (_, e) => OnFlyoutKeyDown(section, flyout, content, e), RoutingStrategies.Tunnel);
             }
         }
     }
@@ -130,6 +155,94 @@ public partial class MainWindow : Window
         if (focus is not null)
         {
             focus();
+            e.Handled = true;
+        }
+    }
+
+    private void ClampInitialSizeToWorkArea(ISettingsStore settings)
+    {
+        if (WindowState == WindowState.Maximized || settings.Current.WindowPlacements.ContainsKey(nameof(MainWindow)))
+        {
+            return;
+        }
+
+        var screen = Screens.ScreenFromWindow(this) ?? Screens.Primary;
+        if (screen is null || screen.Scaling <= 0)
+        {
+            return;
+        }
+
+        var maxW = Math.Max(MinWidth, screen.WorkingArea.Width / screen.Scaling);
+        var maxH = Math.Max(MinHeight, screen.WorkingArea.Height / screen.Scaling);
+        if (Width > maxW)
+        {
+            Width = maxW;
+        }
+
+        if (Height > maxH)
+        {
+            Height = maxH;
+        }
+    }
+
+    private void ApplyInitialNavState(MainViewModel viewModel)
+    {
+        var effectiveWidth = WindowState == WindowState.Maximized
+            ? Math.Max(Bounds.Width > 0 ? Bounds.Width : Width, NavRailPreference.DefaultExpandedMinWidth)
+            : (Bounds.Width > 0 ? Bounds.Width : Width);
+        viewModel.ApplyInitialNavState(effectiveWidth);
+    }
+
+    private void OnViewModelPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.IsNavExpanded) && _viewModel is { IsNavExpanded: true })
+        {
+            HideSectionFlyouts();
+        }
+    }
+
+    private void OpenFlyoutForKeyboard(Button section, Flyout flyout)
+    {
+        HideSectionFlyouts();
+        flyout.ShowMode = FlyoutShowMode.Standard;
+        FlyoutBase.ShowAttachedFlyout(section);
+
+        if (flyout.Content is Control content)
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                var first = content.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.IsEffectivelyVisible && b.IsEffectivelyEnabled);
+                first?.Focus();
+            }, DispatcherPriority.Input);
+        }
+    }
+
+    private static void OnFlyoutKeyDown(Button section, Flyout flyout, Control content, Avalonia.Input.KeyEventArgs e)
+    {
+        if (e.Key is Avalonia.Input.Key.Escape or Avalonia.Input.Key.Left)
+        {
+            flyout.Hide();
+            section.Focus();
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key is Avalonia.Input.Key.Down or Avalonia.Input.Key.Up)
+        {
+            var buttons = content.GetVisualDescendants().OfType<Button>()
+                .Where(b => b.IsEffectivelyVisible && b.IsEffectivelyEnabled)
+                .ToList();
+            if (buttons.Count == 0)
+            {
+                return;
+            }
+
+            var currentIndex = buttons.FindIndex(b => b.IsFocused);
+            var delta = e.Key == Avalonia.Input.Key.Down ? 1 : -1;
+            var nextIndex = currentIndex < 0
+                ? (delta > 0 ? 0 : buttons.Count - 1)
+                : (currentIndex + delta + buttons.Count) % buttons.Count;
+            buttons[nextIndex].Focus();
             e.Handled = true;
         }
     }

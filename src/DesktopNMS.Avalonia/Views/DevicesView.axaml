@@ -13,7 +13,7 @@
          popover with active-count badge, Recent popover, Columns chooser,
          table with fixed columns and flexible Device column, and a detail
          pane with one primary action, one secondary action and a More menu. -->
-    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+    <Grid RowDefinitions="Auto,Auto,Auto,*">
 
         <!-- ======================== Page header ======================== -->
         <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10">
@@ -479,23 +479,5 @@
                 </Grid>
             </Border>
         </Grid>
-
-        <!-- ======================== Status bar ======================== -->
-        <Border Grid.Row="4" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,8">
-            <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding IsBusy}">
-                        <!-- The logo's heartbeat while it refreshes (#228). -->
-                        <views:HeartbeatLogo Width="14" Height="14" IsBeating="{Binding IsBusy}" VerticalAlignment="Center" />
-                        <TextBlock Text="Refreshing" Classes="subtle" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <TextBlock Text="{Binding ShownSummaryText}" Classes="subtle" VerticalAlignment="Center" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14">
-                    <TextBlock Text="{Binding LastUpdatedText, StringFormat='Updated {0}'}" Classes="subtle" />
-                    <TextBlock Text="{Binding NextRefreshText, StringFormat='Next refresh in {0}'}" Classes="subtle" />
-                </StackPanel>
-            </Grid>
-        </Border>
     </Grid>
 </UserControl>
