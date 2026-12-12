@@ -17,7 +17,7 @@ namespace DesktopNMS.ViewModels;
 /// for locations, so a device is only ever tied to one via its own free-text
 /// Location field (see the Edit Device screen).
 /// </summary>
-public sealed class LocationEditorViewModel : ObservableObject
+public sealed class LocationEditorViewModel : ObservableObject, IUnsavedChanges
 {
     private readonly ILibreNmsClient _client;
     private readonly ILogger<LocationEditorViewModel> _logger;
@@ -32,12 +32,16 @@ public sealed class LocationEditorViewModel : ObservableObject
     private bool _isBusy;
     private string? _errorMessage;
 
+    /// <summary>What the fields held when the dialog opened, for <see cref="HasUnsavedChanges"/>.</summary>
+    private string _openedWith;
+
     public LocationEditorViewModel(ILibreNmsClient client, ILogger<LocationEditorViewModel> logger)
     {
         _client = client;
         _logger = logger;
 
         SaveCommand = new AsyncRelayCommand(SaveAsync, CanSave);
+        _openedWith = Snapshot();
     }
 
     /// <summary>Switches this dialog into edit mode for an existing location - called by <see cref="Services.WindowService.ShowEditLocationDialog"/> right after resolving this view model from DI and before the dialog is shown.</summary>
@@ -48,7 +52,14 @@ public sealed class LocationEditorViewModel : ObservableObject
         Latitude = location.Latitude?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
         Longitude = location.Longitude?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
         FixedCoordinates = location.FixedCoordinates;
+        _openedWith = Snapshot();
     }
+
+    public bool HasUnsavedChanges => Snapshot() != _openedWith;
+
+    public string UnsavedChangesSubject => Name;
+
+    private string Snapshot() => Confirmations.Snapshot(Name, Latitude, Longitude, FixedCoordinates);
 
     public bool IsEditMode => _originalId is not null;
 

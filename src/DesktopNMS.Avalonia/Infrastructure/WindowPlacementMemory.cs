@@ -16,6 +16,9 @@ public static class WindowPlacementMemory
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(settings);
 
+        // Class styles (Window.dialog, #670) decide CanResize and CanMaximize,
+        // and they haven't been applied yet for a window that isn't showing.
+        window.ApplyStyling();
         if (!window.CanResize)
         {
             return;
@@ -33,7 +36,9 @@ public static class WindowPlacementMemory
                 window.Position = position;
             }
 
-            if (placement.Maximised)
+            // A dialog that can't maximise never reopens full-screen, whatever
+            // an older version remembered for it.
+            if (placement.Maximised && window.CanMaximize)
             {
                 window.WindowState = WindowState.Maximized;
             }

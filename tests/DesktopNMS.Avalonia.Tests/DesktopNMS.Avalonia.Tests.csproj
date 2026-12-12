@@ -47,5 +47,32 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/EditSection.axaml" Link="Views/DeviceDetail/EditSection.axaml" />
     <AvaloniaResource Include="../../src/DesktopNMS.Avalonia/Assets/app.ico" Link="Assets/app.ico" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Services/IntelligenceChatPdfWriter.cs" Link="Services/IntelligenceChatPdfWriter.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/UnsavedChangesGuard.cs" Link="Infrastructure/UnsavedChangesGuard.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/AddDeviceWindow.axaml.cs" Link="Views/AddDeviceWindow.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/AddDeviceWindow.axaml" Link="Views/AddDeviceWindow.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/AddDevicesToGroupWindow.axaml.cs" Link="Views/AddDevicesToGroupWindow.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/AddDevicesToGroupWindow.axaml" Link="Views/AddDevicesToGroupWindow.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/AlertFiltersWindow.axaml.cs" Link="Views/AlertFiltersWindow.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/AlertFiltersWindow.axaml" Link="Views/AlertFiltersWindow.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/AlertTemplateEditorWindow.axaml.cs" Link="Views/AlertTemplateEditorWindow.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/AlertTemplateEditorWindow.axaml" Link="Views/AlertTemplateEditorWindow.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceFiltersWindow.axaml.cs" Link="Views/DeviceFiltersWindow.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceFiltersWindow.axaml" Link="Views/DeviceFiltersWindow.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceGroupEditorWindow.axaml.cs" Link="Views/DeviceGroupEditorWindow.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceGroupEditorWindow.axaml" Link="Views/DeviceGroupEditorWindow.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/LocationEditorWindow.axaml.cs" Link="Views/LocationEditorWindow.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/LocationEditorWindow.axaml" Link="Views/LocationEditorWindow.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/NeighbourViewEditorWindow.axaml.cs" Link="Views/NeighbourViewEditorWindow.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/NeighbourViewEditorWindow.axaml" Link="Views/NeighbourViewEditorWindow.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/NetworkSearchFiltersWindow.axaml.cs" Link="Views/NetworkSearchFiltersWindow.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/NetworkSearchFiltersWindow.axaml" Link="Views/NetworkSearchFiltersWindow.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/LicencesWindow.axaml.cs" Link="Views/LicencesWindow.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/LicencesWindow.axaml" Link="Views/LicencesWindow.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/FilterFacetSection.axaml.cs" Link="Views/FilterFacetSection.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/FilterFacetSection.axaml" Link="Views/FilterFacetSection.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceFilterFacetSection.axaml.cs" Link="Views/DeviceFilterFacetSection.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceFilterFacetSection.axaml" Link="Views/DeviceFilterFacetSection.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/EmptyState.axaml.cs" Link="Views/EmptyState.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/EmptyState.axaml" Link="Views/EmptyState.axaml" />
   </ItemGroup>
 </Project>

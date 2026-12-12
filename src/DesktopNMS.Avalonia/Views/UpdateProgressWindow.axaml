@@ -1,12 +1,11 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         x:Class="DesktopNMS.Views.UpdateProgressWindow"
-        Title="Updating DashyNMS" Width="440" SizeToContent="Height"
-        CanResize="False" ShowInTaskbar="False" ShowActivated="False"
-        WindowStartupLocation="CenterScreen"
+        Title="Updating DashyNMS" Classes="dialog sm" SizeToContent="Height"
+        ShowActivated="False" WindowStartupLocation="CenterScreen"
         Background="{DynamicResource BackgroundBrush}">
-    <StackPanel Margin="28" Spacing="18">
-        <TextBlock Text="Updating DashyNMS" FontSize="22" FontWeight="SemiBold" />
+    <StackPanel Margin="24" Spacing="18">
+        <TextBlock Text="Updating DashyNMS" Classes="heading" />
         <TextBlock Name="StageText" Text="Preparing the update…" TextWrapping="Wrap" />
         <ProgressBar IsIndeterminate="True" Height="6" AutomationProperties.Name="Update progress" />
         <TextBlock Text="DashyNMS will close briefly and reopen when installation is complete."

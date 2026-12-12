@@ -5,10 +5,9 @@
         x:Class="DesktopNMS.Views.WidgetPickerWindow"
         x:DataType="vm:WidgetPickerViewModel"
         Title="Add widgets"
-        Width="720" Height="520" MinWidth="560" MinHeight="380"
-        ShowInTaskbar="False"
-        Icon="/Assets/app.ico"
-        WindowStartupLocation="CenterOwner">
+        Classes="dialog lg resizable"
+        Height="560" MinWidth="560" MinHeight="380"
+        Icon="/Assets/app.ico">
 
     <!-- The Dashboard's "Add widget" picker (#204, from the WPF app's
          WidgetPickerWindow): categories down the side, a card per widget.
@@ -110,12 +109,16 @@
         </Style>
     </Window.Styles>
 
-    <Grid RowDefinitions="Auto,*,Auto">
-        <TextBox Name="SearchBox" Grid.Row="0" Margin="16,16,16,12" Classes="search"
-                 PlaceholderText="Search widgets"
+    <Grid RowDefinitions="Auto,Auto,*,Auto">
+        <Border Grid.Row="0" Classes="dialogHeader">
+            <TextBlock Text="Add widgets" Classes="heading" />
+        </Border>
+
+        <TextBox Name="SearchBox" Grid.Row="1" Margin="16,16,16,12" Classes="search"
+                 PlaceholderText="Search widgets" AutomationProperties.Name="Search widgets"
                  Text="{Binding SearchText}" />
 
-        <Grid Grid.Row="1" ColumnDefinitions="170,*">
+        <Grid Grid.Row="2" ColumnDefinitions="170,*">
             <ListBox Name="CategoryList" Grid.Column="0" Margin="12,0,8,0" Background="Transparent"
                      ItemsSource="{Binding Categories}" SelectedItem="{Binding SelectedCategory}"
                      ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -227,7 +230,7 @@
             </Panel>
         </Grid>
 
-        <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,12">
+        <Border Grid.Row="3" Classes="dialogFooter">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
                     <Button Content="Cancel" IsCancel="True" Click="OnCancel" />

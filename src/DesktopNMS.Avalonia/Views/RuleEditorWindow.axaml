@@ -7,10 +7,9 @@
         x:Class="DesktopNMS.Views.RuleEditorWindow"
         x:DataType="vm:RuleEditorViewModel"
         Title="{Binding Title}"
-        Width="760" Height="820" MinWidth="640" MinHeight="540"
-        ShowInTaskbar="False"
-        Icon="/Assets/app.ico"
-        WindowStartupLocation="CenterOwner">
+        Classes="dialog lg resizable"
+        Height="820" MinWidth="640" MinHeight="540"
+        Icon="/Assets/app.ico">
 
     <!-- Add, edit or duplicate an alert rule (#250, from the WPF app's editor):
          LibreNMS's rule builder - a tree of AND/OR groups of conditions,
@@ -78,7 +77,7 @@
                         <DataTemplate x:DataType="alerting:AlertConditionField">
                             <StackPanel>
                                 <TextBlock Text="{Binding Field}" />
-                                <TextBlock Text="{Binding Label}" Classes="subtle" FontSize="11" />
+                                <TextBlock Text="{Binding Label}" Classes="subtle" FontSize="12" />
                             </StackPanel>
                         </DataTemplate>
                     </AutoCompleteBox.ItemTemplate>
@@ -131,26 +130,28 @@
         </DataTemplate>
     </Window.DataTemplates>
 
-    <Grid Margin="24" RowDefinitions="Auto,*,Auto">
+    <Grid RowDefinitions="Auto,*,Auto,Auto">
 
         <!-- ================= Title, and Main / Advanced ================= -->
-        <Grid Grid.Row="0" Margin="0,0,0,14" ColumnDefinitions="*,Auto">
-            <TextBlock Text="{Binding Title}" Classes="heading" VerticalAlignment="Center" />
-            <Border Grid.Column="1" Classes="navTabTrack" VerticalAlignment="Center">
-                <StackPanel Orientation="Horizontal">
-                    <Button Classes="segment" Classes.selected="{Binding IsMainTabSelected}" Content="Main" Command="{Binding SelectMainTabCommand}" />
-                    <Button Classes="segment" Classes.selected="{Binding IsAdvancedTabSelected}" Content="Advanced" Command="{Binding SelectAdvancedTabCommand}" />
-                </StackPanel>
-            </Border>
-        </Grid>
+        <Border Grid.Row="0" Classes="dialogHeader">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding Title}" Classes="heading" VerticalAlignment="Center" />
+                <Border Grid.Column="1" Classes="navTabTrack" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <Button Classes="segment" Classes.selected="{Binding IsMainTabSelected}" Content="Main" Command="{Binding SelectMainTabCommand}" />
+                        <Button Classes="segment" Classes.selected="{Binding IsAdvancedTabSelected}" Content="Advanced" Command="{Binding SelectAdvancedTabCommand}" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <Panel Margin="0,0,10,0">
+            <Panel Margin="24,18,34,18">
 
                 <!-- ================= Main ================= -->
                 <StackPanel IsVisible="{Binding IsMainTabSelected}">
                     <TextBlock Text="RULE NAME" Classes="section" Margin="0,0,0,6" />
-                    <TextBox Name="NameBox" Text="{Binding Name}" Margin="0,0,0,14" />
+                    <TextBox Name="NameBox" Text="{Binding Name}" AutomationProperties.Name="Rule name" Margin="0,0,0,14" />
 
                     <Grid Margin="0,0,0,8" ColumnDefinitions="*,Auto">
                         <TextBlock Text="CONDITIONS" Classes="section" Margin="0" VerticalAlignment="Center" />
@@ -182,7 +183,7 @@
                                    Text="This rule's stored conditions couldn't be read, so they're shown as-is and will be saved back untouched. Use Import from… to replace them, or change them in LibreNMS's web UI." />
                         <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10" MaxHeight="120">
                             <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <TextBlock Text="{Binding RawConditionJson}" TextWrapping="Wrap" FontFamily="{DynamicResource MonoFont}" FontSize="11" />
+                                <TextBlock Text="{Binding RawConditionJson}" TextWrapping="Wrap" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
                             </ScrollViewer>
                         </Border>
                     </StackPanel>
@@ -233,7 +234,7 @@
                                         <CheckBox IsChecked="{Binding IsChecked}" Margin="0,2">
                                             <StackPanel Orientation="Horizontal">
                                                 <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="3" Padding="5,1" Margin="0,0,8,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Kind}" FontSize="10" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    <TextBlock Text="{Binding Kind}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                                                 </Border>
                                                 <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
                                             </StackPanel>
@@ -265,15 +266,19 @@
             </Panel>
         </ScrollViewer>
 
-        <StackPanel Grid.Row="2">
-            <Border Classes="errorNotice" Margin="0,14,0,0" IsVisible="{Binding HasError}">
-                <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
-            </Border>
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
-                <TextBlock Text="Saving…" Classes="subtle" VerticalAlignment="Center" Margin="0,0,4,0" IsVisible="{Binding IsBusy}" />
-                <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
-                <Button Content="Save" Command="{Binding SaveCommand}" Classes="primary" IsDefault="True" views:PermissionGate.Requires="{Binding SavePermission}" />
-            </StackPanel>
-        </StackPanel>
+        <!-- Outside the scroller, so a save error is never scrolled out of sight. -->
+        <Border Grid.Row="2" Classes="errorNotice" Margin="24,0,24,14" IsVisible="{Binding HasError}">
+            <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+        </Border>
+
+        <Border Grid.Row="3" Classes="dialogFooter">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Saving…" Classes="subtle" VerticalAlignment="Center" IsVisible="{Binding IsBusy}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
+                    <Button Content="Save" Command="{Binding SaveCommand}" Classes="primary" IsDefault="True" views:PermissionGate.Requires="{Binding SavePermission}" />
+                </StackPanel>
+            </Grid>
+        </Border>
     </Grid>
 </Window>

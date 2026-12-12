@@ -1,3 +1,7 @@
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+
 namespace DesktopNMS.Infrastructure;
 
 /// <summary>
@@ -21,4 +25,27 @@ public static class Confirmations
 
     /// <summary>The standard closing line for a destructive confirmation.</summary>
     public const string CannotBeUndone = "This can't be undone.";
+
+    /// <summary>
+    /// The consequence line for closing an editor with unsaved edits (#670): what
+    /// is lost, named when it has a name, so the prompt reads as more than a
+    /// generic "are you sure".
+    /// </summary>
+    public static string DiscardEditsMessage(string? subject)
+        => string.IsNullOrWhiteSpace(subject)
+            ? $"Your edits will be lost. {CannotBeUndone}"
+            : $"Your edits to \"{subject.Trim()}\" will be lost. {CannotBeUndone}";
+
+    /// <summary>
+    /// A stable text form of an editor's fields, for <see cref="ViewModels.IUnsavedChanges"/>
+    /// to compare with what it opened with. Unit separators keep "a" + "bc" apart from "ab" + "c".
+    /// </summary>
+    public static string Snapshot(params object?[] parts)
+        => string.Join('\u001f', parts.Select(p => p switch
+        {
+            null => string.Empty,
+            IEnumerable<int> ids => string.Join(',', ids.Order()),
+            IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
+            _ => p.ToString(),
+        }));
 }

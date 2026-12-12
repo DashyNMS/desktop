@@ -23,6 +23,8 @@ Your LibreNMS permissions determine which create, edit and delete actions are av
 6. Review the severity and template, then choose **Save**.
 7. Reopen the rule and check the saved definition. Review its alerts after LibreNMS has evaluated it.
 
+If you press Esc or choose **Cancel** with unsaved changes, DashyNMS asks before discarding them: **Keep editing** returns to the rule, **Discard changes** closes it. The template, device group, location and neighbourhood editors ask the same way.
+
 Importing conditions from another rule replaces the condition tree. Review the imported conditions alongside the target and other settings before saving.
 
 If a rule tests columns that LibreNMS 26.10 or 26.11 has removed, DashyNMS flags it with a **Review** badge and lists the affected columns in the editor. DashyNMS never rewrites a rule's conditions or custom SQL for you.

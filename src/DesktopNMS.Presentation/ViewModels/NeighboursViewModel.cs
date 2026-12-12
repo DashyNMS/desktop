@@ -534,7 +534,7 @@ public sealed class NeighboursViewModel : ObservableObject, IDisposable
     private void DeleteView(NeighbourViewDefinition? view)
     {
         if (view is null
-            || !_windows.Confirm("Delete neighbourhood", $"Delete the neighbourhood \"{view.Name}\"? {Confirmations.CannotBeUndone} Only the filter goes - nothing changes in LibreNMS.", "Delete", destructive: true))
+            || !_windows.Confirm("Delete neighbourhood", $"Delete the neighbourhood \"{view.Name}\"? {Confirmations.CannotBeUndone} Only the filter goes - nothing changes in LibreNMS.", "Delete neighbourhood", destructive: true))
         {
             return;
         }

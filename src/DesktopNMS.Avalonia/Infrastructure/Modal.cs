@@ -29,6 +29,7 @@ public static class Modal
         window.Closed += (_, _) => closed.Cancel();
 
         using var scrim = owner is { IsVisible: true } ? AttachScrim(owner) : null;
+        FitToScreen(window, owner);
 
         if (owner is { IsVisible: true })
         {
@@ -36,6 +37,10 @@ public static class Modal
         }
         else
         {
+            // With nothing to sit over - sign-in before the main window shows -
+            // a dialog is the app's only window, so it needs a taskbar entry
+            // and a way to minimise (#670).
+            ShowStandalone(window);
             window.WindowStartupLocation = WindowStartupLocation.CenterScreen;
             window.Show();
         }
@@ -49,6 +54,35 @@ public static class Modal
         {
             _open--;
         }
+    }
+
+    /// <summary>
+    /// Keeps a tall dialog - the rule editor, Bulk add - inside the screen it opens
+    /// on (#670), so its footer and Save button are never below the bottom edge
+    /// of a 1280 x 800 display. Its content scrolls instead.
+    /// </summary>
+    private static void FitToScreen(Window window, Window? owner)
+    {
+        var anchor = owner ?? window;
+        if ((anchor.Screens.ScreenFromWindow(anchor) ?? anchor.Screens.Primary) is not { } screen)
+        {
+            return;
+        }
+
+        // The working area includes the title bar and frame; MaxHeight doesn't.
+        const double margin = 64;
+        var available = (screen.WorkingArea.Height / screen.Scaling) - margin;
+        if (available > window.MinHeight && available < window.MaxHeight)
+        {
+            window.MaxHeight = available;
+        }
+    }
+
+    /// <summary>Lets a dialog shown with no owner behave as a top-level window: on the taskbar and minimisable.</summary>
+    internal static void ShowStandalone(Window window)
+    {
+        window.ShowInTaskbar = true;
+        window.CanMinimize = true;
     }
 
     /// <summary>
@@ -74,29 +108,38 @@ public static class Modal
             Name = "ModalScrim",
             Background = brush,
             IsHitTestVisible = true,
-            Width = layer.Bounds.Width,
-            Height = layer.Bounds.Height,
         };
 
-        void OnLayerPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+        // Sized to the owner's client area rather than the layer's bounds: over a
+        // dialog that sizes to its content, the layer can still report its first,
+        // smaller measure when a prompt opens on it (#670), leaving the scrim in a corner.
+        void Fit()
         {
-            if (e.Property == Visual.BoundsProperty)
+            scrim.Width = Math.Max(owner.ClientSize.Width, layer.Bounds.Width);
+            scrim.Height = Math.Max(owner.ClientSize.Height, layer.Bounds.Height);
+        }
+
+        void OnSizeChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+        {
+            if (e.Property == Visual.BoundsProperty || e.Property == TopLevel.ClientSizeProperty)
             {
-                scrim.Width = layer.Bounds.Width;
-                scrim.Height = layer.Bounds.Height;
+                Fit();
             }
         }
 
-        layer.PropertyChanged += OnLayerPropertyChanged;
+        Fit();
+        layer.PropertyChanged += OnSizeChanged;
+        owner.PropertyChanged += OnSizeChanged;
         layer.Children.Add(scrim);
 
-        return new ScrimHandle(layer, scrim, OnLayerPropertyChanged);
+        return new ScrimHandle(layer, owner, scrim, OnSizeChanged);
     }
 
     private sealed class ScrimHandle(
         OverlayLayer layer,
+        Window owner,
         Border scrim,
-        EventHandler<AvaloniaPropertyChangedEventArgs> onLayerPropertyChanged) : IDisposable
+        EventHandler<AvaloniaPropertyChangedEventArgs> onSizeChanged) : IDisposable
     {
         private bool _disposed;
 
@@ -108,7 +151,8 @@ public static class Modal
             }
 
             _disposed = true;
-            layer.PropertyChanged -= onLayerPropertyChanged;
+            layer.PropertyChanged -= onSizeChanged;
+            owner.PropertyChanged -= onSizeChanged;
             layer.Children.Remove(scrim);
         }
     }

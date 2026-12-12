@@ -38,7 +38,7 @@ public sealed class AlertSeverityOption
 /// shape as <see cref="LocationEditorViewModel"/> - create mode is the
 /// default; <see cref="Initialize"/> switches it into edit mode.
 /// </summary>
-public sealed class RuleEditorViewModel : ObservableObject
+public sealed class RuleEditorViewModel : ObservableObject, IUnsavedChanges
 {
     public const string DeviceKind = "Device";
     public const string GroupKind = "Group";
@@ -87,6 +87,12 @@ public sealed class RuleEditorViewModel : ObservableObject
     private IReadOnlyList<RemovedConditionField> _removedColumns = Array.Empty<RemovedConditionField>();
     private bool _reviewedRemovedColumns;
 
+    /// <summary>The rule's fields and conditions as the dialog opened with them, for <see cref="HasUnsavedChanges"/>.</summary>
+    private string _openedWith;
+
+    /// <summary>The matched devices, groups and locations once they've loaded - empty until then, as the picker is.</summary>
+    private string _openedWithTargets = string.Empty;
+
     public RuleEditorViewModel(ILibreNmsClient client, ILogger<RuleEditorViewModel> logger)
     {
         _client = client;
@@ -105,6 +111,7 @@ public sealed class RuleEditorViewModel : ObservableObject
         SelectAdvancedTabCommand = new RelayCommand(() => IsAdvancedTabSelected = true);
         SaveCommand = new AsyncRelayCommand(SaveAsync, () => !IsBusy && !string.IsNullOrWhiteSpace(Name));
 
+        _openedWith = Snapshot();
         _ = LoadPickerDataAsync();
     }
 
@@ -144,6 +151,7 @@ public sealed class RuleEditorViewModel : ObservableObject
 
         LoadCondition(rule);
         CheckRemovedColumns();
+        _openedWith = Snapshot();
     }
 
     /// <summary>
@@ -160,7 +168,20 @@ public sealed class RuleEditorViewModel : ObservableObject
         OnPropertyChanged(nameof(SavePermission));
         OnPropertyChanged(nameof(Title));
         OnPropertyChanged(nameof(IsMuted));
+        _openedWith = Snapshot();
     }
+
+    public bool HasUnsavedChanges => Snapshot() != _openedWith || TargetSnapshot() != _openedWithTargets;
+
+    public string UnsavedChangesSubject => Name;
+
+    private string Snapshot() => Confirmations.Snapshot(
+        Name, SelectedSeverity.Value, Notes, Procedure, Disabled, InvertMap, Invert, Recovery, Acknowledgement,
+        OverrideQuery, AdvQuery, NotifyPerEntity, MaxEntitiesText,
+        IsConditionEditable ? JsonSerializer.Serialize(Root.ToNode()) : _source?.Builder);
+
+    private string TargetSnapshot() => Confirmations.Snapshot(
+        MatchPicker.CheckedIdsOf(DeviceKind), MatchPicker.CheckedIdsOf(GroupKind), MatchPicker.CheckedIdsOf(LocationKind));
 
     public bool IsEditMode => _originalRule is not null;
 
@@ -709,6 +730,7 @@ public sealed class RuleEditorViewModel : ObservableObject
             MatchPicker.Add(DeviceKind, devicesTask.Result.Select(d => (d.DeviceId, d.BestName)), (_source?.Devices ?? new List<int>()).ToHashSet());
             MatchPicker.Add(GroupKind, groupsTask.Result.Select(g => (g.Id, g.Name)), (_source?.Groups ?? new List<int>()).ToHashSet());
             MatchPicker.Add(LocationKind, locationsTask.Result.Select(l => (l.Id, l.Name)), (_source?.Locations ?? new List<int>()).ToHashSet());
+            _openedWithTargets = TargetSnapshot();
 
             using (ImportableRules.BeginBatch())
             {

@@ -457,7 +457,7 @@ public sealed class RulesViewModel : ObservableObject
 
     private async Task DeleteRuleAsync(RuleItemViewModel item)
     {
-        if (!_windows.Confirm("Delete rule", $"Delete the rule \"{item.Name}\" from LibreNMS? {Confirmations.CannotBeUndone}", "Delete", destructive: true))
+        if (!_windows.Confirm("Delete rule", $"Delete the rule \"{item.Name}\" from LibreNMS? It stops raising alerts, and its conditions and targeting are removed with it. {Confirmations.CannotBeUndone}", "Delete rule", destructive: true))
         {
             return;
         }

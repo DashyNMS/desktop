@@ -200,7 +200,7 @@ public sealed class LocationsViewModel : ObservableObject
 
     private async Task DeleteLocationAsync(LocationListItemViewModel item)
     {
-        if (!_windows.Confirm("Delete location", $"Delete the location \"{item.Name}\" from LibreNMS? {Confirmations.CannotBeUndone}", "Delete", destructive: true))
+        if (!_windows.Confirm("Delete location", $"Delete the location \"{item.Name}\" from LibreNMS? Its name and coordinates are removed; the devices themselves stay in LibreNMS. {Confirmations.CannotBeUndone}", "Delete location", destructive: true))
         {
             return;
         }

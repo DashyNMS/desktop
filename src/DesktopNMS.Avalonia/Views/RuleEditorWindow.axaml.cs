@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using DesktopNMS.Infrastructure;
 using DesktopNMS.ViewModels;
 
 namespace DesktopNMS.Views;
@@ -35,6 +36,7 @@ public partial class RuleEditorWindow : Window
         InitializeComponent();
         DataContext = viewModel;
         viewModel.RequestClose += OnRequestClose;
+        UnsavedChangesGuard.Attach(this, viewModel, () => Saved);
         Opened += (_, _) => NameBox.Focus();
 
         AddHandler(PointerMovedEvent, OnWindowPointerMoved, RoutingStrategies.Tunnel);

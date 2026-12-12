@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using DesktopNMS.Core.Configuration;
+using DesktopNMS.Infrastructure;
 using DesktopNMS.ViewModels;
 
 namespace DesktopNMS.Views;
@@ -23,6 +24,7 @@ public partial class DiagnosticsSharingWindow : Window
         if (owner is { IsVisible: true })
             return await ShowDialog<DiagnosticsSharingPreference?>(owner);
 
+        Modal.ShowStandalone(this);
         var completion = new TaskCompletionSource<DiagnosticsSharingPreference?>();
         Closed += (_, _) => completion.TrySetResult(_viewModel.Choice);
         Show();

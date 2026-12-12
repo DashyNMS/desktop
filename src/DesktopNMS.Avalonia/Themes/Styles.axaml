@@ -868,6 +868,12 @@
     <Style Selector="Window.dialog.lg">
         <Setter Property="Width" Value="{DynamicResource DialogWidthLarge}" />
     </Style>
+    <!-- Editors and long lists (#670) open at a scale width but can be dragged
+         larger; they still never minimise or maximise, so a dialog can't open
+         full-screen or hide behind the window it belongs to. -->
+    <Style Selector="Window.dialog.resizable">
+        <Setter Property="CanResize" Value="True" />
+    </Style>
     <!-- Chrome-less modal dialogs (#668): no OS title bar or min/max buttons;
          transparent window frame so Border.dialogSurface renders rounded corners
          and soft elevation cleanly over the owner scrim. -->

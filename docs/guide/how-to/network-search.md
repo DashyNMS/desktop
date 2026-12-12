@@ -52,6 +52,8 @@ A network, an empty search or a pasted list can match many addresses. They appea
 - **Seen by**: the router that knows it;
 - **Monitored**: whether LibreNMS monitors it.
 
+Ticks filter the list straight away. **Reset all** shows every result again and **Done** closes the filter.
+
 Select an address to see where it's connected. Use **Next** and **Previous** to page through long lists. Select the export button to copy the results or save them as CSV.
 
 ## What was checked

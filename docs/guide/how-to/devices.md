@@ -13,7 +13,7 @@ Start with its status, then compare the measurements and events around the time 
 
 Pinned devices appear at the top of the list and can appear in a [dashboard widget](dashboard.md). To remove a pin, click the star again or choose **Unpin**.
 
-If your LibreNMS account has permission to add devices, use **Add device** in the page header to add one device (optional settings such as port, transport, location, poller group and force-add sit under **Advanced**), or **Bulk add…** beside it to add several devices at once. In **Bulk add devices**, set shared SNMP or ping options on the left, then either **Paste a list** of hostnames or IP addresses or choose **Import a CSV** (**Save template…** exports a sample file). Only the `hostname` column is required; filled CSV cells override the shared settings. If any entries fail, fix them and choose **Retry failed**.
+If your LibreNMS account has permission to add devices, use **Add device** in the page header to add one device (optional settings such as port, transport, location, poller group and force-add sit under **Advanced**), or **Bulk add…** beside it to add several devices at once. **Add several…** in the corner of the Add device dialog switches to bulk add too. In **Bulk add devices**, set shared SNMP or ping options on the left, then either **Paste a list** of hostnames or IP addresses or choose **Import a CSV** (**Save template…** exports a sample file). Only the `hostname` column is required; filled CSV cells override the shared settings. If any entries fail, fix them and choose **Retry failed**.
 
 Device Details shows each device's logo from LibreNMS in its header by default. You can turn this off under **Settings → Theme → Show device logos**.
 
