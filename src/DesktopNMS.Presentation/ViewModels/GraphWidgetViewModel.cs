@@ -193,8 +193,19 @@ public sealed class GraphWidgetViewModel : DashboardWidgetViewModel, IDisposable
     public string SelectedDeviceName
     {
         get => _selectedDeviceName;
-        private set => SetProperty(ref _selectedDeviceName, value);
+        private set
+        {
+            if (SetProperty(ref _selectedDeviceName, value))
+            {
+                OnPropertyChanged(nameof(OpenGraphAccessibleName));
+            }
+        }
     }
+
+    /// <summary>Accessible name for the clickable graph button (#673): "Open graph for &lt;device&gt;".</summary>
+    public string OpenGraphAccessibleName => !string.IsNullOrWhiteSpace(_selectedDeviceName)
+        ? $"Open graph for {_selectedDeviceName}"
+        : $"Open graph for {Title}";
 
     public bool HasSelectedDevice => _selectedDeviceId is not null;
 
@@ -249,6 +260,7 @@ public sealed class GraphWidgetViewModel : DashboardWidgetViewModel, IDisposable
     public override void SyncFrom(DashboardWidget model)
     {
         base.SyncFrom(model);
+        OnPropertyChanged(nameof(OpenGraphAccessibleName));
 
         if (_selectedDeviceId != model.GraphDeviceId)
         {
@@ -376,7 +388,7 @@ public sealed class GraphWidgetViewModel : DashboardWidgetViewModel, IDisposable
                 return;
             }
 
-            Svg = GraphSvgTheming.ApplyCurrentTheme(rawSvg);
+            Svg = GraphSvgTheming.ApplyCurrentThemeForWidget(rawSvg);
         }
         catch (LibreNmsApiException ex)
         {

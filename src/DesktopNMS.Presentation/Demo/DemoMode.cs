@@ -69,9 +69,9 @@ public sealed class DemoMode
 
         settings.DashboardWidgets = new List<DashboardWidget>
         {
-            new() { WidgetType = DashboardWidgetTypes.Alerts, Title = "Live alerts", Column = 0, Row = 0, ColumnSpan = 20, RowSpan = 8 },
-            new() { WidgetType = DashboardWidgetTypes.AlertsGauge, Title = "Alerts", Column = 20, Row = 0, ColumnSpan = 12, RowSpan = 8 },
-            new() { WidgetType = DashboardWidgetTypes.DeviceStatus, Title = "Devices", Column = 32, Row = 0, ColumnSpan = 13, RowSpan = 8 },
+            new() { WidgetType = DashboardWidgetTypes.Alerts, Title = "Active alerts", Column = 0, Row = 0, ColumnSpan = 20, RowSpan = 8 },
+            new() { WidgetType = DashboardWidgetTypes.AlertsGauge, Title = "Alert totals", Column = 20, Row = 0, ColumnSpan = 12, RowSpan = 8 },
+            new() { WidgetType = DashboardWidgetTypes.DeviceStatus, Title = "Device status", Column = 32, Row = 0, ColumnSpan = 13, RowSpan = 8 },
             sensors,
             new() { WidgetType = DashboardWidgetTypes.Graph, Title = "core-sw-01 traffic", Column = 13, Row = 8, ColumnSpan = 19, RowSpan = 8, GraphDeviceId = responder.FeaturedDeviceId, GraphName = "device_bits" },
             new() { WidgetType = DashboardWidgetTypes.PinnedDevices, Title = "Pinned devices", Column = 32, Row = 8, ColumnSpan = 13, RowSpan = 8 },

@@ -8,7 +8,7 @@ Make the dashboard the first place you check during a shift. Start with open ale
 
 On your first run, the Welcome card offers **Use the starter dashboard** for a ready-made layout, or **Choose widgets…** to pick your own.
 
-1. Open **Dashboard** and choose **Edit dashboard**, the pencil button.
+1. Open **Dashboard** and choose **Edit dashboard** in the page header. The header also shows when the dashboard last updated and how often it refreshes.
 2. Choose **Add widgets** (the **+** button) and select the information you want to show.
 3. Configure the widget where it asks for a device, graph or time range.
 4. Drag a widget's title bar to move it, or drag its bottom-right corner to resize it. With a widget selected, use the arrow keys to move it and **Shift+Arrow** keys to resize it.
@@ -16,7 +16,7 @@ On your first run, the Welcome card offers **Use the starter dashboard** for a r
 
 Use **Undo** while editing to reverse a change, or **Cancel** to abandon the editing session. **Tidy up** closes gaps in the layout. Each widget's **⋯** menu lets you choose **Set up…**, **Rename** (**F2**), **Size**, **Duplicate** (**Ctrl+D**) or **Remove** (**Delete**), whether or not edit mode is on.
 
-A useful first layout has open alerts near the top, device status beside them and a traffic graph underneath. Leave room for the event log so you can compare an alert with recent changes.
+A useful first layout pairs **Alert totals** and **Device status** near the top with **Active alerts** and a traffic graph underneath. Leave room for the event log so you can compare an alert with recent changes.
 
 ## Keep a sensor in view
 
@@ -38,6 +38,6 @@ Choose **Show the whole network** in the widget's setup to remove that focus. Gr
 
 ## Keep favourite devices nearby
 
-Pin devices from the [Devices list](devices.md#find-and-pin-a-device), then add a pinned-devices widget. Recent devices are useful for investigations where you move between several hosts.
+Pin devices from the [Devices list](devices.md#find-and-pin-a-device), then add a **Pinned devices** widget — or choose **Go to Devices** from its empty state to pin your first device. Recent devices are useful for investigations where you move between several hosts.
 
 Next, [choose which alerts notify you](notifications.md) so your desktop notifications match the work you follow on the dashboard.

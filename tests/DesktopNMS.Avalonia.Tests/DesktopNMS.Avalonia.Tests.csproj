@@ -82,5 +82,11 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/HealthView.axaml" Link="Views/HealthView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/SensorCategoryView.axaml.cs" Link="Views/SensorCategoryView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/SensorCategoryView.axaml" Link="Views/SensorCategoryView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DashyMark.axaml.cs" Link="Views/DashyMark.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DashyMark.axaml" Link="Views/DashyMark.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/GraphTimeRangePicker.axaml.cs" Link="Views/GraphTimeRangePicker.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/GraphTimeRangePicker.axaml" Link="Views/GraphTimeRangePicker.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DashboardView.axaml.cs" Link="Views/DashboardView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DashboardView.axaml" Link="Views/DashboardView.axaml" />
   </ItemGroup>
 </Project>

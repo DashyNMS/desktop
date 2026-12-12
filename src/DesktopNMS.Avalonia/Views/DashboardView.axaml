@@ -27,7 +27,7 @@
             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="CornerRadius" Value="8" />
         </Style>
         <Style Selector="Border.chrome.accent">
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
@@ -157,8 +157,13 @@
              gutter without moving where their cells are. -->
         <DataTemplate x:Key="WidgetTemplate" x:DataType="vm:DashboardWidgetViewModel">
             <Panel Classes="widget"
-                   Width="{Binding ColumnSpan, Converter={x:Static views:Converters.GridUnitToPixels}}"
                    Height="{Binding RowSpan, Converter={x:Static views:Converters.GridUnitToPixels}}">
+                <Panel.Width>
+                    <MultiBinding Converter="{x:Static views:Converters.ScaleGridUnits}">
+                        <Binding Path="ColumnSpan" />
+                        <Binding Path="$parent[views:DashboardView].CellWidth" />
+                    </MultiBinding>
+                </Panel.Width>
                 <Border Classes="chrome">
                     <Classes.accent>
                         <MultiBinding Converter="{x:Static BoolConverters.Or}">
@@ -169,26 +174,27 @@
                     </Classes.accent>
                     <Grid RowDefinitions="Auto,*">
                         <!-- In edit mode, a dashed outline says it can be moved and resized (#274). -->
-                        <Rectangle Grid.RowSpan="2" Classes="editOnly" RadiusX="6" RadiusY="6"
+                        <Rectangle Grid.RowSpan="2" Classes="editOnly" RadiusX="8" RadiusY="8"
                                    Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1" StrokeDashArray="4,3"
                                    Opacity="0.5" IsHitTestVisible="False" />
 
-                        <Panel Grid.Row="0" MinHeight="44">
+                        <Panel Grid.Row="0" Height="44">
                             <!-- In edit mode the whole title bar drags the widget. -->
                             <Border Classes="editOnly" Background="Transparent" Cursor="SizeAll"
                                     PointerPressed="OnMovePressed" PointerMoved="OnMoveMoved"
                                     PointerReleased="OnMoveReleased" PointerCaptureLost="OnMoveCaptureLost" />
 
-                            <Grid Margin="10,6,8,6" ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+                            <Grid Margin="12,0,8,0" ColumnDefinitions="Auto,*,Auto,Auto,Auto">
                                 <fi:SymbolIcon Grid.Column="0" Classes="editOnly" Symbol="ReOrderDotsVertical" FontSize="14"
                                                Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"
                                                Margin="0,0,8,0" IsHitTestVisible="False" />
 
-                                <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold" VerticalAlignment="Center"
+                                <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center"
                                            TextTrimming="CharacterEllipsis" IsHitTestVisible="False" IsVisible="{Binding !IsRenaming}" />
                                 <!-- ⋯ › Rename, or F2: Enter or Esc, or clicking away, finishes. -->
                                 <TextBox Grid.Column="1" Text="{Binding Title, UpdateSourceTrigger=LostFocus}" VerticalAlignment="Center"
                                          MinHeight="30" Margin="0,0,8,0" IsVisible="{Binding IsRenaming}"
+                                         AutomationProperties.Name="Rename widget"
                                          PropertyChanged="OnRenameBoxPropertyChanged" KeyDown="OnRenameBoxKeyDown"
                                          LostFocus="OnRenameBoxLostFocus" />
 
@@ -203,7 +209,8 @@
                                                 VerticalAlignment="Center" Margin="0,0,4,0" IsVisible="{Binding !IsRenaming}" />
 
                                 <!-- ⋯ (#274): Set up…, Rename, Size, Duplicate, Remove - in or out of edit mode. -->
-                                <Button Grid.Column="4" Classes="icon small more" ToolTip.Tip="More"
+                                <Button Grid.Column="4" Classes="icon small more"
+                                        ToolTip.Tip="{Binding Title, StringFormat='More for {0}'}"
                                         AutomationProperties.Name="{Binding Title, StringFormat='More for {0}'}">
                                     <fi:SymbolIcon Symbol="MoreHorizontal" />
                                     <Button.Flyout>
@@ -283,7 +290,8 @@
                                                 <TextBlock Text="{Binding DeviceName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                             <TextBlock Grid.Row="1" Text="{Binding Description}" Classes="widgetSubtitle" />
-                                            <TextBlock Grid.Column="1" Grid.RowSpan="2" Text="{Binding ValueText}" ToolTip.Tip="{Binding ValueTooltip}" TextAlignment="Right" VerticalAlignment="Center"
+                                            <TextBlock Grid.Column="1" Grid.RowSpan="2" Text="{Binding ValueText}" ToolTip.Tip="{Binding ValueTooltip}"
+                                                       FontFamily="{DynamicResource MonoFont}" FontSize="12" TextAlignment="Right" VerticalAlignment="Center"
                                                        Classes.warning="{Binding Severity, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static models:AlertSeverity.Warning}}"
                                                        Classes.critical="{Binding Severity, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static models:AlertSeverity.Critical}}" />
                                         </Grid>
@@ -295,7 +303,8 @@
                 </ScrollViewer>
 
                 <TextBlock Text="Loading…" Classes="widgetState" IsVisible="{Binding LoadState.IsLoading}" />
-                <views:EmptyState Icon="TopSpeed" Title="No sensors yet" Hint="Choose some from ⋯ › Set up…" IsVisible="{Binding LoadState.IsEmpty}" />
+                <views:EmptyState Icon="TopSpeed" Title="No sensors yet" Hint="Choose sensors to watch in this widget."
+                                  ActionText="Set up…" ActionCommand="{Binding SetUpCommand}" IsVisible="{Binding LoadState.IsEmpty}" />
                 <views:EmptyState Icon="Warning" Title="Sensors not found" Hint="They may have been removed from LibreNMS." IsVisible="{Binding LoadState.IsNoMatches}" />
             </Panel>
         </DataTemplate>
@@ -335,7 +344,8 @@
                                                 <TextBlock Text="{Binding DeviceName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                             <TextBlock Grid.Row="1" Text="{Binding RuleName}" Classes="widgetSubtitle" />
-                                            <TextBlock Grid.Column="1" Grid.RowSpan="2" Text="{Binding AgeText}" TextAlignment="Right" VerticalAlignment="Center" Classes="subtle" />
+                                            <TextBlock Grid.Column="1" Grid.RowSpan="2" Text="{Binding AgeText}" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                                       TextAlignment="Right" VerticalAlignment="Center" Classes="subtle" />
                                         </Grid>
                                     </Button>
                                 </DataTemplate>
@@ -350,73 +360,80 @@
             </Panel>
         </DataTemplate>
 
-        <!-- The Alerts widget's title-bar toggles (#212): Critical, Warning and
-             Acknowledged with their counts. Shift-click a severity to show only it. -->
+        <!-- The Alerts widget's title-bar filter toggles (#212, #673): Critical,
+             Warning and Acknowledged. Shift-click a severity to show only it. -->
         <DataTemplate DataType="vm:AlertsWidgetHeader">
             <StackPanel Orientation="Horizontal" Spacing="4">
                 <ToggleButton Classes="chip severity" Tag="Critical" IsChecked="{Binding Widget.ShowCritical}"
-                              ToolTip.Tip="Critical - shift-click to show only critical">
+                              AutomationProperties.Name="{Binding Widget.CriticalCount, StringFormat='Filter critical alerts ({0})'}"
+                              ToolTip.Tip="Filter critical alerts - shift-click to show only critical">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                         <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{DynamicResource CriticalBrush}" />
-                        <TextBlock Text="{Binding Widget.CriticalCount}" />
+                        <TextBlock Text="{Binding Widget.CriticalCount}" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
                     </StackPanel>
                 </ToggleButton>
                 <ToggleButton Classes="chip severity" Tag="Warning" IsChecked="{Binding Widget.ShowWarning}"
-                              ToolTip.Tip="Warning - shift-click to show only warning">
+                              AutomationProperties.Name="{Binding Widget.WarningCount, StringFormat='Filter warning alerts ({0})'}"
+                              ToolTip.Tip="Filter warning alerts - shift-click to show only warning">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                         <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{DynamicResource WarningBrush}" />
-                        <TextBlock Text="{Binding Widget.WarningCount}" />
+                        <TextBlock Text="{Binding Widget.WarningCount}" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
                     </StackPanel>
                 </ToggleButton>
-                <ToggleButton Classes="chip" IsChecked="{Binding Widget.IncludeAcknowledged}" ToolTip.Tip="Include acknowledged alerts">
+                <ToggleButton Classes="chip" IsChecked="{Binding Widget.IncludeAcknowledged}"
+                              AutomationProperties.Name="{Binding Widget.AcknowledgedCount, StringFormat='Include acknowledged alerts ({0})'}"
+                              ToolTip.Tip="Include acknowledged alerts">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                         <fi:SymbolIcon Symbol="Checkmark" FontSize="12" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding Widget.AcknowledgedCount}" />
+                        <TextBlock Text="{Binding Widget.AcknowledgedCount}" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
                     </StackPanel>
                 </ToggleButton>
             </StackPanel>
         </DataTemplate>
 
-        <!-- ======================== Alerts gauge ======================== -->
+        <!-- ======================== Alert totals ======================== -->
         <!-- Three rings - unacknowledged critical, unacknowledged warning and
              acknowledged - each a share of every active alert. -->
         <DataTemplate DataType="vm:AlertsGaugeWidgetViewModel">
             <Grid RowDefinitions="*,Auto">
                 <UniformGrid Columns="3">
-                    <Button Classes="count" Command="{Binding OpenCriticalCommand}">
+                    <Button Classes="count" Command="{Binding OpenCriticalCommand}"
+                            AutomationProperties.Name="{Binding CriticalCount, StringFormat='Critical alerts: {0}'}">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Viewbox Width="80" Height="80">
+                            <Viewbox MaxWidth="76" MaxHeight="76" Stretch="Uniform" StretchDirection="DownOnly">
                                 <Panel Width="100" Height="100">
                                     <Ellipse Width="80" Height="80" Stroke="{DynamicResource BorderBrush}" StrokeThickness="10" />
                                     <Path Data="{Binding CriticalFraction, Converter={x:Static views:Converters.GaugeArc}}" Stroke="{DynamicResource CriticalBrush}" StrokeThickness="10" StrokeLineCap="Round" />
-                                    <TextBlock Text="{Binding CriticalCount}" FontSize="26" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding CriticalCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Panel>
                             </Viewbox>
-                            <TextBlock Text="Critical" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" />
+                            <TextBlock Text="Critical" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </Button>
-                    <Button Classes="count" Command="{Binding OpenWarningCommand}">
+                    <Button Classes="count" Command="{Binding OpenWarningCommand}"
+                            AutomationProperties.Name="{Binding WarningCount, StringFormat='Warning alerts: {0}'}">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Viewbox Width="80" Height="80">
+                            <Viewbox MaxWidth="76" MaxHeight="76" Stretch="Uniform" StretchDirection="DownOnly">
                                 <Panel Width="100" Height="100">
                                     <Ellipse Width="80" Height="80" Stroke="{DynamicResource BorderBrush}" StrokeThickness="10" />
                                     <Path Data="{Binding WarningFraction, Converter={x:Static views:Converters.GaugeArc}}" Stroke="{DynamicResource WarningBrush}" StrokeThickness="10" StrokeLineCap="Round" />
-                                    <TextBlock Text="{Binding WarningCount}" FontSize="26" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding WarningCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Panel>
                             </Viewbox>
-                            <TextBlock Text="Warning" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" />
+                            <TextBlock Text="Warning" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </Button>
-                    <Button Classes="count" Command="{Binding OpenAllCommand}">
+                    <Button Classes="count" Command="{Binding OpenAllCommand}"
+                            AutomationProperties.Name="{Binding AcknowledgedCount, StringFormat='Acknowledged alerts: {0}'}">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Viewbox Width="80" Height="80">
+                            <Viewbox MaxWidth="76" MaxHeight="76" Stretch="Uniform" StretchDirection="DownOnly">
                                 <Panel Width="100" Height="100">
                                     <Ellipse Width="80" Height="80" Stroke="{DynamicResource BorderBrush}" StrokeThickness="10" />
                                     <Path Data="{Binding AcknowledgedFraction, Converter={x:Static views:Converters.GaugeArc}}" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="10" StrokeLineCap="Round" />
-                                    <TextBlock Text="{Binding AcknowledgedCount}" FontSize="26" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding AcknowledgedCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Panel>
                             </Viewbox>
-                            <TextBlock Text="Acknowledged" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" />
+                            <TextBlock Text="Acknowledged" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" TextTrimming="CharacterEllipsis" ToolTip.Tip="Acknowledged" />
                         </StackPanel>
                     </Button>
                 </UniformGrid>
@@ -431,52 +448,56 @@
         <DataTemplate DataType="vm:DeviceStatusWidgetViewModel">
             <Grid RowDefinitions="*,Auto">
                 <UniformGrid Columns="4" IsVisible="{Binding LoadState.HasVisibleItems}">
-                    <Button Classes="count" Command="{Binding OpenUpCommand}">
+                    <Button Classes="count" Command="{Binding OpenUpCommand}"
+                            AutomationProperties.Name="{Binding UpCount, StringFormat='Devices up: {0}'}">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Viewbox Width="70" Height="70">
+                            <Viewbox MaxWidth="76" MaxHeight="76" Stretch="Uniform" StretchDirection="DownOnly">
                                 <Panel Width="100" Height="100">
                                     <Ellipse Width="80" Height="80" Stroke="{DynamicResource BorderBrush}" StrokeThickness="10" />
                                     <Path Data="{Binding UpFraction, Converter={x:Static views:Converters.GaugeArc}}" Stroke="{DynamicResource OkBrush}" StrokeThickness="10" StrokeLineCap="Round" />
-                                    <TextBlock Text="{Binding UpCount}" FontSize="22" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding UpCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Panel>
                             </Viewbox>
-                            <TextBlock Text="Up" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" />
+                            <TextBlock Text="Up" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </Button>
-                    <Button Classes="count" Command="{Binding OpenDownCommand}">
+                    <Button Classes="count" Command="{Binding OpenDownCommand}"
+                            AutomationProperties.Name="{Binding DownCount, StringFormat='Devices down: {0}'}">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Viewbox Width="70" Height="70">
+                            <Viewbox MaxWidth="76" MaxHeight="76" Stretch="Uniform" StretchDirection="DownOnly">
                                 <Panel Width="100" Height="100">
                                     <Ellipse Width="80" Height="80" Stroke="{DynamicResource BorderBrush}" StrokeThickness="10" />
                                     <Path Data="{Binding DownFraction, Converter={x:Static views:Converters.GaugeArc}}" Stroke="{DynamicResource CriticalBrush}" StrokeThickness="10" StrokeLineCap="Round" />
-                                    <TextBlock Text="{Binding DownCount}" FontSize="22" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding DownCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Panel>
                             </Viewbox>
-                            <TextBlock Text="Down" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" />
+                            <TextBlock Text="Down" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                     </Button>
-                    <Button Classes="count" Command="{Binding OpenMaintenanceCommand}">
+                    <Button Classes="count" Command="{Binding OpenMaintenanceCommand}"
+                            AutomationProperties.Name="{Binding MaintenanceCount, StringFormat='Devices in maintenance: {0}'}">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Viewbox Width="70" Height="70">
+                            <Viewbox MaxWidth="76" MaxHeight="76" Stretch="Uniform" StretchDirection="DownOnly">
                                 <Panel Width="100" Height="100">
                                     <Ellipse Width="80" Height="80" Stroke="{DynamicResource BorderBrush}" StrokeThickness="10" />
                                     <Path Data="{Binding MaintenanceFraction, Converter={x:Static views:Converters.GaugeArc}}" Stroke="{DynamicResource MaintenanceBrush}" StrokeThickness="10" StrokeLineCap="Round" />
-                                    <TextBlock Text="{Binding MaintenanceCount}" FontSize="22" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding MaintenanceCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Panel>
                             </Viewbox>
-                            <TextBlock Text="Maintenance" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" />
+                            <TextBlock Text="Maintenance" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" TextTrimming="CharacterEllipsis" ToolTip.Tip="Maintenance" />
                         </StackPanel>
                     </Button>
-                    <Button Classes="count" Command="{Binding OpenDisabledCommand}">
+                    <Button Classes="count" Command="{Binding OpenDisabledCommand}"
+                            AutomationProperties.Name="{Binding DisabledCount, StringFormat='Disabled devices: {0}'}">
                         <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                            <Viewbox Width="70" Height="70">
+                            <Viewbox MaxWidth="76" MaxHeight="76" Stretch="Uniform" StretchDirection="DownOnly">
                                 <Panel Width="100" Height="100">
                                     <Ellipse Width="80" Height="80" Stroke="{DynamicResource BorderBrush}" StrokeThickness="10" />
                                     <Path Data="{Binding DisabledFraction, Converter={x:Static views:Converters.GaugeArc}}" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="10" StrokeLineCap="Round" />
-                                    <TextBlock Text="{Binding DisabledCount}" FontSize="22" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding DisabledCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Panel>
                             </Viewbox>
-                            <TextBlock Text="Disabled" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" />
+                            <TextBlock Text="Disabled" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" TextTrimming="CharacterEllipsis" ToolTip.Tip="Disabled" />
                         </StackPanel>
                     </Button>
                 </UniformGrid>
@@ -498,7 +519,7 @@
 
                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" IsVisible="{Binding HasControllers}">
                     <StackPanel Margin="-2,0">
-                        <Grid Margin="8,0,8,2" ColumnDefinitions="*,56,70">
+                        <Grid Margin="8,0,8,2" ColumnDefinitions="*,48,58">
                             <TextBlock Text="Controller" Classes="widgetHeading" />
                             <TextBlock Grid.Column="1" Text="APs" TextAlignment="Right" Classes="widgetHeading" />
                             <TextBlock Grid.Column="2" Text="Clients" TextAlignment="Right" Classes="widgetHeading" />
@@ -509,15 +530,15 @@
                                     <Button Classes="row"
                                             Command="{Binding $parent[ItemsControl].((vm:WirelessWidgetViewModel)DataContext).OpenDeviceCommand}"
                                             CommandParameter="{Binding}" ToolTip.Tip="{Binding ToolTip}">
-                                        <Grid ColumnDefinitions="*,Auto,56,70">
+                                        <Grid ColumnDefinitions="*,Auto,48,58">
                                             <StackPanel Orientation="Horizontal">
                                                 <Ellipse Classes="dot" Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
                                                 <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
-                                            <TextBlock Grid.Column="1" Text="Down" Foreground="{DynamicResource CriticalBrush}" FontSize="11" FontWeight="SemiBold"
+                                            <TextBlock Grid.Column="1" Text="Down" Foreground="{DynamicResource CriticalBrush}" FontSize="12" FontWeight="SemiBold"
                                                        Margin="8,0,0,0" VerticalAlignment="Center" IsVisible="{Binding IsDown}" />
-                                            <TextBlock Grid.Column="2" Text="{Binding ApText}" TextAlignment="Right" VerticalAlignment="Center" />
-                                            <TextBlock Grid.Column="3" Text="{Binding ClientsText}" TextAlignment="Right" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="2" Text="{Binding ApText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextAlignment="Right" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="3" Text="{Binding ClientsText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextAlignment="Right" VerticalAlignment="Center" />
                                         </Grid>
                                     </Button>
                                 </DataTemplate>
@@ -530,7 +551,7 @@
                 <views:EmptyState Grid.Row="1" Icon="WiFi1" Title="No wireless data" Hint="No device reports wireless controllers." IsVisible="{Binding ShowEmptyMessage}" />
 
                 <!-- Errors at the foot, as on every widget - the last data stays visible. -->
-                <TextBlock Grid.Row="2" Text="{Binding ErrorMessage}" Margin="12,0,12,6" FontSize="11" TextWrapping="Wrap"
+                <TextBlock Grid.Row="2" Text="{Binding ErrorMessage}" Margin="12,0,12,6" FontSize="12" TextWrapping="Wrap"
                            Foreground="{DynamicResource CriticalBrush}" IsVisible="{Binding HasError}" />
             </Grid>
         </DataTemplate>
@@ -549,7 +570,8 @@
                                             <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                         <TextBlock Grid.Row="1" Text="{Binding Subtitle}" Classes="widgetSubtitle" IsVisible="{Binding HasSubtitle}" />
-                                        <TextBlock Grid.Column="1" Grid.RowSpan="2" Text="{Binding ViewedText}" VerticalAlignment="Center" Classes="subtle" />
+                                        <TextBlock Grid.Column="1" Grid.RowSpan="2" Text="{Binding ViewedText}" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                                   VerticalAlignment="Center" Classes="subtle" />
                                     </Grid>
                                 </Button>
                             </DataTemplate>
@@ -569,19 +591,21 @@
             <Grid RowDefinitions="*,Auto">
                 <Panel>
                     <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding HasRows}">
-                        <StackPanel Margin="6,0,6,6">
-                            <Grid Margin="8,0,8,2" ColumnDefinitions="*,78,78">
+                        <StackPanel Margin="-2,0">
+                            <Grid Margin="8,0,8,2" ColumnDefinitions="*,72,72">
                                 <TextBlock Text="{Binding NameHeading}" Classes="widgetHeading" />
-                                <Button Grid.Column="1" Classes="rank" Classes.ranked="{Binding IsInRanked}" Command="{Binding RankByInCommand}" ToolTip.Tip="{Binding RankText}">
+                                <Button Grid.Column="1" Classes="rank" Classes.ranked="{Binding IsInRanked}" Command="{Binding RankByInCommand}"
+                                        ToolTip.Tip="{Binding RankText}" AutomationProperties.Name="Rank by in">
                                     <StackPanel Orientation="Horizontal" Spacing="3">
-                                        <TextBlock Text="In" FontSize="11" />
-                                        <fi:SymbolIcon Symbol="ArrowDown" FontSize="10" VerticalAlignment="Center" IsVisible="{Binding IsInRanked}" />
+                                        <TextBlock Text="In" FontSize="12" />
+                                        <fi:SymbolIcon Symbol="ArrowDown" FontSize="12" VerticalAlignment="Center" IsVisible="{Binding IsInRanked}" />
                                     </StackPanel>
                                 </Button>
-                                <Button Grid.Column="2" Classes="rank" Classes.ranked="{Binding IsOutRanked}" Command="{Binding RankByOutCommand}" ToolTip.Tip="{Binding RankText}">
+                                <Button Grid.Column="2" Classes="rank" Classes.ranked="{Binding IsOutRanked}" Command="{Binding RankByOutCommand}"
+                                        ToolTip.Tip="{Binding RankText}" AutomationProperties.Name="Rank by out">
                                     <StackPanel Orientation="Horizontal" Spacing="3">
-                                        <TextBlock Text="Out" FontSize="11" />
-                                        <fi:SymbolIcon Symbol="ArrowDown" FontSize="10" VerticalAlignment="Center" IsVisible="{Binding IsOutRanked}" />
+                                        <TextBlock Text="Out" FontSize="12" />
+                                        <fi:SymbolIcon Symbol="ArrowDown" FontSize="12" VerticalAlignment="Center" IsVisible="{Binding IsOutRanked}" />
                                     </StackPanel>
                                 </Button>
                             </Grid>
@@ -592,14 +616,14 @@
                                         <Button Classes="row"
                                                 Command="{Binding $parent[ItemsControl].((vm:TopWidgetViewModel)DataContext).OpenCommand}"
                                                 CommandParameter="{Binding}" ToolTip.Tip="{Binding Subtitle}">
-                                            <Grid ColumnDefinitions="*,78,78" RowDefinitions="Auto,Auto">
+                                            <Grid ColumnDefinitions="*,72,72" RowDefinitions="Auto,Auto">
                                                 <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
                                                     <Ellipse Classes="dot" Fill="{Binding DeviceState, Converter={x:Static views:Converters.DeviceStateToBrush}}" IsVisible="{Binding HasDeviceState}" />
                                                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                                 </StackPanel>
-                                                <TextBlock Grid.Column="1" Text="{Binding InText}" TextAlignment="Right"
+                                                <TextBlock Grid.Column="1" Text="{Binding InText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextAlignment="Right"
                                                            Classes.warning="{Binding IsWarning}" Classes.critical="{Binding IsCritical}" />
-                                                <TextBlock Grid.Column="2" Text="{Binding OutText}" TextAlignment="Right"
+                                                <TextBlock Grid.Column="2" Text="{Binding OutText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextAlignment="Right"
                                                            Classes.warning="{Binding IsWarning}" Classes.critical="{Binding IsCritical}" />
                                                 <TextBlock Grid.Row="1" Text="{Binding Subtitle}" Classes="widgetSubtitle" IsVisible="{Binding HasSubtitle}" />
                                                 <!-- How full: a port against its speed, a device against the top row. -->
@@ -615,7 +639,7 @@
                     </ScrollViewer>
 
                     <TextBlock Text="Loading…" Classes="widgetState" IsVisible="{Binding ShowLoading}" />
-                    <!-- Errors' empty state has a hint; traffic's doesn't. -->
+                    <!-- Errors' empty state has a hint and freshness line (#673); traffic's doesn't. -->
                     <views:EmptyState Icon="DataLine" Title="{Binding EmptyText}">
                         <views:EmptyState.IsVisible>
                             <MultiBinding Converter="{x:Static BoolConverters.And}">
@@ -624,7 +648,7 @@
                             </MultiBinding>
                         </views:EmptyState.IsVisible>
                     </views:EmptyState>
-                    <views:EmptyState Icon="Checkmark" Title="{Binding EmptyText}" Hint="Every port is clean.">
+                    <views:EmptyState Icon="Checkmark" Title="{Binding EmptyText}" Hint="Every monitored port is clean." Meta="{Binding LastCheckedText}">
                         <views:EmptyState.IsVisible>
                             <MultiBinding Converter="{x:Static BoolConverters.And}">
                                 <Binding Path="ShowEmptyMessage" />
@@ -635,8 +659,8 @@
                 </Panel>
 
                 <StackPanel Grid.Row="1" Margin="12,0,12,6">
-                    <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource CriticalBrush}" IsVisible="{Binding HasError}" />
-                    <TextBlock Text="{Binding FootnoteText}" TextWrapping="Wrap" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding HasFootnote}" />
+                    <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource CriticalBrush}" IsVisible="{Binding HasError}" />
+                    <TextBlock Text="{Binding FootnoteText}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding HasFootnote}" />
                 </StackPanel>
             </Grid>
         </DataTemplate>
@@ -644,7 +668,8 @@
         <!-- A Top widget's title-bar options: "Top 3" and, for errors, the eye that hides quiet ports. -->
         <DataTemplate DataType="vm:TopWidgetHeader">
             <StackPanel Orientation="Horizontal" Spacing="4">
-                <ComboBox Classes="compact" MinWidth="80" ItemsSource="{Binding CountChoices}" SelectedItem="{Binding Widget.SelectedCount}" ToolTip.Tip="How many to show">
+                <ComboBox Classes="compact" MinWidth="80" ItemsSource="{Binding CountChoices}" SelectedItem="{Binding Widget.SelectedCount}"
+                          ToolTip.Tip="How many to show" AutomationProperties.Name="Number of rows to show">
                     <ComboBox.ItemTemplate>
                         <DataTemplate x:DataType="sys:Int32">
                             <TextBlock Text="{Binding StringFormat='Top {0}'}" />
@@ -689,7 +714,7 @@
 
                 <Panel Grid.Row="2">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding HasRows}">
-                        <ItemsControl ItemsSource="{Binding Rows}" Margin="6,0,6,6">
+                        <ItemsControl ItemsSource="{Binding Rows}" Margin="-2,0">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:LogFeedRowViewModel">
                                     <Border Classes="newTint" Classes.isNew="{Binding IsNew}" CornerRadius="6">
@@ -702,11 +727,12 @@
                                                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                                     <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Padding="5,0" Margin="6,0,0,0"
                                                             VerticalAlignment="Center" IsVisible="{Binding HasTag}">
-                                                        <TextBlock Text="{Binding Tag}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                        <TextBlock Text="{Binding Tag}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                                                     </Border>
                                                 </StackPanel>
                                                 <TextBlock Grid.Row="1" Text="{Binding Message}" Classes="widgetSubtitle" Margin="0,1,8,0" />
-                                                <TextBlock Grid.Column="1" Grid.RowSpan="2" Text="{Binding TimeText}" TextAlignment="Right" VerticalAlignment="Center" Classes="subtle" />
+                                                <TextBlock Grid.Column="1" Grid.RowSpan="2" Text="{Binding TimeText}" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                                           TextAlignment="Right" VerticalAlignment="Center" Classes="subtle" />
                                             </Grid>
                                         </Button>
                                     </Border>
@@ -720,8 +746,8 @@
                 </Panel>
 
                 <StackPanel Grid.Row="3">
-                    <TextBlock Text="{Binding SpotlightNote}" TextWrapping="Wrap" FontSize="11" Margin="12,0,12,6" Classes="subtle" IsVisible="{Binding HasSpotlightNote}" />
-                    <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" FontSize="11" Margin="12,0,12,6"
+                    <TextBlock Text="{Binding SpotlightNote}" TextWrapping="Wrap" FontSize="12" Margin="12,0,12,6" Classes="subtle" IsVisible="{Binding HasSpotlightNote}" />
+                    <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" FontSize="12" Margin="12,0,12,6"
                                Foreground="{DynamicResource CriticalBrush}" IsVisible="{Binding HasError}" />
                 </StackPanel>
             </Grid>
@@ -732,12 +758,15 @@
         <DataTemplate DataType="vm:LogFeedHeader">
             <StackPanel Orientation="Horizontal" Spacing="4">
                 <ComboBox Classes="compact" MinWidth="96" MaxWidth="150" ToolTip.Tip="Only this type of event"
+                          AutomationProperties.Name="Event type filter"
                           ItemsSource="{ReflectionBinding Widget.TypeChoices}" SelectedItem="{ReflectionBinding Widget.SelectedType}"
                           DisplayMemberBinding="{ReflectionBinding Label}" IsVisible="{Binding Widget.OffersTypeFilter}" />
                 <ComboBox Classes="compact" MinWidth="96" MaxWidth="150" ToolTip.Tip="Graylog stream"
+                          AutomationProperties.Name="Graylog stream"
                           ItemsSource="{ReflectionBinding Widget.StreamChoices}" SelectedItem="{ReflectionBinding Widget.SelectedStream}"
                           DisplayMemberBinding="{ReflectionBinding Label}" IsVisible="{Binding Widget.OffersStream}" />
                 <ComboBox Classes="compact" MinWidth="72" ToolTip.Tip="How far back"
+                          AutomationProperties.Name="Time range"
                           ItemsSource="{ReflectionBinding Widget.Ranges}" SelectedItem="{ReflectionBinding Widget.SelectedRange}"
                           DisplayMemberBinding="{ReflectionBinding Label}" IsVisible="{Binding Widget.OffersStream}" />
                 <Button Classes="glyph" Classes.active="{Binding Widget.HasSpotlight}" Command="{Binding Widget.ChooseSpotlightCommand}"
@@ -748,7 +777,8 @@
                               AutomationProperties.Name="Search log entries">
                     <fi:SymbolIcon Symbol="Search" />
                 </ToggleButton>
-                <ComboBox Classes="compact" MinWidth="56" ItemsSource="{Binding CountChoices}" SelectedItem="{Binding Widget.SelectedCount}" ToolTip.Tip="How many to show" />
+                <ComboBox Classes="compact" MinWidth="56" ItemsSource="{Binding CountChoices}" SelectedItem="{Binding Widget.SelectedCount}"
+                          ToolTip.Tip="How many to show" AutomationProperties.Name="Number of entries to show" />
             </StackPanel>
         </DataTemplate>
 
@@ -756,7 +786,7 @@
         <DataTemplate DataType="vm:UnsupportedWidgetViewModel">
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Margin="16">
                 <TextBlock Text="{Binding Message}" TextAlignment="Center" TextWrapping="Wrap" Classes="subtle" />
-                <TextBlock Text="{Binding WidgetType, StringFormat='Widget type: {0}'}" TextAlignment="Center" Margin="0,6,0,0" FontSize="11" Classes="subtle" />
+                <TextBlock Text="{Binding WidgetType, StringFormat='Widget type: {0}'}" TextAlignment="Center" Margin="0,6,0,0" FontSize="12" Classes="subtle" />
             </StackPanel>
         </DataTemplate>
 
@@ -789,7 +819,10 @@
                     </ItemsControl>
                 </ScrollViewer>
 
-                <views:EmptyState Icon="Star" Title="No pinned devices" Hint="Star a device on the Devices tab to pin it here." IsVisible="{Binding !HasDevices}" />
+                <views:EmptyState Icon="Star" Title="No pinned devices"
+                                  Hint="Pin a device from the Devices page to keep it here."
+                                  ActionText="Go to Devices" ActionCommand="{Binding OpenDevicesCommand}"
+                                  IsVisible="{Binding !HasDevices}" />
             </Panel>
         </DataTemplate>
 
@@ -797,30 +830,39 @@
         <!-- A device's graph; clicking it opens it full size in Device Details (#161). -->
         <DataTemplate DataType="vm:GraphWidgetViewModel">
             <Panel>
-                <Button Classes="bare" Command="{Binding OpenGraphCommand}" ToolTip.Tip="Open in Device Details" Focusable="False"
-                        AutomationProperties.Name="{Binding Title, StringFormat='Open {0} in Device Details'}"
+                <Button Classes="bare" Command="{Binding OpenGraphCommand}" ToolTip.Tip="Open in Device Details"
+                        AutomationProperties.Name="{Binding OpenGraphAccessibleName}"
                         IsVisible="{Binding Svg, Converter={x:Static ObjectConverters.IsNotNull}}">
                     <Image Source="{Binding Svg, Converter={x:Static views:Converters.SvgToImage}}" Stretch="Uniform" />
                 </Button>
 
                 <TextBlock Text="Loading…" Classes="widgetState" IsVisible="{Binding IsLoading}" />
                 <TextBlock Text="{Binding ErrorMessage}" Classes="widgetState" MaxWidth="240" IsVisible="{Binding HasError}" />
-                <views:EmptyState Icon="DataLine" Title="No graph yet" Hint="Choose a device and graph from ⋯ › Set up…" IsVisible="{Binding !IsConfigured}" />
+                <views:EmptyState Icon="DataLine" Title="No graph yet" Hint="Choose a device and graph to display."
+                                  ActionText="Set up…" ActionCommand="{Binding SetUpCommand}" IsVisible="{Binding !IsConfigured}" />
             </Panel>
         </DataTemplate>
     </UserControl.DataTemplates>
 
     <Grid Background="{DynamicResource BackgroundBrush}" RowDefinitions="Auto,Auto,*">
 
-        <!-- ======================== Toolbar ======================== -->
-        <!-- Not editing: one pencil to start editing (#274). -->
-        <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
-                Padding="18,8" IsVisible="{Binding !IsEditMode}">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Classes="icon" ToolTip.Tip="Edit dashboard" AutomationProperties.Name="Edit dashboard" Command="{Binding EditCommand}">
-                    <fi:SymbolIcon Symbol="Edit" />
+        <!-- ======================== Page header ======================== -->
+        <!-- Not editing: page title, freshness line and labelled Edit dashboard button (#673). -->
+        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10" IsVisible="{Binding !IsEditMode}">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Dashboard" Classes="pageTitle" />
+                    <TextBlock Name="FreshnessTextBlock" Text="{Binding FreshnessText}" Classes="subtle" Margin="0,2,0,0" />
+                </StackPanel>
+
+                <Button Grid.Column="1" Name="EditDashboardButton" Padding="12,6" VerticalAlignment="Center"
+                        Command="{Binding EditCommand}" ToolTip.Tip="Edit dashboard" AutomationProperties.Name="Edit dashboard">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <fi:SymbolIcon Symbol="Edit" FontSize="14" VerticalAlignment="Center" />
+                        <TextBlock Text="Edit dashboard" VerticalAlignment="Center" />
+                    </StackPanel>
                 </Button>
-            </StackPanel>
+            </Grid>
         </Border>
 
         <!-- Editing (#274): Undo, Tidy up and Add widgets, then Cancel and Done. -->
@@ -858,33 +900,49 @@
 
         <!-- ======================== Widget canvas ======================== -->
         <!-- The canvas is at least the viewport, so a widget can be dragged flush
-             to every edge, and grows to the furthest widget so it scrolls. -->
-        <Grid Grid.Row="2" Margin="12" ColumnDefinitions="*,Auto">
+             to every edge, and keeps a 20 px visual gutter on both sides (#673). -->
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
             <ScrollViewer Name="CanvasScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-                <Panel>
-                    <!-- The "+ Add widget" space (#277): where the next widget fits. -->
-                    <Canvas IsVisible="{Binding ShowAddSpace}">
-                        <Button Classes="addSpace" Canvas.Left="{Binding AddSpaceLeft}" Canvas.Top="{Binding AddSpaceTop}"
-                                Width="{Binding AddSpaceWidth}" Height="{Binding AddSpaceHeight}"
-                                Command="{Binding AddWidgetCommand}" ToolTip.Tip="Add widgets here" />
-                    </Canvas>
+                <Border Name="CanvasHost" Padding="14,4,14,14">
+                    <Panel>
+                        <!-- The "+ Add widget" space (#277): where the next widget fits. -->
+                        <Canvas IsVisible="{Binding ShowAddSpace}">
+                            <Button Classes="addSpace" Canvas.Top="{Binding AddSpaceTop}"
+                                    Height="{Binding AddSpaceHeight}"
+                                    Command="{Binding AddWidgetCommand}" ToolTip.Tip="Add widgets here"
+                                    AutomationProperties.Name="Add widget">
+                                <Canvas.Left>
+                                    <MultiBinding Converter="{x:Static views:Converters.ScaleGridUnits}">
+                                        <Binding Path="AddSpaceColumn" />
+                                        <Binding Path="$parent[views:DashboardView].CellWidth" />
+                                    </MultiBinding>
+                                </Canvas.Left>
+                                <Button.Width>
+                                    <MultiBinding Converter="{x:Static views:Converters.ScaleGridUnits}">
+                                        <Binding Path="AddSpaceColumnSpan" />
+                                        <Binding Path="$parent[views:DashboardView].CellWidth" />
+                                    </MultiBinding>
+                                </Button.Width>
+                            </Button>
+                        </Canvas>
 
-                    <ItemsControl Name="WidgetsHost" ItemsSource="{Binding Widgets}" ItemTemplate="{StaticResource WidgetTemplate}"
-                                  Classes.editing="{Binding IsEditMode}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <Canvas />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                    </ItemsControl>
+                        <ItemsControl Name="WidgetsHost" ItemsSource="{Binding Widgets}" ItemTemplate="{StaticResource WidgetTemplate}"
+                                      Classes.editing="{Binding IsEditMode}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <Canvas />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
 
-                    <!-- Alignment guides while dragging or resizing (#278), drawn by the code-behind. -->
-                    <Canvas Name="GuideLayer" IsHitTestVisible="False" />
-                </Panel>
+                        <!-- Alignment guides while dragging or resizing (#278), drawn by the code-behind. -->
+                        <Canvas Name="GuideLayer" IsHitTestVisible="False" />
+                    </Panel>
+                </Border>
             </ScrollViewer>
 
             <!-- With the welcome turned off: just say how to start. -->
-            <TextBlock Text="Your dashboard is empty. Click the pencil to edit it, then + to add widgets."
+            <TextBlock Text="Your dashboard is empty. Choose Edit dashboard, then Add widgets to get started."
                        HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" Classes="subtle">
                 <TextBlock.IsVisible>
                     <MultiBinding Converter="{x:Static BoolConverters.And}">
@@ -926,7 +984,7 @@
                                 </StackPanel>
                             </Button>
                         </WrapPanel>
-                        <TextBlock Text="{Binding StarterContents, StringFormat='Starter: {0}'}" Classes="subtle" FontSize="11.5" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding StarterContents, StringFormat='Starter: {0}'}" Classes="subtle" FontSize="12" TextWrapping="Wrap" />
 
                         <Rectangle Height="1" Fill="{DynamicResource BorderBrush}" Margin="0,16,0,12" />
                         <TextBlock Text="Jump in" Classes="subtle" Margin="0,0,0,8" />
@@ -961,7 +1019,7 @@
                         </ItemsControl>
 
                         <Button Classes="link" HorizontalAlignment="Right" Margin="0,12,0,0" Command="{Binding DismissCommand}" Foreground="{DynamicResource TextSecondaryBrush}">
-                            <TextBlock Text="Don't show again" FontSize="11.5" />
+                            <TextBlock Text="Don't show again" FontSize="12" />
                         </Button>
                     </StackPanel>
                 </Border>
@@ -982,7 +1040,7 @@
             </Border>
 
             <!-- The set-up panel (#275): one widget's options, the widget updating beside it. -->
-            <Border Grid.Column="1" Width="380" Margin="12,0,0,0" Background="{DynamicResource SurfaceBrush}"
+            <Border Grid.Column="1" Width="380" Margin="0,4,20,14" Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" IsVisible="{Binding HasSetUpWidget}">
                 <DockPanel>
                     <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,12">
@@ -1126,11 +1184,13 @@
                                                     <StackPanel IsVisible="{Binding HasSources}">
                                                         <TextBlock Text="SHOW" Classes="section" Margin="0,16,0,6" />
                                                         <ComboBox ItemsSource="{Binding Sources}" SelectedItem="{Binding SelectedSource}" HorizontalAlignment="Stretch"
-                                                                  DisplayMemberBinding="{ReflectionBinding Name}" ToolTip.Tip="The device's own graphs, or one of its ports" />
+                                                                  DisplayMemberBinding="{ReflectionBinding Name}" ToolTip.Tip="The device's own graphs, or one of its ports"
+                                                                  AutomationProperties.Name="Graph source" />
                                                     </StackPanel>
                                                     <TextBlock Text="GRAPH" Classes="section" Margin="0,16,0,6" />
                                                     <ComboBox ItemsSource="{Binding AvailableGraphs}" SelectedItem="{Binding SelectedGraph}" HorizontalAlignment="Stretch"
-                                                              DisplayMemberBinding="{ReflectionBinding Description}" />
+                                                              DisplayMemberBinding="{ReflectionBinding Description}"
+                                                              AutomationProperties.Name="Graph type" />
                                                     <TextBlock Text="RANGE" Classes="section" Margin="0,16,0,6" />
                                                     <views:GraphTimeRangePicker DataContext="{Binding TimeRange}" HorizontalAlignment="Left" />
                                                 </StackPanel>
@@ -1156,12 +1216,12 @@
                                                         <DockPanel Margin="0,2">
                                                             <Button DockPanel.Dock="Right" Classes="icon small" ToolTip.Tip="Remove from Spotlight" AutomationProperties.Name="Remove from Spotlight"
                                                                     Command="{Binding #CardSpotlightList.((vm:LogFeedWidgetViewModel)DataContext).RemoveSpotlightCommand}" CommandParameter="{Binding}">
-                                                                <fi:SymbolIcon Symbol="Dismiss" FontSize="10" />
+                                                                <fi:SymbolIcon Symbol="Dismiss" FontSize="12" />
                                                             </Button>
                                                             <fi:SymbolIcon DockPanel.Dock="Left" Symbol="Target" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                                             <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
                                                                 <Run Text="{Binding Name, Mode=OneWay}" />
-                                                                <Run Text="{Binding KindText, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
+                                                                <Run Text="{Binding KindText, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
                                                             </TextBlock>
                                                         </DockPanel>
                                                     </DataTemplate>
