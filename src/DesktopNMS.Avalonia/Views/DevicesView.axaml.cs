@@ -41,8 +41,9 @@ public partial class DevicesView : UserControl
             rowMenu.Opening += OnRowMenuOpening;
         }
 
-        // Capture modifier keys on pointer press so Ctrl/Shift-clicking a status chip combines states.
+        // Capture modifier keys only for state-chip pointer presses; clear on keyboard input so keyboard activation never inherits stale pointer modifiers.
         AddHandler(PointerPressedEvent, OnPreviewPointerPressed, RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
     }
 
     /// <summary>Puts the caret in the search box (Ctrl+F).</summary>
@@ -217,6 +218,13 @@ public partial class DevicesView : UserControl
         menu.Open(anchor);
     }
 
-    private void OnPreviewPointerPressed(object? sender, PointerPressedEventArgs e) =>
-        _lastPointerModifiers = e.KeyModifiers;
+    private void OnPreviewPointerPressed(object? sender, PointerPressedEventArgs e)
+    {
+        var hitStateChip = (e.Source as Visual)?.FindAncestorOfType<ToggleButton>(includeSelf: true) is { } chip
+            && chip.Classes.Contains("state");
+        _lastPointerModifiers = hitStateChip ? e.KeyModifiers : KeyModifiers.None;
+    }
+
+    private void OnPreviewKeyDown(object? sender, KeyEventArgs e) =>
+        _lastPointerModifiers = KeyModifiers.None;
 }

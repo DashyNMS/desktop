@@ -469,9 +469,14 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
     {
         get
         {
-            if (!_hasLoadedOnce && TotalCount == 0)
+            if (LoadState.IsLoading)
             {
                 return "Loading devices…";
+            }
+
+            if (HasError && TotalCount == 0)
+            {
+                return "Could not load devices";
             }
 
             var parts = new List<string>
@@ -544,6 +549,7 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
             ErrorMessage = result.ErrorMessage;
             StatusMessage = "Last refresh failed.";
             LoadState.CompleteLoad(Devices.Count, VisibleCount);
+            OnPropertyChanged(nameof(SummaryText));
             return;
         }
 

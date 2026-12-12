@@ -86,6 +86,32 @@ public sealed class DeviceListFilterTests
     }
 
     [Fact]
+    public void Filter_popover_preserves_new_keys_in_untouched_facets_added_while_open()
+    {
+        var type = CreateFacet(("network", "Network", 10), ("server", "Server", 5));
+        type.IsolateOne("network", notify: false);
+        var location = CreateFacet(("hq", "HQ-DC1", 10), ("branch", "Branch-North", 5));
+        var group = CreateFacet(("core", "Core", 4));
+
+        var popover = new DeviceFilterPopoverViewModel(type, location, group, () => { });
+        popover.Open();
+
+        // A background poll adds a new type while the popover is open; FilterFacet.Apply includes it by default.
+        type.Apply(new[] { ("network", "Network", 10), ("server", "Server", 5), ("wireless", "Wireless", 2) });
+        Assert.True(type.Allows("wireless"));
+
+        // User only edits Location and clicks Apply; untouched Type facet keeps the newly arrived key.
+        popover.Location.Options.Single(o => o.Key == "hq").IsChecked = true;
+        popover.ApplyCommand.Execute(null);
+
+        Assert.True(type.Allows("network"));
+        Assert.False(type.Allows("server"));
+        Assert.True(type.Allows("wireless"));
+        Assert.True(location.Allows("hq"));
+        Assert.False(location.Allows("branch"));
+    }
+
+    [Fact]
     public void DeviceItemViewModel_builds_two_line_subtitle_and_detail_uptime_without_duplicating_ip()
     {
         var upDevice = new Device

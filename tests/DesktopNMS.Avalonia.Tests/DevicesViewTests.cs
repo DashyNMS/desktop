@@ -62,6 +62,18 @@ public sealed class DevicesViewTests
                 Assert.True(ratio >= ThemeSetup.MinimumTextContrast,
                     $"Expected {themeName} {fgKey} ({fg}) on {softKey} over {baseBg} ({composite}) to be >= 4.5:1, got {ratio:F2}:1.");
             }
+
+            // Also verify selected rows tinted with AccentSubtleBrush (16% custom accent over rowBg) across edge accents.
+            foreach (var accentHex in new[] { "#FF3B82F6", "#FF000000", "#FFFFFFFF", "#FFFACC15", "#FFDA3633" })
+            {
+                var accent = Color.Parse(accentHex);
+                var subtleAccent = Color.FromArgb((byte)Math.Round(255 * 0.16), accent.R, accent.G, accent.B);
+                var selectedRowBg = CompositeOver(subtleAccent, rowBg);
+                var composite = CompositeOver(soft, selectedRowBg);
+                var ratio = ThemeSetup.ContrastRatio(fg, composite);
+                Assert.True(ratio >= ThemeSetup.MinimumTextContrast,
+                    $"Expected {themeName} {fgKey} ({fg}) on {softKey} over selected row with accent {accentHex} ({composite}) to be >= 4.5:1, got {ratio:F2}:1.");
+            }
         }
     }
 

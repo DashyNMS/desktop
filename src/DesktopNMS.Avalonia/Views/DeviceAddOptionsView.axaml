@@ -35,42 +35,15 @@
                          AutomationProperties.Name="SNMP community" />
             </StackPanel>
 
-            <!-- v3 -->
+            <!-- v3 essentials (algorithms and auth level sit under Advanced so v3 stays within 5 fields upfront) -->
             <StackPanel IsVisible="{Binding ShowV3Fields}">
-                <Grid Margin="0,14,0,0" ColumnDefinitions="*,12,*">
-                    <StackPanel>
-                        <TextBlock Text="AUTH LEVEL" Classes="section" Margin="0,0,0,6" />
-                        <ComboBox HorizontalAlignment="Stretch" AutomationProperties.Name="SNMPv3 auth level"
-                                  SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding AuthLevel}">
-                            <ComboBoxItem Content="noAuthNoPriv" />
-                            <ComboBoxItem Content="authNoPriv" />
-                            <ComboBoxItem Content="authPriv" />
-                        </ComboBox>
-                    </StackPanel>
-                    <StackPanel Grid.Column="2">
-                        <TextBlock Text="AUTH ALGORITHM" Classes="section" Margin="0,0,0,6" />
-                        <ComboBox HorizontalAlignment="Stretch" AutomationProperties.Name="SNMPv3 auth algorithm"
-                                  SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding AuthAlgo}">
-                            <ComboBoxItem Content="MD5" />
-                            <ComboBoxItem Content="SHA" />
-                        </ComboBox>
-                    </StackPanel>
-                </Grid>
-
-                <TextBlock Text="AUTH USERNAME" Classes="section" Margin="0,10,0,6" />
+                <TextBlock Text="AUTH USERNAME" Classes="section" Margin="0,14,0,6" />
                 <TextBox Text="{Binding AuthName}" AutomationProperties.Name="SNMPv3 auth username" />
-
-                <TextBlock Text="AUTH PASSWORD" Classes="section" Margin="0,10,0,6" />
-                <TextBox Text="{Binding AuthPass}" PasswordChar="•" AutomationProperties.Name="SNMPv3 auth password" />
 
                 <Grid Margin="0,10,0,0" ColumnDefinitions="*,12,*">
                     <StackPanel>
-                        <TextBlock Text="PRIVACY ALGORITHM" Classes="section" Margin="0,0,0,6" />
-                        <ComboBox HorizontalAlignment="Stretch" AutomationProperties.Name="SNMPv3 privacy algorithm"
-                                  SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding CryptoAlgo}">
-                            <ComboBoxItem Content="AES" />
-                            <ComboBoxItem Content="DES" />
-                        </ComboBox>
+                        <TextBlock Text="AUTH PASSWORD" Classes="section" Margin="0,0,0,6" />
+                        <TextBox Text="{Binding AuthPass}" PasswordChar="•" AutomationProperties.Name="SNMPv3 auth password" />
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                         <TextBlock Text="PRIVACY PASSWORD" Classes="section" Margin="0,0,0,6" />
@@ -97,6 +70,36 @@
             <StackPanel>
                 <!-- SNMP advanced -->
                 <StackPanel IsVisible="{Binding ShowSnmpFields}">
+                    <!-- v3 security level and algorithms -->
+                    <StackPanel IsVisible="{Binding ShowV3Fields}" Margin="0,0,0,14">
+                        <TextBlock Text="AUTH LEVEL" Classes="section" Margin="0,0,0,6" />
+                        <ComboBox HorizontalAlignment="Stretch" AutomationProperties.Name="SNMPv3 auth level"
+                                  SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding AuthLevel}">
+                            <ComboBoxItem Content="noAuthNoPriv" />
+                            <ComboBoxItem Content="authNoPriv" />
+                            <ComboBoxItem Content="authPriv" />
+                        </ComboBox>
+
+                        <Grid Margin="0,10,0,0" ColumnDefinitions="*,12,*">
+                            <StackPanel>
+                                <TextBlock Text="AUTH ALGORITHM" Classes="section" Margin="0,0,0,6" />
+                                <ComboBox HorizontalAlignment="Stretch" AutomationProperties.Name="SNMPv3 auth algorithm"
+                                          SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding AuthAlgo}">
+                                    <ComboBoxItem Content="MD5" />
+                                    <ComboBoxItem Content="SHA" />
+                                </ComboBox>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="PRIVACY ALGORITHM" Classes="section" Margin="0,0,0,6" />
+                                <ComboBox HorizontalAlignment="Stretch" AutomationProperties.Name="SNMPv3 privacy algorithm"
+                                          SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding CryptoAlgo}">
+                                    <ComboBoxItem Content="AES" />
+                                    <ComboBoxItem Content="DES" />
+                                </ComboBox>
+                            </StackPanel>
+                        </Grid>
+                    </StackPanel>
+
                     <Grid ColumnDefinitions="*,12,*">
                         <StackPanel>
                             <TextBlock Text="PORT (OPTIONAL)" Classes="section" Margin="0,0,0,6" />

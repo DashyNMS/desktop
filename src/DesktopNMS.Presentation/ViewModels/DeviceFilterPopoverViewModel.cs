@@ -58,6 +58,7 @@ public sealed class DeviceFilterFacetDraft : ObservableObject
 {
     private readonly Action _onSelectionChanged;
     private string _searchText = string.Empty;
+    private bool _isDirty;
 
     public DeviceFilterFacetDraft(string title, Action onSelectionChanged)
     {
@@ -103,6 +104,7 @@ public sealed class DeviceFilterFacetDraft : ObservableObject
     {
         SearchText = string.Empty;
         Options.Clear();
+        _isDirty = false;
 
         var active = liveFacet.HasActiveFilter;
         foreach (var option in liveFacet.Options)
@@ -118,9 +120,14 @@ public sealed class DeviceFilterFacetDraft : ObservableObject
         RaiseSelectionChanged();
     }
 
-    /// <summary>Commits the draft selection back into <paramref name="liveFacet"/> without refreshing the grid yet.</summary>
+    /// <summary>Commits the draft selection back into <paramref name="liveFacet"/> without refreshing the grid yet. Untouched facets are left alone so keys added by a background poll stay included.</summary>
     public void CommitTo(FilterFacet liveFacet)
     {
+        if (!_isDirty)
+        {
+            return;
+        }
+
         var selectedKeys = Options.Where(o => o.IsChecked).Select(o => o.Key).ToList();
         if (selectedKeys.Count == 0 || selectedKeys.Count == Options.Count)
         {
@@ -130,11 +137,14 @@ public sealed class DeviceFilterFacetDraft : ObservableObject
         {
             liveFacet.IsolateAny(selectedKeys, notify: false);
         }
+
+        _isDirty = false;
     }
 
     /// <summary>Unchecks every option in this facet's draft.</summary>
     public void ClearSelection()
     {
+        _isDirty = true;
         foreach (var option in Options)
         {
             option.SetCheckedQuietly(false);
@@ -143,7 +153,11 @@ public sealed class DeviceFilterFacetDraft : ObservableObject
         RaiseSelectionChanged();
     }
 
-    private void OnOptionToggled() => RaiseSelectionChanged();
+    private void OnOptionToggled()
+    {
+        _isDirty = true;
+        RaiseSelectionChanged();
+    }
 
     private void RaiseSelectionChanged()
     {
