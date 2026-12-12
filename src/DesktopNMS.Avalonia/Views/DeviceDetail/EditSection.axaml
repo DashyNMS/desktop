@@ -5,247 +5,402 @@
              x:Class="DesktopNMS.Views.DeviceDetail.EditSection"
              x:DataType="vm:DeviceDetailViewModel">
 
-    <!-- Device Details' Edit: management actions first, then the device's
-         fields in full-width cards, each card's rows split into 2-3 columns
-         so a wide window doesn't stretch one box absurdly. -->
+    <!-- Device Details' Edit (#668): scrollable form cards above a sticky save
+         footer, with destructive deletion isolated in a Danger zone card at
+         the bottom of the form. -->
+    <UserControl.KeyBindings>
+        <KeyBinding Gesture="Ctrl+S" Command="{Binding SaveEditCommand}" />
+    </UserControl.KeyBindings>
+
     <UserControl.Styles>
         <Style Selector="Border.editCard">
-            <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="CornerRadius" Value="12" />
-            <Setter Property="Padding" Value="14,12" />
-            <Setter Property="Margin" Value="0,0,0,16" />
+            <Setter Property="CornerRadius" Value="10" />
+            <Setter Property="Padding" Value="0" />
         </Style>
-        <Style Selector="TextBlock.field">
-            <Setter Property="Margin" Value="0,0,0,6" />
+        <Style Selector="Border.editCard.dangerCard">
+            <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
         </Style>
-        <Style Selector="Button.danger">
-            <Setter Property="Foreground" Value="{DynamicResource CriticalBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource CriticalBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
+        <Style Selector="Border.editCardHeader">
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="14,11" />
+        </Style>
+        <Style Selector="Border.editCardBody">
+            <Setter Property="Padding" Value="14,12,14,14" />
+        </Style>
+        <Style Selector="TextBlock.editCardTitle">
+            <Setter Property="FontFamily" Value="{DynamicResource DisplayFont}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="TextBlock.editCardTitle.dangerTitle">
+            <Setter Property="Foreground" Value="{DynamicResource CriticalTagForegroundBrush}" />
         </Style>
     </UserControl.Styles>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto">
-        <StackPanel Margin="24">
-            <TextBlock Text="Edit device" Classes="heading" Margin="0,0,0,14" />
-
-            <!-- One home for "change this device", the first thing you see. -->
-            <Border Classes="editCard">
-                <StackPanel>
-                    <TextBlock Text="DEVICE MANAGEMENT" Classes="section" Margin="0,0,0,10" />
-                    <StackPanel Orientation="Horizontal" Spacing="10">
-                        <Button Command="{Binding RediscoverCommand}" ToolTip.Tip="Ask LibreNMS to rediscover this device now" Padding="12,7">
-                            <TextBlock Text="Rediscover" />
-                        </Button>
-                        <Button Command="{Binding ScheduleMaintenanceCommand}" views:PermissionGate.Requires="EditDevices"
-                                ToolTip.Tip="Suppress or mute alerts for this device for a set duration" Padding="12,7">
-                            <TextBlock Text="Schedule maintenance…" />
-                        </Button>
-                        <Button Classes="danger" Command="{Binding DeleteCommand}" views:PermissionGate.Requires="DeleteDevices"
-                                ToolTip.Tip="Permanently remove this device from LibreNMS" Padding="12,7">
-                            <TextBlock Text="Delete device" />
-                        </Button>
-                    </StackPanel>
-                </StackPanel>
-            </Border>
-
-            <Border Classes="editCard">
-                <StackPanel>
-                    <TextBlock Text="GENERAL" Classes="section" Margin="0,0,0,10" />
-                    <Grid ColumnDefinitions="*,16,*,16,*">
-                        <StackPanel>
-                            <TextBlock Text="HOSTNAME / IP" Classes="section field" />
-                            <TextBox Text="{Binding EditHostname}"
-                                     ToolTip.Tip="The address LibreNMS actually polls - changing this renames the device rather than just relabelling it." />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="DISPLAY NAME" Classes="section field" />
-                            <TextBox Text="{Binding EditDisplayName}"
-                                     ToolTip.Tip="A literal name, or a LibreNMS {{ $hostname }}-style template - blank uses LibreNMS's own default naming" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="4">
-                            <TextBlock Text="TYPE" Classes="section field" />
-                            <TextBox Text="{Binding EditType}" />
-                        </StackPanel>
-                    </Grid>
-                    <TextBlock Text="DESCRIPTION" Classes="section field" Margin="0,14,0,6" />
-                    <TextBox Text="{Binding EditPurpose}" />
-                </StackPanel>
-            </Border>
-
-            <Border Classes="editCard">
-                <StackPanel>
-                    <TextBlock Text="LOCATION &amp; CONTACT" Classes="section" Margin="0,0,0,10" />
-                    <Grid ColumnDefinitions="*,24,*">
-                        <StackPanel>
-                            <TextBlock Text="LOCATION" Classes="section field" />
-                            <TextBox Text="{Binding EditLocation}" />
-                            <CheckBox IsChecked="{Binding EditOverrideSysLocation}" Margin="0,8,0,0">
-                                <TextBlock Text="Override sysLocation" />
-                            </CheckBox>
-                        </StackPanel>
-                        <StackPanel Grid.Column="2">
-                            <TextBlock Text="CONTACT" Classes="section field" />
-                            <TextBox Text="{Binding EditContact}" />
-                            <CheckBox IsChecked="{Binding EditOverrideSysContact}" Margin="0,8,0,0" IsVisible="{Binding IsSysContactOverrideKnown}">
-                                <TextBlock Text="Override sysContact" />
-                            </CheckBox>
-                            <TextBlock Text="LibreNMS 26.10 doesn't report whether sysContact is overridden. Change that setting in LibreNMS."
-                                       Classes="subtle" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="{Binding !IsSysContactOverrideKnown}" />
-                        </StackPanel>
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <Border Classes="editCard">
-                <StackPanel>
-                    <TextBlock Text="POLLER &amp; STATUS" Classes="section" Margin="0,0,0,10" />
-                    <Grid ColumnDefinitions="*,24,*">
-                        <StackPanel>
-                            <TextBlock Text="POLLER GROUP" Classes="section field" />
-                            <ComboBox ItemsSource="{Binding PollerGroups}" SelectedItem="{Binding SelectedPollerGroup}"
-                                      DisplayMemberBinding="{ReflectionBinding GroupName}" HorizontalAlignment="Stretch" />
-                            <TextBlock Text="For a distributed-poller setup." Classes="subtle" TextWrapping="Wrap" Margin="0,6,0,0" />
-                        </StackPanel>
-                        <StackPanel Grid.Column="2" Spacing="4">
-                            <TextBlock Text="STATUS" Classes="section field" />
-                            <CheckBox IsChecked="{Binding EditDisabled}"><TextBlock Text="Disabled (stops polling and alerting)" /></CheckBox>
-                            <CheckBox IsChecked="{Binding EditIgnore}"><TextBlock Text="Ignore (keeps polling, suppresses alerts)" /></CheckBox>
-                            <CheckBox IsChecked="{Binding EditIgnoreStatus}"><TextBlock Text="Ignore status (excludes from availability figures)" /></CheckBox>
-                        </StackPanel>
-                    </Grid>
-                </StackPanel>
-            </Border>
-
-            <Border Classes="editCard">
-                <StackPanel>
-                    <TextBlock Text="NOTES" Classes="section" Margin="0,0,0,10" />
-                    <TextBox Text="{Binding EditNotes}" AcceptsReturn="True" TextWrapping="Wrap" Height="90" VerticalContentAlignment="Top" />
-                </StackPanel>
-            </Border>
-
-            <!-- ==================== SNMP ==================== -->
-            <!-- LibreNMS's read API never returns stored SNMP credentials, so
-                 this can only set new ones - unticked every time Edit opens,
-                 so saving the rest of the form never touches SNMP. -->
-            <Border Classes="editCard">
-                <StackPanel>
-                    <TextBlock Text="SNMP" Classes="section" Margin="0,0,0,10" />
-                    <CheckBox IsChecked="{Binding EditChangeSnmp}"><TextBlock Text="Change SNMP settings" /></CheckBox>
-                    <TextBlock Text="LibreNMS does not return stored credentials, so this only sets new ones - leave unchecked to leave SNMP untouched."
-                               Classes="subtle" TextWrapping="Wrap" Margin="0,6,0,0" IsVisible="{Binding !ShowSnmpEditFields}" />
-
-                    <StackPanel IsVisible="{Binding ShowSnmpEditFields}" Margin="0,14,0,0">
-                        <Border Classes="navTabTrack" HorizontalAlignment="Left">
-                            <StackPanel Orientation="Horizontal">
-                                <RadioButton Classes="navTab" GroupName="EditSnmpOn" Content="Yes" IsChecked="{Binding EditIsSnmpEnabled}" />
-                                <RadioButton Classes="navTab" GroupName="EditSnmpOn" Content="No (ping only)" IsChecked="{Binding EditIsPingOnly}" />
+    <Grid RowDefinitions="*,Auto,Auto">
+        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+            <StackPanel Margin="24,14,24,24" Spacing="14">
+                <!-- Safe management actions stay at the top; destructive Delete
+                     lives in the Danger zone card at the bottom (#668). -->
+                <Border Classes="editCard">
+                    <StackPanel>
+                        <Border Classes="editCardHeader">
+                            <TextBlock Text="Device management" Classes="editCardTitle" />
+                        </Border>
+                        <Border Classes="editCardBody">
+                            <StackPanel Orientation="Horizontal" Spacing="10">
+                                <Button Command="{Binding RediscoverCommand}"
+                                        ToolTip.Tip="Ask LibreNMS to rediscover this device now"
+                                        Padding="12,7">
+                                    <TextBlock Text="Rediscover" />
+                                </Button>
+                                <Button Command="{Binding ScheduleMaintenanceCommand}"
+                                        views:PermissionGate.Requires="EditDevices"
+                                        ToolTip.Tip="Suppress or mute alerts for this device for a set duration"
+                                        Padding="12,7">
+                                    <TextBlock Text="Schedule maintenance…" />
+                                </Button>
                             </StackPanel>
                         </Border>
+                    </StackPanel>
+                </Border>
 
-                        <!-- SNMP on -->
-                        <StackPanel IsVisible="{Binding ShowEditSnmpFields}">
-                            <Border Classes="navTabTrack" HorizontalAlignment="Left" Margin="0,14,0,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <RadioButton Classes="navTab" GroupName="EditSnmpVersion" Content="v2c" IsChecked="{Binding EditIsSnmpV2c}" />
-                                    <RadioButton Classes="navTab" GroupName="EditSnmpVersion" Content="v1" IsChecked="{Binding EditIsSnmpV1}" />
-                                    <RadioButton Classes="navTab" GroupName="EditSnmpVersion" Content="v3" IsChecked="{Binding EditIsSnmpV3}" />
+                <!-- General -->
+                <Border Classes="editCard">
+                    <StackPanel>
+                        <Border Classes="editCardHeader">
+                            <TextBlock Text="General" Classes="editCardTitle" />
+                        </Border>
+                        <Border Classes="editCardBody">
+                            <StackPanel Spacing="14">
+                                <Grid ColumnDefinitions="*,16,*,16,*">
+                                    <StackPanel>
+                                        <TextBlock Text="Hostname / IP" Classes="fieldLabel" />
+                                        <TextBox Text="{Binding EditHostname}"
+                                                 AutomationProperties.Name="Hostname or IP"
+                                                 ToolTip.Tip="The address LibreNMS actually polls - changing this renames the device rather than just relabelling it." />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="2">
+                                        <TextBlock Text="Display name" Classes="fieldLabel" />
+                                        <TextBox Text="{Binding EditDisplayName}"
+                                                 AutomationProperties.Name="Display name"
+                                                 ToolTip.Tip="A literal name, or a LibreNMS {{ $hostname }}-style template - blank uses LibreNMS's own default naming" />
+                                        <TextBlock Text="Optional. Shown instead of the hostname."
+                                                   Classes="subtle" TextWrapping="Wrap" Margin="0,5,0,0" />
+                                    </StackPanel>
+                                    <StackPanel Grid.Column="4">
+                                        <TextBlock Text="Type" Classes="fieldLabel" />
+                                        <TextBox Text="{Binding EditType}"
+                                                 AutomationProperties.Name="Type" />
+                                    </StackPanel>
+                                </Grid>
+                                <StackPanel>
+                                    <TextBlock Text="Description" Classes="fieldLabel" />
+                                    <TextBox Text="{Binding EditPurpose}"
+                                             AutomationProperties.Name="Description" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Location & contact beside Polling & status -->
+                <Grid ColumnDefinitions="*,14,*">
+                    <Border Grid.Column="0" Classes="editCard">
+                        <StackPanel>
+                            <Border Classes="editCardHeader">
+                                <TextBlock Text="Location and contact" Classes="editCardTitle" />
+                            </Border>
+                            <Border Classes="editCardBody">
+                                <StackPanel Spacing="14">
+                                    <StackPanel>
+                                        <TextBlock Text="Location" Classes="fieldLabel" />
+                                        <TextBox Text="{Binding EditLocation}"
+                                                 AutomationProperties.Name="Location" />
+                                        <CheckBox IsChecked="{Binding EditOverrideSysLocation}" Margin="0,8,0,0">
+                                            <TextBlock Text="Override sysLocation" />
+                                        </CheckBox>
+                                    </StackPanel>
+                                    <StackPanel>
+                                        <TextBlock Text="Contact" Classes="fieldLabel" />
+                                        <TextBox Text="{Binding EditContact}"
+                                                 AutomationProperties.Name="Contact" />
+                                        <CheckBox IsChecked="{Binding EditOverrideSysContact}" Margin="0,8,0,0" IsVisible="{Binding IsSysContactOverrideKnown}">
+                                            <TextBlock Text="Override sysContact" />
+                                        </CheckBox>
+                                        <TextBlock Text="LibreNMS 26.10 doesn't report whether sysContact is overridden. Change that setting in LibreNMS."
+                                                   Classes="subtle" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="{Binding !IsSysContactOverrideKnown}" />
+                                    </StackPanel>
                                 </StackPanel>
                             </Border>
-
-                            <StackPanel IsVisible="{Binding ShowEditCommunity}">
-                                <TextBlock Text="COMMUNITY" Classes="section field" Margin="0,14,0,6" />
-                                <TextBox Text="{Binding EditCommunity}" />
-                            </StackPanel>
-
-                            <StackPanel IsVisible="{Binding ShowEditV3Fields}">
-                                <Grid Margin="0,14,0,0" ColumnDefinitions="*,16,*">
-                                    <StackPanel>
-                                        <TextBlock Text="AUTH LEVEL" Classes="section field" />
-                                        <ComboBox HorizontalAlignment="Stretch" SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding EditAuthLevel}">
-                                            <ComboBoxItem Content="noAuthNoPriv" />
-                                            <ComboBoxItem Content="authNoPriv" />
-                                            <ComboBoxItem Content="authPriv" />
-                                        </ComboBox>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2">
-                                        <TextBlock Text="AUTH ALGORITHM" Classes="section field" />
-                                        <ComboBox HorizontalAlignment="Stretch" SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding EditAuthAlgo}">
-                                            <ComboBoxItem Content="MD5" />
-                                            <ComboBoxItem Content="SHA" />
-                                        </ComboBox>
-                                    </StackPanel>
-                                </Grid>
-
-                                <TextBlock Text="AUTH USERNAME" Classes="section field" Margin="0,10,0,6" />
-                                <TextBox Text="{Binding EditAuthName}" />
-
-                                <TextBlock Text="AUTH PASSWORD" Classes="section field" Margin="0,10,0,6" />
-                                <TextBox Text="{Binding EditAuthPass}" PasswordChar="•" />
-
-                                <Grid Margin="0,10,0,0" ColumnDefinitions="*,16,*">
-                                    <StackPanel>
-                                        <TextBlock Text="PRIVACY ALGORITHM" Classes="section field" />
-                                        <ComboBox HorizontalAlignment="Stretch" SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding EditCryptoAlgo}">
-                                            <ComboBoxItem Content="AES" />
-                                            <ComboBoxItem Content="DES" />
-                                        </ComboBox>
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="2">
-                                        <TextBlock Text="PRIVACY PASSWORD" Classes="section field" />
-                                        <TextBox Text="{Binding EditCryptoPass}" PasswordChar="•" />
-                                    </StackPanel>
-                                </Grid>
-                            </StackPanel>
-
-                            <Grid Margin="0,14,0,0" ColumnDefinitions="*,16,*">
-                                <StackPanel>
-                                    <TextBlock Text="PORT (OPTIONAL)" Classes="section field" />
-                                    <TextBox Text="{Binding EditPort}" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="2">
-                                    <TextBlock Text="TRANSPORT (OPTIONAL)" Classes="section field" />
-                                    <ComboBox HorizontalAlignment="Stretch" SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding EditTransport}">
-                                        <ComboBoxItem Content="" />
-                                        <ComboBoxItem Content="udp" />
-                                        <ComboBoxItem Content="tcp" />
-                                        <ComboBoxItem Content="udp6" />
-                                        <ComboBoxItem Content="tcp6" />
-                                    </ComboBox>
-                                </StackPanel>
-                            </Grid>
                         </StackPanel>
+                    </Border>
 
-                        <!-- Ping only -->
-                        <StackPanel IsVisible="{Binding ShowEditPingOnlyFields}">
-                            <TextBlock Text="SYSNAME" Classes="section field" Margin="0,14,0,6" />
-                            <TextBox Text="{Binding EditSysNameOverride}" />
-                            <TextBlock Text="HARDWARE" Classes="section field" Margin="0,10,0,6" />
-                            <TextBox Text="{Binding EditHardwareOverride}" />
-                            <TextBlock Text="OS" Classes="section field" Margin="0,10,0,6" />
-                            <AutoCompleteBox Text="{Binding EditSnmpOs}" ItemsSource="{Binding KnownOperatingSystems}" FilterMode="Contains" MinimumPrefixLength="0" />
+                    <Border Grid.Column="2" Classes="editCard">
+                        <StackPanel>
+                            <Border Classes="editCardHeader">
+                                <TextBlock Text="Polling and status" Classes="editCardTitle" />
+                            </Border>
+                            <Border Classes="editCardBody">
+                                <StackPanel Spacing="12">
+                                    <StackPanel>
+                                        <TextBlock Text="Poller group" Classes="fieldLabel" />
+                                        <ComboBox ItemsSource="{Binding PollerGroups}" SelectedItem="{Binding SelectedPollerGroup}"
+                                                  DisplayMemberBinding="{ReflectionBinding GroupName}"
+                                                  AutomationProperties.Name="Poller group"
+                                                  HorizontalAlignment="Stretch" />
+                                        <TextBlock Text="For a distributed-poller setup." Classes="subtle" TextWrapping="Wrap" Margin="0,5,0,0" />
+                                    </StackPanel>
+                                    <StackPanel Spacing="6">
+                                        <CheckBox IsChecked="{Binding EditDisabled}"
+                                                  AutomationProperties.Name="Disabled — stops polling and alerting">
+                                            <TextBlock TextWrapping="Wrap">
+                                                <Run Text="Disabled" FontWeight="SemiBold" /><Run Text="  " /><Run Text="stops polling and alerting" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
+                                            </TextBlock>
+                                        </CheckBox>
+                                        <CheckBox IsChecked="{Binding EditIgnore}"
+                                                  AutomationProperties.Name="Ignore alerts — keeps polling, suppresses alerts">
+                                            <TextBlock TextWrapping="Wrap">
+                                                <Run Text="Ignore alerts" FontWeight="SemiBold" /><Run Text="  " /><Run Text="keeps polling, suppresses alerts" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
+                                            </TextBlock>
+                                        </CheckBox>
+                                        <CheckBox IsChecked="{Binding EditIgnoreStatus}"
+                                                  AutomationProperties.Name="Ignore status — excludes from availability figures">
+                                            <TextBlock TextWrapping="Wrap">
+                                                <Run Text="Ignore status" FontWeight="SemiBold" /><Run Text="  " /><Run Text="excludes from availability figures" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
+                                            </TextBlock>
+                                        </CheckBox>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
+                    </Border>
+                </Grid>
+
+                <!-- Notes -->
+                <Border Classes="editCard">
+                    <StackPanel>
+                        <Border Classes="editCardHeader">
+                            <TextBlock Text="Notes" Classes="editCardTitle" />
+                        </Border>
+                        <Border Classes="editCardBody">
+                            <TextBox Text="{Binding EditNotes}"
+                                     AutomationProperties.Name="Notes"
+                                     AcceptsReturn="True" TextWrapping="Wrap" Height="90" VerticalContentAlignment="Top" />
+                        </Border>
                     </StackPanel>
-                </StackPanel>
-            </Border>
+                </Border>
 
-            <Border Background="#33DA3633" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="1" CornerRadius="5" Padding="12,10" Margin="0,0,0,14"
-                    IsVisible="{Binding HasEditError}">
-                <TextBlock Text="{Binding EditErrorMessage}" TextWrapping="Wrap" />
-            </Border>
-            <Border Background="#332EA043" BorderBrush="{DynamicResource OkBrush}" BorderThickness="1" CornerRadius="5" Padding="12,10" Margin="0,0,0,14"
-                    IsVisible="{Binding HasEditSuccess}">
-                <TextBlock Text="{Binding EditSuccessMessage}" TextWrapping="Wrap" />
-            </Border>
+                <!-- ==================== SNMP ==================== -->
+                <!-- LibreNMS's read API never returns stored SNMP credentials, so
+                     this can only set new ones - unticked every time Edit opens,
+                     so saving the rest of the form never touches SNMP. -->
+                <Border Classes="editCard">
+                    <StackPanel>
+                        <Border Classes="editCardHeader">
+                            <TextBlock Text="SNMP" Classes="editCardTitle" />
+                        </Border>
+                        <Border Classes="editCardBody">
+                            <StackPanel>
+                                <CheckBox IsChecked="{Binding EditChangeSnmp}"><TextBlock Text="Change SNMP settings" /></CheckBox>
+                                <TextBlock Text="LibreNMS does not return stored credentials, so this only sets new ones - leave unchecked to leave SNMP untouched."
+                                           Classes="subtle" TextWrapping="Wrap" Margin="0,6,0,0" IsVisible="{Binding !ShowSnmpEditFields}" />
 
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <TextBlock Text="Saving…" Classes="subtle" VerticalAlignment="Center" IsVisible="{Binding IsSavingEdit}" />
-                <Button Classes="primary" Command="{Binding SaveEditCommand}" views:PermissionGate.Requires="EditDevices" Padding="16,7">
-                    <TextBlock Text="Save" />
-                </Button>
+                                <StackPanel IsVisible="{Binding ShowSnmpEditFields}" Margin="0,14,0,0">
+                                    <Border Classes="navTabTrack" HorizontalAlignment="Left">
+                                        <StackPanel Orientation="Horizontal">
+                                            <RadioButton Classes="navTab" GroupName="EditSnmpOn" Content="Yes" IsChecked="{Binding EditIsSnmpEnabled}" />
+                                            <RadioButton Classes="navTab" GroupName="EditSnmpOn" Content="No (ping only)" IsChecked="{Binding EditIsPingOnly}" />
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- SNMP on -->
+                                    <StackPanel IsVisible="{Binding ShowEditSnmpFields}">
+                                        <Border Classes="navTabTrack" HorizontalAlignment="Left" Margin="0,14,0,0">
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton Classes="navTab" GroupName="EditSnmpVersion" Content="v2c" IsChecked="{Binding EditIsSnmpV2c}" />
+                                                <RadioButton Classes="navTab" GroupName="EditSnmpVersion" Content="v1" IsChecked="{Binding EditIsSnmpV1}" />
+                                                <RadioButton Classes="navTab" GroupName="EditSnmpVersion" Content="v3" IsChecked="{Binding EditIsSnmpV3}" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <StackPanel IsVisible="{Binding ShowEditCommunity}">
+                                            <TextBlock Text="Community" Classes="fieldLabel" Margin="0,14,0,6" />
+                                            <TextBox Text="{Binding EditCommunity}" AutomationProperties.Name="SNMP community" />
+                                        </StackPanel>
+
+                                        <StackPanel IsVisible="{Binding ShowEditV3Fields}">
+                                            <Grid Margin="0,14,0,0" ColumnDefinitions="*,16,*">
+                                                <StackPanel>
+                                                    <TextBlock Text="Auth level" Classes="fieldLabel" />
+                                                    <ComboBox HorizontalAlignment="Stretch" AutomationProperties.Name="Auth level"
+                                                              SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding EditAuthLevel}">
+                                                        <ComboBoxItem Content="noAuthNoPriv" />
+                                                        <ComboBoxItem Content="authNoPriv" />
+                                                        <ComboBoxItem Content="authPriv" />
+                                                    </ComboBox>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="Auth algorithm" Classes="fieldLabel" />
+                                                    <ComboBox HorizontalAlignment="Stretch" AutomationProperties.Name="Auth algorithm"
+                                                              SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding EditAuthAlgo}">
+                                                        <ComboBoxItem Content="MD5" />
+                                                        <ComboBoxItem Content="SHA" />
+                                                    </ComboBox>
+                                                </StackPanel>
+                                            </Grid>
+
+                                            <TextBlock Text="Auth username" Classes="fieldLabel" Margin="0,10,0,6" />
+                                            <TextBox Text="{Binding EditAuthName}" AutomationProperties.Name="Auth username" />
+
+                                            <TextBlock Text="Auth password" Classes="fieldLabel" Margin="0,10,0,6" />
+                                            <TextBox Text="{Binding EditAuthPass}" PasswordChar="•" AutomationProperties.Name="Auth password" />
+
+                                            <Grid Margin="0,10,0,0" ColumnDefinitions="*,16,*">
+                                                <StackPanel>
+                                                    <TextBlock Text="Privacy algorithm" Classes="fieldLabel" />
+                                                    <ComboBox HorizontalAlignment="Stretch" AutomationProperties.Name="Privacy algorithm"
+                                                              SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding EditCryptoAlgo}">
+                                                        <ComboBoxItem Content="AES" />
+                                                        <ComboBoxItem Content="DES" />
+                                                    </ComboBox>
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2">
+                                                    <TextBlock Text="Privacy password" Classes="fieldLabel" />
+                                                    <TextBox Text="{Binding EditCryptoPass}" PasswordChar="•" AutomationProperties.Name="Privacy password" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </StackPanel>
+
+                                        <Grid Margin="0,14,0,0" ColumnDefinitions="*,16,*">
+                                            <StackPanel>
+                                                <TextBlock Text="Port (optional)" Classes="fieldLabel" />
+                                                <TextBox Text="{Binding EditPort}" AutomationProperties.Name="SNMP port" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2">
+                                                <TextBlock Text="Transport (optional)" Classes="fieldLabel" />
+                                                <ComboBox HorizontalAlignment="Stretch" AutomationProperties.Name="SNMP transport"
+                                                          SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding EditTransport}">
+                                                    <ComboBoxItem Content="" />
+                                                    <ComboBoxItem Content="udp" />
+                                                    <ComboBoxItem Content="tcp" />
+                                                    <ComboBoxItem Content="udp6" />
+                                                    <ComboBoxItem Content="tcp6" />
+                                                </ComboBox>
+                                            </StackPanel>
+                                        </Grid>
+                                    </StackPanel>
+
+                                    <!-- Ping only -->
+                                    <StackPanel IsVisible="{Binding ShowEditPingOnlyFields}">
+                                        <TextBlock Text="sysName" Classes="fieldLabel" Margin="0,14,0,6" />
+                                        <TextBox Text="{Binding EditSysNameOverride}" AutomationProperties.Name="sysName override" />
+                                        <TextBlock Text="Hardware" Classes="fieldLabel" Margin="0,10,0,6" />
+                                        <TextBox Text="{Binding EditHardwareOverride}" AutomationProperties.Name="Hardware override" />
+                                        <TextBlock Text="OS" Classes="fieldLabel" Margin="0,10,0,6" />
+                                        <AutoCompleteBox Text="{Binding EditSnmpOs}" ItemsSource="{Binding KnownOperatingSystems}"
+                                                         AutomationProperties.Name="Operating system"
+                                                         FilterMode="Contains" MinimumPrefixLength="0" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Danger zone (#668): separated from safe actions with explicit consequence copy. -->
+                <Border Classes="editCard dangerCard">
+                    <StackPanel>
+                        <Border Classes="editCardHeader">
+                            <TextBlock Text="Danger zone" Classes="editCardTitle dangerTitle" />
+                        </Border>
+                        <Border Classes="editCardBody">
+                            <Grid ColumnDefinitions="*,16,Auto">
+                                <StackPanel VerticalAlignment="Center" Spacing="3">
+                                    <TextBlock Text="Delete this device" FontWeight="SemiBold" />
+                                    <TextBlock Text="Removes the device, its history and graphs from LibreNMS. This can't be undone."
+                                               Classes="subtle" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button Grid.Column="2"
+                                        Classes="danger"
+                                        Command="{Binding DeleteCommand}"
+                                        views:PermissionGate.Requires="DeleteDevices"
+                                        ToolTip.Tip="Permanently remove this device from LibreNMS"
+                                        VerticalAlignment="Center"
+                                        Padding="14,7"
+                                        Content="Delete device…" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
             </StackPanel>
-        </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+
+        <!-- Pinned save-error strip directly above the sticky footer (#668) so
+             a failed save is always visible regardless of scroll position. -->
+        <Border Grid.Row="1"
+                Classes="errorNotice"
+                CornerRadius="0"
+                BorderThickness="0,1,0,0"
+                Padding="24,10"
+                IsVisible="{Binding HasEditError}"
+                AutomationProperties.LiveSetting="Assertive">
+            <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <Border Classes="stateTag down">
+                    <TextBlock Text="Couldn't save" />
+                </Border>
+                <TextBlock Text="{Binding EditErrorMessage}" TextWrapping="Wrap" VerticalAlignment="Center" />
+            </StackPanel>
+        </Border>
+
+        <!-- Sticky save bar (#668): always visible at every scroll position. -->
+        <Border Grid.Row="2"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="24,12">
+            <Grid ColumnDefinitions="*,16,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center"
+                            AutomationProperties.LiveSetting="Polite">
+                    <Border Classes="stateTag warn" IsVisible="{Binding HasUnsavedEditChanges}">
+                        <TextBlock Text="Unsaved changes" />
+                    </Border>
+                    <TextBlock Text="{Binding EditChangesSummary}"
+                               ToolTip.Tip="{Binding EditChangesTooltip}"
+                               Classes="subtle"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"
+                               IsVisible="{Binding HasUnsavedEditChanges}" />
+                    <TextBlock Text="Saving…"
+                               Classes="subtle"
+                               VerticalAlignment="Center"
+                               IsVisible="{Binding IsSavingEdit}" />
+                    <Border Classes="stateTag up" IsVisible="{Binding HasEditSuccess}">
+                        <TextBlock Text="{Binding EditSuccessMessage}" />
+                    </Border>
+                    <TextBlock Text="No unsaved changes"
+                               Classes="subtle"
+                               VerticalAlignment="Center"
+                               IsVisible="{Binding ShowEditCleanState}" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Content="Discard"
+                            Command="{Binding DiscardEditCommand}"
+                            Padding="14,7" />
+                    <Button Classes="primary"
+                            Content="Save changes"
+                            Command="{Binding SaveEditCommand}"
+                            views:PermissionGate.Requires="EditDevices"
+                            Padding="16,7" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
 </UserControl>

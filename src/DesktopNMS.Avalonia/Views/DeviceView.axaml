@@ -472,7 +472,7 @@
                                 </MenuFlyout>
                             </Button.Flyout>
                         </Button>
-                        <Button Classes="chip" Content="Edit" Command="{Binding SelectEditCommand}" ToolTip.Tip="Edit this device" />
+                        <Button Classes="chip" Classes.selected="{Binding IsEditSelected}" Content="Edit" Command="{Binding SelectEditCommand}" ToolTip.Tip="Edit this device" />
                         <Button Content="Show alerts" Classes="primary" Padding="14,6" Command="{Binding SelectAlertsCommand}" ToolTip.Tip="This device's active alerts and history" />
                     </StackPanel>
                 </Grid>

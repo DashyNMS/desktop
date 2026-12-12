@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using DesktopNMS.ViewModels;
 
@@ -25,6 +26,14 @@ public partial class MaintenanceScheduleWindow : Window
 
     /// <summary>True once scheduled.</summary>
     public bool Saved { get; private set; }
+
+    private void OnDragHeader(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            BeginMoveDrag(e);
+        }
+    }
 
     private void OnCancel(object? sender, RoutedEventArgs e) => Close();
 

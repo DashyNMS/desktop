@@ -37,6 +37,15 @@
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Converters.cs" Link="Views/Converters.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceAddOptionsView.axaml.cs" Link="Views/DeviceAddOptionsView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceAddOptionsView.axaml" Link="Views/DeviceAddOptionsView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/Modal.cs" Link="Infrastructure/Modal.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/PermissionGate.cs" Link="Views/PermissionGate.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/ConfirmDialog.axaml.cs" Link="Views/ConfirmDialog.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/ConfirmDialog.axaml" Link="Views/ConfirmDialog.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/MaintenanceScheduleWindow.axaml.cs" Link="Views/MaintenanceScheduleWindow.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/MaintenanceScheduleWindow.axaml" Link="Views/MaintenanceScheduleWindow.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/EditSection.axaml.cs" Link="Views/DeviceDetail/EditSection.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/EditSection.axaml" Link="Views/DeviceDetail/EditSection.axaml" />
+    <AvaloniaResource Include="../../src/DesktopNMS.Avalonia/Assets/app.ico" Link="Assets/app.ico" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Services/IntelligenceChatPdfWriter.cs" Link="Services/IntelligenceChatPdfWriter.cs" />
   </ItemGroup>
 </Project>

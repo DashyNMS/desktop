@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using DesktopNMS.ViewModels;
 
 namespace DesktopNMS.Views;
@@ -20,12 +21,30 @@ public partial class ConfirmDialog : Window
         DataContext = viewModel;
         viewModel.RequestClose += OnRequestClose;
 
-        // The safe choice has focus: Cancel for a destructive action, else the confirm button.
-        Opened += (_, _) => (viewModel.IsDestructive && viewModel.ShowCancel ? CancelButton : ConfirmButton).Focus();
+        // Focus the typed-confirmation box when one is required, else the safe choice.
+        Opened += (_, _) =>
+        {
+            if (viewModel.RequiresTypedConfirmation)
+            {
+                ConfirmationInputBox.Focus();
+            }
+            else
+            {
+                (viewModel.IsDestructive && viewModel.ShowCancel ? CancelButton : ConfirmButton).Focus();
+            }
+        };
     }
 
     /// <summary>True once the confirm button was chosen; closing any other way is a no.</summary>
     public bool Confirmed { get; private set; }
+
+    private void OnDragHeader(object? sender, PointerPressedEventArgs e)
+    {
+        if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        {
+            BeginMoveDrag(e);
+        }
+    }
 
     private void OnRequestClose(object? sender, bool confirmed)
     {

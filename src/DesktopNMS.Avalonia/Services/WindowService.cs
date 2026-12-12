@@ -237,6 +237,14 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
     public bool Confirm(string title, string message, string confirmLabel, bool destructive = false)
         => ShowConfirm(new ConfirmDialogViewModel(title, message, showDontAskAgain: false, dontAskAgainLabel: string.Empty, confirmLabel: confirmLabel) { IsDestructive = destructive });
 
+    public bool ConfirmTyped(string title, string message, string confirmLabel, string requiredText, string inputPrompt = "Type the name to confirm")
+        => ShowConfirm(new ConfirmDialogViewModel(title, message, showDontAskAgain: false, dontAskAgainLabel: string.Empty, confirmLabel: confirmLabel)
+        {
+            IsDestructive = true,
+            RequiredConfirmationText = requiredText,
+            ConfirmationPrompt = inputPrompt,
+        });
+
     public (bool Confirmed, bool DontAskAgain) ConfirmWithOptOut(string title, string message, string confirmLabel, string dontAskAgainLabel = "Don't ask me again")
     {
         var viewModel = new ConfirmDialogViewModel(title, message, showDontAskAgain: true, dontAskAgainLabel, confirmLabel: confirmLabel);

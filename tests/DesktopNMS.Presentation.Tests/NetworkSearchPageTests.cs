@@ -330,6 +330,7 @@ public sealed class NetworkSearchPageTests
         public void ShowError(string title, string message) { }
         public void ShowInformation(string title, string message) { }
         public bool Confirm(string title, string message, string confirmLabel, bool destructive = false) => false;
+        public bool ConfirmTyped(string title, string message, string confirmLabel, string requiredText, string inputPrompt = "Type the name to confirm") => false;
         public bool ConfirmTrustCertificate(string service, DesktopNMS.Core.Security.CertificateDetails certificate) => false;
         public (bool Confirmed, bool DontAskAgain) ConfirmWithOptOut(string title, string message, string confirmLabel, string dontAskAgainLabel = "Don't ask me again") => (false, false);
         public void Exit() { }
