@@ -518,9 +518,9 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
     /// <summary>Left-hand text shown in <c>MainWindow</c>'s unified status bar beside Refresh now (#728).</summary>
     public string StatusBarText => IsListView
         ? _nodes.Count == 0
-            ? "No devices to show"
+            ? "No items to show"
             : FilteredNodes.Count == _nodes.Count
-                ? $"{_nodes.Count} {(_nodes.Count == 1 ? "device" : "devices")} shown · Enter or double-click to open"
+                ? $"{_nodes.Count} shown · Enter or double-click to open"
                 : $"{FilteredNodes.Count} of {_nodes.Count} shown · Enter or double-click to open"
         : $"{LabelModeHint} · Scroll to zoom · drag to pan · arrows to select";
 

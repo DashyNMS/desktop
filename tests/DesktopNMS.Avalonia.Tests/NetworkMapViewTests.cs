@@ -237,9 +237,14 @@ public sealed class NetworkMapViewTests
             }
 
             Assert.False(raisedDuringRender, "ZoomChanged must never fire synchronously inside Render.");
+            Assert.Equal(0, raisedCount);
             Assert.Equal(1, canvas.HiddenLabelCount);
 
+            global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Equal(1, raisedCount);
+
             // Clearing nodes resets HiddenLabelCount without firing synchronously inside Render.
+            raisedCount = 0;
             canvas.Nodes = Array.Empty<MapNode>();
             using (var emptyBitmap = new RenderTargetBitmap(new PixelSize(800, 600)))
             {
@@ -249,7 +254,11 @@ public sealed class NetworkMapViewTests
             }
 
             Assert.False(raisedDuringRender, "Empty render reset must never fire ZoomChanged synchronously inside Render.");
+            Assert.Equal(0, raisedCount);
             Assert.Equal(0, canvas.HiddenLabelCount);
+
+            global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Equal(1, raisedCount);
         }
         finally
         {
