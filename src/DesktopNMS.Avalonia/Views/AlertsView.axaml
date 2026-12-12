@@ -23,7 +23,7 @@
 
         <!-- A fault's value: the columns the rule tests in the accent. -->
         <Style Selector="TextBlock.faultValue.trigger">
-            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
     </UserControl.Styles>
@@ -81,7 +81,8 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="Rule:" Classes="subtle" VerticalAlignment="Center" Margin="0,0,5,0" />
                             <TextBlock Text="{Binding FilterRuleName}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                            <Button Classes="icon" Width="22" Height="22" Margin="6,0,0,0" Command="{Binding ClearRuleFilterCommand}" ToolTip.Tip="Show all rules again">
+                            <Button Classes="icon" Width="22" Height="22" Margin="6,0,0,0" Command="{Binding ClearRuleFilterCommand}" ToolTip.Tip="Show all rules again"
+                                    AutomationProperties.Name="Clear rule filter">
                                 <fi:SymbolIcon Symbol="Dismiss" FontSize="11" />
                             </Button>
                         </StackPanel>
@@ -92,7 +93,8 @@
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="Device:" Classes="subtle" VerticalAlignment="Center" Margin="0,0,5,0" />
                             <TextBlock Text="{Binding FilterDeviceName}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                            <Button Classes="icon" Width="22" Height="22" Margin="6,0,0,0" Command="{Binding ClearDeviceFilterCommand}" ToolTip.Tip="Show all devices again">
+                            <Button Classes="icon" Width="22" Height="22" Margin="6,0,0,0" Command="{Binding ClearDeviceFilterCommand}" ToolTip.Tip="Show all devices again"
+                                    AutomationProperties.Name="Clear device filter">
                                 <fi:SymbolIcon Symbol="Dismiss" FontSize="11" />
                             </Button>
                         </StackPanel>
@@ -102,24 +104,27 @@
                 <!-- Search, the group filter, a ✕ once something filters, then export. -->
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBox Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search alerts"
+                             AutomationProperties.Name="Search alerts"
                              Text="{Binding SearchText, Delay=200}" ToolTip.Tip="Filter by host, rule, note or alert id" Margin="0,0,8,0" />
 
                     <!-- Device group filter (#162); the dot is the only sign a group is hidden. -->
                     <Panel Margin="0,0,4,0">
-                        <Button Classes="icon" Command="{Binding ShowAlertFiltersCommand}" ToolTip.Tip="Filter by device group">
+                        <Button Classes="icon" Command="{Binding ShowAlertFiltersCommand}" ToolTip.Tip="Filter by device group"
+                                AutomationProperties.Name="Filter by device group">
                             <fi:SymbolIcon Symbol="Filter" />
                         </Button>
                         <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Top"
                                  Margin="0,4,4,0" IsHitTestVisible="False" IsVisible="{Binding IsGroupFilterActive}" />
                     </Panel>
 
-                    <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and filters" IsVisible="{Binding HasActiveFilters}">
+                    <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and filters"
+                            AutomationProperties.Name="Clear search and filters" IsVisible="{Binding HasActiveFilters}">
                         <fi:SymbolIcon Symbol="Dismiss" />
                     </Button>
 
                     <Rectangle Classes="toolbarSeparator" Margin="14,4" />
 
-                    <Button Classes="icon" ToolTip.Tip="Export the alerts shown">
+                    <Button Classes="icon" ToolTip.Tip="Export the alerts shown" AutomationProperties.Name="Export alerts">
                         <fi:SymbolIcon Symbol="Share" />
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedRight">
@@ -169,7 +174,7 @@
                                 <StackPanel Margin="10,0" VerticalAlignment="Center" Opacity="{Binding State, Converter={x:Static views:Converters.AlertStateToOpacity}}"
                                             ToolTip.Tip="{Binding AlternateDeviceName}">
                                     <TextBlock Text="{Binding DeviceName}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding AlternateDeviceName}" Classes="subtle" FontSize="11" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasAlternateDeviceName}" />
+                                    <TextBlock Text="{Binding AlternateDeviceName}" Classes="subtle" FontSize="12" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasAlternateDeviceName}" />
                                 </StackPanel>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
@@ -181,7 +186,9 @@
                                 <Grid Margin="10,0" ColumnDefinitions="Auto,*,Auto">
                                     <!-- A rule firing on several parts of one device is one row (#353); this opens its faults. -->
                                     <Button Classes="icon" Width="22" Height="22" Margin="0,0,6,0" Command="{Binding ToggleExpandedCommand}"
-                                            ToolTip.Tip="Show each fault" IsVisible="{Binding IsGroup}">
+                                            ToolTip.Tip="Show each fault"
+                                            AutomationProperties.Name="{Binding RuleName, StringFormat='Show faults for {0}'}"
+                                            IsVisible="{Binding IsGroup}">
                                         <Panel>
                                             <fi:SymbolIcon Symbol="ChevronRight" FontSize="12" IsVisible="{Binding !IsExpanded}" />
                                             <fi:SymbolIcon Symbol="ChevronDown" FontSize="12" IsVisible="{Binding IsExpanded}" />
@@ -190,13 +197,15 @@
                                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Opacity="{Binding State, Converter={x:Static views:Converters.AlertStateToOpacity}}">
                                         <TextBlock Text="{Binding RuleName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RuleName}" />
                                         <!-- "8 faults · 3 acknowledged" for a group, "CPU 0" for one fault. -->
-                                        <TextBlock Text="{Binding GroupSummary}" Classes="subtle" FontSize="11" IsVisible="{Binding IsGroup}" />
-                                        <TextBlock Text="{Binding EntityName}" Classes="subtle" FontSize="11" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasEntityName}" />
+                                        <TextBlock Text="{Binding GroupSummary}" Classes="subtle" FontSize="12" IsVisible="{Binding IsGroup}" />
+                                        <TextBlock Text="{Binding EntityName}" Classes="subtle" FontSize="12" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasEntityName}" />
                                     </StackPanel>
                                     <!-- Runbook link (#141), as LibreNMS shows for a rule with a procedure URL. -->
                                     <Button Grid.Column="2" Classes="icon" Width="24" Height="24" Margin="6,0,0,0"
                                             Command="{Binding $parent[DataGrid].((vm:MainViewModel)DataContext).OpenProcedureCommand}"
-                                            CommandParameter="{Binding}" ToolTip.Tip="{Binding ProcedureUrl}" IsVisible="{Binding HasProcedure}">
+                                            CommandParameter="{Binding}" ToolTip.Tip="{Binding ProcedureUrl}"
+                                            AutomationProperties.Name="{Binding RuleName, StringFormat='Open procedure for {0}'}"
+                                            IsVisible="{Binding HasProcedure}">
                                         <fi:SymbolIcon Symbol="BookOpen" FontSize="13" />
                                     </Button>
                                 </Grid>
@@ -238,12 +247,14 @@
                                             <Button Classes="icon" Width="24" Height="24"
                                                     Command="{Binding $parent[DataGrid].((vm:MainViewModel)DataContext).AcknowledgeFaultCommand}" CommandParameter="{Binding}"
                                                     ToolTip.Tip="Acknowledge only this fault - if LibreNMS would act on the whole group, nothing is sent and you're told why"
+                                                    AutomationProperties.Name="{Binding DisplayName, StringFormat='Acknowledge {0}'}"
                                                     IsVisible="{Binding !IsAcknowledged}" views:PermissionGate.Requires="AcknowledgeAlerts">
                                                 <fi:SymbolIcon Symbol="Checkmark" FontSize="13" />
                                             </Button>
                                             <Button Classes="icon" Width="24" Height="24"
                                                     Command="{Binding $parent[DataGrid].((vm:MainViewModel)DataContext).UnacknowledgeFaultCommand}" CommandParameter="{Binding}"
                                                     ToolTip.Tip="Return only this fault to active"
+                                                    AutomationProperties.Name="{Binding DisplayName, StringFormat='Return {0} to active'}"
                                                     IsVisible="{Binding IsAcknowledged}" views:PermissionGate.Requires="AcknowledgeAlerts">
                                                 <fi:SymbolIcon Symbol="ArrowUndo" FontSize="13" />
                                             </Button>
@@ -288,7 +299,8 @@
                     </Panel>
                     <TextBlock Grid.Column="1" Text="{Binding ActionToastText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,14,0" />
                     <Button Grid.Column="2" Content="Undo" Command="{Binding UndoAcknowledgeCommand}" Classes="primary" Padding="12,4" Margin="0,0,4,0" IsVisible="{Binding ActionToastCanUndo}" />
-                    <Button Grid.Column="3" Classes="icon" Width="28" Height="28" ToolTip.Tip="Dismiss" Command="{Binding DismissActionToastCommand}">
+                    <Button Grid.Column="3" Classes="icon" Width="28" Height="28" ToolTip.Tip="Dismiss"
+                            AutomationProperties.Name="Dismiss notification" Command="{Binding DismissActionToastCommand}">
                         <fi:SymbolIcon Symbol="Dismiss" FontSize="12" />
                     </Button>
                 </Grid>
@@ -419,7 +431,9 @@
                     <!-- Actions, pinned to the foot of the pane. -->
                     <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,14" IsVisible="{Binding HasSelection}">
                         <StackPanel>
-                            <TextBox Text="{Binding AcknowledgeNote}" PlaceholderText="Note (optional)" ToolTip.Tip="Optional note recorded against the acknowledgement" Margin="0,0,0,8" />
+                            <TextBox Text="{Binding AcknowledgeNote}" PlaceholderText="Note (optional)"
+                                     AutomationProperties.Name="Acknowledgement note"
+                                     ToolTip.Tip="Optional note recorded against the acknowledgement" Margin="0,0,0,8" />
                             <UniformGrid Columns="2" Margin="0,0,0,8">
                                 <Button Content="{Binding AcknowledgeButtonLabel}" Command="{Binding AcknowledgeCommand}" Classes="primary" Margin="0,0,4,0"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" views:PermissionGate.Requires="AcknowledgeAlerts" />

@@ -46,15 +46,18 @@
                 </WrapPanel>
 
                 <TextBox Grid.Column="1" Name="SearchBox" Width="220" Classes="search" PlaceholderText="Find device" Text="{Binding SearchText, Delay=300}"
+                         AutomationProperties.Name="Find device on map"
                          ToolTip.Tip="Find a device on the map by name" VerticalAlignment="Center" />
 
                 <Rectangle Grid.Column="2" Classes="toolbarSeparator" Margin="14,4" />
 
                 <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                    <Button Classes="icon" Command="{Binding FitToViewCommand}" ToolTip.Tip="Fit the whole map in view">
+                    <Button Classes="icon" Command="{Binding FitToViewCommand}" ToolTip.Tip="Fit the whole map in view"
+                            AutomationProperties.Name="Fit map in view">
                         <fi:SymbolIcon Symbol="ArrowMaximize" />
                     </Button>
-                    <Button Classes="icon" Command="{Binding ResetLayoutCommand}" ToolTip.Tip="Reset layout - forget moved positions and lay the map out again">
+                    <Button Classes="icon" Command="{Binding ResetLayoutCommand}" ToolTip.Tip="Reset layout - forget moved positions and lay the map out again"
+                            AutomationProperties.Name="Reset map layout">
                         <fi:SymbolIcon Symbol="ArrowReset" />
                     </Button>
                 </StackPanel>
@@ -79,7 +82,7 @@
                                IsHitTestVisible="False" IsVisible="{Binding IsEmpty}"
                                Text="No links between these devices. LibreNMS hasn't discovered any LLDP/CDP neighbours between them - tick 'Devices without links' to show them anyway." />
 
-                    <TextBlock Text="Scroll to zoom · drag to pan · drag a device to move it · double-click to open" Classes="subtle" FontSize="11"
+                    <TextBlock Text="Scroll to zoom · drag to pan · drag a device to move it · double-click to open" Classes="subtle" FontSize="12"
                                HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14,0,0,10" IsHitTestVisible="False" />
                 </Panel>
             </Border>

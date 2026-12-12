@@ -5,11 +5,9 @@
         x:Class="DesktopNMS.Views.DeviceFiltersWindow"
         x:DataType="vm:DeviceListViewModel"
         Title="Filter devices"
-        Width="380" Height="520"
-        CanResize="False"
-        ShowInTaskbar="False"
-        Icon="/Assets/app.ico"
-        WindowStartupLocation="CenterOwner">
+        Classes="dialog sm"
+        Height="520"
+        Icon="/Assets/app.ico">
 
     <!-- The Devices tab's filters: a tab per facet. Every tick filters the list
          as it's clicked, so there's no Apply step. -->
@@ -26,7 +24,7 @@
             </TabItem>
         </TabControl>
 
-        <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="24,14">
+        <Border Grid.Row="1" Classes="dialogFooter">
             <Button Content="Close" IsCancel="True" IsDefault="True" Classes="primary" Padding="20,7" HorizontalAlignment="Right" Click="OnClose" />
         </Border>
     </Grid>

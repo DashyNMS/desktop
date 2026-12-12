@@ -46,7 +46,7 @@
     </Style>
 
     <Style Selector="TextBlock.section">
-        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="Margin" Value="0,14,0,6" />
@@ -75,18 +75,23 @@
         <Setter Property="Opacity" Value="0.4" />
     </Style>
 
-    <!-- The primary action: the accent, with text that reads on it (AccentTheme). -->
+    <!-- The primary action: an AA-accessible accent fill with white text (#666). -->
     <Style Selector="Button.primary">
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource AccentFillBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Button.primary:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource AccentFillHoverBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillHoverBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
-        <Setter Property="Opacity" Value="0.88" />
+    </Style>
+    <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentFillPressedBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillPressedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+        <Setter Property="Opacity" Value="1" />
     </Style>
 
     <!-- Deleting and the like: red, so it isn't mistaken for the safe choice. -->
@@ -128,16 +133,17 @@
         <Setter Property="FontSize" Value="16" />
     </Style>
 
-    <!-- A link-like text button: "Open the API Tokens page". -->
+    <!-- A link-like text button: "Open the API Tokens page". Uses LinkBrush so
+         links meet AA 4.5:1 contrast on raised surfaces in both themes (#666). -->
     <Style Selector="Button.link">
         <Setter Property="Background" Value="Transparent" />
         <Setter Property="BorderThickness" Value="0" />
         <Setter Property="Padding" Value="0" />
-        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
     </Style>
     <Style Selector="Button.link:pointerover /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="Transparent" />
-        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
     </Style>
     <Style Selector="Button.link:pointerover TextBlock">
         <Setter Property="TextDecorations" Value="Underline" />
@@ -223,7 +229,7 @@
         <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
     </Style>
     <Style Selector="Button.railSub.selected">
-        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
 
@@ -237,15 +243,15 @@
         <Setter Property="HorizontalContentAlignment" Value="Left" />
     </Style>
     <Style Selector="Button.flyoutItem.selected">
-        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Button.flyoutItem.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
     </Style>
     <Style Selector="TextBlock.flyoutHeader">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Margin" Value="14,6,14,4" />
     </Style>
@@ -270,11 +276,11 @@
     </Style>
     <Style Selector="Button.settingsNav.selected">
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource AccentFillBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
     </Style>
     <Style Selector="Button.settingsNav.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource AccentFillHoverBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
     </Style>
 
@@ -304,7 +310,7 @@
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="RadioButton.navTab:checked /template/ Border#Root">
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource AccentFillBrush}" />
     </Style>
 
     <!-- A settings card: one self-contained topic with its own heading and help. -->
@@ -348,7 +354,7 @@
         <Setter Property="MinHeight" Value="30" />
         <Setter Property="FontSize" Value="13" />
         <Setter Property="CaretBrush" Value="{DynamicResource TextPrimaryBrush}" />
-        <Setter Property="SelectionBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="SelectionBrush" Value="{DynamicResource AccentFillBrush}" />
         <Setter Property="SelectionForegroundBrush" Value="{DynamicResource AccentForegroundBrush}" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
@@ -418,13 +424,13 @@
         <Setter Property="FontSize" Value="13" />
     </Style>
     <Style Selector="DataGridRow">
-        <Setter Property="MinHeight" Value="34" />
+        <Setter Property="MinHeight" Value="{DynamicResource TableRowHeight}" />
     </Style>
     <Style Selector="DataGridColumnHeader">
-        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Padding" Value="10,8" />
-        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="MinHeight" Value="34" />
     </Style>
     <Style Selector="DataGridCell">
         <Setter Property="FocusAdorner" Value="{x:Null}" />
@@ -459,13 +465,13 @@
         <Setter Property="Opacity" Value="0.6" />
     </Style>
     <Style Selector="Button.chip.selected">
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource AccentFillBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
     </Style>
     <Style Selector="Button.chip.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-        <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Background" Value="{DynamicResource AccentFillHoverBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillHoverBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
     </Style>
 
@@ -594,12 +600,12 @@
 
     <Style Selector="TextBlock.widgetHeading">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="VerticalAlignment" Value="Center" />
     </Style>
     <Style Selector="TextBlock.widgetSubtitle">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-        <Setter Property="FontSize" Value="11" />
+        <Setter Property="FontSize" Value="12" />
         <Setter Property="Margin" Value="14,1,8,0" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
@@ -619,5 +625,39 @@
         <Setter Property="Height" Value="7" />
         <Setter Property="Margin" Value="0,1,7,0" />
         <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- ============================= Dialogs ============================= -->
+
+    <!-- Shared modal dialog chrome and size scale (#666, S-06): three widths
+         (420 / 560 / 760 px), no minimise or maximise buttons, and a consistent
+         footer strip so dialogs across the app share one pattern. -->
+    <Style Selector="Window.dialog">
+        <Setter Property="CanMinimize" Value="False" />
+        <Setter Property="CanMaximize" Value="False" />
+        <Setter Property="CanResize" Value="False" />
+        <Setter Property="ShowInTaskbar" Value="False" />
+        <Setter Property="WindowStartupLocation" Value="CenterOwner" />
+    </Style>
+    <Style Selector="Window.dialog.sm">
+        <Setter Property="Width" Value="{DynamicResource DialogWidthSmall}" />
+    </Style>
+    <Style Selector="Window.dialog.md">
+        <Setter Property="Width" Value="{DynamicResource DialogWidthMedium}" />
+    </Style>
+    <Style Selector="Window.dialog.lg">
+        <Setter Property="Width" Value="{DynamicResource DialogWidthLarge}" />
+    </Style>
+    <Style Selector="Border.dialogHeader">
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        <Setter Property="BorderThickness" Value="0,0,0,1" />
+        <Setter Property="Padding" Value="24,18" />
+    </Style>
+    <Style Selector="Border.dialogFooter">
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        <Setter Property="BorderThickness" Value="0,1,0,0" />
+        <Setter Property="Padding" Value="24,14" />
     </Style>
 </Styles>

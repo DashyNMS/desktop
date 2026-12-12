@@ -113,7 +113,7 @@
                             <DataTemplate x:DataType="vm:PortItemViewModel">
                                 <StackPanel Margin="8,4" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding InRateText, StringFormat='← {0}'}" Foreground="{DynamicResource OkBrush}" />
-                                    <TextBlock Text="{Binding OutRateText, StringFormat='→ {0}'}" Foreground="{DynamicResource AccentBrush}" />
+                                    <TextBlock Text="{Binding OutRateText, StringFormat='→ {0}'}" Foreground="{DynamicResource LinkBrush}" />
                                 </StackPanel>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
@@ -128,7 +128,7 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Errors" Width="70" SortMemberPath="ErrorCount">
+                    <DataGridTemplateColumn Header="Errors" Width="92" SortMemberPath="ErrorCount">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:PortItemViewModel">
                                 <TextBlock Text="{Binding ErrorCount}" Margin="8,0" VerticalAlignment="Center" Foreground="{DynamicResource CriticalBrush}" IsVisible="{Binding HasErrors}" />

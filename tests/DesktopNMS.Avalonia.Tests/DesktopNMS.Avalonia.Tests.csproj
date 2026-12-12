@@ -20,6 +20,9 @@
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/StartupTimingObserver.cs" Link="StartupTimingObserver.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/MainWindowLifetime.cs" Link="MainWindowLifetime.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/MacFullScreenExit.cs" Link="MacFullScreenExit.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/ThemeSetup.cs" Link="ThemeSetup.cs" />
+    <AvaloniaResource Include="../../src/DesktopNMS.Avalonia/Themes/Palette.axaml" Link="Themes/Palette.axaml" />
+    <AvaloniaResource Include="../../src/DesktopNMS.Avalonia/Themes/Styles.axaml" Link="Themes/Styles.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Intelligence/IntelligenceObjectMenu.cs" Link="IntelligenceObjectMenu.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DiagnosticsSharingWindow.axaml.cs" Link="Views/DiagnosticsSharingWindow.axaml.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/UpdateProgressWindow.axaml.cs" Link="Views/UpdateProgressWindow.axaml.cs" />

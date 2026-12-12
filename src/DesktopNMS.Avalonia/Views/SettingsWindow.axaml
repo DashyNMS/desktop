@@ -48,7 +48,7 @@
         </Style>
         <!-- Add provider's action tags: accent for Add and Install, plain once added. -->
         <Style Selector="Border.actionTag TextBlock.actionText">
-            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
         </Style>
         <Style Selector="Border.actionTag.added">
             <Setter Property="Background" Value="Transparent" />

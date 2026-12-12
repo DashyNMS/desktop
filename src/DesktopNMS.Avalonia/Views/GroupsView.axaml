@@ -37,15 +37,18 @@
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBox Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search groups"
+                             AutomationProperties.Name="Search groups"
                              Text="{Binding SearchText, Delay=200}" ToolTip.Tip="Filter by name or description" Margin="0,0,8,0" />
-                    <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and type filters" IsVisible="{Binding HasAnyFilterApplied}">
+                    <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and type filters"
+                            AutomationProperties.Name="Clear search and filters" IsVisible="{Binding HasAnyFilterApplied}">
                         <fi:SymbolIcon Symbol="Dismiss" />
                     </Button>
                 </StackPanel>
 
                 <Rectangle Grid.Column="2" Classes="toolbarSeparator" Margin="14,4" />
 
-                <Button Grid.Column="3" Classes="icon" Command="{Binding AddGroupCommand}" ToolTip.Tip="Add device group" views:PermissionGate.Requires="CreateGroups">
+                <Button Grid.Column="3" Classes="icon" Command="{Binding AddGroupCommand}" ToolTip.Tip="Add device group"
+                        AutomationProperties.Name="Add device group" views:PermissionGate.Requires="CreateGroups">
                     <fi:SymbolIcon Symbol="Add" />
                 </Button>
             </Grid>
@@ -71,8 +74,8 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                     <DataGridTextColumn Header="Description" Width="*" Binding="{ReflectionBinding Description}" SortMemberPath="Description" />
-                    <DataGridTextColumn Header="Type" Width="80" Binding="{ReflectionBinding TypeText}" SortMemberPath="TypeText" />
-                    <DataGridTemplateColumn Header="Devices" Width="80" SortMemberPath="MemberCount">
+                    <DataGridTextColumn Header="Type" Width="90" MinWidth="90" Binding="{ReflectionBinding TypeText}" SortMemberPath="TypeText" />
+                    <DataGridTemplateColumn Header="Devices" Width="100" MinWidth="100" SortMemberPath="MemberCount">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:GroupListItemViewModel">
                                 <TextBlock Text="{Binding MemberCountText}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" />
@@ -90,13 +93,16 @@
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:GroupListItemViewModel">
                                 <StackPanel Orientation="Horizontal" Margin="6,0" Spacing="2">
-                                    <Button Classes="icon" Width="28" Height="28" Command="{Binding RediscoverCommand}" ToolTip.Tip="Rediscover every device in this group">
+                                    <Button Classes="icon" Width="28" Height="28" Command="{Binding RediscoverCommand}" ToolTip.Tip="Rediscover every device in this group"
+                                            AutomationProperties.Name="{Binding Name, StringFormat='Rediscover {0}'}">
                                         <fi:SymbolIcon Symbol="ArrowSync" FontSize="14" />
                                     </Button>
-                                    <Button Classes="icon" Width="28" Height="28" Command="{Binding EditCommand}" ToolTip.Tip="Edit this group">
+                                    <Button Classes="icon" Width="28" Height="28" Command="{Binding EditCommand}" ToolTip.Tip="Edit this group"
+                                            AutomationProperties.Name="{Binding Name, StringFormat='Edit {0}'}">
                                         <fi:SymbolIcon Symbol="Edit" FontSize="14" />
                                     </Button>
                                     <Button Classes="icon" Width="28" Height="28" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete this group"
+                                            AutomationProperties.Name="{Binding Name, StringFormat='Delete {0}'}"
                                             Foreground="{DynamicResource CriticalBrush}" views:PermissionGate.Requires="DeleteGroups">
                                         <fi:SymbolIcon Symbol="Delete" FontSize="14" />
                                     </Button>

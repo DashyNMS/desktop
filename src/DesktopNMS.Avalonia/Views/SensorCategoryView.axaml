@@ -53,8 +53,10 @@
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBox Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search sensors" Text="{Binding SearchText, Delay=200}"
+                             AutomationProperties.Name="Search sensors"
                              ToolTip.Tip="Filter by device or sensor description" Margin="0,0,8,0" />
-                    <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and filters">
+                    <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and filters"
+                            AutomationProperties.Name="Clear search and filters">
                         <fi:SymbolIcon Symbol="Dismiss" />
                     </Button>
                 </StackPanel>

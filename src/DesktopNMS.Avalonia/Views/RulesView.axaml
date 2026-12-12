@@ -44,8 +44,10 @@
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBox Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search rules"
+                             AutomationProperties.Name="Search rules"
                              Text="{Binding Filtered.SearchText, Delay=200}" ToolTip.Tip="Filter by name, severity, notes or target" Margin="0,0,8,0" />
                     <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and severity filters"
+                            AutomationProperties.Name="Clear search and filters"
                             IsVisible="{Binding Filtered.SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                         <fi:SymbolIcon Symbol="Dismiss" />
                     </Button>
@@ -66,7 +68,8 @@
 
                     <views:CsvExportButton Export="{Binding Csv}" Margin="0,0,8,0" />
 
-                    <Button Classes="icon" Command="{Binding AddRuleCommand}" ToolTip.Tip="Add rule" views:PermissionGate.Requires="CreateRules">
+                    <Button Classes="icon" Command="{Binding AddRuleCommand}" ToolTip.Tip="Add rule"
+                            AutomationProperties.Name="Add rule" views:PermissionGate.Requires="CreateRules">
                         <fi:SymbolIcon Symbol="Add" />
                     </Button>
                 </StackPanel>
@@ -93,7 +96,7 @@
                     </ContextMenu>
                 </DataGrid.ContextMenu>
                 <DataGrid.Columns>
-                    <DataGridTemplateColumn Header="Severity" Width="100" SortMemberPath="SeverityRank">
+                    <DataGridTemplateColumn Header="Severity" Width="108" SortMemberPath="SeverityRank">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:RuleItemViewModel">
                                 <StackPanel Orientation="Horizontal" Margin="10,0">
@@ -105,13 +108,15 @@
                     </DataGridTemplateColumn>
 
                     <!-- Alerts this rule has raised, in its colour; opens the Alerts tab filtered to it. -->
-                    <DataGridTemplateColumn Header="Alerts" Width="80" SortMemberPath="ActiveAlertCount">
+                    <DataGridTemplateColumn Header="Alerts" Width="96" SortMemberPath="ActiveAlertCount">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:RuleItemViewModel">
                                 <Button Classes="bare" Command="{Binding ShowAlertsCommand}" HorizontalAlignment="Center" VerticalAlignment="Center"
                                         ToolTip.Tip="{Binding ActiveAlertsToolTip}" IsVisible="{Binding HasActiveAlerts}">
                                     <Border Background="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" CornerRadius="10" Padding="9,2" MinWidth="30">
-                                        <TextBlock Text="{Binding ActiveAlertCount}" FontWeight="SemiBold" FontSize="12" Foreground="White" HorizontalAlignment="Center" />
+                                        <TextBlock Text="{Binding ActiveAlertCount}" FontWeight="SemiBold" FontSize="12"
+                                                   Foreground="{Binding Severity, Converter={x:Static views:Converters.SeverityToForegroundBrush}}"
+                                                   HorizontalAlignment="Center" />
                                     </Border>
                                 </Button>
                             </DataTemplate>
@@ -125,7 +130,7 @@
                                     <!-- A rule testing a column LibreNMS has removed (#350, #587). -->
                                     <Border DockPanel.Dock="Right" Background="#33D29922" BorderBrush="{DynamicResource WarningBrush}" BorderThickness="1" CornerRadius="4"
                                             Padding="6,1" Margin="6,0,0,0" ToolTip.Tip="{Binding ReviewToolTip}" IsVisible="{Binding NeedsReview}">
-                                        <TextBlock Text="Review" FontSize="11" />
+                                        <TextBlock Text="Review" FontSize="12" />
                                     </Border>
                                     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                 </DockPanel>
@@ -166,20 +171,24 @@
                             <DataTemplate x:DataType="vm:RuleItemViewModel">
                                 <StackPanel Orientation="Horizontal" Margin="6,0" VerticalAlignment="Center">
                                     <Button Classes="icon" Width="28" Height="28" Command="{Binding ToggleDisabledCommand}" ToolTip.Tip="{Binding StatusToolTip}"
+                                            AutomationProperties.Name="{Binding ToggleStatusName}"
                                             views:PermissionGate.Requires="EditRules">
                                         <Panel>
                                             <fi:SymbolIcon Symbol="Checkmark" FontSize="14" Foreground="{DynamicResource OkBrush}" IsVisible="{Binding !IsDisabled}" />
                                             <fi:SymbolIcon Symbol="Dismiss" FontSize="14" Foreground="{DynamicResource CriticalBrush}" IsVisible="{Binding IsDisabled}" />
                                         </Panel>
                                     </Button>
-                                    <Button Classes="icon" Width="28" Height="28" Command="{Binding EditCommand}" ToolTip.Tip="Edit this rule">
+                                    <Button Classes="icon" Width="28" Height="28" Command="{Binding EditCommand}" ToolTip.Tip="Edit this rule"
+                                            AutomationProperties.Name="{Binding Name, StringFormat='Edit {0}'}">
                                         <fi:SymbolIcon Symbol="Edit" FontSize="14" />
                                     </Button>
                                     <Button Classes="icon" Width="28" Height="28" Command="{Binding DuplicateCommand}" ToolTip.Tip="Duplicate this rule"
+                                            AutomationProperties.Name="{Binding Name, StringFormat='Duplicate {0}'}"
                                             views:PermissionGate.Requires="CreateRules">
                                         <fi:SymbolIcon Symbol="Copy" FontSize="14" />
                                     </Button>
                                     <Button Classes="icon" Width="28" Height="28" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete this rule"
+                                            AutomationProperties.Name="{Binding Name, StringFormat='Delete {0}'}"
                                             Foreground="{DynamicResource CriticalBrush}" views:PermissionGate.Requires="DeleteRules">
                                         <fi:SymbolIcon Symbol="Delete" FontSize="14" />
                                     </Button>

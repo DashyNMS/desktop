@@ -28,7 +28,7 @@
             <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
         </Style>
         <Style Selector="ListBox#CategoryList ListBoxItem:selected TextBlock.name">
-            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
             <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
 
@@ -82,8 +82,8 @@
             <Setter Property="BorderBrush" Value="{DynamicResource TextSecondaryBrush}" />
         </Style>
         <Style Selector="Border.tick.chosen">
-            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Background" Value="{DynamicResource AccentFillBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillBrush}" />
         </Style>
 
         <Style Selector="Border.previewLine">
@@ -201,19 +201,19 @@
                                         </Border>
                                         <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
                                     </DockPanel>
-                                    <TextBlock Text="{Binding Subtitle}" TextWrapping="Wrap" FontSize="11.5" Margin="0,2,0,0"
+                                    <TextBlock Text="{Binding Subtitle}" TextWrapping="Wrap" FontSize="12" Margin="0,2,0,0"
                                                Classes="subtle" Classes.warning="{Binding !IsAvailable}" />
 
                                     <!-- What's there already, and why it's suggested (#277). -->
                                     <WrapPanel Margin="0,6,0,0">
                                         <Border Classes="pill" IsVisible="{Binding HasOnDashboardText}">
-                                            <TextBlock Text="{Binding OnDashboardText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock Text="{Binding OnDashboardText}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                                         </Border>
                                         <Border Classes="pill" Background="{DynamicResource AccentSubtleBrush}" IsVisible="{Binding IsSuggested}">
-                                            <TextBlock Text="{Binding SuggestedBecause}" FontSize="11" Foreground="{DynamicResource AccentBrush}" />
+                                            <TextBlock Text="{Binding SuggestedBecause}" FontSize="12" Foreground="{DynamicResource LinkBrush}" />
                                         </Border>
                                         <Border Classes="pill" IsVisible="{Binding AllowsSeveral}">
-                                            <TextBlock Text="Add as many as you like" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock Text="Add as many as you like" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                                         </Border>
                                     </WrapPanel>
                                 </StackPanel>

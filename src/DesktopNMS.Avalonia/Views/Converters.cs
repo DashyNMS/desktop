@@ -4,6 +4,7 @@ using Avalonia;
 using Avalonia.Data.Converters;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
+using DesktopNMS.Infrastructure;
 using Avalonia.Svg.Skia;
 using DesktopNMS.Core.Configuration;
 using DesktopNMS.Core.Models;
@@ -43,6 +44,28 @@ public static class Converters
         AlertSeverity.Warning => WarningBrush,
         AlertSeverity.Ok => OkBrush,
         _ => UnknownBrush,
+    });
+
+    private static readonly Color DarkOnLightColor = Color.Parse("#FF11141A");
+    private static readonly IBrush DarkOnLightBrush = new ImmutableSolidColorBrush(DarkOnLightColor);
+
+    /// <summary>
+    /// AA-accessible text colour over a filled severity pill, choosing whichever of
+    /// white or dark ink yields the higher WCAG 2.1 contrast ratio against the pill colour (#666).
+    /// </summary>
+    public static readonly IValueConverter SeverityToForegroundBrush = new FuncValueConverter<AlertSeverity?, IBrush>(severity =>
+    {
+        var brush = severity switch
+        {
+            AlertSeverity.Critical => CriticalBrush,
+            AlertSeverity.Warning => WarningBrush,
+            AlertSeverity.Ok => OkBrush,
+            _ => UnknownBrush,
+        };
+        var background = brush is ISolidColorBrush solid ? solid.Color : Colors.Black;
+        return ThemeSetup.ContrastRatio(Colors.White, background) >= ThemeSetup.ContrastRatio(DarkOnLightColor, background)
+            ? Brushes.White
+            : DarkOnLightBrush;
     });
 
     /// <summary>A routing session's health as its dot: fine, worth a look, down, or shut down on purpose.</summary>

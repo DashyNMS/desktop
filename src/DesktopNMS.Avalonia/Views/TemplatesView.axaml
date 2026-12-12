@@ -13,8 +13,10 @@
             <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBox Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search templates"
+                             AutomationProperties.Name="Search templates"
                              Text="{Binding Filtered.SearchText, Delay=200}" ToolTip.Tip="Filter by name or title" Margin="0,0,8,0" />
                     <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search"
+                            AutomationProperties.Name="Clear search"
                             IsVisible="{Binding Filtered.SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
                         <fi:SymbolIcon Symbol="Dismiss" />
                     </Button>
@@ -24,7 +26,8 @@
 
                 <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
                     <views:CsvExportButton Export="{Binding Csv}" Margin="0,0,8,0" />
-                    <Button Classes="icon" Command="{Binding AddTemplateCommand}" ToolTip.Tip="Add alert template" views:PermissionGate.Requires="ChangeTemplates">
+                    <Button Classes="icon" Command="{Binding AddTemplateCommand}" ToolTip.Tip="Add alert template"
+                            AutomationProperties.Name="Add alert template" views:PermissionGate.Requires="ChangeTemplates">
                         <fi:SymbolIcon Symbol="Add" />
                     </Button>
                 </StackPanel>
@@ -66,7 +69,8 @@
                     <DataGridTemplateColumn Header="" Width="56" CanUserSort="False">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:AlertTemplateItemViewModel">
-                                <Button Classes="icon" Width="28" Height="28" Margin="6,0" Command="{Binding EditCommand}" ToolTip.Tip="Edit this template">
+                                <Button Classes="icon" Width="28" Height="28" Margin="6,0" Command="{Binding EditCommand}" ToolTip.Tip="Edit this template"
+                                        AutomationProperties.Name="{Binding Name, StringFormat='Edit {0}'}">
                                     <fi:SymbolIcon Symbol="Edit" FontSize="14" />
                                 </Button>
                             </DataTemplate>

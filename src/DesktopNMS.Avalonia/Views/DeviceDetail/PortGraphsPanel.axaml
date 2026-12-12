@@ -48,7 +48,7 @@
                 <!-- After Add to dashboard (#285), for a few seconds. -->
                 <Border Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,12,0" Padding="10,2" CornerRadius="9"
                         Background="{DynamicResource AccentSubtleBrush}" IsVisible="{Binding HasNotice}">
-                    <TextBlock Text="{Binding Notice}" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+                    <TextBlock Text="{Binding Notice}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LinkBrush}" />
                 </Border>
                 <views:GraphTimeRangePicker Grid.Column="2" DataContext="{Binding TimeRange}" VerticalAlignment="Center" IsVisible="{Binding !$parent[UserControl].((vm:PortGraphsPanelViewModel)DataContext).IsCollapsed}" />
             </Grid>
