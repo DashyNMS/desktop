@@ -84,11 +84,11 @@ try {
         Copy-Item "$publish/mcp/LICENSE","$publish/mcp/NOTICES.md","$publish/mcp/BUILD.txt","$publish/mcp/version.json","$publish/mcp/third-party" "$resources/mcp" -Recurse
         Copy-Item "$publish/LICENSE","$publish/BUILD.txt" $resources
         $architecture=if ($Runtime -eq 'osx-arm64') { 'arm64' } else { 'x86_64' }
-        swiftc -swift-version 5 -parse-as-library -target "$architecture-apple-macos13" -emit-library scripts/macos/Notifications.swift -o "$mac/libdashynms-notifications.dylib"
+        swiftc -swift-version 5 -parse-as-library -target "$architecture-apple-macos15" -emit-library scripts/macos/Notifications.swift -o "$mac/libdashynms-notifications.dylib"
         Check-Native 'Compile notifications'
-        swiftc -target "$architecture-apple-macos13" scripts/macos/LoginItem.swift -o "$mac/dashynms-login"
+        swiftc -target "$architecture-apple-macos15" scripts/macos/LoginItem.swift -o "$mac/dashynms-login"
         Check-Native 'Compile login helper'
-        swiftc -swift-version 5 -parse-as-library -target "$architecture-apple-macos13" scripts/macos/Update.swift -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker scripts/macos/UpdateInfo.plist -o "$mac/dashynms-update"
+        swiftc -swift-version 5 -parse-as-library -target "$architecture-apple-macos15" scripts/macos/Update.swift -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker scripts/macos/UpdateInfo.plist -o "$mac/dashynms-update"
         Check-Native 'Compile update helper'
         # This is a public identifier, not a credential. Distribution hosts also
         # derive trust from their own Developer ID signature; ad-hoc dev builds
@@ -118,7 +118,7 @@ try {
 <key>CFBundleVersion</key><string>$numeric</string>
 <key>DashyNMSReleaseVersion</key><string>$Version</string>
 <key>DashyNMSUpdateTeamIdentifier</key><string>$updateTeam</string>
-<key>LSMinimumSystemVersion</key><string>13.0</string>
+<key>LSMinimumSystemVersion</key><string>15.0</string>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 "@ | Set-Content "$contents/Info.plist" -Encoding utf8NoBOM

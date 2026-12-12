@@ -1,6 +1,6 @@
 # DashyNMS
 
-Avalonia/.NET 9 desktop client for LibreNMS on Windows, macOS and Linux. `src/DesktopNMS.Avalonia` is the app; `src/DesktopNMS.Presentation` holds the view models and services with no UI framework in them. UI and platform-specific adapters stay in the Avalonia project behind interfaces. The WPF project has been retired.
+Avalonia/.NET 10 desktop client for LibreNMS on Windows, macOS and Linux. `src/DesktopNMS.Avalonia` is the app; `src/DesktopNMS.Presentation` holds the view models and services with no UI framework in them. UI and platform-specific adapters stay in the Avalonia project behind interfaces. The WPF project has been retired.
 
 - Namespaces remain `DesktopNMS`, and XAML refers to Presentation types with `;assembly=DesktopNMS.Presentation`.
 - Shared code lives in [DashyNMS/core](https://github.com/DashyNMS/core) and comes in as the `DashyNMS.Core` package, pinned to a nightly or edge package between releases in `Directory.Build.props`. Make Core changes there; set `DASHYNMS_LOCAL_CORE` to build against a local checkout.

@@ -42,7 +42,7 @@ public sealed class XdgStartupRegistration(string configDirectory, string execut
     }
 }
 
-/// <summary>macOS 13+ login items, registered by the helper inside the signed app bundle.</summary>
+/// <summary>macOS login items, registered by the helper inside the signed app bundle.</summary>
 public sealed class MacStartupRegistration(ICommandRunner runner, string helperPath) : IStartupRegistration
 {
     public bool IsEnabled => runner.Run(helperPath, ["status"]) is { ExitCode: 0, Output: var status } && status.Trim() == "enabled";
