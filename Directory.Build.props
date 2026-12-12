@@ -26,8 +26,9 @@
     <!-- DashyNMS/core, from GitHub Packages (see nuget.config): an exact
          nightly or edge package between Core releases, and a release to ship. -->
     <DashyNMSCoreVersion>2.0.0</DashyNMSCoreVersion>
-    <!-- The DashyNMS/mcp commit whose server the installers bundle: v2.0.0. -->
-    <DashyNMSMcpRevision>7bbe066af0c0f1bb4cf55a058038757be46c9c3d</DashyNMSMcpRevision>
+    <!-- The DashyNMS/mcp commit whose server the installers bundle: main after
+         v2.0.0, with the patched System.Text.Json from DashyNMS/mcp#207. -->
+    <DashyNMSMcpRevision>cd8f3e157744149df6d0d9ae12ec6c7d9f5ca69a</DashyNMSMcpRevision>
   </PropertyGroup>
 
 </Project>
