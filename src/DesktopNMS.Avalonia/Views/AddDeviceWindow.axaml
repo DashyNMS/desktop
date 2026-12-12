@@ -5,38 +5,47 @@
         x:Class="DesktopNMS.Views.AddDeviceWindow"
         x:DataType="vm:AddDeviceViewModel"
         Title="Add device"
-        Width="460" SizeToContent="Height" MaxHeight="860"
-        CanResize="False"
-        ShowInTaskbar="False"
-        Icon="/Assets/app.ico"
-        WindowStartupLocation="CenterOwner">
+        Classes="dialog md"
+        SizeToContent="Height" MaxHeight="760"
+        Icon="/Assets/app.ico">
 
-    <!-- Add one device to LibreNMS: its hostname and how it's added. -->
-    <Grid Margin="24" RowDefinitions="Auto,*,Auto">
-        <StackPanel Grid.Row="0">
-            <TextBlock Text="Add device" Classes="heading" />
-            <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,6,0,14"
-                       Text="Most fields are optional - leave the SNMP credentials blank to try each configured system credential in turn." />
-            <TextBlock Text="HOSTNAME OR IP" Classes="section" Margin="0,0,0,6" />
-            <TextBox Name="HostnameBox" Text="{Binding Hostname}" Margin="0,0,0,14" />
-        </StackPanel>
+    <!-- Add one device to LibreNMS: hostname + SNMP essentials upfront,
+         with optional settings tucked behind Advanced (#667). -->
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border Grid.Row="0" Classes="dialogHeader">
+            <StackPanel Spacing="4">
+                <Grid ColumnDefinitions="*,Auto">
+                    <TextBlock Text="Add device" Classes="heading" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Content="Bulk add several…" Classes="link"
+                            Command="{Binding BulkAddCommand}" VerticalAlignment="Center"
+                            ToolTip.Tip="Paste a list of hostnames or import a CSV to add many devices at once" />
+                </Grid>
+                <TextBlock Classes="subtle" TextWrapping="Wrap"
+                           Text="Leave SNMP credentials blank to try each configured system credential in turn." />
+            </StackPanel>
+        </Border>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Margin="0,0,-8,0" Padding="0,0,8,0">
-            <views:DeviceAddOptionsView DataContext="{Binding Options}" />
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="560">
+            <StackPanel Margin="24,18">
+                <TextBlock Text="HOSTNAME OR IP" Classes="section" Margin="0,0,0,6" />
+                <TextBox Name="HostnameBox" Text="{Binding Hostname}" AutomationProperties.Name="Hostname or IP" Margin="0,0,0,14" />
+
+                <views:DeviceAddOptionsView DataContext="{Binding Options}" />
+
+                <Border Classes="errorNotice" Margin="0,14,0,0" IsVisible="{Binding HasError}">
+                    <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+                </Border>
+            </StackPanel>
         </ScrollViewer>
 
-        <StackPanel Grid.Row="2">
-            <Border Classes="errorNotice" Margin="0,14,0,0" IsVisible="{Binding HasError}">
-                <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
-            </Border>
-            <Grid Margin="0,20,0,0" ColumnDefinitions="Auto,*,Auto">
-                <Button Content="Add several…" Command="{Binding BulkAddCommand}" ToolTip.Tip="Paste a list of hostnames or import a CSV to add many devices at once" />
-                <TextBlock Grid.Column="1" Text="Adding…" Classes="subtle" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0" IsVisible="{Binding IsBusy}" />
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+        <Border Grid.Row="2" Classes="dialogFooter">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Adding…" Classes="subtle" VerticalAlignment="Center" IsVisible="{Binding IsBusy}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
                     <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
                     <Button Content="Add device" Command="{Binding AddCommand}" Classes="primary" IsDefault="True" />
                 </StackPanel>
             </Grid>
-        </StackPanel>
+        </Border>
     </Grid>
 </Window>

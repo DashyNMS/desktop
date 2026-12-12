@@ -30,6 +30,12 @@
         <Setter Property="IsVisible" Value="False" />
     </Style>
 
+    <Style Selector="TextBlock.pageTitle">
+        <Setter Property="FontSize" Value="20" />
+        <Setter Property="FontFamily" Value="{DynamicResource DisplayFont}" />
+        <Setter Property="FontWeight" Value="Bold" />
+    </Style>
+
     <Style Selector="TextBlock.heading">
         <Setter Property="FontSize" Value="16" />
         <Setter Property="FontFamily" Value="{DynamicResource DisplayFont}" />
@@ -381,6 +387,30 @@
         <Setter Property="FontSize" Value="12" />
     </Style>
 
+    <!-- Palette-aligned Expander for progressive disclosure in dialogs (#667). -->
+    <Style Selector="Expander">
+        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="FontSize" Value="13" />
+    </Style>
+    <Style Selector="Expander /template/ ToggleButton#ExpanderHeader">
+        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="MinHeight" Value="38" />
+        <Setter Property="Padding" Value="12,8" />
+    </Style>
+    <Style Selector="Expander /template/ ToggleButton#ExpanderHeader:pointerover /template/ Border#ToggleButtonBackground">
+        <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+    </Style>
+    <Style Selector="Expander /template/ Border#ExpanderContent">
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        <Setter Property="Padding" Value="14,12" />
+    </Style>
+
     <!-- A list of tick boxes (a filter, a rule's devices): a ListBox so only the
          rows in view are built - hundreds of devices otherwise lock the window
          for seconds - with none of a list's own look. -->
@@ -425,6 +455,15 @@
     </Style>
     <Style Selector="DataGridRow">
         <Setter Property="MinHeight" Value="{DynamicResource TableRowHeight}" />
+    </Style>
+    <!-- Selected row uses AccentSubtleBrush so selection is distinct from hover,
+         and keeps secondary text at full primary contrast (#667). -->
+    <Style Selector="DataGridRow:selected /template/ Rectangle#BackgroundRectangle">
+        <Setter Property="Fill" Value="{DynamicResource AccentSubtleBrush}" />
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="DataGridRow:selected TextBlock.subtle">
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
     <Style Selector="DataGridColumnHeader">
         <Setter Property="FontSize" Value="12" />
@@ -473,6 +512,110 @@
         <Setter Property="Background" Value="{DynamicResource AccentFillHoverBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource AccentFillHoverBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+    </Style>
+
+    <!-- Segmented status filter chips on list pages (#667): crisp counts at full
+         opacity, with an accent border and soft fill when active. -->
+    <Style Selector="ToggleButton.statusFilter">
+        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="14" />
+        <Setter Property="Padding" Value="10,0" />
+        <Setter Property="Height" Value="28" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ToggleButton.statusFilter:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.statusFilter:checked /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="ToggleButton.statusFilter:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+
+    <!-- Soft status pill tag (icon + text) for device states in tables and detail panes (#667). -->
+    <Style Selector="Border.stateTag">
+        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+        <Setter Property="CornerRadius" Value="11" />
+        <Setter Property="Height" Value="22" />
+        <Setter Property="Padding" Value="8,0" />
+        <Setter Property="HorizontalAlignment" Value="Left" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.stateTag TextBlock">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.stateTag fi|SymbolIcon">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.stateTag.up">
+        <Setter Property="Background" Value="{DynamicResource OkSoftBrush}" />
+    </Style>
+    <Style Selector="Border.stateTag.up TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource OkTagForegroundBrush}" />
+    </Style>
+    <Style Selector="Border.stateTag.up fi|SymbolIcon">
+        <Setter Property="Foreground" Value="{DynamicResource OkTagForegroundBrush}" />
+    </Style>
+    <Style Selector="Border.stateTag.down">
+        <Setter Property="Background" Value="{DynamicResource CriticalSoftBrush}" />
+    </Style>
+    <Style Selector="Border.stateTag.down TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource CriticalTagForegroundBrush}" />
+    </Style>
+    <Style Selector="Border.stateTag.down fi|SymbolIcon">
+        <Setter Property="Foreground" Value="{DynamicResource CriticalTagForegroundBrush}" />
+    </Style>
+    <Style Selector="Border.stateTag.maintenance">
+        <Setter Property="Background" Value="{DynamicResource MaintenanceSoftBrush}" />
+    </Style>
+    <Style Selector="Border.stateTag.maintenance TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource MaintenanceTagForegroundBrush}" />
+    </Style>
+    <Style Selector="Border.stateTag.maintenance fi|SymbolIcon">
+        <Setter Property="Foreground" Value="{DynamicResource MaintenanceTagForegroundBrush}" />
+    </Style>
+
+    <!-- Active-count badge pill inside toolbar buttons (#667). -->
+    <Style Selector="Border.countPill">
+        <Setter Property="Background" Value="{DynamicResource AccentFillBrush}" />
+        <Setter Property="CornerRadius" Value="9" />
+        <Setter Property="MinWidth" Value="18" />
+        <Setter Property="Height" Value="18" />
+        <Setter Property="Padding" Value="5,0" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.countPill TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="HorizontalAlignment" Value="Center" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+
+    <!-- Normal-sized tab headers for popovers and filter dialogs (#667),
+         replacing FluentTheme's oversized 24 px default TabItem font. -->
+    <Style Selector="TabControl.compactTabs TabItem">
+        <Setter Property="FontSize" Value="13" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="MinHeight" Value="34" />
+        <Setter Property="Padding" Value="12,6" />
     </Style>
 
     <!-- A tab's count toggle (Alerts' "18 critical"): a soft tile, faded while off. -->

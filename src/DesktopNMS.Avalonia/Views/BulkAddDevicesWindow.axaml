@@ -6,6 +6,7 @@
         x:DataType="vm:BulkAddDevicesViewModel"
         Title="Bulk add devices"
         Width="1040" Height="760" MinWidth="820" MinHeight="560"
+        CanMinimize="False"
         ShowInTaskbar="False"
         Icon="/Assets/app.ico"
         WindowStartupLocation="CenterOwner">
@@ -62,6 +63,7 @@
                 <!-- Paste -->
                 <StackPanel Grid.Row="1" Margin="0,0,0,12" IsVisible="{Binding IsPasteMode}">
                     <TextBox Name="PasteBox" Text="{Binding PasteText, Delay=300}" IsEnabled="{Binding IsNotRunning}" AcceptsReturn="True"
+                             AutomationProperties.Name="Hostnames or IP addresses to add"
                              TextWrapping="NoWrap" FontFamily="{DynamicResource MonoFont}" Height="140" VerticalContentAlignment="Top" />
                     <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0"
                                Text="One hostname or IP per line - commas and spaces work too, so a pasted column or list is fine. Lines starting with # are ignored." />

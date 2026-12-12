@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
@@ -20,6 +21,7 @@ public partial class DevicesView : UserControl
     private DataGridColumn? _sortColumn;
     private ListSortDirection _sortDirection;
     private DataGridColumnHeader? _rightClickedHeader;
+    private KeyModifiers _lastPointerModifiers;
 
     public DevicesView()
     {
@@ -39,8 +41,9 @@ public partial class DevicesView : UserControl
             rowMenu.Opening += OnRowMenuOpening;
         }
 
-        // Tunnelling, so a shift-click on a state count is seen before it toggles.
+        // Capture modifier keys only for state-chip pointer presses; clear on keyboard input so keyboard activation never inherits stale pointer modifiers.
         AddHandler(PointerPressedEvent, OnPreviewPointerPressed, RoutingStrategies.Tunnel);
+        AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
     }
 
     /// <summary>Puts the caret in the search box (Ctrl+F).</summary>
@@ -57,12 +60,14 @@ public partial class DevicesView : UserControl
         if (_viewModel is not null)
         {
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.FilterPopover.Applied -= OnFiltersApplied;
         }
 
         _viewModel = DataContext as DeviceListViewModel;
         if (_viewModel is not null)
         {
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            _viewModel.FilterPopover.Applied += OnFiltersApplied;
         }
 
         ApplyPinColumnVisibility();
@@ -78,6 +83,45 @@ public partial class DevicesView : UserControl
     }
 
     private void ApplyPinColumnVisibility() => DeviceGrid.Columns[0].IsVisible = _viewModel?.PinningEnabled != false;
+
+    private void OnFiltersFlyoutOpening(object? sender, EventArgs e) => _viewModel?.FilterPopover.Open();
+
+    private void OnFiltersApplied(object? sender, EventArgs e) => FiltersButton.Flyout?.Hide();
+
+    private void OnRecentItemClick(object? sender, RoutedEventArgs e) => RecentButton.Flyout?.Hide();
+
+    private void OnColumnsButtonClick(object? sender, RoutedEventArgs e) => ShowColumnsMenu(ColumnsButton);
+
+    private void OnAllStatesClick(object? sender, RoutedEventArgs e)
+    {
+        _viewModel?.SelectAllStates();
+        if (sender is ToggleButton button && _viewModel is not null)
+        {
+            button.IsChecked = _viewModel.IsAllStatesSelected;
+        }
+    }
+
+    private void OnStateFilterClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not ToggleButton { Tag: DeviceState state } button || _viewModel is null)
+        {
+            return;
+        }
+
+        var additive = _lastPointerModifiers.HasFlag(KeyModifiers.Control)
+            || _lastPointerModifiers.HasFlag(KeyModifiers.Shift);
+        _lastPointerModifiers = KeyModifiers.None;
+
+        _viewModel.SelectStateFilter(state, additive);
+
+        button.IsChecked = state switch
+        {
+            DeviceState.Up => _viewModel.IsUpFilterActive,
+            DeviceState.Down => _viewModel.IsDownFilterActive,
+            DeviceState.Maintenance => _viewModel.IsMaintenanceFilterActive,
+            _ => _viewModel.IsDisabledFilterActive,
+        };
+    }
 
     /// <summary>A double-click on a row opens the device.</summary>
     private void OnGridDoubleTapped(object? sender, TappedEventArgs e)
@@ -139,7 +183,7 @@ public partial class DevicesView : UserControl
         ShowColumnsMenu(header);
     }
 
-    private void ShowColumnsMenu(Control header)
+    private void ShowColumnsMenu(Control anchor)
     {
         var menu = new ContextMenu();
         var items = new List<MenuItem>();
@@ -171,19 +215,16 @@ public partial class DevicesView : UserControl
         }
 
         menu.ItemsSource = items;
-        menu.Open(header);
+        menu.Open(anchor);
     }
 
-    /// <summary>Shift-clicking a state count shows only that state instead of toggling it.</summary>
     private void OnPreviewPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (e.KeyModifiers == KeyModifiers.Shift
-            && _viewModel is not null
-            && (e.Source as Visual)?.FindAncestorOfType<ToggleButton>(includeSelf: true) is { Tag: DeviceState state } badge
-            && badge.Classes.Contains("state"))
-        {
-            _viewModel.IsolateState(state);
-            e.Handled = true;
-        }
+        var hitStateChip = (e.Source as Visual)?.FindAncestorOfType<ToggleButton>(includeSelf: true) is { } chip
+            && chip.Classes.Contains("state");
+        _lastPointerModifiers = hitStateChip ? e.KeyModifiers : KeyModifiers.None;
     }
+
+    private void OnPreviewKeyDown(object? sender, KeyEventArgs e) =>
+        _lastPointerModifiers = KeyModifiers.None;
 }

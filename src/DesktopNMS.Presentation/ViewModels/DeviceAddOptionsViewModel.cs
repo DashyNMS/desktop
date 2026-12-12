@@ -29,7 +29,7 @@ public sealed class DeviceAddOptionsViewModel : ObservableObject
     private bool _isSnmpV2c = true;
     private bool _isSnmpV1;
     private bool _isSnmpV3;
-    private string _community = "public";
+    private string _community = string.Empty;
     private string _authLevel = "authPriv";
     private string _authName = string.Empty;
     private string _authPass = string.Empty;

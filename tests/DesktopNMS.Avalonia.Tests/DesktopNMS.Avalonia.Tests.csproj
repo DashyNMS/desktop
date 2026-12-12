@@ -35,6 +35,8 @@
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Help/HelpPageView.cs" Link="Views/Help/HelpPageView.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceLogoTile.cs" Link="Views/DeviceLogoTile.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Converters.cs" Link="Views/Converters.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceAddOptionsView.axaml.cs" Link="Views/DeviceAddOptionsView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceAddOptionsView.axaml" Link="Views/DeviceAddOptionsView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Services/IntelligenceChatPdfWriter.cs" Link="Services/IntelligenceChatPdfWriter.cs" />
   </ItemGroup>
 </Project>

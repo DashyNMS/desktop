@@ -65,6 +65,11 @@ public sealed class DeviceItemViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(State));
                 OnPropertyChanged(nameof(StateText));
+                OnPropertyChanged(nameof(IsUp));
+                OnPropertyChanged(nameof(IsDown));
+                OnPropertyChanged(nameof(IsMaintenance));
+                OnPropertyChanged(nameof(IsDisabled));
+                OnPropertyChanged(nameof(DetailUptimeText));
             }
         }
     }
@@ -78,6 +83,14 @@ public sealed class DeviceItemViewModel : ObservableObject
 
     public string StateText => State.ToDisplayString();
 
+    public bool IsUp => State == DeviceState.Up;
+
+    public bool IsDown => State == DeviceState.Down;
+
+    public bool IsMaintenance => State == DeviceState.Maintenance;
+
+    public bool IsDisabled => State is DeviceState.Disabled or DeviceState.Ignored;
+
     /// <summary>The device name, following the same hostname/sysName/display preference as the alert list.</summary>
     public string Name => _nameStyle.Resolve(_device, _device.Hostname);
 
@@ -85,6 +98,34 @@ public sealed class DeviceItemViewModel : ObservableObject
     public string? AlternateName => _nameStyle.ResolveSecondary(_device, _device.Hostname, Name);
 
     public bool HasAlternateName => AlternateName is not null;
+
+    /// <summary>
+    /// Second line in the two-line Device table cell (#667): shows the IP address
+    /// (plus the alternate name when both differ from the primary name), omitting
+    /// anything that would simply repeat <see cref="Name"/>.
+    /// </summary>
+    public string? DeviceSubtitle
+    {
+        get
+        {
+            var hasDistinctIp = Ip != "-" && !string.Equals(Ip, Name, StringComparison.OrdinalIgnoreCase);
+            var hasDistinctAlt = HasAlternateName && !string.Equals(AlternateName, Ip, StringComparison.OrdinalIgnoreCase);
+
+            if (hasDistinctIp && hasDistinctAlt)
+            {
+                return $"{Ip} · {AlternateName}";
+            }
+
+            if (hasDistinctIp)
+            {
+                return Ip;
+            }
+
+            return AlternateName;
+        }
+    }
+
+    public bool HasDeviceSubtitle => !string.IsNullOrWhiteSpace(DeviceSubtitle);
 
     public string Ip => Blank(_device.Ip);
 
@@ -121,6 +162,14 @@ public sealed class DeviceItemViewModel : ObservableObject
 
     public string UptimeText => _device.State == DeviceState.Up ? FormatUptime(_device.Uptime) : "-";
 
+    /// <summary>Plain-English uptime shown in the detail pane so down or disabled devices explain why there is no duration (#667).</summary>
+    public string DetailUptimeText => State switch
+    {
+        DeviceState.Down => "Unknown (device down)",
+        DeviceState.Disabled or DeviceState.Ignored => "Not monitored",
+        _ => UptimeText,
+    };
+
     /// <summary>Everything a search box should match against.</summary>
     public bool Matches(string term) =>
         Name.Contains(term, StringComparison.OrdinalIgnoreCase)
@@ -150,6 +199,8 @@ public sealed class DeviceItemViewModel : ObservableObject
         OnPropertyChanged(nameof(PinButtonName));
         OnPropertyChanged(nameof(AlternateName));
         OnPropertyChanged(nameof(HasAlternateName));
+        OnPropertyChanged(nameof(DeviceSubtitle));
+        OnPropertyChanged(nameof(HasDeviceSubtitle));
     }
 
     private static string Blank(string? value) => string.IsNullOrWhiteSpace(value) ? "-" : value!;
@@ -183,10 +234,16 @@ public sealed class DeviceItemViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(State));
         OnPropertyChanged(nameof(StateText));
+        OnPropertyChanged(nameof(IsUp));
+        OnPropertyChanged(nameof(IsDown));
+        OnPropertyChanged(nameof(IsMaintenance));
+        OnPropertyChanged(nameof(IsDisabled));
         OnPropertyChanged(nameof(Name));
         OnPropertyChanged(nameof(PinButtonName));
         OnPropertyChanged(nameof(AlternateName));
         OnPropertyChanged(nameof(HasAlternateName));
+        OnPropertyChanged(nameof(DeviceSubtitle));
+        OnPropertyChanged(nameof(HasDeviceSubtitle));
         OnPropertyChanged(nameof(Ip));
         OnPropertyChanged(nameof(Os));
         OnPropertyChanged(nameof(Hardware));
@@ -196,5 +253,6 @@ public sealed class DeviceItemViewModel : ObservableObject
         OnPropertyChanged(nameof(Serial));
         OnPropertyChanged(nameof(LastDiscoveredText));
         OnPropertyChanged(nameof(UptimeText));
+        OnPropertyChanged(nameof(DetailUptimeText));
     }
 }
