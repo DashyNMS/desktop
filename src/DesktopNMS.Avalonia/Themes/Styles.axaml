@@ -186,7 +186,7 @@
 
     <!-- A section: its icon in a fixed 40px column, so icons stay put when the
          sidebar widens, and its label beside it. The one showing (class selected)
-         is a soft accent tint with an accent bar and icon. -->
+         uses a soft accent tint, bold text and an accent icon (two cues, no side bar: #669). -->
     <Style Selector="Button.rail">
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="Background" Value="Transparent" />
@@ -198,9 +198,9 @@
         <Setter Property="Template">
             <ControlTemplate>
                 <Panel Background="Transparent">
-                    <Border Name="Root" Background="{TemplateBinding Background}" CornerRadius="8" Margin="8,0" />
-                    <Border Name="Bar" Width="3" Height="18" CornerRadius="1.5" HorizontalAlignment="Left"
-                            Margin="8,0,0,0" Background="{DynamicResource AccentBrush}" IsVisible="False" />
+                    <Border Name="Root" Background="{TemplateBinding Background}"
+                            BorderBrush="Transparent" BorderThickness="1.5"
+                            CornerRadius="8" Margin="8,0" />
                     <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
                                       Foreground="{TemplateBinding Foreground}"
                                       Margin="8,0" VerticalAlignment="Center" HorizontalAlignment="Left" />
@@ -214,15 +214,15 @@
     <Style Selector="Button.rail:pointerover /template/ Border#Root">
         <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
     </Style>
+    <Style Selector="Button.rail:focus-visible /template/ Border#Root">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
     <Style Selector="Button.rail.selected">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
     <Style Selector="Button.rail.selected /template/ Border#Root">
         <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
-    </Style>
-    <Style Selector="Button.rail.selected /template/ Border#Bar">
-        <Setter Property="IsVisible" Value="True" />
     </Style>
     <Style Selector="Button.rail.selected fi|SymbolIcon">
         <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
@@ -247,7 +247,9 @@
         <Setter Property="Template">
             <ControlTemplate>
                 <Panel Background="Transparent">
-                    <Border Name="Root" Background="{TemplateBinding Background}" CornerRadius="6" Margin="48,0,8,0" />
+                    <Border Name="Root" Background="{TemplateBinding Background}"
+                            BorderBrush="Transparent" BorderThickness="1.5"
+                            CornerRadius="6" Margin="48,0,8,0" />
                     <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
                                       Foreground="{TemplateBinding Foreground}"
                                       Margin="60,0,8,0" VerticalAlignment="Center" HorizontalAlignment="Left" />
@@ -261,9 +263,41 @@
     <Style Selector="Button.railSub:pointerover /template/ Border#Root">
         <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
     </Style>
+    <Style Selector="Button.railSub:focus-visible /template/ Border#Root">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
     <Style Selector="Button.railSub.selected">
         <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
         <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- Labelled status bar action (Refresh now in MainWindow's shell status bar, #669). -->
+    <Style Selector="Button.statusAction">
+        <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1.5" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="8,3" />
+        <Setter Property="MinHeight" Value="24" />
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.statusAction:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+    </Style>
+    <Style Selector="Button.statusAction:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+        <Setter Property="Opacity" Value="1" />
+    </Style>
+    <Style Selector="Button.statusAction:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+    </Style>
+    <Style Selector="Button.statusAction:disabled">
+        <Setter Property="Opacity" Value="0.45" />
     </Style>
 
     <!-- A narrow sidebar's flyout of a section's sub-pages. -->

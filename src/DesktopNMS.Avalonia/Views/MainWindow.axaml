@@ -10,7 +10,7 @@
         x:Class="DesktopNMS.Views.MainWindow"
         x:DataType="vm:MainViewModel"
         Title="DashyNMS"
-        Width="1180" Height="720" MinWidth="900" MinHeight="480"
+        Width="1280" Height="800" MinWidth="900" MinHeight="480"
         Icon="/Assets/app.ico"
         WindowStartupLocation="CenterScreen"
         ExtendClientAreaToDecorationsHint="True"
@@ -73,12 +73,6 @@
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
-                    <Button Classes="icon" Width="32" Height="30" WindowDecorationProperties.ElementRole="User"
-                            Command="{Binding RefreshCurrentTabCommand}"
-                            ToolTip.Tip="Refresh now (F5)"
-                            AutomationProperties.Name="Refresh now">
-                        <fi:SymbolIcon Symbol="ArrowClockwise" />
-                    </Button>
                 </StackPanel>
             </Grid>
         </Border>
@@ -113,10 +107,13 @@
                 </Border.Styles>
 
                 <DockPanel Margin="0,8">
-                    <Button DockPanel.Dock="Top" Classes="rail" Command="{Binding ToggleNavCommand}" Margin="0,0,0,8"
-                            ToolTip.Tip="Show labels" AutomationProperties.Name="Show or hide labels">
+                    <Button x:Name="NavToggleButton" DockPanel.Dock="Top" Classes="rail" Command="{Binding ToggleNavCommand}" Margin="0,0,0,8"
+                            ToolTip.Tip="{Binding NavToggleToolTip}"
+                            AutomationProperties.Name="{Binding NavToggleAccessibleName}">
                         <StackPanel Orientation="Horizontal">
-                            <fi:SymbolIcon Symbol="Navigation" />
+                            <fi:SymbolIcon Symbol="PanelLeftContract" IsVisible="{Binding IsNavExpanded}" />
+                            <fi:SymbolIcon Symbol="PanelLeftExpand" IsVisible="{Binding !IsNavExpanded}" />
+                            <TextBlock Text="Collapse" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding IsNavExpanded}" />
                         </StackPanel>
                     </Button>
 
@@ -325,13 +322,14 @@
                             </Button>
 
                             <!-- Alerts' own click goes to Alerts; Rules and Templates are facets of it.
-                                 The count badge sits on the bell: red while any counted alert is critical. -->
+                                 The count badge right-aligns in expanded mode and sits in the corner when collapsed (#669). -->
                             <Panel>
                                 <Button x:Name="AlertsSection" Classes="rail" Classes.selected="{Binding IsAlertsFamilyTabSelected}"
-                                        Command="{Binding SelectAlertsTabCommand}" AutomationProperties.Name="Alerts">
+                                        Command="{Binding SelectAlertsTabCommand}"
+                                        AutomationProperties.Name="{Binding AlertsNavAccessibleName}">
                                     <StackPanel Orientation="Horizontal">
                                         <fi:SymbolIcon Symbol="Alert" />
-                                        <TextBlock Text="Alerts" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding IsNavExpanded}" />
+                                        <TextBlock x:Name="AlertsNavLabel" Text="Alerts" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding IsNavExpanded}" />
                                     </StackPanel>
                                     <FlyoutBase.AttachedFlyout>
                                         <Flyout Placement="RightEdgeAlignedTop" ShowMode="TransientWithDismissOnPointerMoveAway">
@@ -350,7 +348,7 @@
                                         Classes.critical="{Binding AlertBadgeIsCritical}"
                                         Classes.expanded="{Binding IsNavExpanded}"
                                         IsVisible="{Binding ShowAlertBadge}"
-                                        AutomationProperties.Name="{Binding AlertBadgeToolTip}">
+                                        AutomationProperties.AccessibilityView="Raw">
                                     <Border.Styles>
                                         <Style Selector="Border.alertBadge">
                                             <Setter Property="Background" Value="{DynamicResource WarningBrush}" />
@@ -358,9 +356,9 @@
                                             <Setter Property="MinWidth" Value="18" />
                                             <Setter Property="Height" Value="18" />
                                             <Setter Property="Padding" Value="4,0" />
-                                            <Setter Property="HorizontalAlignment" Value="Left" />
+                                            <Setter Property="HorizontalAlignment" Value="Right" />
                                             <Setter Property="VerticalAlignment" Value="Top" />
-                                            <Setter Property="Margin" Value="30,3,0,0" />
+                                            <Setter Property="Margin" Value="0,2,4,0" />
                                         </Style>
                                         <Style Selector="Border.alertBadge.expanded">
                                             <Setter Property="HorizontalAlignment" Value="Right" />
@@ -380,6 +378,7 @@
                                         </Style>
                                     </Border.Styles>
                                     <TextBlock Text="{Binding AlertBadgeText}" FontSize="12" FontWeight="SemiBold"
+                                               AutomationProperties.AccessibilityView="Raw"
                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                             </Panel>
@@ -399,25 +398,67 @@
                 </DockPanel>
             </Border>
 
-            <!-- ======================== Content ======================== -->
-            <Panel Grid.Column="1">
-            <views:DashboardView DataContext="{Binding Dashboard}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsDashboardTabSelected}" />
-            <views:DevicesView Name="DevicesViewControl" DataContext="{Binding DeviceList}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsDevicesTabSelected}" />
-            <views:AlertsView Name="AlertsViewControl" IsVisible="{Binding IsAlertsTabSelected}" />
-            <views:RulesView DataContext="{Binding Rules}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsRulesTabSelected}" />
-            <views:TemplatesView DataContext="{Binding Templates}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsTemplatesTabSelected}" />
-            <views:GroupsView Name="GroupsViewControl" DataContext="{Binding Groups}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsGroupsTabSelected}" />
-            <views:LocationsView Name="LocationsViewControl" DataContext="{Binding Locations}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsLocationsTabSelected}" />
-            <views:HealthView Name="HealthViewControl" DataContext="{Binding Health}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsHealthTabSelected}" />
-            <views:NeighboursView Name="NeighboursViewControl" DataContext="{Binding Neighbours}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsNeighboursTabSelected}" />
-            <views:LogsView Name="LogsViewControl" DataContext="{Binding Logs}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsLogsFamilyTabSelected}" />
-            <intel:IntelligenceView DataContext="{Binding Intelligence}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsIntelligenceTabSelected}" />
-            <views:NetworkSearchView Name="NetworkSearchViewControl" DataContext="{Binding NetworkSearch}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsNetworkSearchTabSelected}" />
-            <help:HelpView Name="HelpViewControl" DataContext="{Binding Help}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsHelpTabSelected}" />
-            <maps:NetworkMapView Name="NetworkMapViewControl" DataContext="{Binding NetworkMap}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsNetworkMapTabSelected}" />
-            <maps:GeoMapView Name="GeoMapViewControl" DataContext="{Binding GeoMap}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsGeoMapTabSelected}" />
-            <maps:CustomMapsView DataContext="{Binding CustomMaps}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsCustomMapsTabSelected}" />
-        </Panel>
+            <!-- ======================== Content & Status bar ======================== -->
+            <Grid Grid.Column="1" RowDefinitions="*,Auto">
+                <Panel Grid.Row="0">
+                    <views:DashboardView DataContext="{Binding Dashboard}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsDashboardTabSelected}" />
+                    <views:DevicesView Name="DevicesViewControl" DataContext="{Binding DeviceList}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsDevicesTabSelected}" />
+                    <views:AlertsView Name="AlertsViewControl" IsVisible="{Binding IsAlertsTabSelected}" />
+                    <views:RulesView DataContext="{Binding Rules}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsRulesTabSelected}" />
+                    <views:TemplatesView DataContext="{Binding Templates}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsTemplatesTabSelected}" />
+                    <views:GroupsView Name="GroupsViewControl" DataContext="{Binding Groups}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsGroupsTabSelected}" />
+                    <views:LocationsView Name="LocationsViewControl" DataContext="{Binding Locations}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsLocationsTabSelected}" />
+                    <views:HealthView Name="HealthViewControl" DataContext="{Binding Health}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsHealthTabSelected}" />
+                    <views:NeighboursView Name="NeighboursViewControl" DataContext="{Binding Neighbours}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsNeighboursTabSelected}" />
+                    <views:LogsView Name="LogsViewControl" DataContext="{Binding Logs}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsLogsFamilyTabSelected}" />
+                    <intel:IntelligenceView DataContext="{Binding Intelligence}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsIntelligenceTabSelected}" />
+                    <views:NetworkSearchView Name="NetworkSearchViewControl" DataContext="{Binding NetworkSearch}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsNetworkSearchTabSelected}" />
+                    <help:HelpView Name="HelpViewControl" DataContext="{Binding Help}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsHelpTabSelected}" />
+                    <maps:NetworkMapView Name="NetworkMapViewControl" DataContext="{Binding NetworkMap}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsNetworkMapTabSelected}" />
+                    <maps:GeoMapView Name="GeoMapViewControl" DataContext="{Binding GeoMap}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsGeoMapTabSelected}" />
+                    <maps:CustomMapsView DataContext="{Binding CustomMaps}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsCustomMapsTabSelected}" />
+                </Panel>
+
+                <!-- Unified shell status bar: data freshness and labelled Refresh now action (#669). -->
+                <Border x:Name="ShellStatusBar" Grid.Row="1"
+                        IsVisible="{Binding ShowShellStatusBar}"
+                        Background="{DynamicResource SurfaceBrush}"
+                        BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="0,1,0,0"
+                        Padding="18,5"
+                        MinHeight="34">
+                    <Grid ColumnDefinitions="*,Auto">
+                        <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Center" Margin="0,0,12,0">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center"
+                                        Margin="0,0,10,0"
+                                        IsVisible="{Binding StatusBarIsBusy}">
+                                <!-- The logo's heartbeat while it refreshes (#228). -->
+                                <views:HeartbeatLogo Width="14" Height="14" IsBeating="{Binding StatusBarIsBusy}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding StatusBarRefreshingText}" Classes="subtle" VerticalAlignment="Center" />
+                            </StackPanel>
+                            <TextBlock Grid.Column="1" Text="{Binding StatusBarSummaryText}" Classes="subtle" VerticalAlignment="Center"
+                                       TextTrimming="CharacterEllipsis" />
+                        </Grid>
+                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                            <TextBlock x:Name="StatusFreshnessText" Text="{Binding StatusBarFreshnessText}"
+                                       IsVisible="{Binding ShowStatusBarFreshness}"
+                                       Classes="subtle" VerticalAlignment="Center" />
+                            <Button x:Name="StatusRefreshButton"
+                                    Classes="statusAction"
+                                    Command="{Binding RefreshCurrentTabCommand}"
+                                    IsEnabled="{Binding CanRefreshCurrentTab}"
+                                    ToolTip.Tip="Refresh now (F5)"
+                                    AutomationProperties.Name="Refresh now"
+                                    AutomationProperties.AcceleratorKey="F5">
+                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <fi:SymbolIcon Symbol="ArrowClockwise" FontSize="13" VerticalAlignment="Center" />
+                                    <TextBlock Text="Refresh now" FontSize="12" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+            </Grid>
         </Grid>
 
         <!-- Launch (#228): while the saved session signs back in, in the theme's own background. -->

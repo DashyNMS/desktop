@@ -7,7 +7,7 @@
 
     <!-- The Health tab (#250, from the WPF app's HealthView): the fleet's
          sensors by category, each with its own counts, search and table. -->
-    <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <Grid RowDefinitions="Auto,Auto,*">
 
         <!-- ======================== Categories ======================== -->
         <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="18,12">
@@ -36,24 +36,5 @@
             <Panel IsVisible="{Binding IsFanSpeedCategorySelected}"><views:SensorCategoryView Name="FanSpeedCategoryView" DataContext="{Binding FanSpeed}" /></Panel>
             <Panel IsVisible="{Binding IsStateCategorySelected}"><views:SensorCategoryView Name="StateCategoryView" DataContext="{Binding States}" /></Panel>
         </Panel>
-
-        <!-- ======================== Status bar ======================== -->
-        <Border Grid.Row="3" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,8">
-            <Grid ColumnDefinitions="*,Auto">
-                <StackPanel Orientation="Horizontal" Spacing="10">
-                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding IsBusy}">
-                        <!-- The logo's heartbeat while it refreshes (#228). -->
-                        <views:HeartbeatLogo Width="14" Height="14" IsBeating="{Binding IsBusy}" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding RefreshText}" Classes="subtle" VerticalAlignment="Center" />
-                    </StackPanel>
-                    <TextBlock Text="{Binding StatusMessage}" Classes="subtle" />
-                </StackPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14">
-                    <TextBlock Text="{Binding VisibleCount, StringFormat='{}{0} shown'}" Classes="subtle" />
-                    <TextBlock Text="{Binding LastUpdatedText, StringFormat='updated {0}'}" Classes="subtle" />
-                    <TextBlock Text="{Binding NextRefreshText, StringFormat='next in {0}'}" Classes="subtle" />
-                </StackPanel>
-            </Grid>
-        </Border>
     </Grid>
 </UserControl>

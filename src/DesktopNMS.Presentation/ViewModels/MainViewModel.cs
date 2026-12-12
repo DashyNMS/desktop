@@ -63,6 +63,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private AlertActions Actions => _alertActions ??= new AlertActions(_client.Alerts, _client.Rules);
     private readonly IUiTimer _ageTimer;
     private readonly AutoRefreshTimer _refreshCountdown;
+    private readonly Func<bool?> _loadNavPreference;
+    private readonly Action<bool> _saveNavPreference;
+    private bool? _explicitNavPreference;
+    private bool _isNavExpanded;
 
     private AlertItemViewModel? _selectedAlert;
     private readonly List<AlertItemViewModel> _selectedAlerts = new();
@@ -113,8 +117,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         IUpdateCheckService updates,
         DemoMode demo,
         NotificationRuleService notificationRules,
-        ILogger<MainViewModel> logger, IAppMetrics? metrics = null, NetworkSearchViewModel? networkSearch = null, HelpViewModel? help = null)
+        ILogger<MainViewModel> logger, IAppMetrics? metrics = null, NetworkSearchViewModel? networkSearch = null, HelpViewModel? help = null,
+        Func<bool?>? loadNavPreference = null, Action<bool>? saveNavPreference = null)
     {
+        _loadNavPreference = loadNavPreference ?? (() => NavRailPreference.Load());
+        _saveNavPreference = saveNavPreference ?? (expanded => NavRailPreference.Save(expanded));
         _featureMetrics = new FeatureMetrics(metrics);
         _screenLoad = new ScreenLoadTiming(metrics, MetricArea.Alerts);
         _notificationRules = notificationRules;
@@ -253,8 +260,19 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         // Always ticking (not gated behind a connection), same as the tab
         // itself always being visible; before a connection exists this just
         // shows a static default until AlertMonitor.StartedAt is set.
-        _refreshCountdown = new AutoRefreshTimer(() => OnPropertyChanged(nameof(NextRefreshText)));
+        _refreshCountdown = new AutoRefreshTimer(() =>
+        {
+            OnPropertyChanged(nameof(NextRefreshText));
+            OnPropertyChanged(nameof(StatusBarFreshnessText));
+        });
         _refreshCountdown.Start();
+
+        _explicitNavPreference = _loadNavPreference();
+        _isNavExpanded = _explicitNavPreference ?? _settings.Current.NavExpanded;
+
+        _dashboard.PropertyChanged += OnChildStatusPropertyChanged;
+        _deviceList.PropertyChanged += OnChildStatusPropertyChanged;
+        _health.PropertyChanged += OnChildStatusPropertyChanged;
 
         UpdateConnectionState();
     }
@@ -498,22 +516,51 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public RelayCommand SignOutCommand { get; }
 
-    /// <summary>The sidebar shows labels beside its icons - the hamburger button toggles it, remembered between runs.</summary>
+    /// <summary>The sidebar shows labels beside its icons - the toggle button flips it, remembered between runs (#669).</summary>
     public bool IsNavExpanded
     {
-        get => _settings.Current.NavExpanded;
+        get => _isNavExpanded;
         set
         {
-            if (_settings.Current.NavExpanded == value)
+            if (_isNavExpanded == value && _explicitNavPreference == value)
             {
                 return;
             }
 
+            _isNavExpanded = value;
+            _explicitNavPreference = value;
             _settings.Current.NavExpanded = value;
             _settings.SaveQuietly();
+            _saveNavPreference(value);
             OnPropertyChanged();
+            OnPropertyChanged(nameof(NavToggleAccessibleName));
+            OnPropertyChanged(nameof(NavToggleToolTip));
         }
     }
+
+    /// <summary>
+    /// Applies the responsive default expanded state on wide windows (&gt;= 1280 px)
+    /// without overriding an explicit user choice from this or an earlier run (#669).
+    /// </summary>
+    public void ApplyInitialNavState(double windowWidth)
+    {
+        var resolved = NavRailPreference.ResolveInitial(_settings.Current.NavExpanded, _explicitNavPreference, windowWidth);
+        if (_isNavExpanded == resolved)
+        {
+            return;
+        }
+
+        _isNavExpanded = resolved;
+        OnPropertyChanged(nameof(IsNavExpanded));
+        OnPropertyChanged(nameof(NavToggleAccessibleName));
+        OnPropertyChanged(nameof(NavToggleToolTip));
+    }
+
+    /// <summary>Accessible name for the navigation rail toggle, reflecting its current state.</summary>
+    public string NavToggleAccessibleName => IsNavExpanded ? "Collapse navigation" : "Expand navigation";
+
+    /// <summary>Tooltip for the navigation rail toggle, matching its current action.</summary>
+    public string NavToggleToolTip => IsNavExpanded ? "Collapse navigation" : "Expand navigation";
 
     public RelayCommand ToggleNavCommand => _toggleNavCommand ??= new RelayCommand(() => IsNavExpanded = !IsNavExpanded);
 
@@ -662,6 +709,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsGraylogLogsTabSelected));
                 OnPropertyChanged(nameof(IsEventLogTabSelected));
                 OnPropertyChanged(nameof(IsAlertLogTabSelected));
+                RaiseStatusBarChanged();
 
                 // Loaded once, lazily, the first time a tab is actually looked at.
                 if (value == MainTab.Devices)
@@ -1149,7 +1197,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public string StatusMessage
     {
         get => _statusMessage;
-        private set => SetProperty(ref _statusMessage, value);
+        private set
+        {
+            if (SetProperty(ref _statusMessage, value))
+            {
+                OnPropertyChanged(nameof(StatusBarSummaryText));
+            }
+        }
     }
 
     public string? ErrorMessage
@@ -1181,6 +1235,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _isBusy, value))
             {
                 RaiseCommandStates();
+                OnPropertyChanged(nameof(StatusBarIsBusy));
+                OnPropertyChanged(nameof(CanRefreshCurrentTab));
             }
         }
     }
@@ -1201,6 +1257,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             {
                 OnPropertyChanged(nameof(CanAcknowledge));
                 OnPropertyChanged(nameof(CanUnacknowledge));
+                OnPropertyChanged(nameof(CanRefreshCurrentTab));
                 RaiseCommandStates();
             }
         }
@@ -1215,6 +1272,115 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>A short "45s" / "2:05" countdown to the next automatic refresh, aligned with every other tab's.</summary>
     public string NextRefreshText => PollAlignment.FormatRemaining(_monitor.SecondsUntilNextPoll());
+
+    // --------------------------------------------------------- shell status bar
+
+    /// <summary>Shown on monitoring and data tabs; hidden on Intelligence, Help and Network Search (which carries its own source bar).</summary>
+    public bool ShowShellStatusBar => SelectedTab is not (MainTab.Intelligence or MainTab.Help or MainTab.NetworkSearch);
+
+    /// <summary>Whether the active tab is currently refreshing from LibreNMS.</summary>
+    public bool StatusBarIsBusy => SelectedTab switch
+    {
+        MainTab.Dashboard => _dashboard.IsBusy,
+        MainTab.Devices => _deviceList.IsBusy,
+        MainTab.Health => _health.IsBusy,
+        MainTab.Alerts => _isBusy,
+        _ => false,
+    };
+
+    /// <summary>Short label beside the heartbeat indicator while refreshing.</summary>
+    public string StatusBarRefreshingText => SelectedTab switch
+    {
+        MainTab.Dashboard => _dashboard.RefreshText,
+        MainTab.Health => _health.RefreshText,
+        _ => "Refreshing",
+    };
+
+    /// <summary>Left-hand summary in the shell status bar for the active tab (never borrows another tab's summary).</summary>
+    public string StatusBarSummaryText => FormatStatusBarSummary(
+        SelectedTab,
+        _dashboard.StatusMessage,
+        _deviceList.ShownSummaryText,
+        _health.VisibleCount,
+        _health.StatusMessage,
+        VisibleCount,
+        TotalCount);
+
+    internal static string FormatStatusBarSummary(
+        MainTab tab,
+        string dashboardStatus,
+        string devicesSummary,
+        int healthVisibleCount,
+        string healthStatus,
+        int alertsVisibleCount,
+        int alertsTotalCount)
+    {
+        return tab switch
+        {
+            MainTab.Dashboard => TrimTrailingPeriod(dashboardStatus),
+            MainTab.Devices => TrimTrailingPeriod(devicesSummary),
+            MainTab.Health => JoinNonEmpty($"{healthVisibleCount} shown", TrimTrailingPeriod(healthStatus)),
+            MainTab.Alerts => alertsVisibleCount == alertsTotalCount
+                ? $"{alertsVisibleCount} shown"
+                : $"{alertsVisibleCount} of {alertsTotalCount} shown",
+            _ => string.Empty,
+        };
+    }
+
+    /// <summary>Right-hand freshness text for tabs with their own polling timer; empty on tabs without one.</summary>
+    public string StatusBarFreshnessText => SelectedTab switch
+    {
+        MainTab.Dashboard => FormatFreshness(_dashboard.LastUpdatedText, _dashboard.NextRefreshText),
+        MainTab.Devices => FormatFreshness(_deviceList.LastUpdatedText, _deviceList.NextRefreshText),
+        MainTab.Health => FormatFreshness(_health.LastUpdatedText, _health.NextRefreshText),
+        MainTab.Alerts => FormatFreshness(LastUpdatedText, NextRefreshText),
+        _ => string.Empty,
+    };
+
+    /// <summary>Whether the freshness text is shown for the active tab.</summary>
+    public bool ShowStatusBarFreshness => !string.IsNullOrEmpty(StatusBarFreshnessText);
+
+    internal static string FormatFreshness(string lastUpdatedText, string nextRefreshText)
+    {
+        var updated = string.Equals(lastUpdatedText, "never", StringComparison.OrdinalIgnoreCase)
+            ? "Not updated yet"
+            : $"Updated {lastUpdatedText}";
+        return $"{updated} · next refresh in {nextRefreshText}";
+    }
+
+    private static string TrimTrailingPeriod(string? text)
+        => string.IsNullOrWhiteSpace(text) ? string.Empty : text.Trim().TrimEnd('.');
+
+    private static string JoinNonEmpty(params string?[] parts)
+        => string.Join(" · ", parts.Where(p => !string.IsNullOrWhiteSpace(p)));
+
+    /// <summary>Whether the shell status bar's "Refresh now" button can run for the active tab.</summary>
+    public bool CanRefreshCurrentTab => _isConnected && !StatusBarIsBusy && ShowShellStatusBar;
+
+    private void OnChildStatusPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(IsBusy)
+            or nameof(DashboardViewModel.RefreshText)
+            or nameof(StatusMessage)
+            or nameof(DeviceListViewModel.ShownSummaryText)
+            or nameof(VisibleCount)
+            or nameof(LastUpdatedText)
+            or nameof(NextRefreshText))
+        {
+            RaiseStatusBarChanged();
+        }
+    }
+
+    private void RaiseStatusBarChanged()
+    {
+        OnPropertyChanged(nameof(ShowShellStatusBar));
+        OnPropertyChanged(nameof(StatusBarIsBusy));
+        OnPropertyChanged(nameof(StatusBarRefreshingText));
+        OnPropertyChanged(nameof(StatusBarSummaryText));
+        OnPropertyChanged(nameof(StatusBarFreshnessText));
+        OnPropertyChanged(nameof(ShowStatusBarFreshness));
+        OnPropertyChanged(nameof(CanRefreshCurrentTab));
+    }
 
     // ----------------------------------------------------------------- counts
 
@@ -1261,6 +1427,34 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             var text = $"{AlertBadgeCount} {scope} alert{(AlertBadgeCount == 1 ? string.Empty : "s")}: {critical} critical, {others} other";
             return CountFrom == AlertSeverity.Ok ? text : $"{text} ({AlertCounting.Describe(CountFrom).ToLowerInvariant()})";
         }
+    }
+
+    /// <summary>Accessible name for the Alerts navigation button, including the badge count when shown (#669).</summary>
+    public string AlertsNavAccessibleName => FormatAlertsNavAccessibleName(
+        ShowAlertBadge,
+        AlertBadgeCount,
+        BadgeAlerts.Count(a => a.Severity == AlertSeverity.Critical),
+        AlertBadgeText);
+
+    internal static string FormatAlertsNavAccessibleName(bool showBadge, int totalCount, int criticalCount, string badgeText)
+    {
+        if (!showBadge || totalCount <= 0)
+        {
+            return "Alerts";
+        }
+
+        if (criticalCount > 0)
+        {
+            if (criticalCount == totalCount)
+            {
+                return $"Alerts, {badgeText} critical";
+            }
+
+            var critText = criticalCount > 99 ? "99+" : criticalCount.ToString(System.Globalization.CultureInfo.CurrentCulture);
+            return $"Alerts, {badgeText} alerts, {critText} critical";
+        }
+
+        return $"Alerts, {badgeText} {(totalCount == 1 ? "alert" : "alerts")}";
     }
 
     public int VisibleCount => AlertsView.Count;
@@ -1640,6 +1834,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         OnPropertyChanged(nameof(LastUpdatedText));
         OnPropertyChanged(nameof(NextRefreshText));
+        OnPropertyChanged(nameof(StatusBarFreshnessText));
         LoadState.CompleteLoad(TotalCount, VisibleCount);
     }
 
@@ -2547,6 +2742,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         AlertsView.Refresh();
         OnPropertyChanged(nameof(VisibleCount));
+        OnPropertyChanged(nameof(StatusBarSummaryText));
         OnPropertyChanged(nameof(HasActiveFilters));
         LoadState.UpdateVisibleCount(VisibleCount);
 
@@ -2615,6 +2811,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(AlertBadgeText));
         OnPropertyChanged(nameof(ShowAlertBadge));
         OnPropertyChanged(nameof(AlertBadgeToolTip));
+        OnPropertyChanged(nameof(AlertsNavAccessibleName));
     }
 
     private void RaiseCountsChanged()
@@ -2625,6 +2822,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(AcknowledgedCount));
         OnPropertyChanged(nameof(TotalCount));
         OnPropertyChanged(nameof(VisibleCount));
+        OnPropertyChanged(nameof(StatusBarSummaryText));
     }
 
     private void RaiseCommandStates()
@@ -2655,6 +2853,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _settings.Changed -= OnBadgeSettingChanged;
         _groupMembership.Changed -= OnGroupMembershipChanged;
         GroupFilter.PropertyChanged -= OnGroupFilterPropertyChanged;
+        _dashboard.PropertyChanged -= OnChildStatusPropertyChanged;
+        _deviceList.PropertyChanged -= OnChildStatusPropertyChanged;
+        _health.PropertyChanged -= OnChildStatusPropertyChanged;
 
         _detailCts?.Cancel();
         _detailCts?.Dispose();
