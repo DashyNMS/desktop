@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://dashynms.pckp.net/assets/img/favicon.svg" alt="" width="96" height="96">
+  <img src="https://dashynms.net/assets/img/favicon.svg" alt="" width="96" height="96">
 </p>
 
 <h1 align="center">DashyNMS</h1>
@@ -11,9 +11,9 @@
 
 <p align="center">
   <a href="https://github.com/DashyNMS/desktop/releases/latest"><strong>Download</strong></a> ·
-  <a href="https://dashynms.pckp.net/desktop/">Website</a> ·
+  <a href="https://dashynms.net/desktop/">Website</a> ·
   <a href="docs/guide/README.md">User guide</a> ·
-  <a href="https://dashynms.pckp.net/desktop/privacy/">Privacy</a>
+  <a href="https://dashynms.net/desktop/privacy/">Privacy</a>
 </p>
 
 ---

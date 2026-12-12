@@ -1156,7 +1156,7 @@
                                 <TextBlock Classes="subtle" Text="Crash reporting is unavailable in this build."
                                            IsVisible="{Binding !IsCrashReportingAvailable}" Margin="0,4,0,0" />
                                 <HyperlinkButton Content="Read the privacy details" Margin="0,4,0,0"
-                                                 NavigateUri="https://dashynms.pckp.net/desktop/privacy/" />
+                                                 NavigateUri="https://dashynms.net/desktop/privacy/" />
 
                             </StackPanel>
                         </Border>
