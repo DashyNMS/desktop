@@ -338,7 +338,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         ExportConfigCommand = new RelayCommand(ExportConfig);
         SelectEditCommand = new RelayCommand(SelectEdit);
 
-        SaveEditCommand = new AsyncRelayCommand(SaveEditAsync, () => !IsSavingEdit);
+        SaveEditCommand = new AsyncRelayCommand(SaveEditAsync, () => !IsSavingEdit && HasUnsavedEditChanges);
+        DiscardEditCommand = new RelayCommand(DiscardEdit, () => !IsSavingEdit && HasUnsavedEditChanges);
 
         LoadMoreEventLogCommand = new AsyncRelayCommand(LoadMoreEventLogAsync, () => HasMoreEventLog && !IsLoadingMoreEventLog);
         CopyEventLogCsvCommand = EventLogCsv.CopyCommand;
@@ -613,6 +614,9 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     /// <summary>Saves whichever Edit fields actually changed - see <see cref="SaveEditAsync"/>.</summary>
     public AsyncRelayCommand SaveEditCommand { get; }
+
+    /// <summary>Resets every Edit field back to the device's current values (#668).</summary>
+    public RelayCommand DiscardEditCommand { get; }
 
     public IReadOnlyList<PortGroupingOption> PortGroupingOptions { get; } = new[]
     {
@@ -1602,7 +1606,13 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     public string EditHostname
     {
         get => _editHostname;
-        set => SetProperty(ref _editHostname, value);
+        set
+        {
+            if (SetProperty(ref _editHostname, value))
+            {
+                OnEditFieldChanged();
+            }
+        }
     }
 
     /// <summary>
@@ -1618,9 +1628,14 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         get => _editLocation;
         set
         {
-            if (SetProperty(ref _editLocation, value) && value.Trim() != (_device?.Location ?? string.Empty))
+            if (SetProperty(ref _editLocation, value))
             {
-                EditOverrideSysLocation = true;
+                if (value.Trim() != (_device?.Location ?? string.Empty))
+                {
+                    EditOverrideSysLocation = true;
+                }
+
+                OnEditFieldChanged();
             }
         }
     }
@@ -1635,26 +1650,50 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     public string EditDisplayName
     {
         get => _editDisplayName;
-        set => SetProperty(ref _editDisplayName, value);
+        set
+        {
+            if (SetProperty(ref _editDisplayName, value))
+            {
+                OnEditFieldChanged();
+            }
+        }
     }
 
     public string EditType
     {
         get => _editType;
-        set => SetProperty(ref _editType, value);
+        set
+        {
+            if (SetProperty(ref _editType, value))
+            {
+                OnEditFieldChanged();
+            }
+        }
     }
 
     public string EditPurpose
     {
         get => _editPurpose;
-        set => SetProperty(ref _editPurpose, value);
+        set
+        {
+            if (SetProperty(ref _editPurpose, value))
+            {
+                OnEditFieldChanged();
+            }
+        }
     }
 
     /// <summary>Forces <see cref="EditLocation"/> to win over the device's own reported sysLocation.</summary>
     public bool EditOverrideSysLocation
     {
         get => _editOverrideSysLocation;
-        set => SetProperty(ref _editOverrideSysLocation, value);
+        set
+        {
+            if (SetProperty(ref _editOverrideSysLocation, value))
+            {
+                OnEditFieldChanged();
+            }
+        }
     }
 
     /// <summary>Same auto-tick behaviour as <see cref="EditLocation"/>/<see cref="EditOverrideSysLocation"/>, for the sysContact equivalent.</summary>
@@ -1663,9 +1702,14 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         get => _editContact;
         set
         {
-            if (SetProperty(ref _editContact, value) && value.Trim() != (_device?.Contact ?? string.Empty))
+            if (SetProperty(ref _editContact, value))
             {
-                EditOverrideSysContact = true;
+                if (value.Trim() != (_device?.Contact ?? string.Empty))
+                {
+                    EditOverrideSysContact = true;
+                }
+
+                OnEditFieldChanged();
             }
         }
     }
@@ -1674,7 +1718,13 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     public bool EditOverrideSysContact
     {
         get => _editOverrideSysContact;
-        set => SetProperty(ref _editOverrideSysContact, value);
+        set
+        {
+            if (SetProperty(ref _editOverrideSysContact, value))
+            {
+                OnEditFieldChanged();
+            }
+        }
     }
 
     /// <summary>
@@ -1687,28 +1737,52 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     public string EditNotes
     {
         get => _editNotes;
-        set => SetProperty(ref _editNotes, value);
+        set
+        {
+            if (SetProperty(ref _editNotes, value))
+            {
+                OnEditFieldChanged();
+            }
+        }
     }
 
     /// <summary>Stops polling (and therefore alerting) for this device entirely.</summary>
     public bool EditDisabled
     {
         get => _editDisabled;
-        set => SetProperty(ref _editDisabled, value);
+        set
+        {
+            if (SetProperty(ref _editDisabled, value))
+            {
+                OnEditFieldChanged();
+            }
+        }
     }
 
     /// <summary>Keeps polling, but suppresses alerts for this device.</summary>
     public bool EditIgnore
     {
         get => _editIgnore;
-        set => SetProperty(ref _editIgnore, value);
+        set
+        {
+            if (SetProperty(ref _editIgnore, value))
+            {
+                OnEditFieldChanged();
+            }
+        }
     }
 
     /// <summary>Excludes this device from fleet-wide up/down availability figures without affecting polling or alerting.</summary>
     public bool EditIgnoreStatus
     {
         get => _editIgnoreStatus;
-        set => SetProperty(ref _editIgnoreStatus, value);
+        set
+        {
+            if (SetProperty(ref _editIgnoreStatus, value))
+            {
+                OnEditFieldChanged();
+            }
+        }
     }
 
     /// <summary>
@@ -1722,7 +1796,13 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     public PollerGroup SelectedPollerGroup
     {
         get => _selectedPollerGroup;
-        set => SetProperty(ref _selectedPollerGroup, value);
+        set
+        {
+            if (SetProperty(ref _selectedPollerGroup, value))
+            {
+                OnEditFieldChanged();
+            }
+        }
     }
 
     /// <summary>Suggestions for <see cref="EditSnmpOs"/> - see AddDeviceViewModel.KnownOperatingSystems for the same idea/reasoning.</summary>
@@ -1747,6 +1827,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _editChangeSnmp, value))
             {
                 OnPropertyChanged(nameof(ShowSnmpEditFields));
+                OnEditFieldChanged();
             }
         }
     }
@@ -1899,9 +1980,42 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _isSavingEdit, value))
             {
                 SaveEditCommand.RaiseCanExecuteChanged();
+                DiscardEditCommand.RaiseCanExecuteChanged();
+                OnPropertyChanged(nameof(ShowEditCleanState));
             }
         }
     }
+
+    /// <summary>True when at least one Edit field differs from the device's saved state (#668).</summary>
+    public bool HasUnsavedEditChanges => GetChangedEditFieldNames().Count > 0;
+
+    /// <summary>Short summary of which Edit fields changed, shown beside the sticky footer's badge (#668).</summary>
+    public string EditChangesSummary
+    {
+        get
+        {
+            var changed = GetChangedEditFieldNames();
+            return changed.Count switch
+            {
+                0 => string.Empty,
+                1 => $"{changed[0]} changed",
+                _ => $"{changed[0]} and {changed.Count - 1} more changed",
+            };
+        }
+    }
+
+    /// <summary>Full newline-separated list of changed fields for the sticky footer's summary tooltip (#668).</summary>
+    public string? EditChangesTooltip
+    {
+        get
+        {
+            var changed = GetChangedEditFieldNames();
+            return changed.Count > 1 ? string.Join(Environment.NewLine, changed) : null;
+        }
+    }
+
+    /// <summary>True when no changes, save-in-progress or success pill is occupying the sticky footer's left status area.</summary>
+    public bool ShowEditCleanState => !HasUnsavedEditChanges && !IsSavingEdit && !HasEditSuccess;
 
     public string? EditErrorMessage
     {
@@ -1925,6 +2039,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _editSuccessMessage, value))
             {
                 OnPropertyChanged(nameof(HasEditSuccess));
+                OnPropertyChanged(nameof(ShowEditCleanState));
             }
         }
     }
@@ -2682,6 +2797,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         _device = device;
         _isUnderMaintenance = result.DeviceIdsUnderMaintenance.Contains(_deviceId);
         RaiseDeviceChanged();
+        NotifyEditChangesStateChanged();
         _screenLoad.Complete(MetricOutcome.Success);
     });
 
@@ -4177,12 +4293,13 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     /// </summary>
     private async Task DeleteAsync()
     {
-        var name = _device?.BestName ?? _editHostname;
-        if (!_windows.Confirm(
+        var name = !string.IsNullOrWhiteSpace(_device?.BestName) ? _device.BestName : _editHostname;
+        if (!_windows.ConfirmTyped(
+                $"Delete {name}?",
+                $"This permanently removes the device, its history and all graphs from LibreNMS. {Confirmations.CannotBeUndone}",
                 "Delete device",
-                $"Delete \"{name}\" from LibreNMS? {Confirmations.CannotBeUndone}",
-                "Delete",
-                destructive: true))
+                name,
+                "Type the device name to confirm"))
         {
             return;
         }
@@ -4230,6 +4347,23 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     private void SelectEdit()
     {
+        ResetEditFields();
+
+        if (!_hasLoadedPollerGroupsOnce)
+        {
+            _hasLoadedPollerGroupsOnce = true;
+            _ = LoadPollerGroupsAsync();
+            _ = LoadKnownOperatingSystemsAsync();
+        }
+
+        SelectedSection = DeviceDetailSection.Edit;
+    }
+
+    /// <summary>Reverts all draft Edit fields back to the device's saved values (#668).</summary>
+    private void DiscardEdit() => ResetEditFields();
+
+    private void ResetEditFields()
+    {
         EditHostname = _device?.Hostname ?? string.Empty;
         EditLocation = _device?.Location ?? string.Empty;
         EditDisplayName = _device?.DisplayTemplate ?? string.Empty;
@@ -4264,15 +4398,109 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
         EditErrorMessage = null;
         EditSuccessMessage = null;
+        NotifyEditChangesStateChanged();
+    }
 
-        if (!_hasLoadedPollerGroupsOnce)
+    private void OnEditFieldChanged()
+    {
+        if (HasEditSuccess)
         {
-            _hasLoadedPollerGroupsOnce = true;
-            _ = LoadPollerGroupsAsync();
-            _ = LoadKnownOperatingSystemsAsync();
+            EditSuccessMessage = null;
         }
 
-        SelectedSection = DeviceDetailSection.Edit;
+        NotifyEditChangesStateChanged();
+    }
+
+    private void NotifyEditChangesStateChanged()
+    {
+        OnPropertyChanged(nameof(HasUnsavedEditChanges));
+        OnPropertyChanged(nameof(EditChangesSummary));
+        OnPropertyChanged(nameof(EditChangesTooltip));
+        OnPropertyChanged(nameof(ShowEditCleanState));
+        SaveEditCommand.RaiseCanExecuteChanged();
+        DiscardEditCommand.RaiseCanExecuteChanged();
+    }
+
+    /// <summary>
+    /// Lists the user-facing names of Edit fields that currently differ from
+    /// <see cref="_device"/> using the exact same comparison rules as
+    /// <see cref="SaveEditAsync"/> so the sticky footer never disagrees with Save.
+    /// </summary>
+    private List<string> GetChangedEditFieldNames()
+    {
+        var changed = new List<string>();
+        var newHostname = EditHostname.Trim();
+        if (newHostname.Length > 0 && newHostname != (_device?.Hostname ?? string.Empty))
+        {
+            changed.Add("Hostname");
+        }
+
+        if (EditDisplayName.Trim() != (_device?.DisplayTemplate ?? string.Empty))
+        {
+            changed.Add("Display name");
+        }
+
+        if (EditType.Trim() != (_device?.Type ?? string.Empty))
+        {
+            changed.Add("Type");
+        }
+
+        if (EditPurpose.Trim() != (_device?.Purpose ?? string.Empty))
+        {
+            changed.Add("Description");
+        }
+
+        if (EditLocation.Trim() != (_device?.Location ?? string.Empty))
+        {
+            changed.Add("Location");
+        }
+
+        if (EditOverrideSysLocation != (_device?.OverrideSysLocation ?? false))
+        {
+            changed.Add("Location override");
+        }
+
+        if (EditContact.Trim() != (_device?.Contact ?? string.Empty))
+        {
+            changed.Add("Contact");
+        }
+
+        if (IsSysContactOverrideKnown && EditOverrideSysContact != (_device?.OverrideSysContact ?? false))
+        {
+            changed.Add("Contact override");
+        }
+
+        if (SelectedPollerGroup.Id != (_device?.PollerGroup ?? 0))
+        {
+            changed.Add("Poller group");
+        }
+
+        if (EditDisabled != (_device?.Disabled ?? false))
+        {
+            changed.Add("Disabled");
+        }
+
+        if (EditIgnore != (_device?.Ignore ?? false))
+        {
+            changed.Add("Ignore alerts");
+        }
+
+        if (EditIgnoreStatus != (_device?.IgnoreStatus ?? false))
+        {
+            changed.Add("Ignore status");
+        }
+
+        if (EditNotes.Trim() != (_device?.Notes ?? string.Empty))
+        {
+            changed.Add("Notes");
+        }
+
+        if (EditChangeSnmp)
+        {
+            changed.Add("SNMP settings");
+        }
+
+        return changed;
     }
 
     private async Task LoadPollerGroupsAsync()
@@ -4539,7 +4767,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
         if (renameError is null && fieldsError is null)
         {
-            EditSuccessMessage = "Saved.";
+            EditChangeSnmp = false;
+            EditSuccessMessage = "Saved";
         }
         else if (renameError is not null && fieldsError is not null)
         {
@@ -4557,6 +4786,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         }
 
         IsSavingEdit = false;
+        NotifyEditChangesStateChanged();
     }
 
     private void RaiseDeviceChanged()

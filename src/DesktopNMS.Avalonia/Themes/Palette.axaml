@@ -31,8 +31,11 @@
             <SolidColorBrush x:Key="TextSecondaryBrush" Color="#FF98A2B3" />
             <SolidColorBrush x:Key="LinkBrush" Color="#FF6CA8FF" />
             <SolidColorBrush x:Key="OkTagForegroundBrush" Color="#FF5FD078" />
+            <SolidColorBrush x:Key="WarningTagForegroundBrush" Color="#FFF2C14E" />
             <SolidColorBrush x:Key="CriticalTagForegroundBrush" Color="#FFFF8A87" />
             <SolidColorBrush x:Key="MaintenanceTagForegroundBrush" Color="#FF8CBCFF" />
+            <SolidColorBrush x:Key="DangerBorderBrush" Color="#80DA3633" />
+            <SolidColorBrush x:Key="DialogScrimBrush" Color="#9905070A" />
             <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="#FF333C4C" />
             <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="#FF4A5568" />
 
@@ -140,8 +143,11 @@
             <SolidColorBrush x:Key="TextSecondaryBrush" Color="#FF6B7280" />
             <SolidColorBrush x:Key="LinkBrush" Color="#FF1D4ED8" />
             <SolidColorBrush x:Key="OkTagForegroundBrush" Color="#FF14532D" />
+            <SolidColorBrush x:Key="WarningTagForegroundBrush" Color="#FF78350F" />
             <SolidColorBrush x:Key="CriticalTagForegroundBrush" Color="#FF7F1D1D" />
             <SolidColorBrush x:Key="MaintenanceTagForegroundBrush" Color="#FF1E3A8A" />
+            <SolidColorBrush x:Key="DangerBorderBrush" Color="#80DA3633" />
+            <SolidColorBrush x:Key="DialogScrimBrush" Color="#730B1018" />
             <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="#FFC7CCD4" />
             <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="#FFAAB1BC" />
 

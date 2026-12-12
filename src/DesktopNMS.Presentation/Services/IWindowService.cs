@@ -209,6 +209,12 @@ public interface IWindowService
     bool Confirm(string title, string message, string confirmLabel, bool destructive = false);
 
     /// <summary>
+    /// Asks before a high-impact destructive action by requiring the user to type
+    /// <paramref name="requiredText"/> verbatim before the confirm button enables (#668).
+    /// </summary>
+    bool ConfirmTyped(string title, string message, string confirmLabel, string requiredText, string inputPrompt = "Type the name to confirm");
+
+    /// <summary>
     /// Shows a certificate the normal checks rejected and asks whether to trust
     /// it for <paramref name="service"/> ("LibreNMS", "Graylog", "Unimus") - #189.
     /// </summary>

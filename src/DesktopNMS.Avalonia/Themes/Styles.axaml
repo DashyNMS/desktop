@@ -57,6 +57,12 @@
         <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
         <Setter Property="Margin" Value="0,14,0,6" />
     </Style>
+    <Style Selector="TextBlock.fieldLabel">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="Margin" Value="0,0,0,6" />
+    </Style>
 
     <!-- ============================ Buttons ============================ -->
 
@@ -100,7 +106,9 @@
         <Setter Property="Opacity" Value="1" />
     </Style>
 
-    <!-- Deleting and the like: red, so it isn't mistaken for the safe choice. -->
+    <!-- Deleting and the like: red, so it isn't mistaken for the safe choice.
+         When disabled (e.g. before a typed confirmation matches), fall back to
+         neutral muted chrome so enabling lights up unambiguously (#668). -->
     <Style Selector="Button.destructive">
         <Setter Property="Background" Value="{DynamicResource CriticalBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource CriticalBrush}" />
@@ -110,6 +118,25 @@
         <Setter Property="Background" Value="{DynamicResource CriticalBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource CriticalBrush}" />
         <Setter Property="Foreground" Value="White" />
+    </Style>
+    <Style Selector="Button.destructive:disabled /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="Opacity" Value="0.6" />
+    </Style>
+
+    <!-- Outlined destructive action inside a Danger zone card (#668). -->
+    <Style Selector="Button.danger">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CriticalBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Foreground" Value="{DynamicResource CriticalTagForegroundBrush}" />
+    </Style>
+    <Style Selector="Button.danger:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource CriticalSoftBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource CriticalBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource CriticalTagForegroundBrush}" />
     </Style>
 
     <!-- A single icon, no frame: refresh, settings, close. -->
@@ -349,6 +376,13 @@
         <Setter Property="CornerRadius" Value="5" />
         <Setter Property="Padding" Value="12,10" />
     </Style>
+    <Style Selector="Border.warnNotice">
+        <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Padding" Value="12,9" />
+    </Style>
 
     <!-- ============================= Inputs ============================== -->
 
@@ -582,6 +616,15 @@
     <Style Selector="Border.stateTag.down fi|SymbolIcon">
         <Setter Property="Foreground" Value="{DynamicResource CriticalTagForegroundBrush}" />
     </Style>
+    <Style Selector="Border.stateTag.warn">
+        <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
+    </Style>
+    <Style Selector="Border.stateTag.warn TextBlock">
+        <Setter Property="Foreground" Value="{DynamicResource WarningTagForegroundBrush}" />
+    </Style>
+    <Style Selector="Border.stateTag.warn fi|SymbolIcon">
+        <Setter Property="Foreground" Value="{DynamicResource WarningTagForegroundBrush}" />
+    </Style>
     <Style Selector="Border.stateTag.maintenance">
         <Setter Property="Background" Value="{DynamicResource MaintenanceSoftBrush}" />
     </Style>
@@ -790,6 +833,23 @@
     </Style>
     <Style Selector="Window.dialog.lg">
         <Setter Property="Width" Value="{DynamicResource DialogWidthLarge}" />
+    </Style>
+    <!-- Chrome-less modal dialogs (#668): no OS title bar or min/max buttons;
+         transparent window frame so Border.dialogSurface renders rounded corners
+         and soft elevation cleanly over the owner scrim. -->
+    <Style Selector="Window.dialog.chromeless">
+        <Setter Property="WindowDecorations" Value="None" />
+        <Setter Property="TransparencyLevelHint" Value="Transparent" />
+        <Setter Property="Background" Value="Transparent" />
+    </Style>
+    <Style Selector="Border.dialogSurface">
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="10" />
+        <Setter Property="ClipToBounds" Value="True" />
+        <Setter Property="BoxShadow" Value="0 8 24 0 #66000000" />
+        <Setter Property="Margin" Value="16" />
     </Style>
     <Style Selector="Border.dialogHeader">
         <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />

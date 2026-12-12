@@ -15,6 +15,8 @@ namespace DesktopNMS.ViewModels;
 /// </summary>
 public sealed class ConfirmDialogViewModel : ObservableObject
 {
+    private string _confirmationInput = string.Empty;
+
     public ConfirmDialogViewModel(
         string title,
         string message,
@@ -32,7 +34,7 @@ public sealed class ConfirmDialogViewModel : ObservableObject
         ConfirmLabel = confirmLabel;
         IsError = isError;
 
-        ConfirmCommand = new RelayCommand(() => RequestClose?.Invoke(this, true));
+        ConfirmCommand = new RelayCommand(() => RequestClose?.Invoke(this, true), () => CanConfirm);
         CancelCommand = new RelayCommand(() => RequestClose?.Invoke(this, false));
     }
 
@@ -57,6 +59,56 @@ public sealed class ConfirmDialogViewModel : ObservableObject
 
     /// <summary>An action nothing in DashyNMS can undo (#66): the confirm button turns red, and Cancel - not it - takes Enter.</summary>
     public bool IsDestructive { get; init; }
+
+    /// <summary>
+    /// When set (#668), the user must type this exact text (trimmed) before
+    /// <see cref="ConfirmCommand"/> enables — preventing accidental single-click
+    /// deletion of high-impact items such as devices.
+    /// </summary>
+    public string? RequiredConfirmationText { get; init; }
+
+    /// <summary>Label shown above the typed-confirmation input box.</summary>
+    public string ConfirmationPrompt { get; init; } = "Type the name to confirm";
+
+    /// <summary>True when the user must type <see cref="RequiredConfirmationText"/> to unlock the confirm button.</summary>
+    public bool RequiresTypedConfirmation => !string.IsNullOrEmpty(RequiredConfirmationText);
+
+    /// <summary>What the user has typed into the confirmation box so far.</summary>
+    public string ConfirmationInput
+    {
+        get => _confirmationInput;
+        set
+        {
+            if (SetProperty(ref _confirmationInput, value))
+            {
+                OnPropertyChanged(nameof(CanConfirm));
+                OnPropertyChanged(nameof(IsConfirmDefault));
+                ConfirmCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    /// <summary>True once no typed confirmation is required or the input matches <see cref="RequiredConfirmationText"/> exactly.</summary>
+    public bool CanConfirm => !RequiresTypedConfirmation
+        || string.Equals(_confirmationInput.Trim(), RequiredConfirmationText!.Trim(), StringComparison.Ordinal);
+
+    /// <summary>
+    /// Cancel takes Enter for plain destructive prompts (#66), but not while
+    /// typing into a confirmation box so pressing Enter cannot unexpectedly
+    /// dismiss the dialog mid-entry.
+    /// </summary>
+    public bool IsCancelDefault => IsDestructive && !RequiresTypedConfirmation;
+
+    /// <summary>
+    /// Confirm takes Enter for non-destructive prompts, or for a typed-confirmation
+    /// prompt once the required name has been matched verbatim (#668).
+    /// </summary>
+    public bool IsConfirmDefault => !IsDestructive || (RequiresTypedConfirmation && CanConfirm);
+
+    /// <summary>Screen-reader explanation for why the confirm button is disabled before the typed name matches.</summary>
+    public string? ConfirmHelpText => RequiresTypedConfirmation
+        ? $"Type {RequiredConfirmationText} above to enable this button."
+        : null;
 
     /// <summary>
     /// Read by the caller after the dialog closes, regardless of whether it
