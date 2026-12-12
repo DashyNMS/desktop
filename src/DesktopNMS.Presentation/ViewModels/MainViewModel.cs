@@ -277,6 +277,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _dashboard.PropertyChanged += OnChildStatusPropertyChanged;
         _deviceList.PropertyChanged += OnChildStatusPropertyChanged;
         _health.PropertyChanged += OnChildStatusPropertyChanged;
+        _networkMap.PropertyChanged += OnChildStatusPropertyChanged;
 
         UpdateConnectionState();
     }
@@ -1495,7 +1496,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _health.VisibleCount,
         _health.StatusMessage,
         VisibleCount,
-        TotalCount);
+        TotalCount,
+        _networkMap.StatusBarText);
 
     internal static string FormatStatusBarSummary(
         MainTab tab,
@@ -1504,7 +1506,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         int healthVisibleCount,
         string healthStatus,
         int alertsVisibleCount,
-        int alertsTotalCount)
+        int alertsTotalCount,
+        string networkMapStatus = "")
     {
         return tab switch
         {
@@ -1514,6 +1517,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             MainTab.Alerts => alertsVisibleCount == alertsTotalCount
                 ? $"{alertsVisibleCount} shown"
                 : $"{alertsVisibleCount} of {alertsTotalCount} shown",
+            MainTab.MapsNetwork => TrimTrailingPeriod(networkMapStatus),
             _ => string.Empty,
         };
     }
@@ -1556,7 +1560,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             or nameof(DeviceListViewModel.ShownSummaryText)
             or nameof(VisibleCount)
             or nameof(LastUpdatedText)
-            or nameof(NextRefreshText))
+            or nameof(NextRefreshText)
+            or nameof(NetworkMapViewModel.StatusBarText))
         {
             RaiseStatusBarChanged();
         }
@@ -3211,6 +3216,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _dashboard.PropertyChanged -= OnChildStatusPropertyChanged;
         _deviceList.PropertyChanged -= OnChildStatusPropertyChanged;
         _health.PropertyChanged -= OnChildStatusPropertyChanged;
+        _networkMap.PropertyChanged -= OnChildStatusPropertyChanged;
 
         _detailCts?.Cancel();
         _detailCts?.Dispose();

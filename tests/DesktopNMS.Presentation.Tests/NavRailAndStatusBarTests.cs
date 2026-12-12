@@ -85,6 +85,15 @@ public sealed class NavRailAndStatusBarTests : IDisposable
     }
 
     [Theory]
+    [InlineData("Zoom 100% · all labels shown · Scroll to zoom.", "Zoom 100% · all labels shown · Scroll to zoom")]
+    [InlineData("", "")]
+    public void Status_bar_summary_includes_network_map_zoom_and_navigation_hint(string mapStatus, string expected)
+    {
+        Assert.Equal(expected, MainViewModel.FormatStatusBarSummary(
+            MainTab.MapsNetwork, "Dash", "Devices", 12, "OK", 10, 10, mapStatus));
+    }
+
+    [Theory]
     [InlineData("never", "52s", "Not updated yet · next refresh in 52s")]
     [InlineData("11:04:28", "52s", "Updated 11:04:28 · next refresh in 52s")]
     public void Status_bar_freshness_handles_first_poll_and_timestamps(string updated, string next, string expected)
