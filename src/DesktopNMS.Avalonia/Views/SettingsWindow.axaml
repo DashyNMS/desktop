@@ -1165,20 +1165,13 @@
             </ScrollViewer>
         </Grid>
 
-        <!-- Secondary actions on the left; Cancel then the primary on the right (#670). -->
+        <!-- Secondary action on the left; Cancel then the primary on the right (#670).
+             Help for the open section stays on F1 rather than a footer link, so Apply
+             is the footer's only secondary action and reads as one. -->
         <Border Grid.Row="1" Classes="dialogFooter">
             <Grid ColumnDefinitions="Auto,*,Auto">
-                <StackPanel Orientation="Horizontal" Spacing="16">
-                    <Button Classes="link" VerticalAlignment="Center" Command="{Binding HelpCommand}" AutomationProperties.Name="Help with this section"
-                            ToolTip.Tip="Help with this section (F1)">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <fi:SymbolIcon Symbol="QuestionCircle" FontSize="16" Foreground="{DynamicResource AccentBrush}" />
-                            <TextBlock Text="Help" />
-                        </StackPanel>
-                    </Button>
-                    <Button Content="Apply" Command="{Binding SaveCommand}" CommandParameter="apply"
-                            ToolTip.Tip="Use these settings now and keep this window open" />
-                </StackPanel>
+                <Button Content="Apply" Command="{Binding SaveCommand}" CommandParameter="apply"
+                        ToolTip.Tip="Use these settings now and keep this window open" />
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
                     <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
                     <Button Content="Apply &amp; Save" Command="{Binding SaveCommand}" Classes="primary" IsDefault="True" />
