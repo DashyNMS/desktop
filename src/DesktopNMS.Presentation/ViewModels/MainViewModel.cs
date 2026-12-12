@@ -2742,6 +2742,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         AlertsView.Refresh();
         OnPropertyChanged(nameof(VisibleCount));
+        OnPropertyChanged(nameof(StatusBarSummaryText));
         OnPropertyChanged(nameof(HasActiveFilters));
         LoadState.UpdateVisibleCount(VisibleCount);
 

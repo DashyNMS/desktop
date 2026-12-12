@@ -187,9 +187,12 @@ public partial class MainWindow : Window
 
     private void ApplyInitialNavState(MainViewModel viewModel)
     {
-        var effectiveWidth = WindowState == WindowState.Maximized
-            ? Math.Max(Bounds.Width > 0 ? Bounds.Width : Width, NavRailPreference.DefaultExpandedMinWidth)
-            : (Bounds.Width > 0 ? Bounds.Width : Width);
+        var effectiveWidth = Bounds.Width > 0
+            ? Bounds.Width
+            : WindowState == WindowState.Maximized
+              && (Screens.ScreenFromWindow(this) ?? Screens.Primary) is { Scaling: > 0 } screen
+                ? screen.WorkingArea.Width / screen.Scaling
+                : Width;
         viewModel.ApplyInitialNavState(effectiveWidth);
     }
 

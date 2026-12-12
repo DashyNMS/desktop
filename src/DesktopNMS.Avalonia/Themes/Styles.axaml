@@ -291,6 +291,7 @@
     <Style Selector="Button.statusAction:pressed /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+        <Setter Property="Opacity" Value="1" />
     </Style>
     <Style Selector="Button.statusAction:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />

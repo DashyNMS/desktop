@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
 using Avalonia.Headless.XUnit;
 using Avalonia.Layout;
 using Avalonia.Markup.Xaml;
@@ -167,12 +168,38 @@ public sealed class MainWindowShellTests
 
         Assert.True(palette.TryGetResource("LinkBrush", variant, out var linkObj));
         Assert.True(palette.TryGetResource("SurfaceBrush", variant, out var surfaceObj));
+        Assert.True(palette.TryGetResource("AccentSubtleBrush", variant, out var subtleObj));
         var link = Assert.IsType<SolidColorBrush>(linkObj).Color;
         var surface = Assert.IsType<SolidColorBrush>(surfaceObj).Color;
+        var subtleBrush = Assert.IsType<SolidColorBrush>(subtleObj);
+        var subtle = Color.FromArgb((byte)Math.Round(subtleBrush.Color.A * subtleBrush.Opacity), subtleBrush.Color.R, subtleBrush.Color.G, subtleBrush.Color.B);
+
         var ratio = ThemeSetup.ContrastRatio(link, surface);
         Assert.True(ratio >= ThemeSetup.MinimumTextContrast,
             $"Expected Refresh now contrast >= 4.5:1 in {themeName}, got {ratio:F2}:1.");
 
+        // Pressed state: must keep full opacity on PART_ContentPresenter and meet AA over AccentSubtleBrush composited onto SurfaceBrush.
+        ((IPseudoClasses)refresh.Classes).Set(":pressed", true);
+        window.UpdateLayout();
+        var presenter = refresh.GetVisualDescendants().OfType<ContentPresenter>().First(p => p.Name == "PART_ContentPresenter");
+        Assert.Equal(1.0, presenter.Opacity);
+
+        var pressedBackground = CompositeOver(subtle, surface);
+        var pressedForeground = CompositeOver(Color.FromArgb((byte)Math.Round(link.A * presenter.Opacity), link.R, link.G, link.B), pressedBackground);
+        var pressedRatio = ThemeSetup.ContrastRatio(pressedForeground, pressedBackground);
+        Assert.True(pressedRatio >= ThemeSetup.MinimumTextContrast,
+            $"Expected pressed Refresh now contrast >= 4.5:1 in {themeName}, got {pressedRatio:F2}:1.");
+
         window.Close();
+    }
+
+    private static Color CompositeOver(Color fg, Color bg)
+    {
+        var a = fg.A / 255.0;
+        var inv = 1.0 - a;
+        return Color.FromRgb(
+            (byte)Math.Round(fg.R * a + bg.R * inv),
+            (byte)Math.Round(fg.G * a + bg.G * inv),
+            (byte)Math.Round(fg.B * a + bg.B * inv));
     }
 }
