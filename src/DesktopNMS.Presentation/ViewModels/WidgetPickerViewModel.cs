@@ -272,8 +272,8 @@ public sealed class WidgetPickerViewModel : ObservableObject
 
         return new[]
         {
-            Entry(DashboardWidgetTypes.Alerts, "Alerts", "A live feed of active alerts", "Alerts", WidgetPreviewKind.List),
-            Entry(DashboardWidgetTypes.AlertsGauge, "Alerts gauge", "Critical and warning counts at a glance", "Alerts", WidgetPreviewKind.Gauges),
+            Entry(DashboardWidgetTypes.Alerts, "Active alerts", "A live feed of active alerts", "Alerts", WidgetPreviewKind.List),
+            Entry(DashboardWidgetTypes.AlertsGauge, "Alert totals", "Critical and warning counts at a glance", "Alerts", WidgetPreviewKind.Gauges),
             Entry(DashboardWidgetTypes.DeviceStatus, "Device status", "Up, down, maintenance and disabled counts", "Devices", WidgetPreviewKind.Tiles),
             Entry(DashboardWidgetTypes.PinnedDevices, "Pinned devices", "Devices you've starred on the Devices tab", "Devices", WidgetPreviewKind.List,
                 context.PinnedDevicesEnabled ? null : "Turn on pinned devices in Settings, Devices first",

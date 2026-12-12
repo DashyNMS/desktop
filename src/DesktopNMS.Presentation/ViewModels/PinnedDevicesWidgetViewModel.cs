@@ -26,7 +26,8 @@ public sealed class PinnedDevicesWidgetViewModel : DashboardWidgetViewModel, IDi
         ISettingsStore settings,
         IDeviceCache devices,
         DeviceMonitor deviceMonitor,
-        Action<int> openDevice)
+        Action<int> openDevice,
+        Action? openDevices = null)
         : base(layout, model)
     {
         _settings = settings;
@@ -35,6 +36,7 @@ public sealed class PinnedDevicesWidgetViewModel : DashboardWidgetViewModel, IDi
         _dispatcher = UiThread.Dispatcher;
         _openDevice = openDevice;
 
+        OpenDevicesCommand = openDevices is not null ? new RelayCommand(openDevices) : null;
         Devices = new BatchObservableCollection<PinnedDeviceItemViewModel>();
         Rebuild();
 
@@ -47,6 +49,9 @@ public sealed class PinnedDevicesWidgetViewModel : DashboardWidgetViewModel, IDi
     }
 
     public BatchObservableCollection<PinnedDeviceItemViewModel> Devices { get; }
+
+    /// <summary>Opens the Devices page from the empty state CTA so users can pin a device (#673).</summary>
+    public RelayCommand? OpenDevicesCommand { get; }
 
     public bool HasDevices => Devices.Count > 0;
 

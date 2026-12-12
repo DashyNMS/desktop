@@ -5,18 +5,21 @@
              x:Class="DesktopNMS.Views.EmptyState"
              x:Name="Root"
              HorizontalAlignment="Center"
-             VerticalAlignment="Center"
-             IsHitTestVisible="False">
+             VerticalAlignment="Center">
 
-    <!-- A widget with nothing to show: a muted icon, what's missing, and what
-         to do about it if there's anything useful to say. -->
-    <StackPanel MaxWidth="230" Spacing="4" Margin="12">
-        <fi:SymbolIcon Symbol="{Binding #Root.Icon}" FontSize="22" HorizontalAlignment="Center" Margin="0,0,0,4"
+    <!-- A widget with nothing to show: a muted icon, what's missing, what to
+         do about it, an optional freshness line, and a single action (#673). -->
+    <StackPanel MaxWidth="240" Spacing="5" Margin="12" HorizontalAlignment="Center">
+        <fi:SymbolIcon Symbol="{Binding #Root.Icon}" FontSize="22" HorizontalAlignment="Center" Margin="0,0,0,2"
                        Foreground="{DynamicResource TextSecondaryBrush}" Opacity="0.7" />
         <TextBlock Text="{Binding #Root.Title, Converter={x:Static views:Converters.WithoutFullStop}}"
-                   FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" />
+                   FontSize="14" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" />
         <TextBlock Text="{Binding #Root.Hint}" FontSize="12" LineHeight="17" TextAlignment="Center" TextWrapping="Wrap"
                    Foreground="{DynamicResource TextSecondaryBrush}"
                    IsVisible="{Binding #Root.Hint, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <TextBlock Text="{Binding #Root.Meta}" FontSize="12" TextAlignment="Center" TextWrapping="Wrap"
+                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   IsVisible="{Binding #Root.Meta, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        <ContentControl Name="ActionHost" HorizontalAlignment="Center" Margin="0,6,0,0" IsVisible="False" Focusable="False" />
     </StackPanel>
 </UserControl>

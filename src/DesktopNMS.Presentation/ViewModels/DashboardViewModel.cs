@@ -208,6 +208,9 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
     /// <summary>Raised with a just-added widget, so the view can scroll it into sight.</summary>
     public event EventHandler<DashboardWidgetViewModel>? WidgetAdded;
 
+    /// <summary>Raised whenever persisted widget positions or spans change (e.g. More › Size, Tidy up, Undo), so the view recomputes its responsive column width (#673).</summary>
+    public event EventHandler? LayoutUpdated;
+
     /// <summary>
     /// "Edit dashboard" (#274): the one edit mode - the edit bar, ⠿ to drag,
     /// corners to resize, the "+" space. Cancel puts the dashboard back as it
@@ -340,6 +343,10 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
 
     /// <summary>The "+ Add widget" space (#277): where the next widget fits, shown in edit mode.</summary>
     public bool ShowAddSpace => IsEditMode && Widgets.Count > 0;
+
+    public int AddSpaceColumn => AddSpace().Column;
+
+    public int AddSpaceColumnSpan => DashboardWidget.DefaultColumnSpan;
 
     public double AddSpaceLeft => AddSpace().Column * DashboardWidget.CellSize;
 
@@ -610,6 +617,21 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
         ? "never"
         : _lastUpdated.Value.LocalDateTime.ToString("HH:mm:ss");
 
+    /// <summary>Page header freshness line (#673): "Updated 12:04:31 · refreshes every 15 s".</summary>
+    public string FreshnessText
+    {
+        get
+        {
+            var interval = Math.Max(1, _settings.Current.PollIntervalSeconds);
+            var cadence = interval % 60 == 0 && interval >= 60
+                ? $"refreshes every {interval / 60} min"
+                : $"refreshes every {interval} s";
+            return _lastUpdated is null
+                ? $"Not yet updated · {cadence}"
+                : $"Updated {LastUpdatedText} · {cadence}";
+        }
+    }
+
     public string RefreshText => _hasLoadedOnce ? "Updating…" : "Loading…";
 
     /// <summary>
@@ -698,6 +720,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
         {
             _lastUpdated = completedAt;
             OnPropertyChanged(nameof(LastUpdatedText));
+            OnPropertyChanged(nameof(FreshnessText));
         }
     }
 
@@ -765,12 +788,13 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
         _hasLoadedOnce = true;
 
         var shown = sensorWidgets.Sum(w => w.Sensors.Count);
-        StatusMessage = $"{shown} sensor(s) across {sensorWidgets.Count} widget(s).";
+        StatusMessage = $"{shown} {(shown == 1 ? "sensor" : "sensors")} across {sensorWidgets.Count} {(sensorWidgets.Count == 1 ? "widget" : "widgets")}.";
     }
 
     private void OnSettingsChanged(object? sender, AppSettings settings)
     {
         OnPropertyChanged(nameof(ShowWelcome));
+        OnPropertyChanged(nameof(FreshnessText));
 
         foreach (var widget in Widgets.OfType<SensorWidgetViewModel>())
         {
@@ -794,9 +818,11 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
         var previousIds = Widgets.Select(w => w.Id).ToHashSet();
         SyncWidgets();
         OnPropertyChanged(nameof(ShowAddSpace));
+        OnPropertyChanged(nameof(AddSpaceColumn));
         OnPropertyChanged(nameof(AddSpaceLeft));
         OnPropertyChanged(nameof(AddSpaceTop));
         TidyUpCommand.RaiseCanExecuteChanged();
+        LayoutUpdated?.Invoke(this, EventArgs.Empty);
 
         // A brand new widget has nothing to show yet (SyncFrom only re-applies
         // a widget's own last-seen fleet). Seed it from the last real fetch
@@ -833,6 +859,9 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
         }
 
         var models = _layout.Widgets;
+        var hasCollidingAlertTitles = models.Count(w =>
+            (w.WidgetType == DashboardWidgetTypes.Alerts || w.WidgetType == DashboardWidgetTypes.AlertsGauge)
+            && string.Equals(w.Title, "Alerts", StringComparison.OrdinalIgnoreCase)) > 1;
         var incomingIds = models.Select(w => w.Id).ToHashSet();
 
         for (var i = Widgets.Count - 1; i >= 0; i--)
@@ -850,6 +879,13 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
 
         foreach (var model in models)
         {
+            if (hasCollidingAlertTitles
+                && (model.WidgetType == DashboardWidgetTypes.Alerts || model.WidgetType == DashboardWidgetTypes.AlertsGauge)
+                && string.Equals(model.Title, "Alerts", StringComparison.OrdinalIgnoreCase))
+            {
+                model.Title = model.WidgetType == DashboardWidgetTypes.AlertsGauge ? "Alert totals" : "Active alerts";
+            }
+
             if (_widgetIndex.TryGetValue(model.Id, out var existing))
             {
                 existing.SyncFrom(model);
@@ -932,7 +968,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
         "AlertsGauge" => new AlertsGaugeWidgetViewModel(_layout, model, _alertMonitor, _windows),
         "DeviceStatus" => new DeviceStatusWidgetViewModel(_layout, model, _deviceMonitor, _windows),
         "RecentlyViewed" => new RecentlyViewedWidgetViewModel(_layout, model, _settings, _devices, _deviceMonitor, deviceId => _windows.ShowDeviceDetail(deviceId)),
-        "PinnedDevices" => new PinnedDevicesWidgetViewModel(_layout, model, _settings, _devices, _deviceMonitor, deviceId => _windows.ShowDeviceDetail(deviceId)),
+        "PinnedDevices" => new PinnedDevicesWidgetViewModel(_layout, model, _settings, _devices, _deviceMonitor, deviceId => _windows.ShowDeviceDetail(deviceId), () => _windows.ShowDevicesTab()),
         "Graph" => new GraphWidgetViewModel(_layout, model, _deviceMonitor, _client, _logger, (deviceId, graphName) => _windows.ShowDeviceGraph(deviceId, graphName), (deviceId, ifName, graphType) => _windows.ShowDevicePortGraph(deviceId, ifName, graphType)),
         "Wireless" => new WirelessWidgetViewModel(_layout, model, _deviceMonitor, _client, _logger, deviceId => _windows.ShowDeviceWireless(deviceId)),
         DashboardWidgetTypes.TopInterfaces => new TopInterfacesWidgetViewModel(_layout, model, _fleetPorts, _devices, _settings, _deviceMonitor, _logger, OpenTopRow),

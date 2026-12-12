@@ -54,7 +54,23 @@ public sealed class WelcomeViewModel : ObservableObject, IDisposable
         _dispatcher = UiThread.Dispatcher;
 
         ChooseWidgetsCommand = chooseWidgets;
-        UseStarterCommand = new RelayCommand(() => _layout.AddWidgets(StarterDashboard.Create()));
+        UseStarterCommand = new RelayCommand(() =>
+        {
+            var starter = StarterDashboard.Create();
+            foreach (var widget in starter)
+            {
+                if (widget.WidgetType == DashboardWidgetTypes.Alerts && string.Equals(widget.Title, "Alerts", StringComparison.OrdinalIgnoreCase))
+                {
+                    widget.Title = "Active alerts";
+                }
+                else if (widget.WidgetType == DashboardWidgetTypes.AlertsGauge && (string.Equals(widget.Title, "Alerts", StringComparison.OrdinalIgnoreCase) || string.Equals(widget.Title, "Alerts gauge", StringComparison.OrdinalIgnoreCase)))
+                {
+                    widget.Title = "Alert totals";
+                }
+            }
+
+            _layout.AddWidgets(starter);
+        });
         OpenTabCommand = new RelayCommand(parameter =>
         {
             if (parameter is MainTab tab)
@@ -99,7 +115,7 @@ public sealed class WelcomeViewModel : ObservableObject, IDisposable
         }
     }
 
-    public string StarterContents => "Alerts gauge, Device status, Alerts, Top interfaces and Recently viewed";
+    public string StarterContents => "Alert totals, Device status, Active alerts, Top interfaces and Recently viewed";
 
     public RelayCommand UseStarterCommand { get; }
 

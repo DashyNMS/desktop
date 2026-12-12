@@ -42,6 +42,7 @@ public abstract class TopWidgetViewModel : DashboardWidgetViewModel, IDisposable
     private bool _hideQuiet;
     private bool _isLoading;
     private bool _hasLoaded;
+    private DateTimeOffset? _lastChecked;
     private string? _errorMessage;
     private int _loadVersion;
 
@@ -188,6 +189,11 @@ public abstract class TopWidgetViewModel : DashboardWidgetViewModel, IDisposable
 
     public bool ShowEmptyMessage => _hasLoaded && !IsLoading && !HasRows && !HasError;
 
+    /// <summary>Freshness line for calm empty states such as Top errors ("Last checked 12:04:31", #673).</summary>
+    public string? LastCheckedText => _lastChecked is null
+        ? null
+        : $"Last checked {_lastChecked.Value.LocalDateTime:HH:mm:ss}";
+
     protected RankBy RankBy => _rankBy;
 
     protected int Count => _count;
@@ -252,6 +258,8 @@ public abstract class TopWidgetViewModel : DashboardWidgetViewModel, IDisposable
             }
 
             _latest = ports;
+            _lastChecked = DateTimeOffset.Now;
+            OnPropertyChanged(nameof(LastCheckedText));
             ErrorMessage = null;
             Apply();
         }

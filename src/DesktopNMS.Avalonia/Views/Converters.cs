@@ -142,6 +142,21 @@ public static class Converters
     /// <summary>Whole Dashboard grid cells as pixels.</summary>
     public static readonly IValueConverter GridUnitToPixels = new FuncValueConverter<int, double>(units => units * DashboardWidget.CellSize);
 
+    /// <summary>Whole Dashboard grid columns scaled by the current responsive cell width (#673).</summary>
+    public static readonly IMultiValueConverter ScaleGridUnits = new FuncMultiValueConverter<object?, double>(values =>
+    {
+        using var enumerator = values.GetEnumerator();
+        if (!enumerator.MoveNext() || enumerator.Current is not int units)
+        {
+            return 0;
+        }
+
+        var cellSize = enumerator.MoveNext() && enumerator.Current is double width && width > 0
+            ? width
+            : DashboardWidget.CellSize;
+        return units * cellSize;
+    });
+
     /// <summary>
     /// A 0-1 fraction as a ring gauge's arc, in a 100x100 space (radius 40,
     /// centred), clockwise from twelve o'clock - the gauges' Viewbox scales it.

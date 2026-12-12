@@ -29,11 +29,31 @@ public partial class DashboardView : UserControl
     /// <summary>A generous ceiling on column, row and span, so a wild drag can't grow the canvas without bound.</summary>
     private const int MaxGridExtent = 500;
 
+    /// <summary>Horizontal padding inside the scroll host: 14 px + 6 px widget chrome margin = 20 px side gutters (#673).</summary>
+    private const double HorizontalGutterPadding = 14;
+
+    /// <summary>Bottom padding below the furthest widget so the canvas breathes.</summary>
+    private const double VerticalGutterPadding = 18;
+
+    /// <summary>Minimum responsive column width before very wide custom layouts fall back to horizontal scrolling.</summary>
+    private const double MinCellWidth = 20;
+
+    /// <summary>Current horizontal pixels per grid cell; scales down when the rail expands or the window narrows so right-column widgets never clip (#673).</summary>
+    public static readonly StyledProperty<double> CellWidthProperty =
+        AvaloniaProperty.Register<DashboardView, double>(nameof(CellWidth), DashboardWidget.CellSize);
+
+    public double CellWidth
+    {
+        get => GetValue(CellWidthProperty);
+        private set => SetValue(CellWidthProperty, value);
+    }
+
     private DashboardViewModel? _viewModel;
 
     private DashboardWidgetViewModel? _movingWidget;
     private DashboardWidgetViewModel? _resizingWidget;
     private Point _gestureStart;
+    private double _gestureCellWidth = DashboardWidget.CellSize;
     private int _originColumn;
     private int _originRow;
     private int _originColumnSpan;
@@ -45,6 +65,13 @@ public partial class DashboardView : UserControl
 
         WidgetsHost.ContainerPrepared += OnContainerPrepared;
         CanvasScroll.SizeChanged += (_, _) => UpdateCanvasExtent();
+        CanvasScroll.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == ScrollViewer.ViewportProperty)
+            {
+                UpdateCanvasExtent();
+            }
+        };
 
         // Tunnelling, so they see a click or key before the controls under it do.
         AddHandler(PointerPressedEvent, OnPreviewPointerPressed, RoutingStrategies.Tunnel);
@@ -61,6 +88,7 @@ public partial class DashboardView : UserControl
         {
             _viewModel.Widgets.CollectionChanged -= OnWidgetsChanged;
             _viewModel.WidgetAdded -= OnWidgetAdded;
+            _viewModel.LayoutUpdated -= OnLayoutUpdated;
         }
 
         _viewModel = ViewModel;
@@ -68,24 +96,35 @@ public partial class DashboardView : UserControl
         {
             _viewModel.Widgets.CollectionChanged += OnWidgetsChanged;
             _viewModel.WidgetAdded += OnWidgetAdded;
+            _viewModel.LayoutUpdated += OnLayoutUpdated;
         }
 
         UpdateCanvasExtent();
     }
 
-    /// <summary>Places each widget on the canvas at its cell.</summary>
+    private void OnLayoutUpdated(object? sender, EventArgs e) => UpdateCanvasExtent();
+
+    /// <summary>Places each widget on the canvas at its cell, scaling columns with <see cref="CellWidth"/>.</summary>
     private void OnContainerPrepared(object? sender, ContainerPreparedEventArgs e)
     {
-        e.Container.Bind(Canvas.LeftProperty, new Binding(nameof(DashboardWidgetViewModel.Column)) { Converter = Converters.GridUnitToPixels });
+        e.Container.Bind(Canvas.LeftProperty, new MultiBinding
+        {
+            Converter = Converters.ScaleGridUnits,
+            Bindings =
+            {
+                new Binding(nameof(DashboardWidgetViewModel.Column)),
+                new Binding(nameof(CellWidth)) { Source = this },
+            },
+        });
         e.Container.Bind(Canvas.TopProperty, new Binding(nameof(DashboardWidgetViewModel.Row)) { Converter = Converters.GridUnitToPixels });
     }
 
     private void OnWidgetsChanged(object? sender, NotifyCollectionChangedEventArgs e) => UpdateCanvasExtent();
 
     /// <summary>
-    /// Sizes the canvas to the bigger of the viewport and the furthest widget,
-    /// so dragging past the view scrolls rather than clips, and it shrinks back
-    /// once nothing needs the room.
+    /// Computes a responsive <see cref="CellWidth"/> so the full grid keeps a
+    /// 20 px gutter on both sides at every rail width and window size (#673),
+    /// then sizes the canvas to the larger of the viewport and the furthest widget.
     /// </summary>
     private void UpdateCanvasExtent()
     {
@@ -94,16 +133,31 @@ public partial class DashboardView : UserControl
             return;
         }
 
-        double width = 0;
-        double height = 0;
+        var maxColumns = 0;
+        var maxRows = 0;
         foreach (var widget in viewModel.Widgets)
         {
-            width = Math.Max(width, (widget.Column + widget.ColumnSpan) * DashboardWidget.CellSize);
-            height = Math.Max(height, (widget.Row + widget.RowSpan) * DashboardWidget.CellSize);
+            maxColumns = Math.Max(maxColumns, widget.Column + widget.ColumnSpan);
+            maxRows = Math.Max(maxRows, widget.Row + widget.RowSpan);
         }
 
-        canvas.Width = Math.Max(CanvasScroll.Viewport.Width, width);
-        canvas.Height = Math.Max(CanvasScroll.Viewport.Height, height);
+        var availableWidth = Math.Max(0, CanvasScroll.Viewport.Width - (HorizontalGutterPadding * 2));
+        var availableHeight = Math.Max(0, CanvasScroll.Viewport.Height - VerticalGutterPadding);
+
+        var cellWidth = availableWidth > 0 && maxColumns > 0
+            ? Math.Clamp(availableWidth / maxColumns, MinCellWidth, DashboardWidget.CellSize)
+            : DashboardWidget.CellSize;
+
+        if (Math.Abs(CellWidth - cellWidth) > 0.01)
+        {
+            CellWidth = cellWidth;
+        }
+
+        var contentWidth = maxColumns * CellWidth;
+        var contentHeight = maxRows * DashboardWidget.CellSize;
+
+        canvas.Width = Math.Max(availableWidth, contentWidth);
+        canvas.Height = Math.Max(availableHeight, contentHeight);
     }
 
     /// <summary>Scrolls a widget just added from the picker into sight, once it's laid out.</summary>
@@ -131,6 +185,7 @@ public partial class DashboardView : UserControl
         {
             _movingWidget = widget;
             _gestureStart = e.GetPosition(this);
+            _gestureCellWidth = CellWidth > 0 ? CellWidth : DashboardWidget.CellSize;
             _originColumn = widget.Column;
             _originRow = widget.Row;
             e.Pointer.Capture(handle);
@@ -172,6 +227,7 @@ public partial class DashboardView : UserControl
         {
             _resizingWidget = widget;
             _gestureStart = e.GetPosition(this);
+            _gestureCellWidth = CellWidth > 0 ? CellWidth : DashboardWidget.CellSize;
             _originColumnSpan = widget.ColumnSpan;
             _originRowSpan = widget.RowSpan;
             e.Pointer.Capture(handle);
@@ -210,15 +266,16 @@ public partial class DashboardView : UserControl
     private (int Columns, int Rows) CellsMoved(PointerEventArgs e)
     {
         var current = e.GetPosition(this);
-        return ((int)Math.Round((current.X - _gestureStart.X) / DashboardWidget.CellSize),
+        var cellWidth = _gestureCellWidth > 0 ? _gestureCellWidth : DashboardWidget.CellSize;
+        return ((int)Math.Round((current.X - _gestureStart.X) / cellWidth),
                 (int)Math.Round((current.Y - _gestureStart.Y) / DashboardWidget.CellSize));
     }
 
     private void AfterGestureStep(DashboardWidgetViewModel widget)
     {
         ViewModel?.Reflow(widget);
-        ShowGuides(widget);
         UpdateCanvasExtent();
+        ShowGuides(widget);
     }
 
     private void EndGesture()
@@ -263,7 +320,7 @@ public partial class DashboardView : UserControl
 
         foreach (var column in columns)
         {
-            var x = column * DashboardWidget.CellSize;
+            var x = column * CellWidth;
             GuideLayer.Children.Add(Guide(new Point(x, 0), new Point(x, canvas.Bounds.Height)));
         }
 
