@@ -9,7 +9,7 @@ Make the dashboard the first place you check during a shift. Start with open ale
 On your first run, the Welcome card offers **Use the starter dashboard** for a ready-made layout, or **Choose widgets…** to pick your own.
 
 1. Open **Dashboard** and choose **Edit dashboard** in the page header. The header also shows when the dashboard last updated and how often it refreshes.
-2. Choose **Add widgets** (the **+** button) and select the information you want to show.
+2. Choose **Add widgets** to open the right-hand widget drawer beside your layout. Filter by search or category chips, select one or more widget cards, and choose **Add N widgets**.
 3. Configure the widget where it asks for a device, graph or time range.
 4. Drag a widget's title bar to move it, or drag its bottom-right corner to resize it. With a widget selected, use the arrow keys to move it and **Shift+Arrow** keys to resize it.
 5. Choose **Done** to finish editing.

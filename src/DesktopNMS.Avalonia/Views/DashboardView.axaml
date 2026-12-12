@@ -126,6 +126,11 @@
             <Setter Property="TextDecorations" Value="Strikethrough" />
         </Style>
 
+        <Style Selector="Button.editTool.active">
+            <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+
         <!-- "+ Add widget": where the next widget fits (#277). -->
         <Style Selector="Button.addSpace">
             <Setter Property="Template">
@@ -865,31 +870,47 @@
             </Grid>
         </Border>
 
-        <!-- Editing (#274): Undo, Tidy up and Add widgets, then Cancel and Done. -->
+        <!-- Editing (#274, #674): labelled tools (Undo, Tidy up, Add widgets),
+             wrapped instruction line, then Cancel and Done. -->
         <Border Grid.Row="0" Background="{DynamicResource AccentSubtleBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="0,0,0,1"
-                Padding="18,8" IsVisible="{Binding IsEditMode}">
-            <DockPanel LastChildFill="True">
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="2" VerticalAlignment="Center">
-                    <Button Classes="icon" ToolTip.Tip="{Binding UndoToolTip}" ToolTip.ShowOnDisabled="True" AutomationProperties.Name="Undo" Command="{Binding UndoCommand}">
-                        <fi:SymbolIcon Symbol="ArrowUndo" />
-                    </Button>
-                    <Button Classes="icon" ToolTip.Tip="Tidy up - close the gaps" AutomationProperties.Name="Tidy up" Command="{Binding TidyUpCommand}">
-                        <fi:SymbolIcon Symbol="Grid" />
-                    </Button>
-                    <Button Classes="icon" ToolTip.Tip="Add widgets" AutomationProperties.Name="Add widgets" Command="{Binding AddWidgetCommand}">
-                        <fi:SymbolIcon Symbol="Add" />
-                    </Button>
-                    <Rectangle Width="1" Height="22" Fill="{DynamicResource BorderBrush}" Margin="10,0" />
-                    <Button Content="Cancel" Command="{Binding CancelCommand}" ToolTip.Tip="Put the dashboard back as it was" Padding="12,5" Margin="0,0,6,0" />
-                    <Button Content="Done" Command="{Binding DoneCommand}" Classes="primary" Padding="14,5" />
+                Padding="20,12,20,10" IsVisible="{Binding IsEditMode}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <fi:SymbolIcon Symbol="Edit" FontSize="16" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="Editing dashboard" Classes="pageTitle" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Name="EditBannerHint" Classes="subtle" TextWrapping="Wrap" MaxWidth="600" HorizontalAlignment="Left"
+                               Text="Drag a title bar to move it, a corner to resize. Arrows move the selected widget; Shift + arrows resize." />
                 </StackPanel>
-                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
-                    <fi:SymbolIcon Symbol="Edit" FontSize="16" Foreground="{DynamicResource AccentBrush}" />
-                    <TextBlock Text="Editing dashboard" FontWeight="SemiBold" VerticalAlignment="Center" />
-                    <TextBlock Classes="subtle" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
-                               Text="Drag a title bar to move it, a corner to resize. Arrows move the selected widget, Shift + arrows resize it." />
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Name="UndoEditButton" Classes="editTool" Padding="10,6" ToolTip.Tip="{Binding UndoToolTip}" ToolTip.ShowOnDisabled="True"
+                            AutomationProperties.Name="Undo" Command="{Binding UndoCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="ArrowUndo" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Undo" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Name="TidyUpEditButton" Classes="editTool" Padding="10,6" ToolTip.Tip="Tidy up - close the gaps"
+                            AutomationProperties.Name="Tidy up" Command="{Binding TidyUpCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Grid" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Tidy up" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Name="AddWidgetsEditButton" Classes="editTool" Classes.active="{Binding IsWidgetPickerOpen}" Padding="10,6" ToolTip.Tip="Add widgets"
+                            AutomationProperties.Name="Add widgets" Command="{Binding AddWidgetCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Add" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Add widgets" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Rectangle Width="1" Height="22" Fill="{DynamicResource BorderBrush}" Margin="4,0" />
+                    <Button Name="CancelEditButton" Content="Cancel" Command="{Binding CancelCommand}" ToolTip.Tip="Put the dashboard back as it was" Padding="12,6" />
+                    <Button Name="DoneEditButton" Content="Done" Command="{Binding DoneCommand}" Classes="primary" Padding="14,6" />
                 </StackPanel>
-            </DockPanel>
+            </Grid>
         </Border>
 
         <!-- ======================== Error banner ======================== -->
@@ -1038,6 +1059,11 @@
                     </Button>
                 </StackPanel>
             </Border>
+
+            <!-- Right-hand widget picker drawer (#674): sits beside the grid so it never covers it. -->
+            <views:WidgetPickerDrawer Name="WidgetPickerDrawer" Grid.Column="1"
+                                      DataContext="{Binding WidgetPicker}"
+                                      IsVisible="{Binding $parent[views:DashboardView].((vm:DashboardViewModel)DataContext).IsWidgetPickerOpen}" />
 
             <!-- The set-up panel (#275): one widget's options, the widget updating beside it. -->
             <Border Grid.Column="1" Width="380" Margin="0,4,20,14" Background="{DynamicResource SurfaceBrush}"

@@ -66,9 +66,6 @@ public interface IWindowService
     /// <summary>Shows the main window on Logs › Graylog with <paramref name="message"/> selected - a Graylog message from a source that isn't a known device (#304).</summary>
     void ShowGraylogMessage(DesktopNMS.Core.Models.GraylogMessage message);
 
-    /// <summary>The Dashboard's "Add widget" picker (#204, #277). Returns the widgets chosen - several at once - or none if cancelled.</summary>
-    IReadOnlyList<DesktopNMS.ViewModels.WidgetCatalogEntry> ShowWidgetPicker(IReadOnlyList<DesktopNMS.ViewModels.WidgetCatalogEntry> catalog);
-
     /// <summary>This release's "What's new" (#227), which then counts as seen. False when this build has none.</summary>
     bool ShowWhatsNew();
 

@@ -49,6 +49,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
     private IReadOnlyList<DashboardWidget>? _editStart;
     private bool _restoring;
     private DashboardWidgetViewModel? _setUpWidget;
+    private WidgetPickerViewModel? _widgetPicker;
     private DashboardWidgetViewModel? _selectedWidget;
     private string? _toastText;
     private string? _toastWidgetId;
@@ -167,6 +168,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
         UndoCommand = new RelayCommand(Undo, () => _undo.Count > 0);
         TidyUpCommand = new RelayCommand(TidyUp, () => Widgets.Count > 0);
         CloseSetUpCommand = new RelayCommand(() => SetUpWidget = null);
+        CloseWidgetPickerCommand = new RelayCommand(CloseWidgetPicker);
         ToastSetUpCommand = new RelayCommand(() =>
         {
             if (_toastWidgetId is { } id && _widgetIndex.TryGetValue(id, out var widget))
@@ -230,6 +232,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
             if (value) _featureMetrics.EnteredDashboardEdit();
             if (!value)
             {
+                CloseWidgetPicker();
                 SelectedWidget = null;
                 foreach (var widget in Widgets)
                 {
@@ -254,6 +257,23 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
     public RelayCommand TidyUpCommand { get; }
 
     public RelayCommand CloseSetUpCommand { get; }
+
+    public RelayCommand CloseWidgetPickerCommand { get; }
+
+    /// <summary>The open widget picker drawer (#674), or null when it is closed.</summary>
+    public WidgetPickerViewModel? WidgetPicker
+    {
+        get => _widgetPicker;
+        private set
+        {
+            if (SetProperty(ref _widgetPicker, value))
+            {
+                OnPropertyChanged(nameof(IsWidgetPickerOpen));
+            }
+        }
+    }
+
+    public bool IsWidgetPickerOpen => _widgetPicker is not null;
 
     public RelayCommand ToastSetUpCommand { get; }
 
@@ -364,7 +384,11 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
     // ------------------------------------------------------- the ⋯ menu (#274)
 
     /// <summary>Set up… (#275): the panel beside the dashboard, with this widget's options.</summary>
-    public void SetUp(DashboardWidgetViewModel widget) => SetUpWidget = widget;
+    public void SetUp(DashboardWidgetViewModel widget)
+    {
+        CloseWidgetPicker();
+        SetUpWidget = widget;
+    }
 
     /// <summary>Remove (#276): straight away, with Undo - no "are you sure?".</summary>
     public void Remove(DashboardWidgetViewModel widget)
@@ -502,6 +526,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
         _undo.Clear();
         RaiseUndoChanged();
         SetUpWidget = null;
+        CloseWidgetPicker();
         DismissToast();
         IsEditMode = false;
     }
@@ -809,6 +834,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
         => _dispatcher.InvokeAsync(() =>
         {
             SyncWidgets();
+            TidyUpCommand.RaiseCanExecuteChanged();
             OnPropertyChanged(nameof(ShowWelcome));
         });
 
@@ -901,16 +927,39 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
     }
 
     /// <summary>
-    /// The widget picker (#204, #277): add the widgets chosen - several at
-    /// once, in one step for Undo - each in the next free space, and flash
-    /// them so they can be found. A single Sensors or Graph widget opens the
-    /// set-up panel straight away, since it shows nothing until set up (#275).
+    /// Opens the right-hand widget picker drawer (#674) beside the dashboard
+    /// grid so users can see where new widgets will land.
     /// </summary>
     private void AddWidget()
     {
+        SetUpWidget = null;
+        CloseWidgetPicker();
+
         var settings = _settings.Current;
         var context = new WidgetPickerContext(Widgets.Select(w => w.WidgetType).ToList(), settings.EnablePinnedDevices, settings.PinnedDevices.Count, _graylog.IsConfigured);
-        var chosen = _windows.ShowWidgetPicker(WidgetPickerViewModel.DefaultCatalog(context));
+        var picker = new WidgetPickerViewModel(WidgetPickerViewModel.DefaultCatalog(context));
+        picker.RequestClose += OnWidgetPickerCloseRequested;
+        WidgetPicker = picker;
+    }
+
+    /// <summary>Closes the widget picker drawer without adding widgets.</summary>
+    public void CloseWidgetPicker()
+    {
+        if (_widgetPicker is null)
+        {
+            return;
+        }
+
+        _widgetPicker.RequestClose -= OnWidgetPickerCloseRequested;
+        WidgetPicker = null;
+    }
+
+    private void OnWidgetPickerCloseRequested(object? sender, bool added)
+    {
+        var chosen = added && sender is WidgetPickerViewModel picker
+            ? picker.Chosen
+            : Array.Empty<WidgetCatalogEntry>();
+        CloseWidgetPicker();
         if (chosen.Count == 0)
         {
             return;
@@ -932,10 +981,10 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
         DashboardWidgetViewModel? last = null;
         foreach (var model in models)
         {
-            if (_widgetIndex.TryGetValue(model.Id, out var added))
+            if (_widgetIndex.TryGetValue(model.Id, out var addedWidget))
             {
-                added.Flash();
-                last = added;
+                addedWidget.Flash();
+                last = addedWidget;
             }
         }
 

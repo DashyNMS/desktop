@@ -86,6 +86,8 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DashyMark.axaml" Link="Views/DashyMark.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/GraphTimeRangePicker.axaml.cs" Link="Views/GraphTimeRangePicker.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/GraphTimeRangePicker.axaml" Link="Views/GraphTimeRangePicker.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/WidgetPickerDrawer.axaml.cs" Link="Views/WidgetPickerDrawer.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/WidgetPickerDrawer.axaml" Link="Views/WidgetPickerDrawer.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DashboardView.axaml.cs" Link="Views/DashboardView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DashboardView.axaml" Link="Views/DashboardView.axaml" />
   </ItemGroup>
