@@ -112,7 +112,13 @@ public partial class DashboardView : UserControl
         if (e.PropertyName == nameof(DashboardViewModel.IsWidgetPickerOpen)
             && _viewModel is { IsWidgetPickerOpen: false, IsEditMode: true })
         {
-            Dispatcher.UIThread.Post(() => AddWidgetsEditButton.Focus(), DispatcherPriority.Input);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_viewModel is { IsWidgetPickerOpen: false, IsEditMode: true })
+                {
+                    AddWidgetsEditButton.Focus();
+                }
+            }, DispatcherPriority.Input);
         }
     }
 

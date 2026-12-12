@@ -320,11 +320,17 @@ public sealed class DashboardViewTests
             Assert.True(canvasScroll.Bounds.Width > 400,
                 $"Expected grid to remain visible beside drawer, got width {canvasScroll.Bounds.Width:F1}.");
 
-            // Scroll starts at the top and all cards are reachable.
+            // Scroll starts at the top and resets to 0 from a nonzero offset on filter change.
             var widgetList = drawer.GetVisualDescendants().OfType<ListBox>().Single(lb => lb.Name == "WidgetList");
             var listScroll = widgetList.Scroll as ScrollViewer ?? widgetList.FindDescendantOfType<ScrollViewer>();
             Assert.NotNull(listScroll);
             Assert.Equal(0, listScroll!.Offset.Y, 0.5);
+            listScroll.Offset = new Vector(0, 120);
+            harness.ViewModel.WidgetPicker!.SearchText = "top";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(0, listScroll.Offset.Y, 0.5);
+            harness.ViewModel.WidgetPicker!.SearchText = string.Empty;
+            Dispatcher.UIThread.RunJobs();
             Assert.Equal(harness.ViewModel.WidgetPicker!.Widgets.Count, widgetList.ItemCount);
 
             // Disabled cards must not dim with opacity.

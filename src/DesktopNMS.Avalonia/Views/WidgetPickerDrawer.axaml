@@ -13,7 +13,7 @@
          recessed surface (no opacity dimming), and displays the selected count
          on the primary action. -->
     <UserControl.Styles>
-        <Style Selector="Button.pickerChip">
+        <Style Selector="ToggleButton.pickerChip">
             <Setter Property="Height" Value="28" />
             <Setter Property="Padding" Value="10,0" />
             <Setter Property="Margin" Value="0,0,6,6" />
@@ -24,21 +24,22 @@
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
             <Setter Property="FontSize" Value="12" />
             <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
         </Style>
-        <Style Selector="Button.pickerChip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Style Selector="ToggleButton.pickerChip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         </Style>
-        <Style Selector="Button.pickerChip:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+        <Style Selector="ToggleButton.pickerChip:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
         </Style>
-        <Style Selector="Button.pickerChip.selected">
+        <Style Selector="ToggleButton.pickerChip:checked /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         </Style>
-        <Style Selector="Button.pickerChip.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Style Selector="ToggleButton.pickerChip:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
@@ -185,15 +186,15 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:WidgetCategory">
-                                <Button Classes="pickerChip" Classes.selected="{Binding IsSelected}"
-                                        AutomationProperties.Name="{Binding AccessibleName}"
-                                        Command="{Binding #Root.((vm:WidgetPickerViewModel)DataContext).SelectCategoryCommand}"
-                                        CommandParameter="{Binding}">
+                                <ToggleButton Classes="pickerChip" IsChecked="{Binding IsSelected, Mode=OneWay}"
+                                              AutomationProperties.Name="{Binding AccessibleName}"
+                                              Command="{Binding #Root.((vm:WidgetPickerViewModel)DataContext).SelectCategoryCommand}"
+                                              CommandParameter="{Binding}">
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <TextBlock Text="{Binding CountText}" FontWeight="SemiBold" />
                                         <TextBlock Text="{Binding Name}" />
                                     </StackPanel>
-                                </Button>
+                                </ToggleButton>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>

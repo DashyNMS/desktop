@@ -850,6 +850,12 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
         TidyUpCommand.RaiseCanExecuteChanged();
         LayoutUpdated?.Invoke(this, EventArgs.Empty);
 
+        // Keep an open widget picker in sync when widgets are removed, undone or added externally.
+        if (IsWidgetPickerOpen)
+        {
+            RefreshOpenWidgetPicker();
+        }
+
         // A brand new widget has nothing to show yet (SyncFrom only re-applies
         // a widget's own last-seen fleet). Seed it from the last real fetch
         // immediately - e.g. adding a widget or a sensor should feel instant,
@@ -940,6 +946,40 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
         var picker = new WidgetPickerViewModel(WidgetPickerViewModel.DefaultCatalog(context));
         picker.RequestClose += OnWidgetPickerCloseRequested;
         WidgetPicker = picker;
+    }
+
+    /// <summary>Rebuilds the open picker's catalog when dashboard membership changes, preserving search and category.</summary>
+    private void RefreshOpenWidgetPicker()
+    {
+        if (_widgetPicker is not { } current)
+        {
+            return;
+        }
+
+        var search = current.SearchText;
+        var categoryName = current.SelectedCategory.Name;
+        var chosenTypes = current.Widgets.Where(w => w.IsChosen).Select(w => w.WidgetType).ToHashSet(StringComparer.Ordinal);
+
+        current.RequestClose -= OnWidgetPickerCloseRequested;
+        var settings = _settings.Current;
+        var context = new WidgetPickerContext(Widgets.Select(w => w.WidgetType).ToList(), settings.EnablePinnedDevices, settings.PinnedDevices.Count, _graylog.IsConfigured);
+        var refreshed = new WidgetPickerViewModel(WidgetPickerViewModel.DefaultCatalog(context));
+        if (refreshed.Categories.FirstOrDefault(c => c.Name == categoryName) is { } matchingCategory)
+        {
+            refreshed.SelectedCategory = matchingCategory;
+        }
+
+        refreshed.SearchText = search;
+        foreach (var entry in refreshed.Widgets)
+        {
+            if (entry.IsAvailable && chosenTypes.Contains(entry.WidgetType))
+            {
+                entry.IsChosen = true;
+            }
+        }
+
+        refreshed.RequestClose += OnWidgetPickerCloseRequested;
+        WidgetPicker = refreshed;
     }
 
     /// <summary>Closes the widget picker drawer without adding widgets.</summary>
