@@ -1,6 +1,7 @@
 # 2.1.0
 
 ## Improved
+- **Group alerts by rule and acknowledge together.** Switch between a flat list and per-rule groups, tick rows to use the bulk action bar, and filter device groups with Apply and Reset. {bell}
 - **Labelled sidebar and unified status bar.** Wide windows now open with page labels and sub-pages visible, an alert count that never covers the label, and a labelled Refresh now button in the status bar. {desktop}
 - **Clearer Devices page.** Filter devices with segmented status chips and a draft Filters popover, pick columns and recent devices cleanly, and find extra actions under More. {device}
 - **Consistent dialogs that keep your edits.** Every dialog shares one size, title and button order, and editors ask before Esc throws away unsaved changes. {grid}

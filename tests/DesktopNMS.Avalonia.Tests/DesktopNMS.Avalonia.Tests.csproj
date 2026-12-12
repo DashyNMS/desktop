@@ -74,5 +74,9 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceFilterFacetSection.axaml" Link="Views/DeviceFilterFacetSection.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/EmptyState.axaml.cs" Link="Views/EmptyState.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/EmptyState.axaml" Link="Views/EmptyState.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/GridLayoutMemory.cs" Link="Infrastructure/GridLayoutMemory.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/MiddleEllipsisTextBlock.cs" Link="Views/MiddleEllipsisTextBlock.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/AlertsView.axaml.cs" Link="Views/AlertsView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/AlertsView.axaml" Link="Views/AlertsView.axaml" />
   </ItemGroup>
 </Project>

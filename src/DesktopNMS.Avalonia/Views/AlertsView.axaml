@@ -9,10 +9,10 @@
              x:Class="DesktopNMS.Views.AlertsView"
              x:DataType="vm:MainViewModel">
 
-    <!-- The Alerts tab (#250, from the WPF app's AlertsView): severity counts
-         that filter, the alerts in a table - a rule firing on several parts of
-         one device is one row that opens to its faults (#353) - and the selected
-         alert's detail, with acknowledge and return to active, beside it. -->
+    <!-- The Alerts tab (#250, #353, #671): page header with counts and Export,
+         full-contrast severity/acknowledged filter chips, Flat list / Group by
+         rule segmented view, contextual bulk selection bar, middle-truncated
+         device names with full tooltips, and a contextual detail pane. -->
     <UserControl.Styles>
         <!-- A row fades while its acknowledge or return to active is on its way.
              (Whether a group's faults show is set in the code-behind: the grid
@@ -32,261 +32,485 @@
         <!-- One name/value line of a fault. -->
         <DataTemplate x:Key="FaultField" x:DataType="alerting:AlertFaultField">
             <Grid Margin="0,2" ColumnDefinitions="*,Auto">
-                <TextBlock Text="{Binding Name}" Classes="subtle" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Name}" />
-                <TextBlock Grid.Column="1" Text="{Binding Value}" FontFamily="{DynamicResource MonoFont}" TextAlignment="Right" VerticalAlignment="Center"
+                <TextBlock Text="{Binding Name}" Classes="subtle" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Name}" />
+                <TextBlock Grid.Column="1" Text="{Binding Value}" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                           TextAlignment="Right" VerticalAlignment="Center"
                            Margin="12,0,0,0" Classes="faultValue" Classes.trigger="{Binding IsTrigger}" />
             </Grid>
         </DataTemplate>
     </UserControl.Resources>
 
-    <Grid RowDefinitions="Auto,Auto,*">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
 
-        <!-- ======================== Counts, filters and search ======================== -->
-        <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="18,12">
+        <!-- ======================== Page header ======================== -->
+        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10">
             <Grid ColumnDefinitions="*,Auto">
-                <WrapPanel VerticalAlignment="Center">
-                    <TextBlock Text="Severity" Classes="subtle" VerticalAlignment="Center" Margin="0,0,10,0" />
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Active alerts" Classes="pageTitle" />
+                    <TextBlock Text="{Binding AlertsSummaryText}" Classes="subtle" Margin="0,2,0,0" />
+                </StackPanel>
 
-                    <!-- Shift-click shows only that severity (see the code-behind). -->
-                    <ToggleButton Classes="countBadge severity" Tag="{x:Static models:AlertSeverity.Critical}" IsChecked="{Binding ShowCritical}"
-                                  ToolTip.Tip="Show/hide critical (shift-click to show only critical)" Margin="0,0,8,0">
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="9" Height="9" Fill="{DynamicResource CriticalBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding CriticalCount}" FontWeight="SemiBold" Margin="8,0,5,0" />
-                            <TextBlock Text="critical" Classes="subtle" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Name="ExportButton" Padding="10,6" VerticalAlignment="Center"
+                        ToolTip.Tip="Export the alerts shown" AutomationProperties.Name="Export alerts">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <fi:SymbolIcon Symbol="Share" FontSize="14" VerticalAlignment="Center" />
+                        <TextBlock Text="Export" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <Button.Flyout>
+                        <MenuFlyout Placement="BottomEdgeAlignedRight">
+                            <MenuItem Header="Copy as CSV" Command="{Binding CopyAlertsCsvCommand}" />
+                            <MenuItem Header="Save as CSV…" Command="{Binding ExportAlertsCsvCommand}" />
+                        </MenuFlyout>
+                    </Button.Flyout>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- ======================== Toolbar & filters ======================== -->
+        <Border Grid.Row="1" Background="{DynamicResource BackgroundBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                Padding="20,0,20,12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <WrapPanel VerticalAlignment="Center" Orientation="Horizontal">
+                    <!-- Full-contrast statusFilter chips (#671); shift-click isolates a severity. -->
+                    <ToggleButton Classes="statusFilter severity" Tag="{x:Static models:AlertSeverity.Critical}"
+                                  IsChecked="{Binding ShowCritical}"
+                                  AutomationProperties.Name="Critical alerts"
+                                  ToolTip.Tip="Show/hide critical (shift-click to show only critical)" Margin="0,0,6,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource CriticalBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding CriticalCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Critical" VerticalAlignment="Center" />
                         </StackPanel>
                     </ToggleButton>
-                    <ToggleButton Classes="countBadge severity" Tag="{x:Static models:AlertSeverity.Warning}" IsChecked="{Binding ShowWarning}"
-                                  ToolTip.Tip="Show/hide warning (shift-click to show only warning)" Margin="0,0,8,0">
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="9" Height="9" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding WarningCount}" FontWeight="SemiBold" Margin="8,0,5,0" />
-                            <TextBlock Text="warning" Classes="subtle" VerticalAlignment="Center" />
+
+                    <ToggleButton Classes="statusFilter severity" Tag="{x:Static models:AlertSeverity.Warning}"
+                                  IsChecked="{Binding ShowWarning}"
+                                  AutomationProperties.Name="Warning alerts"
+                                  ToolTip.Tip="Show/hide warning (shift-click to show only warning)" Margin="0,0,6,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding WarningCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Warning" VerticalAlignment="Center" />
                         </StackPanel>
                     </ToggleButton>
 
-                    <Rectangle Classes="toolbarSeparator" Height="20" />
-
-                    <!-- Active alerts always show; this adds acknowledged ones. Recovered ones aren't shown here. -->
-                    <ToggleButton Classes="countBadge" IsChecked="{Binding ShowAcknowledged}" ToolTip.Tip="Also show acknowledged (active always shows)">
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="9" Height="9" Fill="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding AcknowledgedCount}" FontWeight="SemiBold" Margin="8,0,5,0" />
-                            <TextBlock Text="acknowledged" Classes="subtle" VerticalAlignment="Center" />
+                    <!-- Active alerts always show; this adds acknowledged ones. -->
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding ShowAcknowledged}"
+                                  AutomationProperties.Name="Acknowledged alerts"
+                                  ToolTip.Tip="Also show acknowledged alerts (active always shows)" Margin="0,0,10,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding AcknowledgedCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Acknowledged" VerticalAlignment="Center" />
                         </StackPanel>
                     </ToggleButton>
 
-                    <!-- Set by the Rules tab's "alerts raised" badge. -->
-                    <Border Classes="filterChip" Margin="14,0,0,0" IsVisible="{Binding HasRuleFilter}">
+                    <!-- Flat list / Group by rule segmented control (#671). -->
+                    <Border Classes="segmentedTrack" Margin="0,0,8,4">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <RadioButton Name="FlatListRadio" GroupName="AlertsViewMode" Classes="segmentedOption"
+                                         Content="Flat list" IsChecked="{Binding IsFlatView}"
+                                         AutomationProperties.Name="Flat list view" />
+                            <RadioButton Name="GroupByRuleRadio" GroupName="AlertsViewMode" Classes="segmentedOption"
+                                         Content="Group by rule" IsChecked="{Binding IsGroupedByRule}"
+                                         AutomationProperties.Name="Group by rule view" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Set by the Rules tab's "alerts raised" badge or Group by rule's Filter action. -->
+                    <Border Classes="filterChip" Margin="0,0,6,4" IsVisible="{Binding HasRuleFilter}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="Rule:" Classes="subtle" VerticalAlignment="Center" Margin="0,0,5,0" />
                             <TextBlock Text="{Binding FilterRuleName}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                            <Button Classes="icon" Width="22" Height="22" Margin="6,0,0,0" Command="{Binding ClearRuleFilterCommand}" ToolTip.Tip="Show all rules again"
-                                    AutomationProperties.Name="Clear rule filter">
+                            <Button Classes="icon" Width="22" Height="22" Margin="6,0,0,0" Command="{Binding ClearRuleFilterCommand}"
+                                    ToolTip.Tip="Show all rules again" AutomationProperties.Name="Clear rule filter">
                                 <fi:SymbolIcon Symbol="Dismiss" FontSize="11" />
                             </Button>
                         </StackPanel>
                     </Border>
 
                     <!-- Set by "Filter by this device" or a device's "Show alerts". -->
-                    <Border Classes="filterChip" Margin="8,0,0,0" IsVisible="{Binding HasDeviceFilter}">
+                    <Border Classes="filterChip" Margin="0,0,6,4" IsVisible="{Binding HasDeviceFilter}">
                         <StackPanel Orientation="Horizontal">
                             <TextBlock Text="Device:" Classes="subtle" VerticalAlignment="Center" Margin="0,0,5,0" />
                             <TextBlock Text="{Binding FilterDeviceName}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                            <Button Classes="icon" Width="22" Height="22" Margin="6,0,0,0" Command="{Binding ClearDeviceFilterCommand}" ToolTip.Tip="Show all devices again"
-                                    AutomationProperties.Name="Clear device filter">
+                            <Button Classes="icon" Width="22" Height="22" Margin="6,0,0,0" Command="{Binding ClearDeviceFilterCommand}"
+                                    ToolTip.Tip="Show all devices again" AutomationProperties.Name="Clear device filter">
                                 <fi:SymbolIcon Symbol="Dismiss" FontSize="11" />
                             </Button>
                         </StackPanel>
                     </Border>
+
+                    <!-- Placed beside the chips so showing/hiding it never shifts Search/Filters sideways. -->
+                    <Button Classes="icon" Width="28" Height="28" Margin="0,0,0,4"
+                            Command="{Binding ClearFiltersCommand}"
+                            ToolTip.Tip="Clear search and filters"
+                            AutomationProperties.Name="Clear search and filters"
+                            IsVisible="{Binding HasActiveFilters}">
+                        <fi:SymbolIcon Symbol="Dismiss" FontSize="13" />
+                    </Button>
                 </WrapPanel>
 
-                <!-- Search, the group filter, a ✕ once something filters, then export. -->
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBox Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search alerts"
+                <!-- Search and labelled Filters button with active-count badge (#671). -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <TextBox Name="SearchBox" Width="220" Classes="search" PlaceholderText="Search alerts"
                              AutomationProperties.Name="Search alerts"
-                             Text="{Binding SearchText, Delay=200}" ToolTip.Tip="Filter by host, rule, note or alert id" Margin="0,0,8,0" />
+                             Text="{Binding SearchText, Delay=200}"
+                             ToolTip.Tip="Filter by host, rule, note or alert id" />
 
-                    <!-- Device group filter (#162); the dot is the only sign a group is hidden. -->
-                    <Panel Margin="0,0,4,0">
-                        <Button Classes="icon" Command="{Binding ShowAlertFiltersCommand}" ToolTip.Tip="Filter by device group"
-                                AutomationProperties.Name="Filter by device group">
-                            <fi:SymbolIcon Symbol="Filter" />
-                        </Button>
-                        <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                 Margin="0,4,4,0" IsHitTestVisible="False" IsVisible="{Binding IsGroupFilterActive}" />
-                    </Panel>
-
-                    <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and filters"
-                            AutomationProperties.Name="Clear search and filters" IsVisible="{Binding HasActiveFilters}">
-                        <fi:SymbolIcon Symbol="Dismiss" />
-                    </Button>
-
-                    <Rectangle Classes="toolbarSeparator" Margin="14,4" />
-
-                    <Button Classes="icon" ToolTip.Tip="Export the alerts shown" AutomationProperties.Name="Export alerts">
-                        <fi:SymbolIcon Symbol="Share" />
-                        <Button.Flyout>
-                            <MenuFlyout Placement="BottomEdgeAlignedRight">
-                                <MenuItem Header="Copy as CSV" Command="{Binding CopyAlertsCsvCommand}" />
-                                <MenuItem Header="Save as CSV…" Command="{Binding ExportAlertsCsvCommand}" />
-                            </MenuFlyout>
-                        </Button.Flyout>
+                    <Button Name="FiltersButton" Padding="10,6" Command="{Binding ShowAlertFiltersCommand}"
+                            AutomationProperties.Name="{Binding AlertFiltersButtonName}"
+                            ToolTip.Tip="Filter by device group">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Filter" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Filters" VerticalAlignment="Center" />
+                            <Border Classes="countPill" IsVisible="{Binding IsGroupFilterActive}">
+                                <TextBlock Text="{Binding ActiveGroupFilterCount}" />
+                            </Border>
+                        </StackPanel>
                     </Button>
                 </StackPanel>
             </Grid>
         </Border>
 
+        <!-- ======================== Bulk selection bar ======================== -->
+        <Border Grid.Row="2" Name="BulkBar" Classes="bulkBar" IsVisible="{Binding ShowBulkBar}">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding SelectedCountText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <Button Content="{Binding AcknowledgeButtonLabel, FallbackValue='Acknowledge'}" Command="{Binding AcknowledgeCommand}"
+                            Classes="primary" Padding="12,5"
+                            IsVisible="{Binding CanAcknowledge}"
+                            views:PermissionGate.Requires="AcknowledgeAlerts" />
+                    <Button Content="{Binding UnacknowledgeButtonLabel, FallbackValue='Return to active'}" Command="{Binding UnacknowledgeCommand}"
+                            Padding="12,5"
+                            Classes.primary="{Binding IsUnacknowledgePrimary}"
+                            IsVisible="{Binding CanUnacknowledge}"
+                            views:PermissionGate.Requires="AcknowledgeAlerts" />
+                    <Button Name="BulkAddNoteButton" Content="Add note…" Padding="12,5" Click="OnBulkAddNoteClick"
+                            IsVisible="{Binding CanAcknowledge}"
+                            ToolTip.Tip="Enter an acknowledgement note for the selected alerts"
+                            AutomationProperties.Name="Add note for selected alerts"
+                            views:PermissionGate.Requires="AcknowledgeAlerts" />
+                    <TextBox Name="BulkNoteBox" Width="260" IsVisible="False"
+                             Text="{Binding AcknowledgeNote}"
+                             PlaceholderText="Note for selected alerts (optional)"
+                             AutomationProperties.Name="Bulk acknowledgement note"
+                             ToolTip.Tip="Optional note recorded against every selected alert" />
+                </StackPanel>
+
+                <Button Grid.Column="1" Content="Clear selection" Classes="link"
+                        Command="{Binding ClearSelectionCommand}"
+                        VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
         <!-- ======================== Error banner ======================== -->
-        <Border Grid.Row="1" Background="#33DA3633" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="18,10" IsVisible="{Binding HasError}">
+        <Border Grid.Row="3" Background="{DynamicResource CriticalSoftBrush}" BorderBrush="{DynamicResource CriticalBrush}"
+                BorderThickness="0,0,0,1" Padding="18,10" IsVisible="{Binding HasError}">
             <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
         </Border>
 
         <!-- ======================== Content ======================== -->
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="4">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MinWidth="420" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="360" MinWidth="280" />
+                <ColumnDefinition Width="340" MinWidth="280" />
             </Grid.ColumnDefinitions>
 
-            <DataGrid infra:GridLayoutMemory.Key="Alerts" Name="AlertGrid" Grid.Column="0"
-                      ItemsSource="{Binding AlertsView}"
-                      SelectedItem="{Binding SelectedAlert}"
-                      SelectionMode="Extended"
-                      RowDetailsVisibilityMode="Collapsed"
-                      IsVisible="{Binding LoadState.HasVisibleItems}">
-                <DataGrid.Columns>
-                    <DataGridTemplateColumn Header="Severity" Width="120" SortMemberPath="Severity">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:AlertItemViewModel">
-                                <StackPanel Orientation="Horizontal" Margin="10,0" Opacity="{Binding State, Converter={x:Static views:Converters.AlertStateToOpacity}}">
-                                    <Border Width="4" Height="18" CornerRadius="2" Margin="0,0,9,0" Background="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
-                                    <TextBlock Text="{Binding SeverityText}" VerticalAlignment="Center" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
+            <!-- Flat list or Group by rule (#671). -->
+            <Panel Grid.Column="0" IsVisible="{Binding LoadState.HasVisibleItems}">
+                <DataGrid infra:GridLayoutMemory.Key="AlertsV2" Name="AlertGrid"
+                          ItemsSource="{Binding AlertsView}"
+                          SelectedItem="{Binding SelectedAlert}"
+                          SelectionMode="Extended"
+                          RowDetailsVisibilityMode="Collapsed"
+                          IsVisible="{Binding IsFlatView}">
+                    <DataGrid.Columns>
+                        <!-- Row selection checkbox column (#671). -->
+                        <DataGridTemplateColumn Header="" Width="44" CanUserSort="False" CanUserReorder="False" CanUserResize="False">
+                            <DataGridTemplateColumn.HeaderTemplate>
+                                <DataTemplate>
+                                    <CheckBox Name="SelectAllCheckBox"
+                                              MinWidth="0"
+                                              MinHeight="0"
+                                              Padding="0"
+                                              IsThreeState="True"
+                                              IsChecked="{Binding $parent[views:AlertsView].((vm:MainViewModel)DataContext).SelectAllState, Mode=OneWay}"
+                                              Command="{Binding $parent[views:AlertsView].((vm:MainViewModel)DataContext).ToggleSelectAllVisibleCommand}"
+                                              AutomationProperties.Name="Select all visible alerts"
+                                              ToolTip.Tip="Select or deselect all visible alerts"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.HeaderTemplate>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:AlertItemViewModel">
+                                    <CheckBox Tag="AlertRowCheckBox"
+                                              MinWidth="0"
+                                              Padding="0"
+                                              IsChecked="{Binding IsSelected, Mode=OneWay}"
+                                              Click="OnAlertRowCheckBoxClick"
+                                              AutomationProperties.Name="{Binding SelectionAccessibleName}"
+                                              HorizontalAlignment="Center"
+                                              VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
 
-                    <DataGridTemplateColumn Header="Device" Width="220" SortMemberPath="DeviceName">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:AlertItemViewModel">
-                                <StackPanel Margin="10,0" VerticalAlignment="Center" Opacity="{Binding State, Converter={x:Static views:Converters.AlertStateToOpacity}}"
-                                            ToolTip.Tip="{Binding AlternateDeviceName}">
-                                    <TextBlock Text="{Binding DeviceName}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding AlternateDeviceName}" Classes="subtle" FontSize="12" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasAlternateDeviceName}" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Severity" Width="104" MinWidth="96" SortMemberPath="Severity">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:AlertItemViewModel">
+                                    <Border Classes="stateTag"
+                                            Classes.down="{Binding IsCritical}"
+                                            Classes.warn="{Binding IsWarning}"
+                                            Margin="10,0">
+                                        <TextBlock Text="{Binding SeverityText}" />
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
 
-                    <DataGridTemplateColumn Header="Alert" Width="*" SortMemberPath="RuleName">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:AlertItemViewModel">
-                                <Grid Margin="10,0" ColumnDefinitions="Auto,*,Auto">
-                                    <!-- A rule firing on several parts of one device is one row (#353); this opens its faults. -->
-                                    <Button Classes="icon" Width="22" Height="22" Margin="0,0,6,0" Command="{Binding ToggleExpandedCommand}"
-                                            ToolTip.Tip="Show each fault"
-                                            AutomationProperties.Name="{Binding RuleName, StringFormat='Show faults for {0}'}"
-                                            IsVisible="{Binding IsGroup}">
-                                        <Panel>
-                                            <fi:SymbolIcon Symbol="ChevronRight" FontSize="12" IsVisible="{Binding !IsExpanded}" />
-                                            <fi:SymbolIcon Symbol="ChevronDown" FontSize="12" IsVisible="{Binding IsExpanded}" />
-                                        </Panel>
-                                    </Button>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Opacity="{Binding State, Converter={x:Static views:Converters.AlertStateToOpacity}}">
-                                        <TextBlock Text="{Binding RuleName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RuleName}" />
-                                        <!-- "8 faults · 3 acknowledged" for a group, "CPU 0" for one fault. -->
-                                        <TextBlock Text="{Binding GroupSummary}" Classes="subtle" FontSize="12" IsVisible="{Binding IsGroup}" />
-                                        <TextBlock Text="{Binding EntityName}" Classes="subtle" FontSize="12" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasEntityName}" />
+                        <!-- Middle-ellipsis with full-name tooltip so long FQDNs stay distinguishable (#671). -->
+                        <DataGridTemplateColumn Header="Device" Width="2*" MinWidth="180" SortMemberPath="DeviceName">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:AlertItemViewModel">
+                                    <StackPanel Margin="10,2" VerticalAlignment="Center"
+                                                Opacity="{Binding State, Converter={x:Static views:Converters.AlertStateToOpacity}}"
+                                                ToolTip.Tip="{Binding DeviceTooltip}">
+                                        <views:MiddleEllipsisTextBlock FullText="{Binding DeviceName}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding AlternateDeviceName}" Classes="subtle"
+                                                   FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                                   TextTrimming="CharacterEllipsis" IsVisible="{Binding HasAlternateDeviceName}" />
                                     </StackPanel>
-                                    <!-- Runbook link (#141), as LibreNMS shows for a rule with a procedure URL. -->
-                                    <Button Grid.Column="2" Classes="icon" Width="24" Height="24" Margin="6,0,0,0"
-                                            Command="{Binding $parent[DataGrid].((vm:MainViewModel)DataContext).OpenProcedureCommand}"
-                                            CommandParameter="{Binding}" ToolTip.Tip="{Binding ProcedureUrl}"
-                                            AutomationProperties.Name="{Binding RuleName, StringFormat='Open procedure for {0}'}"
-                                            IsVisible="{Binding HasProcedure}">
-                                        <fi:SymbolIcon Symbol="BookOpen" FontSize="13" />
-                                    </Button>
-                                </Grid>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
 
-                    <DataGridTemplateColumn Header="State" Width="130" SortMemberPath="State">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:AlertItemViewModel">
-                                <TextBlock Text="{Binding StateText}" Margin="10,0" Classes="subtle" VerticalAlignment="Center" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-
-                    <DataGridTemplateColumn Header="Age" Width="90" SortMemberPath="LocalTimestamp">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:AlertItemViewModel">
-                                <TextBlock Text="{Binding AgeText}" Margin="10,0" Classes="subtle" ToolTip.Tip="{Binding TimestampText}" VerticalAlignment="Center" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                </DataGrid.Columns>
-
-                <!-- An expanded group's faults (#353): each one's state, and acting on it
-                     alone - which LibreNMS allows only when the rule notifies per entity,
-                     so Core checks before sending. -->
-                <DataGrid.RowDetailsTemplate>
-                    <DataTemplate x:DataType="vm:AlertItemViewModel">
-                        <ItemsControl ItemsSource="{Binding Children}" Margin="44,0,12,8">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:AlertFaultRowViewModel">
-                                    <Grid Margin="0,2" ColumnDefinitions="Auto,*,110,120,Auto">
-                                        <Border Width="3" Height="14" CornerRadius="1.5" Margin="0,0,9,0" Background="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
-                                        <TextBlock Grid.Column="1" Text="{Binding DisplayName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="2" Text="{Binding StateText}" Classes="subtle" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="3" Text="{Binding TimestampText}" Classes="subtle" VerticalAlignment="Center" />
-                                        <StackPanel Grid.Column="4" Orientation="Horizontal">
-                                            <Button Classes="icon" Width="24" Height="24"
-                                                    Command="{Binding $parent[DataGrid].((vm:MainViewModel)DataContext).AcknowledgeFaultCommand}" CommandParameter="{Binding}"
-                                                    ToolTip.Tip="Acknowledge only this fault - if LibreNMS would act on the whole group, nothing is sent and you're told why"
-                                                    AutomationProperties.Name="{Binding DisplayName, StringFormat='Acknowledge {0}'}"
-                                                    IsVisible="{Binding !IsAcknowledged}" views:PermissionGate.Requires="AcknowledgeAlerts">
-                                                <fi:SymbolIcon Symbol="Checkmark" FontSize="13" />
-                                            </Button>
-                                            <Button Classes="icon" Width="24" Height="24"
-                                                    Command="{Binding $parent[DataGrid].((vm:MainViewModel)DataContext).UnacknowledgeFaultCommand}" CommandParameter="{Binding}"
-                                                    ToolTip.Tip="Return only this fault to active"
-                                                    AutomationProperties.Name="{Binding DisplayName, StringFormat='Return {0} to active'}"
-                                                    IsVisible="{Binding IsAcknowledged}" views:PermissionGate.Requires="AcknowledgeAlerts">
-                                                <fi:SymbolIcon Symbol="ArrowUndo" FontSize="13" />
-                                            </Button>
+                        <DataGridTemplateColumn Header="Alert" Width="1.4*" MinWidth="150" SortMemberPath="RuleName">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:AlertItemViewModel">
+                                    <Grid Margin="10,0" ColumnDefinitions="Auto,*,Auto">
+                                        <!-- A rule firing on several parts of one device is one row (#353); this opens its faults. -->
+                                        <Button Classes="icon" Width="22" Height="22" Margin="0,0,6,0" Command="{Binding ToggleExpandedCommand}"
+                                                ToolTip.Tip="Show each fault"
+                                                AutomationProperties.Name="{Binding RuleName, StringFormat='Show faults for {0}'}"
+                                                IsVisible="{Binding IsGroup}">
+                                            <Panel>
+                                                <fi:SymbolIcon Symbol="ChevronRight" FontSize="12" IsVisible="{Binding !IsExpanded}" />
+                                                <fi:SymbolIcon Symbol="ChevronDown" FontSize="12" IsVisible="{Binding IsExpanded}" />
+                                            </Panel>
+                                        </Button>
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Opacity="{Binding State, Converter={x:Static views:Converters.AlertStateToOpacity}}">
+                                            <TextBlock Text="{Binding RuleName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RuleName}" />
+                                            <!-- "8 faults · 3 acknowledged" for a group, "CPU 0" for one fault. -->
+                                            <TextBlock Text="{Binding GroupSummary}" Classes="subtle" FontSize="12" IsVisible="{Binding IsGroup}" />
+                                            <TextBlock Text="{Binding EntityName}" Classes="subtle" FontSize="12" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasEntityName}" />
                                         </StackPanel>
+                                        <!-- Runbook link (#141), as LibreNMS shows for a rule with a procedure URL. -->
+                                        <Button Grid.Column="2" Classes="icon" Width="24" Height="24" Margin="6,0,0,0"
+                                                Command="{Binding $parent[DataGrid].((vm:MainViewModel)DataContext).OpenProcedureCommand}"
+                                                CommandParameter="{Binding}" ToolTip.Tip="{Binding ProcedureUrl}"
+                                                AutomationProperties.Name="{Binding RuleName, StringFormat='Open procedure for {0}'}"
+                                                IsVisible="{Binding HasProcedure}">
+                                            <fi:SymbolIcon Symbol="BookOpen" FontSize="13" />
+                                        </Button>
                                     </Grid>
                                 </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </DataTemplate>
-                </DataGrid.RowDetailsTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
 
-                <DataGrid.ContextMenu>
-                    <!-- The notifications choice depends on the alert, so it's built as the menu opens (#268). -->
-                    <ContextMenu Opening="OnAlertMenuOpening">
-                        <MenuItem Header="Acknowledge" Command="{Binding AcknowledgeCommand}" views:PermissionGate.Requires="AcknowledgeAlerts" />
-                        <MenuItem Header="Return to active" Command="{Binding UnacknowledgeCommand}" views:PermissionGate.Requires="AcknowledgeAlerts" />
-                        <Separator />
-                        <MenuItem Header="Filter by this rule" Command="{Binding FilterBySelectedRuleCommand}" />
-                        <MenuItem Header="Filter by this device" Command="{Binding FilterBySelectedDeviceCommand}" />
-                        <Separator IsVisible="{Binding NotificationChoice, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                        <MenuItem Command="{Binding NotificationChoice.Command}"
-                                  IsVisible="{Binding NotificationChoice, Converter={x:Static ObjectConverters.IsNotNull}}">
-                            <MenuItem.Header>
-                                <TextBlock Text="{Binding NotificationChoice.Header}" />
-                            </MenuItem.Header>
-                        </MenuItem>
-                        <Separator />
-                        <MenuItem Header="Open device" Command="{Binding OpenDeviceCommand}" FontWeight="SemiBold" />
-                        <MenuItem Header="Open procedure" Command="{Binding OpenProcedureCommand}" />
-                    </ContextMenu>
-                </DataGrid.ContextMenu>
-            </DataGrid>
+                        <DataGridTemplateColumn Header="State" Width="118" MinWidth="96" SortMemberPath="State">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:AlertItemViewModel">
+                                    <Border Classes="stateTag" Margin="10,0">
+                                        <TextBlock Text="{Binding StateText}" />
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="Age" Width="90" MinWidth="76" SortMemberPath="LocalTimestamp">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:AlertItemViewModel">
+                                    <TextBlock Text="{Binding AgeText}" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                               HorizontalAlignment="Right" Margin="10,0" Classes="subtle"
+                                               ToolTip.Tip="{Binding TimestampText}" VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+
+                    <!-- An expanded group's faults (#353): each one's state, and acting on it
+                         alone - which LibreNMS allows only when the rule notifies per entity,
+                         so Core checks before sending. -->
+                    <DataGrid.RowDetailsTemplate>
+                        <DataTemplate x:DataType="vm:AlertItemViewModel">
+                            <ItemsControl ItemsSource="{Binding Children}" Margin="52,0,12,8">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:AlertFaultRowViewModel">
+                                        <Grid Margin="0,2" ColumnDefinitions="Auto,*,110,120,Auto">
+                                            <Ellipse Width="7" Height="7" Margin="0,0,9,0" VerticalAlignment="Center"
+                                                     Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
+                                            <TextBlock Grid.Column="1" Text="{Binding DisplayName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Grid.Column="2" Text="{Binding StateText}" Classes="subtle" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="3" Text="{Binding TimestampText}" Classes="subtle" FontFamily="{DynamicResource MonoFont}" FontSize="12" VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="4" Orientation="Horizontal">
+                                                <Button Classes="icon" Width="24" Height="24"
+                                                        Command="{Binding $parent[DataGrid].((vm:MainViewModel)DataContext).AcknowledgeFaultCommand}" CommandParameter="{Binding}"
+                                                        ToolTip.Tip="Acknowledge only this fault - if LibreNMS would act on the whole group, nothing is sent and you're told why"
+                                                        AutomationProperties.Name="{Binding DisplayName, StringFormat='Acknowledge {0}'}"
+                                                        IsVisible="{Binding !IsAcknowledged}" views:PermissionGate.Requires="AcknowledgeAlerts">
+                                                    <fi:SymbolIcon Symbol="Checkmark" FontSize="13" />
+                                                </Button>
+                                                <Button Classes="icon" Width="24" Height="24"
+                                                        Command="{Binding $parent[DataGrid].((vm:MainViewModel)DataContext).UnacknowledgeFaultCommand}" CommandParameter="{Binding}"
+                                                        ToolTip.Tip="Return only this fault to active"
+                                                        AutomationProperties.Name="{Binding DisplayName, StringFormat='Return {0} to active'}"
+                                                        IsVisible="{Binding IsAcknowledged}" views:PermissionGate.Requires="AcknowledgeAlerts">
+                                                    <fi:SymbolIcon Symbol="ArrowUndo" FontSize="13" />
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </DataTemplate>
+                    </DataGrid.RowDetailsTemplate>
+
+                    <DataGrid.ContextMenu>
+                        <!-- The notifications choice depends on the alert, so it's built as the menu opens (#268). -->
+                        <ContextMenu Opening="OnAlertMenuOpening">
+                            <MenuItem Header="Acknowledge" Command="{Binding AcknowledgeCommand}" views:PermissionGate.Requires="AcknowledgeAlerts" />
+                            <MenuItem Header="Return to active" Command="{Binding UnacknowledgeCommand}" views:PermissionGate.Requires="AcknowledgeAlerts" />
+                            <Separator />
+                            <MenuItem Header="Filter by this rule" Command="{Binding FilterBySelectedRuleCommand}" />
+                            <MenuItem Header="Filter by this device" Command="{Binding FilterBySelectedDeviceCommand}" />
+                            <Separator IsVisible="{Binding NotificationChoice, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            <MenuItem Command="{Binding NotificationChoice.Command}"
+                                      IsVisible="{Binding NotificationChoice, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                <MenuItem.Header>
+                                    <TextBlock Text="{Binding NotificationChoice.Header}" />
+                                </MenuItem.Header>
+                            </MenuItem>
+                            <Separator />
+                            <MenuItem Header="Open device" Command="{Binding OpenDeviceCommand}" FontWeight="SemiBold" />
+                            <MenuItem Header="Open procedure" Command="{Binding OpenProcedureCommand}" />
+                        </ContextMenu>
+                    </DataGrid.ContextMenu>
+                </DataGrid>
+
+                <!-- Group by rule view (#671): collapsible per-rule cards with direct select, filter and acknowledge. -->
+                <ScrollViewer Name="RuleGroupsScroller" VerticalScrollBarVisibility="Auto"
+                              IsVisible="{Binding IsGroupedByRule}"
+                              Padding="16,12">
+                    <ItemsControl ItemsSource="{Binding AlertRuleGroups}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:AlertRuleGroupViewModel">
+                                <Border Classes="ruleGroupCard">
+                                    <StackPanel>
+                                        <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="10" Margin="12,10">
+                                            <CheckBox Grid.Column="0" MinWidth="0" Padding="0" IsThreeState="True"
+                                                      IsChecked="{Binding IsAllSelected, Mode=OneWay}"
+                                                      Command="{Binding ToggleSelectAllCommand}"
+                                                      AutomationProperties.Name="{Binding SelectGroupAccessibleName}"
+                                                      ToolTip.Tip="Select or deselect all alerts for this rule"
+                                                      VerticalAlignment="Center" />
+
+                                            <Button Grid.Column="1" Classes="icon" Width="28" Height="28"
+                                                    Command="{Binding ToggleExpandedCommand}"
+                                                    AutomationProperties.Name="{Binding ExpandAccessibleName}"
+                                                    ToolTip.Tip="Show or hide alerts for this rule">
+                                                <Panel>
+                                                    <fi:SymbolIcon Symbol="ChevronRight" FontSize="13" IsVisible="{Binding !IsExpanded}" />
+                                                    <fi:SymbolIcon Symbol="ChevronDown" FontSize="13" IsVisible="{Binding IsExpanded}" />
+                                                </Panel>
+                                            </Button>
+
+                                            <Border Grid.Column="2" Classes="stateTag"
+                                                    Classes.down="{Binding IsCritical}"
+                                                    Classes.warn="{Binding IsWarning}">
+                                                <TextBlock Text="{Binding SeverityText}" />
+                                            </Border>
+
+                                            <StackPanel Grid.Column="3" VerticalAlignment="Center" Spacing="2">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding RuleName}" FontWeight="SemiBold"
+                                                               TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RuleName}"
+                                                               VerticalAlignment="Center" />
+                                                    <Border Classes="countPill">
+                                                        <TextBlock Text="{Binding CountText}" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding SummaryText}" Classes="subtle" />
+                                                    <TextBlock Text="·" Classes="subtle" IsVisible="{Binding OldestAgeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                    <TextBlock Text="{Binding OldestAgeText, StringFormat='Oldest {0}'}" Classes="subtle"
+                                                               FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                                               IsVisible="{Binding OldestAgeText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <Button Content="Filter" Padding="10,5"
+                                                        Command="{Binding FilterByRuleCommand}"
+                                                        AutomationProperties.Name="{Binding FilterAccessibleName}"
+                                                        ToolTip.Tip="Filter the flat list to this rule" />
+                                                <Button Content="{Binding AcknowledgeButtonLabel}" Padding="10,5"
+                                                        Command="{Binding AcknowledgeRuleCommand}"
+                                                        AutomationProperties.Name="{Binding AcknowledgeAccessibleName}"
+                                                        ToolTip.Tip="{Binding AcknowledgeToolTip}"
+                                                        IsVisible="{Binding CanAcknowledge}"
+                                                        views:PermissionGate.Requires="AcknowledgeAlerts" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <ItemsControl ItemsSource="{Binding Alerts}" IsVisible="{Binding IsExpanded}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:AlertItemViewModel">
+                                                    <Border Classes="ruleAlertRow" Classes.selected="{Binding IsSelected}">
+                                                        <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+                                                            <CheckBox Grid.Column="0"
+                                                                      MinWidth="0" Padding="0"
+                                                                      IsChecked="{Binding IsSelected, Mode=OneWay}"
+                                                                      Click="OnGroupAlertCheckBoxClick"
+                                                                      AutomationProperties.Name="{Binding SelectionAccessibleName}"
+                                                                      VerticalAlignment="Center" Margin="20,0,0,0" />
+
+                                                            <Button Grid.Column="1" Classes="bare" Click="OnGroupAlertRowClick"
+                                                                    AutomationProperties.Name="{Binding DeviceName}"
+                                                                    HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                                                    ToolTip.Tip="{Binding DeviceTooltip}">
+                                                                <StackPanel VerticalAlignment="Center">
+                                                                    <views:MiddleEllipsisTextBlock FullText="{Binding DeviceName}" FontWeight="SemiBold" />
+                                                                    <TextBlock Text="{Binding AlternateDeviceName}" Classes="subtle"
+                                                                               FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                                                               TextTrimming="CharacterEllipsis" IsVisible="{Binding HasAlternateDeviceName}" />
+                                                                </StackPanel>
+                                                            </Button>
+
+                                                            <Border Grid.Column="2" Classes="stateTag">
+                                                                <TextBlock Text="{Binding StateText}" />
+                                                            </Border>
+
+                                                            <TextBlock Grid.Column="3" Text="{Binding AgeText}" Classes="subtle"
+                                                                       FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                                                       VerticalAlignment="Center" MinWidth="56" TextAlignment="Right"
+                                                                       ToolTip.Tip="{Binding TimestampText}" />
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </Panel>
 
             <!-- How an acknowledge or return to active went, with Undo after an acknowledgement. -->
             <Border Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18" Padding="12,6,8,6" MaxWidth="560"
@@ -316,136 +540,172 @@
             <!-- ==================== Detail pane ==================== -->
             <Border Grid.Column="2" Background="{DynamicResource SurfaceBrush}">
                 <Grid RowDefinitions="*,Auto">
-                    <TextBlock Grid.RowSpan="2" Text="Select an alert to see its detail." Classes="subtle" HorizontalAlignment="Center" VerticalAlignment="Center"
-                               TextWrapping="Wrap" Margin="24" IsVisible="{Binding !HasSelection}" />
+                    <!-- Informative empty state when no alert is selected (#671). -->
+                    <StackPanel Grid.RowSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Spacing="8" Margin="24" IsVisible="{Binding !HasSelection}">
+                        <fi:SymbolIcon Symbol="Alert" FontSize="24" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                        <TextBlock Text="Select an alert" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <TextBlock Text="Choose a row to inspect what triggered it, check its history, or acknowledge it."
+                                   Classes="subtle" TextAlignment="Center" TextWrapping="Wrap" MaxWidth="230" />
+                    </StackPanel>
 
                     <!-- Several selected: a summary instead of one alert's detail. -->
                     <StackPanel Grid.Row="0" Margin="18" IsVisible="{Binding HasMultipleSelection}">
                         <TextBlock Text="{Binding SelectedCount, StringFormat='{}{0} alerts selected'}" Classes="heading" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding SelectionSummary}" Classes="subtle" TextWrapping="Wrap" Margin="0,6,0,0" />
-                        <TextBlock Text="Acknowledge or return them to active together below. Per-alert detail needs a single selection."
+                        <TextBlock Text="Add an optional note and acknowledge or return them to active together below. Per-alert detail needs a single selection."
                                    Classes="subtle" TextWrapping="Wrap" Margin="0,14,0,0" />
                     </StackPanel>
 
                     <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsSingleSelection}">
-                        <StackPanel Margin="18" DataContext="{Binding SelectedAlert}" x:DataType="vm:AlertItemViewModel">
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                <Border Width="4" Height="18" CornerRadius="2" Margin="0,0,9,0" Background="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
-                                <TextBlock Text="{Binding SeverityText}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                <TextBlock Text=" · " Classes="subtle" VerticalAlignment="Center" />
+                        <StackPanel Margin="18" Spacing="12" DataContext="{Binding SelectedAlert}" x:DataType="vm:AlertItemViewModel">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <Border Classes="stateTag"
+                                        Classes.down="{Binding IsCritical}"
+                                        Classes.warn="{Binding IsWarning}">
+                                    <TextBlock Text="{Binding SeverityText}" />
+                                </Border>
                                 <TextBlock Text="{Binding StateText}" Classes="subtle" VerticalAlignment="Center" />
+                                <TextBlock Text="·" Classes="subtle" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding AgeText}" Classes="subtle" VerticalAlignment="Center"
+                                           ToolTip.Tip="{Binding TimestampText}" />
                             </StackPanel>
 
-                            <TextBlock Text="{Binding DeviceName}" Classes="heading" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding AlternateDeviceName}" Classes="subtle" TextWrapping="Wrap" IsVisible="{Binding HasAlternateDeviceName}" />
-                            <TextBlock Text="{Binding RuleName}" TextWrapping="Wrap" Margin="0,6,0,0" />
-
-                            <TextBlock Text="RAISED" Classes="section" />
-                            <TextBlock Text="{Binding TimestampText}" />
-                            <TextBlock Text="{Binding AgeText}" Classes="subtle" />
-
-                            <!-- #270: a one-off or flapping? From the device's alert log, loaded after the detail. -->
-                            <TextBlock Text="BEFORE" Classes="section" />
-                            <TextBlock Text="Checking earlier alerts…" Classes="subtle" IsVisible="{Binding IsLoadingHistory}" />
-                            <StackPanel IsVisible="{Binding !IsLoadingHistory}">
-                                <TextBlock Text="{Binding HistoryText}" TextWrapping="Wrap" />
-                                <Button Classes="link" HorizontalAlignment="Left" Margin="0,2,0,0"
-                                        Command="{Binding $parent[views:AlertsView].((vm:MainViewModel)DataContext).OpenDeviceAlertHistoryCommand}">
-                                    <TextBlock Text="Device alert history" />
-                                </Button>
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding DeviceName}" Classes="heading" TextWrapping="Wrap" />
+                                <SelectableTextBlock Text="{Binding AlternateDeviceName}" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                                     Foreground="{DynamicResource TextSecondaryBrush}"
+                                                     IsVisible="{Binding HasAlternateDeviceName}" />
                             </StackPanel>
+
+                            <TextBlock Text="{Binding RuleName}" FontWeight="SemiBold" TextWrapping="Wrap" />
 
                             <!-- ============ What tripped the rule ============ -->
-                            <Grid ColumnDefinitions="*,Auto">
-                                <TextBlock Text="TRIGGERED BY" Classes="section" />
-                                <ToggleButton Grid.Column="1" Classes="chip" Content="All values" VerticalAlignment="Bottom" Margin="0,0,0,4"
-                                              ToolTip.Tip="Show every column of the matched row, not just the ones the rule tests"
-                                              IsChecked="{Binding $parent[views:AlertsView].((vm:MainViewModel)DataContext).ShowAllFaultFields}"
-                                              IsVisible="{Binding HasFaults}" />
-                            </Grid>
+                            <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                    BorderThickness="1" CornerRadius="8" Padding="12,10">
+                                <StackPanel Spacing="6">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="TRIGGERED BY" Classes="section" Margin="0" VerticalAlignment="Center" />
+                                        <ToggleButton Grid.Column="1" Classes="chip" Content="All values" Padding="8,2"
+                                                      ToolTip.Tip="Show every column of the matched row, not just the ones the rule tests"
+                                                      IsChecked="{Binding $parent[views:AlertsView].((vm:MainViewModel)DataContext).ShowAllFaultFields}"
+                                                      IsVisible="{Binding HasFaults}" />
+                                    </Grid>
 
-                            <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,6" IsVisible="{Binding ShowUnknownConditionNote}"
-                                       Text="The rule definition could not be read, so every measured value is shown." />
-                            <TextBlock Text="Loading detail…" Classes="subtle" IsVisible="{Binding IsLoadingDetail}" />
-                            <TextBlock Text="LibreNMS has no fault detail recorded for this alert." Classes="subtle" TextWrapping="Wrap" IsVisible="{Binding ShowNoFaultsMessage}" />
+                                    <TextBlock Classes="subtle" TextWrapping="Wrap" IsVisible="{Binding ShowUnknownConditionNote}"
+                                               Text="The rule definition could not be read, so every measured value is shown." />
+                                    <TextBlock Text="Loading detail…" Classes="subtle" IsVisible="{Binding IsLoadingDetail}" />
+                                    <TextBlock Text="LibreNMS has no fault detail recorded for this alert." Classes="subtle" TextWrapping="Wrap" IsVisible="{Binding ShowNoFaultsMessage}" />
 
-                            <StackPanel IsVisible="{Binding HasDetailError}">
-                                <TextBlock Text="{Binding DetailError}" Classes="subtle" TextWrapping="Wrap" />
-                                <Button Content="Try again" HorizontalAlignment="Left" Padding="10,4" Margin="0,8,0,0"
-                                        Command="{Binding $parent[views:AlertsView].((vm:MainViewModel)DataContext).ReloadDetailCommand}" />
+                                    <StackPanel IsVisible="{Binding HasDetailError}">
+                                        <TextBlock Text="{Binding DetailError}" Classes="subtle" TextWrapping="Wrap" />
+                                        <Button Content="Try again" HorizontalAlignment="Left" Padding="10,4" Margin="0,6,0,0"
+                                                Command="{Binding $parent[views:AlertsView].((vm:MainViewModel)DataContext).ReloadDetailCommand}" />
+                                    </StackPanel>
+
+                                    <ItemsControl ItemsSource="{Binding Faults}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="alerting:AlertFault">
+                                                <StackPanel Margin="0,2,0,4">
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                    <ItemsControl ItemsSource="{Binding PrimaryFields}" ItemTemplate="{StaticResource FaultField}" Margin="0,4,0,0" />
+                                                    <ItemsControl ItemsSource="{Binding SecondaryFields}" ItemTemplate="{StaticResource FaultField}" Margin="0,4,0,0">
+                                                        <ItemsControl.IsVisible>
+                                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                                <Binding Path="HasSecondaryFields" />
+                                                                <Binding Path="$parent[views:AlertsView].((vm:MainViewModel)DataContext).ShowAllFaultFields" />
+                                                            </MultiBinding>
+                                                        </ItemsControl.IsVisible>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- #270: a one-off or flapping? From the device's alert log, loaded after the detail. -->
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="Checking earlier alerts…" Classes="subtle" IsVisible="{Binding IsLoadingHistory}" />
+                                <StackPanel IsVisible="{Binding !IsLoadingHistory}" Spacing="2">
+                                    <TextBlock Text="{Binding HistoryText}" Classes="subtle" TextWrapping="Wrap" />
+                                    <Button Classes="link" HorizontalAlignment="Left"
+                                            Command="{Binding $parent[views:AlertsView].((vm:MainViewModel)DataContext).OpenDeviceAlertHistoryCommand}">
+                                        <TextBlock Text="View history" />
+                                    </Button>
+                                </StackPanel>
                             </StackPanel>
 
-                            <ItemsControl ItemsSource="{Binding Faults}" Margin="0,2,0,0">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="alerting:AlertFault">
-                                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
-                                                CornerRadius="6" Padding="12,10" Margin="0,0,0,8">
-                                            <StackPanel>
-                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                <!-- The columns the rule tests. -->
-                                                <ItemsControl ItemsSource="{Binding PrimaryFields}" ItemTemplate="{StaticResource FaultField}" Margin="0,6,0,0" />
-                                                <!-- The rest of the matched row, behind All values. -->
-                                                <ItemsControl ItemsSource="{Binding SecondaryFields}" ItemTemplate="{StaticResource FaultField}" Margin="0,6,0,0">
-                                                    <ItemsControl.IsVisible>
-                                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                                            <Binding Path="HasSecondaryFields" />
-                                                            <Binding Path="$parent[views:AlertsView].((vm:MainViewModel)DataContext).ShowAllFaultFields" />
-                                                        </MultiBinding>
-                                                    </ItemsControl.IsVisible>
-                                                </ItemsControl>
-                                            </StackPanel>
-                                        </Border>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <StackPanel Spacing="2" IsVisible="{Binding HasAddedFaults}">
+                                <TextBlock Text="NEW SINCE THE LAST CHECK" Classes="section" Margin="0,4,0,2" />
+                                <ItemsControl ItemsSource="{Binding AddedFaults}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="alerting:AlertFault">
+                                            <TextBlock Text="{Binding Title}" Classes="subtle" TextWrapping="Wrap" Margin="0,2" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
 
-                            <TextBlock Text="NEW SINCE THE LAST CHECK" Classes="section" IsVisible="{Binding HasAddedFaults}" />
-                            <ItemsControl ItemsSource="{Binding AddedFaults}" IsVisible="{Binding HasAddedFaults}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="alerting:AlertFault">
-                                        <TextBlock Text="{Binding Title}" Classes="subtle" TextWrapping="Wrap" Margin="0,2" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <StackPanel Spacing="2" IsVisible="{Binding HasResolvedFaults}">
+                                <TextBlock Text="CLEARED SINCE THE LAST CHECK" Classes="section" Margin="0,4,0,2" />
+                                <ItemsControl ItemsSource="{Binding ResolvedFaults}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="alerting:AlertFault">
+                                            <TextBlock Text="{Binding Title}" Classes="subtle" TextWrapping="Wrap" Margin="0,2" />
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
 
-                            <TextBlock Text="CLEARED SINCE THE LAST CHECK" Classes="section" IsVisible="{Binding HasResolvedFaults}" />
-                            <ItemsControl ItemsSource="{Binding ResolvedFaults}" IsVisible="{Binding HasResolvedFaults}">
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="alerting:AlertFault">
-                                        <TextBlock Text="{Binding Title}" Classes="subtle" TextWrapping="Wrap" Margin="0,2" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <StackPanel Spacing="2" IsVisible="{Binding HasNote}">
+                                <TextBlock Text="NOTE" Classes="section" Margin="0,4,0,2" />
+                                <TextBlock Text="{Binding Note}" TextWrapping="Wrap" Classes="subtle" />
+                            </StackPanel>
 
-                            <TextBlock Text="NOTE" Classes="section" IsVisible="{Binding HasNote}" />
-                            <TextBlock Text="{Binding Note}" TextWrapping="Wrap" Classes="subtle" IsVisible="{Binding HasNote}" />
+                            <StackPanel Spacing="2" IsVisible="{Binding HasRuleNotes}">
+                                <TextBlock Text="RULE NOTES" Classes="section" Margin="0,4,0,2" />
+                                <TextBlock Text="{Binding RuleNotes}" TextWrapping="Wrap" Classes="subtle" />
+                            </StackPanel>
 
-                            <TextBlock Text="RULE NOTES" Classes="section" IsVisible="{Binding HasRuleNotes}" />
-                            <TextBlock Text="{Binding RuleNotes}" TextWrapping="Wrap" Classes="subtle" IsVisible="{Binding HasRuleNotes}" />
-
-                            <TextBlock Text="ALERT ID" Classes="section" />
-                            <TextBlock Text="{Binding Id}" Classes="subtle" />
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12" RowDefinitions="Auto,Auto" RowSpacing="4">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Raised" Classes="subtle" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding TimestampText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Alert ID" Classes="subtle" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Id}" FontFamily="{DynamicResource MonoFont}" FontSize="12" Classes="subtle" />
+                            </Grid>
                         </StackPanel>
                     </ScrollViewer>
 
-                    <!-- Actions, pinned to the foot of the pane. -->
-                    <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,14" IsVisible="{Binding HasSelection}">
-                        <StackPanel>
-                            <TextBox Text="{Binding AcknowledgeNote}" PlaceholderText="Note (optional)"
+                    <!-- Contextual actions, pinned to the foot of the pane: note field first,
+                         then contextual primary (Acknowledge for active, Return to active for
+                         already-acknowledged) (#671). -->
+                    <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,14" IsVisible="{Binding HasSelection}">
+                        <StackPanel Spacing="8">
+                            <TextBox Name="AcknowledgeNoteBox" Text="{Binding AcknowledgeNote}" PlaceholderText="Note (optional)"
                                      AutomationProperties.Name="Acknowledgement note"
-                                     ToolTip.Tip="Optional note recorded against the acknowledgement" Margin="0,0,0,8" />
-                            <UniformGrid Columns="2" Margin="0,0,0,8">
-                                <Button Content="{Binding AcknowledgeButtonLabel}" Command="{Binding AcknowledgeCommand}" Classes="primary" Margin="0,0,4,0"
-                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" views:PermissionGate.Requires="AcknowledgeAlerts" />
-                                <Button Content="{Binding UnacknowledgeButtonLabel}" Command="{Binding UnacknowledgeCommand}" Margin="4,0,0,0"
-                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" views:PermissionGate.Requires="AcknowledgeAlerts" />
-                            </UniformGrid>
-                            <StackPanel IsVisible="{Binding IsSingleSelection}">
+                                     ToolTip.Tip="Optional note recorded against the acknowledgement"
+                                     IsVisible="{Binding ShowAcknowledgeNoteInput}" />
+
+                            <Button Content="{Binding AcknowledgeButtonLabel, FallbackValue='Acknowledge'}" Command="{Binding AcknowledgeCommand}"
+                                    Classes="primary"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    IsVisible="{Binding ShowAcknowledgeAction}"
+                                    views:PermissionGate.Requires="AcknowledgeAlerts" />
+
+                            <Button Content="{Binding UnacknowledgeButtonLabel, FallbackValue='Return to active'}" Command="{Binding UnacknowledgeCommand}"
+                                    Classes.primary="{Binding IsUnacknowledgePrimary}"
+                                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    IsVisible="{Binding ShowUnacknowledgeAction}"
+                                    views:PermissionGate.Requires="AcknowledgeAlerts" />
+
+                            <StackPanel Spacing="8" IsVisible="{Binding IsSingleSelection}">
                                 <!-- Open device stays in the app (#158). -->
                                 <Button Content="Open device" Command="{Binding OpenDeviceCommand}" ToolTip.Tip="Open this device's details in DashyNMS"
                                         HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                                <Button Content="Open procedure" Command="{Binding OpenProcedureCommand}" Margin="0,8,0,0"
-                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="{Binding SelectedAlert.HasProcedure, FallbackValue=False}" />
+                                <Button Content="Open procedure" Command="{Binding OpenProcedureCommand}"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                        IsVisible="{Binding SelectedAlert.HasProcedure, FallbackValue=False}" />
                             </StackPanel>
                         </StackPanel>
                     </Border>
