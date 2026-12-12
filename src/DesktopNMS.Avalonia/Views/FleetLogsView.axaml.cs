@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using DesktopNMS.ViewModels;
 
@@ -17,6 +18,13 @@ public partial class FleetLogsView : UserControl
         AlertsGrid.DoubleTapped += OnRowDoubleTapped;
     }
 
+    /// <summary>Puts the caret in the log search box (Ctrl+F).</summary>
+    public void FocusSearch()
+    {
+        SearchBox.Focus();
+        SearchBox.SelectAll();
+    }
+
     /// <summary>Double-clicking an entry opens that device's log in Device Details.</summary>
     private void OnRowDoubleTapped(object? sender, TappedEventArgs e)
     {
@@ -25,6 +33,16 @@ public partial class FleetLogsView : UserControl
             && viewModel.OpenSelectedCommand.CanExecute(null))
         {
             viewModel.OpenSelectedCommand.Execute(null);
+        }
+    }
+
+    private void OnIntervalOptionClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Control { DataContext: GraylogIntervalOption option }
+            && DataContext is FleetLogsViewModel viewModel)
+        {
+            viewModel.SelectedAutoUpdateInterval = option;
+            IntervalButton.Flyout?.Hide();
         }
     }
 }

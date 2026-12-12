@@ -10,6 +10,15 @@ public partial class LogsView : UserControl
         InitializeComponent();
     }
 
-    /// <summary>Puts the caret in Graylog's search box (Ctrl+F).</summary>
-    public void FocusSearch() => GraylogView.FocusSearch();
+    /// <summary>Puts the caret in the active log view's search box (Ctrl+F).</summary>
+    public void FocusSearch()
+    {
+        if (DataContext is ViewModels.LogsViewModel { IsFleetLogSelected: true })
+        {
+            FleetView.FocusSearch();
+            return;
+        }
+
+        GraylogView.FocusSearch();
+    }
 }

@@ -7,9 +7,9 @@ Use logs to compare what happened before and after a fault. Start with a device 
 ## Find events around an incident
 
 1. Open **Logs** and choose **Event log** or **Alert log** from its sidebar menu.
-2. Set the available filters and search for the device, message, rule or detail.
-3. Turn on **Auto-update** and choose an interval if you want the log to refresh while keeping your filters and selection.
-4. Load more entries if the period you need is not visible. The network log views support up to 1,000 entries.
+2. Set the available filters and search for the device, message, rule or detail; active filters appear as removable chips with a count and **Clear all**.
+3. Switch between **Live** and **Paused** (and choose an interval beside it) when you want the log to refresh automatically while keeping your filters and selection.
+4. Choose **Load older** in the footer bar if the period you need is not visible. The network log views support up to 1,000 entries.
 5. Double-click an entry to open that device's log in Device Details and compare its status and graphs.
 
 For one device, open its **Event log** or **Alerts** section in Device Details. These keep the investigation focused on that device.
