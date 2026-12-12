@@ -35,11 +35,9 @@ jobs:
         with:
           persist-credentials: false
 
-      # The .NET 9 runtime as well, which the app targets.
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-          dotnet-version: 9.0.x
 
       - name: Build
         run: dotnet build DashyNMS.Desktop.slnx -c Debug
@@ -64,7 +62,7 @@ jobs:
       - name: Compile the macOS notification bridge and login-item helper
         if: runner.os == 'macOS'
         run: |
-          swiftc -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macos13" -emit-library scripts/macos/Notifications.swift -o "$RUNNER_TEMP/libdashynms-notifications.dylib"
+          swiftc -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macos15" -emit-library scripts/macos/Notifications.swift -o "$RUNNER_TEMP/libdashynms-notifications.dylib"
           swiftc scripts/macos/LoginItem.swift -o "$RUNNER_TEMP/dashynms-login"
 
   scripts:
@@ -100,7 +98,6 @@ jobs:
       - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:
           global-json-file: global.json
-          dotnet-version: 9.0.x
       - name: Install Linux browser dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y xvfb libgtk-3-0 libwebkit2gtk-4.1-0 libsoup-3.0-0
@@ -123,7 +120,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Compile the shipping updater
-        run: swiftc -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macos13" scripts/macos/Update.swift -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker scripts/macos/UpdateInfo.plist -o "$RUNNER_TEMP/dashynms-update"
+        run: swiftc -swift-version 5 -parse-as-library -target "$(uname -m)-apple-macos15" scripts/macos/Update.swift -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker scripts/macos/UpdateInfo.plist -o "$RUNNER_TEMP/dashynms-update"
       - name: Test native replacement and recovery
         run: |
           swiftc -swift-version 5 -D UPDATE_TESTS -parse-as-library scripts/macos/Update.swift scripts/macos/UpdateTests.swift -Xlinker -sectcreate -Xlinker __TEXT -Xlinker __info_plist -Xlinker scripts/macos/UpdateInfo.plist -o "$RUNNER_TEMP/update-tests"
