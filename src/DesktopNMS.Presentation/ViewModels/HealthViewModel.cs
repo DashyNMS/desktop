@@ -44,6 +44,7 @@ public sealed class HealthViewModel : ObservableObject, IDisposable
     private DateTimeOffset? _lastUpdated;
     private bool _hasLoadedOnce;
     private HealthCategory _selectedCategory = HealthCategory.Dbm;
+    private int _switchGeneration;
     private readonly AutoRefreshTimer _autoRefresh;
 
     public HealthViewModel(
@@ -51,14 +52,14 @@ public sealed class HealthViewModel : ObservableObject, IDisposable
         ISessionService session,
         ISettingsStore settings,
         IDeviceCache devices,
-        IWindowService windows, IAppMetrics? metrics = null)
+        IWindowService windows, IAppMetrics? metrics = null, IUiDispatcher? dispatcher = null)
     {
         _screenLoad = new ScreenLoadTiming(metrics, MetricArea.Health);
         _sensorMonitor = sensorMonitor;
         _session = session;
         _settings = settings;
         _devices = devices;
-        _dispatcher = UiThread.Dispatcher;
+        _dispatcher = dispatcher ?? UiThread.Dispatcher;
 
         // Thresholds delegate to SensorCategoryRegistry rather than the raw
         // *ThresholdSettings, so a sensor's own LibreNMS-configured limit
@@ -129,15 +130,38 @@ public sealed class HealthViewModel : ObservableObject, IDisposable
         get => _selectedCategory;
         set
         {
-            if (SetProperty(ref _selectedCategory, value))
+            if (_selectedCategory == value)
             {
-                OnPropertyChanged(nameof(IsDbmCategorySelected));
-                OnPropertyChanged(nameof(IsSignalCategorySelected));
-                OnPropertyChanged(nameof(IsTemperatureCategorySelected));
-                OnPropertyChanged(nameof(IsFanSpeedCategorySelected));
-                OnPropertyChanged(nameof(IsStateCategorySelected));
-                OnPropertyChanged(nameof(VisibleCount));
+                return;
             }
+
+            var previous = CurrentCategory;
+            _selectedCategory = value;
+            var next = CurrentCategory;
+            var generation = ++_switchGeneration;
+
+            // Clear the outgoing table immediately and paint the table skeleton
+            // for one frame before binding the incoming rows (#672), so switching
+            // tabs never leaves stale rows on screen while the new tab is highlighted.
+            previous.EndSwitch();
+            next.BeginSwitch();
+
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(CurrentCategory));
+            OnPropertyChanged(nameof(IsDbmCategorySelected));
+            OnPropertyChanged(nameof(IsSignalCategorySelected));
+            OnPropertyChanged(nameof(IsTemperatureCategorySelected));
+            OnPropertyChanged(nameof(IsFanSpeedCategorySelected));
+            OnPropertyChanged(nameof(IsStateCategorySelected));
+            OnPropertyChanged(nameof(VisibleCount));
+
+            _dispatcher.Post(() =>
+            {
+                if (_switchGeneration == generation)
+                {
+                    next.EndSwitch();
+                }
+            }, UiPriority.Background);
         }
     }
 
@@ -152,7 +176,8 @@ public sealed class HealthViewModel : ObservableObject, IDisposable
 
     public bool IsFanSpeedCategorySelected => SelectedCategory == HealthCategory.FanSpeed;
 
-    private SensorCategoryViewModel CurrentCategory => SelectedCategory switch
+    /// <summary>The active category view model bound by <see cref="HealthView"/>.</summary>
+    public SensorCategoryViewModel CurrentCategory => SelectedCategory switch
     {
         HealthCategory.Signal => Signal,
         HealthCategory.Temperature => Temperature,

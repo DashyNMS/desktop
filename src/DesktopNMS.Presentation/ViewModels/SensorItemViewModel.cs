@@ -17,14 +17,19 @@ public sealed class SensorItemViewModel : ObservableObject
     private string _deviceName;
     private LibreNmsConnection? _connection;
     private AlertSeverity _severity;
+    private AppSettings? _settings;
+    private string _healthyRangeText = "–";
+    private string? _healthyRangeTooltip;
 
-    public SensorItemViewModel(Sensor sensor, string deviceName, LibreNmsConnection? connection, IThresholdEvaluator thresholds, string unitSuffix)
+    public SensorItemViewModel(Sensor sensor, string deviceName, LibreNmsConnection? connection, IThresholdEvaluator thresholds, string unitSuffix, AppSettings? settings = null)
     {
         _sensor = sensor;
         _deviceName = deviceName;
         _connection = connection;
         _unitSuffix = unitSuffix;
+        _settings = settings;
         _severity = sensor.StateDefinition?.Severity ?? thresholds.Evaluate(sensor.Current);
+        RecomputeHealthyRange();
     }
 
     /// <summary>The underlying reading, for code (e.g. pinning) that needs the raw sensor fields.</summary>
@@ -65,7 +70,21 @@ public sealed class SensorItemViewModel : ObservableObject
 
     public double? Value => _sensor.HasReading ? _sensor.Current : null;
 
-    public string ValueText => _sensor.StateDefinition?.Label ?? RawValueText;
+    /// <summary>
+    /// True when this row has no usable reading: either the sensor reported no
+    /// value, or a known numeric category (dBm, signal, temperature, fan speed)
+    /// classified a sentinel reading (such as -40 dBm on an unplugged optic) as
+    /// No data (#672). Unclassified device-detail classes without limits keep
+    /// their raw readings.
+    /// </summary>
+    public bool IsNoDataReading =>
+        !_sensor.HasReading
+        || (_severity == AlertSeverity.Unknown && SensorCategoryRegistry.Resolve(_sensor.SensorClass) is not null);
+
+    public string ValueText => _sensor.StateDefinition?.Label ?? (IsNoDataReading ? "–" : RawValueText);
+
+    /// <summary>Screen-reader name for the Value cell so "–" is announced as "No data" rather than "en dash".</summary>
+    public string ValueAccessibleName => IsNoDataReading ? "No data" : ValueText;
 
     public string RawValueText => Value is { } value
         ? value.ToString("0.###", CultureInfo.InvariantCulture)
@@ -73,6 +92,30 @@ public sealed class SensorItemViewModel : ObservableObject
         : "–";
 
     public AlertSeverity Severity => _severity;
+
+    /// <summary>Alerting-first sort rank: Critical (0), Warning (1), OK (2), No data / Unknown (3).</summary>
+    public int SeverityRank => _severity switch
+    {
+        AlertSeverity.Critical => 0,
+        AlertSeverity.Warning => 1,
+        AlertSeverity.Ok => 2,
+        _ => 3,
+    };
+
+    public bool IsCritical => _severity == AlertSeverity.Critical;
+
+    public bool IsWarning => _severity == AlertSeverity.Warning;
+
+    public bool IsOk => _severity == AlertSeverity.Ok;
+
+    /// <summary>Formatted healthy (OK) band for this sensor from its effective limits and app thresholds (#672).</summary>
+    public string HealthyRangeText => IsNoDataReading ? "–" : _healthyRangeText;
+
+    /// <summary>Screen-reader name for the Healthy range cell so "–" is announced clearly.</summary>
+    public string HealthyRangeAccessibleName => HealthyRangeText == "–" ? "No healthy range" : HealthyRangeText;
+
+    /// <summary>Full warning and critical threshold details shown on hover.</summary>
+    public string? HealthyRangeTooltip => _healthyRangeTooltip;
 
     /// <summary>
     /// Where the reading sits between its low and high limits, 0-1, for a bar;
@@ -99,7 +142,9 @@ public sealed class SensorItemViewModel : ObservableObject
 
     public string ValueTooltip => _sensor.StateDefinition is { } state
         ? $"Raw value: {RawValueText}" + (state.DefinitionId is null ? " · " + ResolutionExplanation(state.Outcome) : $" · {state.DefinitionId} · catalogue {state.CatalogueVersion}")
-        : "Raw value: " + RawValueText;
+        : _sensor.HasReading && IsNoDataReading
+            ? $"Raw value: {RawValueText} (treated as no data)"
+            : "Raw value: " + RawValueText;
 
     private static string ResolutionExplanation(SensorDefinitionOutcome outcome) => outcome switch
     {
@@ -143,20 +188,30 @@ public sealed class SensorItemViewModel : ObservableObject
         || SensorId.ToString(CultureInfo.InvariantCulture).Contains(term, StringComparison.Ordinal);
 
     /// <summary>Replaces the underlying reading in place so the selection survives a refresh.</summary>
-    public void Update(Sensor sensor, string deviceName, LibreNmsConnection? connection, IThresholdEvaluator thresholds)
+    public void Update(Sensor sensor, string deviceName, LibreNmsConnection? connection, IThresholdEvaluator thresholds, AppSettings? settings = null)
     {
         _sensor = sensor;
         _deviceName = deviceName;
         _connection = connection;
-        ApplyThresholds(thresholds);
+        if (settings is not null)
+        {
+            _settings = settings;
+        }
+
+        ApplyThresholds(thresholds, _settings);
 
         OnPropertyChanged(nameof(DeviceName));
         OnPropertyChanged(nameof(Description));
         OnPropertyChanged(nameof(Value));
+        OnPropertyChanged(nameof(IsNoDataReading));
         OnPropertyChanged(nameof(ValueText));
+        OnPropertyChanged(nameof(ValueAccessibleName));
         OnPropertyChanged(nameof(RawValueText));
         OnPropertyChanged(nameof(ValueTooltip));
         OnPropertyChanged(nameof(SeverityText));
+        OnPropertyChanged(nameof(HealthyRangeText));
+        OnPropertyChanged(nameof(HealthyRangeAccessibleName));
+        OnPropertyChanged(nameof(HealthyRangeTooltip));
         OnPropertyChanged(nameof(LimitFraction));
         OnPropertyChanged(nameof(HasLimitFraction));
         OnPropertyChanged(nameof(LimitPercent));
@@ -165,18 +220,151 @@ public sealed class SensorItemViewModel : ObservableObject
         OnPropertyChanged(nameof(DeviceUrl));
     }
 
-    /// <summary>Re-evaluates severity only, e.g. after the thresholds changed in Settings.</summary>
-    public void ApplyThresholds(IThresholdEvaluator thresholds)
+    /// <summary>Re-evaluates severity and healthy range, e.g. after the thresholds changed in Settings.</summary>
+    public void ApplyThresholds(IThresholdEvaluator thresholds, AppSettings? settings = null)
     {
-        var severity = _sensor.StateDefinition?.Severity ?? thresholds.Evaluate(_sensor.Current);
-        if (severity == _severity)
+        if (settings is not null)
         {
+            _settings = settings;
+        }
+
+        var severity = _sensor.StateDefinition?.Severity ?? thresholds.Evaluate(_sensor.Current);
+        var severityChanged = severity != _severity;
+        _severity = severity;
+
+        var previousRange = _healthyRangeText;
+        var previousTooltip = _healthyRangeTooltip;
+        RecomputeHealthyRange();
+
+        if (severityChanged)
+        {
+            OnPropertyChanged(nameof(Severity));
+            OnPropertyChanged(nameof(SeverityRank));
+            OnPropertyChanged(nameof(IsCritical));
+            OnPropertyChanged(nameof(IsWarning));
+            OnPropertyChanged(nameof(IsOk));
+            OnPropertyChanged(nameof(SeverityText));
+            OnPropertyChanged(nameof(IsNoDataReading));
+            OnPropertyChanged(nameof(ValueText));
+            OnPropertyChanged(nameof(ValueAccessibleName));
+            OnPropertyChanged(nameof(ValueTooltip));
+            OnPropertyChanged(nameof(HealthyRangeText));
+            OnPropertyChanged(nameof(HealthyRangeAccessibleName));
+        }
+        else if (previousRange != _healthyRangeText)
+        {
+            OnPropertyChanged(nameof(HealthyRangeText));
+            OnPropertyChanged(nameof(HealthyRangeAccessibleName));
+        }
+
+        if (previousTooltip != _healthyRangeTooltip)
+        {
+            OnPropertyChanged(nameof(HealthyRangeTooltip));
+        }
+    }
+
+    private void RecomputeHealthyRange()
+    {
+        if (_sensor.HasClass("state"))
+        {
+            _healthyRangeText = "–";
+            _healthyRangeTooltip = null;
             return;
         }
 
-        _severity = severity;
-        OnPropertyChanged(nameof(Severity));
-        OnPropertyChanged(nameof(SeverityText));
+        var effectiveUnit = string.IsNullOrWhiteSpace(_unitSuffix) && !string.IsNullOrWhiteSpace(_sensor.Unit)
+            ? " " + _sensor.Unit.Trim()
+            : _unitSuffix;
+
+        var appBounds = ResolveAppBounds(_sensor.SensorClass, _settings);
+        var overrideWithApp = _settings?.OverrideSensorLimitsWithAppThresholds ?? false;
+
+        static double? Merge(double? sensorBound, double? appBound, bool useAppOnly) =>
+            !useAppOnly && sensorBound is { } v && double.IsFinite(v) ? v : appBound;
+
+        var lowCritical = Merge(_sensor.LimitLow, appBounds?.LowCritical, overrideWithApp);
+        var lowWarning = Merge(_sensor.LimitLowWarn, appBounds?.LowWarning, overrideWithApp);
+        var highWarning = Merge(_sensor.LimitHighWarn, appBounds?.HighWarning, overrideWithApp);
+        var highCritical = Merge(_sensor.LimitHigh, appBounds?.HighCritical, overrideWithApp);
+
+        // Intersect warning and critical non-alerting bounds so a stricter
+        // critical limit (e.g. sensor LimitHigh = 50 with app HighWarning = 60)
+        // remains authoritative rather than advertising a critical value as healthy.
+        var healthyLow = (lowWarning, lowCritical) switch
+        {
+            ({ } w, { } c) => Math.Max(w, c),
+            ({ } w, null) => w,
+            (null, { } c) => c,
+            _ => (double?)null,
+        };
+        var healthyHigh = (highWarning, highCritical) switch
+        {
+            ({ } w, { } c) => Math.Min(w, c),
+            ({ } w, null) => w,
+            (null, { } c) => c,
+            _ => (double?)null,
+        };
+
+        var hasEmptyBand = healthyLow is { } loBound && healthyHigh is { } hiBound && loBound >= hiBound;
+
+        static string FormatNum(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
+
+        _healthyRangeText = hasEmptyBand
+            ? "–"
+            : (healthyLow, healthyHigh) switch
+            {
+                ({ } lo, { } hi) => $"{FormatNum(lo)} to {FormatNum(hi)}{effectiveUnit}",
+                ({ } lo, null) => $"> {FormatNum(lo)}{effectiveUnit}",
+                (null, { } hi) => $"< {FormatNum(hi)}{effectiveUnit}",
+                _ => "–",
+            };
+
+        if (healthyLow is null && healthyHigh is null)
+        {
+            _healthyRangeTooltip = null;
+            return;
+        }
+
+        var parts = new System.Collections.Generic.List<string>(4)
+        {
+            hasEmptyBand ? "Healthy: none (overlapping limits)" : $"Healthy: {_healthyRangeText}",
+        };
+
+        var warnParts = new System.Collections.Generic.List<string>(2);
+        if (lowWarning is { } lw) warnParts.Add($"≤ {FormatNum(lw)}{effectiveUnit}");
+        if (highWarning is { } hw) warnParts.Add($"≥ {FormatNum(hw)}{effectiveUnit}");
+        if (warnParts.Count > 0) parts.Add("Warning: " + string.Join(" or ", warnParts));
+
+        var critParts = new System.Collections.Generic.List<string>(2);
+        if (lowCritical is { } lc) critParts.Add($"≤ {FormatNum(lc)}{effectiveUnit}");
+        if (highCritical is { } hc) critParts.Add($"≥ {FormatNum(hc)}{effectiveUnit}");
+        if (critParts.Count > 0) parts.Add("Critical: " + string.Join(" or ", critParts));
+
+        var hasSensorLimit = !overrideWithApp && (
+            (_sensor.LimitLow is { } sl && double.IsFinite(sl))
+            || (_sensor.LimitLowWarn is { } slw && double.IsFinite(slw))
+            || (_sensor.LimitHighWarn is { } shw && double.IsFinite(shw))
+            || (_sensor.LimitHigh is { } sh && double.IsFinite(sh)));
+
+        parts.Add(hasSensorLimit ? "Source: sensor limits with app fallback" : "Source: app thresholds");
+        _healthyRangeTooltip = string.Join(" · ", parts);
+    }
+
+    private static ThresholdBounds? ResolveAppBounds(string? sensorClass, AppSettings? settings)
+    {
+        if (settings is null || string.IsNullOrWhiteSpace(sensorClass))
+        {
+            return null;
+        }
+
+        return sensorClass.ToLowerInvariant() switch
+        {
+            "dbm" => settings.DbmThresholds.ToBounds(),
+            "signal" => settings.SignalThresholds.ToBounds(),
+            "temperature" => settings.TemperatureThresholds.ToBounds(),
+            "fanspeed" => settings.FanSpeedThresholds.ToBounds(),
+            _ => null,
+        };
     }
 }
 
