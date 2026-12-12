@@ -241,6 +241,7 @@
     <SolidColorBrush x:Key="AccentSubtleBrush" Color="#FF3B82F6" Opacity="0.16" />
     <SolidColorBrush x:Key="AccentFillBrush" Color="#FF2563EB" />
     <SolidColorBrush x:Key="AccentFillHoverBrush" Color="#FF1D4ED8" />
+    <SolidColorBrush x:Key="AccentFillPressedBrush" Color="#FF1E40AF" />
     <SolidColorBrush x:Key="AccentForegroundBrush" Color="White" />
 
     <!-- Shared layout and dialog sizing tokens (#666). -->

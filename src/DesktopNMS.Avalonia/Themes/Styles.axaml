@@ -87,6 +87,12 @@
         <Setter Property="BorderBrush" Value="{DynamicResource AccentFillHoverBrush}" />
         <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
     </Style>
+    <Style Selector="Button.primary:pressed /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource AccentFillPressedBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentFillPressedBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
+        <Setter Property="Opacity" Value="1" />
+    </Style>
 
     <!-- Deleting and the like: red, so it isn't mistaken for the safe choice. -->
     <Style Selector="Button.destructive">

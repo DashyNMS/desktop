@@ -90,7 +90,9 @@
             <!-- The export sits at the end of the row, as on Alerts history, so it
                  stays in view beside the search at any window width (#557). -->
             <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
-                <TextBox Classes="search" PlaceholderText="Search the event log" Text="{Binding EventLogSearchText, Delay=200}" ToolTip.Tip="Search by message, type or user"
+                <TextBox Classes="search" PlaceholderText="Search the event log" Text="{Binding EventLogSearchText, Delay=200}"
+                         AutomationProperties.Name="Search device event log"
+                         ToolTip.Tip="Search by message, type or user"
                          HorizontalAlignment="Left" Width="320" VerticalAlignment="Center" />
                 <views:CsvExportButton Grid.Column="1" Export="{Binding EventLogCsv}" Margin="8,0,0,0" VerticalAlignment="Center"
                                        ScopeHint="Export loaded events matching the search; load more to include older events" />

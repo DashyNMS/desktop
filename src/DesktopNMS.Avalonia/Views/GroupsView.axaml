@@ -74,8 +74,8 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                     <DataGridTextColumn Header="Description" Width="*" Binding="{ReflectionBinding Description}" SortMemberPath="Description" />
-                    <DataGridTextColumn Header="Type" Width="90" Binding="{ReflectionBinding TypeText}" SortMemberPath="TypeText" />
-                    <DataGridTemplateColumn Header="Devices" Width="100" SortMemberPath="MemberCount">
+                    <DataGridTextColumn Header="Type" Width="90" MinWidth="90" Binding="{ReflectionBinding TypeText}" SortMemberPath="TypeText" />
+                    <DataGridTemplateColumn Header="Devices" Width="100" MinWidth="100" SortMemberPath="MemberCount">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:GroupListItemViewModel">
                                 <TextBlock Text="{Binding MemberCountText}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" />

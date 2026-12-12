@@ -53,21 +53,21 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Latitude" Width="110" SortMemberPath="Location.Latitude">
+                    <DataGridTemplateColumn Header="Latitude" Width="110" MinWidth="110" SortMemberPath="Location.Latitude">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
                                 <TextBlock Text="{Binding LatitudeText}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Longitude" Width="115" SortMemberPath="Location.Longitude">
+                    <DataGridTemplateColumn Header="Longitude" Width="115" MinWidth="115" SortMemberPath="Location.Longitude">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
                                 <TextBlock Text="{Binding LongitudeText}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Fixed" Width="88" SortMemberPath="FixedCoordinatesText">
+                    <DataGridTemplateColumn Header="Fixed" Width="88" MinWidth="88" SortMemberPath="FixedCoordinatesText">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
                                 <TextBlock Text="{Binding FixedCoordinatesText}" Margin="10,0" VerticalAlignment="Center"
@@ -75,7 +75,7 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Devices" Width="100" SortMemberPath="MemberCount">
+                    <DataGridTemplateColumn Header="Devices" Width="100" MinWidth="100" SortMemberPath="MemberCount">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
                                 <TextBlock Text="{Binding MemberCountText}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" />

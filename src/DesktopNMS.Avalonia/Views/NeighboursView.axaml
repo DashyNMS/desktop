@@ -134,7 +134,7 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
-                    <DataGridTextColumn Header="IP address" Width="136" Binding="{ReflectionBinding IpText}" SortMemberPath="IpText" />
+                    <DataGridTextColumn Header="IP address" Width="136" MinWidth="136" Binding="{ReflectionBinding IpText}" SortMemberPath="IpText" />
 
                     <DataGridTemplateColumn Header="Switch" Width="*" MinWidth="140" SortMemberPath="SwitchName">
                         <DataGridTemplateColumn.CellTemplate>
@@ -149,9 +149,9 @@
 
                     <DataGridTextColumn Header="Port" Width="100" Binding="{ReflectionBinding PortText}" SortMemberPath="PortText" />
                     <DataGridTextColumn Header="Port description" Width="140" Binding="{ReflectionBinding PortDescriptionText}" SortMemberPath="PortDescriptionText" IsVisible="False" />
-                    <DataGridTextColumn Header="In" Width="106" Binding="{ReflectionBinding InText}" SortMemberPath="InBps" />
-                    <DataGridTextColumn Header="Out" Width="106" Binding="{ReflectionBinding OutText}" SortMemberPath="OutBps" />
-                    <DataGridTemplateColumn Header="Errors" Width="92" SortMemberPath="ErrorsPerSecond">
+                    <DataGridTextColumn Header="In" Width="106" MinWidth="106" Binding="{ReflectionBinding InText}" SortMemberPath="InBps" />
+                    <DataGridTextColumn Header="Out" Width="106" MinWidth="106" Binding="{ReflectionBinding OutText}" SortMemberPath="OutBps" />
+                    <DataGridTemplateColumn Header="Errors" Width="92" MinWidth="92" SortMemberPath="ErrorsPerSecond">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:NeighbourItemViewModel">
                                 <TextBlock Text="{Binding ErrorsText}" ToolTip.Tip="{Binding ErrorsToolTip}" VerticalAlignment="Center" Margin="10,0" />

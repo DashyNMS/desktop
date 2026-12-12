@@ -61,11 +61,13 @@ public sealed class AccessibilityAndContrastTests
 
         var fill = Assert.IsType<SolidColorBrush>(app.Resources["AccentFillBrush"]).Color;
         var hover = Assert.IsType<SolidColorBrush>(app.Resources["AccentFillHoverBrush"]).Color;
+        var pressed = Assert.IsType<SolidColorBrush>(app.Resources["AccentFillPressedBrush"]).Color;
         var fg = Assert.IsType<SolidColorBrush>(app.Resources["AccentForegroundBrush"]).Color;
 
         Assert.Equal(Colors.White, fg);
         Assert.True(ThemeSetup.ContrastRatio(fg, fill) >= ThemeSetup.MinimumTextContrast);
         Assert.True(ThemeSetup.ContrastRatio(fg, hover) >= ThemeSetup.MinimumTextContrast);
+        Assert.True(ThemeSetup.ContrastRatio(fg, pressed) >= ThemeSetup.MinimumTextContrast);
 
         // Restore default accent so subsequent headless tests see the standard palette.
         ThemeSetup.ApplyAccent(app, "#3B82F6");
@@ -126,14 +128,33 @@ public sealed class AccessibilityAndContrastTests
     [InlineData("#FFFACC15", true)]
     [InlineData("#FF1E3A8A", false)]
     [InlineData("#FF1E3A8A", true)]
-    public void Custom_accent_link_always_meets_wcag_aa_on_raised_surfaces(string hex, bool isLight)
+    [InlineData("#FFD2001E", false)]
+    [InlineData("#FFD2001E", true)]
+    [InlineData("#FF808080", false)]
+    [InlineData("#FF808080", true)]
+    public void Custom_accent_link_always_meets_wcag_aa_on_raised_and_tinted_surfaces(string hex, bool isLight)
     {
-        var link = ThemeSetup.EnsureLinkContrast(Color.Parse(hex), isLight);
-        var raisedSurface = isLight ? Color.Parse("#FFE3E7ED") : Color.Parse("#FF262E3C");
-        var ratio = ThemeSetup.ContrastRatio(link, raisedSurface);
+        var accent = Color.Parse(hex);
+        var link = ThemeSetup.EnsureLinkContrast(accent, isLight);
+        var bases = isLight
+            ? new[] { Color.Parse("#FFFFFFFF"), Color.Parse("#FFEEF1F5"), Color.Parse("#FFE3E7ED") }
+            : new[] { Color.Parse("#FF171B23"), Color.Parse("#FF1E2430"), Color.Parse("#FF262E3C") };
 
-        Assert.True(ratio >= ThemeSetup.MinimumTextContrast,
-            $"Expected {(isLight ? "light" : "dark")} link {link} (from {hex}) on {raisedSurface} to be >= 4.5:1, got {ratio:F2}:1.");
+        foreach (var surface in bases)
+        {
+            var tinted = Color.FromArgb(
+                255,
+                (byte)Math.Round(surface.R + ((accent.R - surface.R) * 0.16)),
+                (byte)Math.Round(surface.G + ((accent.G - surface.G) * 0.16)),
+                (byte)Math.Round(surface.B + ((accent.B - surface.B) * 0.16)));
+
+            foreach (var bg in new[] { surface, tinted })
+            {
+                var ratio = ThemeSetup.ContrastRatio(link, bg);
+                Assert.True(ratio >= ThemeSetup.MinimumTextContrast,
+                    $"Expected {(isLight ? "light" : "dark")} link {link} (from {hex}) on {bg} to be >= 4.5:1, got {ratio:F2}:1.");
+            }
+        }
     }
 
     [AvaloniaTheory]

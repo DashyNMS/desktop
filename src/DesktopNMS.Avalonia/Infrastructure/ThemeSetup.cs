@@ -26,10 +26,16 @@ public static class ThemeSetup
     private static readonly Color DefaultAccent = Color.Parse("#FF3B82F6");
     private static readonly Color DefaultAccentFill = Color.Parse("#FF2563EB");
     private static readonly Color DefaultAccentFillHover = Color.Parse("#FF1D4ED8");
+    private static readonly Color DefaultAccentFillPressed = Color.Parse("#FF1E40AF");
     private static readonly Color DefaultDarkLink = Color.Parse("#FF6CA8FF");
     private static readonly Color DefaultLightLink = Color.Parse("#FF1D4ED8");
+    private static readonly Color DarkSurface = Color.Parse("#FF171B23");
+    private static readonly Color DarkSurfaceAlt = Color.Parse("#FF1E2430");
     private static readonly Color DarkRaisedSurface = Color.Parse("#FF262E3C");
+    private static readonly Color LightSurface = Color.Parse("#FFFFFFFF");
+    private static readonly Color LightSurfaceAlt = Color.Parse("#FFEEF1F5");
     private static readonly Color LightRaisedSurface = Color.Parse("#FFE3E7ED");
+    private const double SubtleTintOpacity = 0.16;
     private static Color? _lastAccent;
     private static Application? _themeWatchedApp;
 
@@ -47,15 +53,16 @@ public static class ThemeSetup
         _lastAccent = color;
         EnsureThemeWatcher(app);
 
+        var isDefault = Color.FromArgb(255, color.R, color.G, color.B) == DefaultAccent;
         var fill = EnsureFillContrast(color);
-        var hoverFill = Color.FromArgb(255, color.R, color.G, color.B) == DefaultAccent
-            ? DefaultAccentFillHover
-            : Mix(fill, Colors.Black, 0.14);
+        var hoverFill = isDefault ? DefaultAccentFillHover : Mix(fill, Colors.Black, 0.14);
+        var pressedFill = isDefault ? DefaultAccentFillPressed : Mix(hoverFill, Colors.Black, 0.12);
 
         app.Resources["AccentBrush"] = new SolidColorBrush(color);
-        app.Resources["AccentSubtleBrush"] = new SolidColorBrush(color, 0.16);
+        app.Resources["AccentSubtleBrush"] = new SolidColorBrush(color, SubtleTintOpacity);
         app.Resources["AccentFillBrush"] = new SolidColorBrush(fill);
         app.Resources["AccentFillHoverBrush"] = new SolidColorBrush(hoverFill);
+        app.Resources["AccentFillPressedBrush"] = new SolidColorBrush(pressedFill);
         app.Resources["AccentForegroundBrush"] = new SolidColorBrush(Colors.White);
         ApplyLinkBrush(app, color);
 
@@ -94,24 +101,57 @@ public static class ThemeSetup
 
     /// <summary>
     /// Returns a link/accent-text colour derived from <paramref name="accent"/> that meets at least
-    /// <paramref name="minimumContrast"/> on every surface in the active theme, preserving the
-    /// curated tokens (#6CA8FF dark, #1D4ED8 light) for the default blue accent (#666).
+    /// <paramref name="minimumContrast"/> on every neutral and accent-tinted surface in the active
+    /// theme, preserving the curated tokens (#6CA8FF dark, #1D4ED8 light) for the default blue accent (#666).
     /// </summary>
     public static Color EnsureLinkContrast(Color accent, bool isLight, double minimumContrast = MinimumTextContrast)
     {
         var opaque = Color.FromArgb(255, accent.R, accent.G, accent.B);
+        var surfaces = isLight
+            ? new[]
+            {
+                LightSurface,
+                LightSurfaceAlt,
+                LightRaisedSurface,
+                Mix(LightSurface, opaque, SubtleTintOpacity),
+                Mix(LightSurfaceAlt, opaque, SubtleTintOpacity),
+                Mix(LightRaisedSurface, opaque, SubtleTintOpacity),
+            }
+            : new[]
+            {
+                DarkSurface,
+                DarkSurfaceAlt,
+                DarkRaisedSurface,
+                Mix(DarkSurface, opaque, SubtleTintOpacity),
+                Mix(DarkSurfaceAlt, opaque, SubtleTintOpacity),
+                Mix(DarkRaisedSurface, opaque, SubtleTintOpacity),
+            };
+
+        static double WorstContrast(Color foreground, Color[] backgrounds)
+        {
+            var worst = double.MaxValue;
+            foreach (var bg in backgrounds)
+            {
+                var ratio = ContrastRatio(foreground, bg);
+                if (ratio < worst)
+                {
+                    worst = ratio;
+                }
+            }
+
+            return worst;
+        }
+
         if (opaque == DefaultAccent)
         {
             var curated = isLight ? DefaultLightLink : DefaultDarkLink;
-            var referenceSurface = isLight ? LightRaisedSurface : DarkRaisedSurface;
-            if (minimumContrast <= ContrastRatio(curated, referenceSurface))
+            if (WorstContrast(curated, surfaces) >= minimumContrast)
             {
                 return curated;
             }
         }
 
-        var surface = isLight ? LightRaisedSurface : DarkRaisedSurface;
-        if (ContrastRatio(opaque, surface) >= minimumContrast)
+        if (WorstContrast(opaque, surfaces) >= minimumContrast)
         {
             return opaque;
         }
@@ -125,7 +165,7 @@ public static class ThemeSetup
         {
             var mid = (low + high) * 0.5;
             var candidate = Mix(opaque, towards, mid);
-            if (ContrastRatio(candidate, surface) >= target)
+            if (WorstContrast(candidate, surfaces) >= target)
             {
                 best = candidate;
                 high = mid;
