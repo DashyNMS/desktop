@@ -74,6 +74,7 @@ public sealed class NetworkMapCanvas : Control
     private bool _moved;
     private int _lastHiddenLabelCount;
     private bool _zoomNotificationPending;
+    private bool _isKeyboardFocused;
 
     static NetworkMapCanvas()
     {
@@ -89,6 +90,23 @@ public sealed class NetworkMapCanvas : Control
         {
             _labels.Clear();
             InvalidateVisual();
+        };
+        GotFocus += (_, e) =>
+        {
+            var keyboard = e.NavigationMethod is NavigationMethod.Tab or NavigationMethod.Directional;
+            if (_isKeyboardFocused != keyboard)
+            {
+                _isKeyboardFocused = keyboard;
+                InvalidateVisual();
+            }
+        };
+        LostFocus += (_, _) =>
+        {
+            if (_isKeyboardFocused)
+            {
+                _isKeyboardFocused = false;
+                InvalidateVisual();
+            }
         };
     }
 
@@ -110,6 +128,9 @@ public sealed class NetworkMapCanvas : Control
 
     /// <summary>How many eligible labels were hidden due to overlap on the most recent render pass.</summary>
     public int HiddenLabelCount => _lastHiddenLabelCount;
+
+    /// <summary>True only when the canvas received focus via keyboard navigation (Tab/arrows), not pointer clicks (#730).</summary>
+    internal bool IsKeyboardFocused => _isKeyboardFocused;
 
     /// <summary>Screen-space bounds of every label drawn on the most recent render pass, exposed for layout verification tests.</summary>
     internal IReadOnlyList<(MapNode Node, Rect Bounds)> LastRenderedLabels => _lastRenderedLabels;
@@ -319,7 +340,7 @@ public sealed class NetworkMapCanvas : Control
                     if (isSelected)
                     {
                         context.DrawRectangle(null, selectedRing, new Rect(centre.X - half - 4, centre.Y - half - 4, (half + 4) * 2, (half + 4) * 2), 3, 3);
-                        if (IsFocused)
+                        if (_isKeyboardFocused)
                         {
                             context.DrawRectangle(null, keyboardFocusRing, new Rect(centre.X - half - 8, centre.Y - half - 8, (half + 8) * 2, (half + 8) * 2), 4, 4);
                         }
@@ -348,7 +369,7 @@ public sealed class NetworkMapCanvas : Control
                     if (isSelected)
                     {
                         context.DrawEllipse(null, selectedRing, centre, radius + 4, radius + 4);
-                        if (IsFocused)
+                        if (_isKeyboardFocused)
                         {
                             context.DrawEllipse(null, keyboardFocusRing, centre, radius + 8, radius + 8);
                         }
@@ -523,7 +544,7 @@ public sealed class NetworkMapCanvas : Control
 
     private void DrawFocusFrame(DrawingContext context)
     {
-        if (!IsFocused)
+        if (!_isKeyboardFocused)
         {
             return;
         }
@@ -632,7 +653,13 @@ public sealed class NetworkMapCanvas : Control
             return;
         }
 
-        Focus();
+        if (_isKeyboardFocused)
+        {
+            _isKeyboardFocused = false;
+            InvalidateVisual();
+        }
+
+        Focus(NavigationMethod.Pointer);
         var point = e.GetPosition(this);
         var hit = HitTest(point);
 

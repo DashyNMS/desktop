@@ -267,6 +267,34 @@ public sealed class NetworkMapViewTests
     }
 
     [AvaloniaFact]
+    public void Canvas_focus_border_shows_only_for_keyboard_focus_not_pointer_clicks()
+    {
+        var other = new Button { Content = "Other" };
+        var canvas = new NetworkMapCanvas { Width = 600, Height = 400 };
+        var panel = new StackPanel { Children = { other, canvas } };
+        var window = HostWithTheme(panel, 600, 500);
+        window.Show();
+        try
+        {
+            canvas.Focus(NavigationMethod.Pointer);
+            Assert.True(canvas.IsFocused);
+            Assert.False(canvas.IsKeyboardFocused);
+
+            other.Focus(NavigationMethod.Pointer);
+            canvas.Focus(NavigationMethod.Tab);
+            Assert.True(canvas.IsFocused);
+            Assert.True(canvas.IsKeyboardFocused);
+
+            other.Focus(NavigationMethod.Pointer);
+            Assert.False(canvas.IsKeyboardFocused);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void NetworkMapView_interactive_controls_have_accessible_names_and_legend()
     {
         var view = new NetworkMapView();
