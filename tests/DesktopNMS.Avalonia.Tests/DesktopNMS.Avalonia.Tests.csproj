@@ -90,5 +90,12 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/WidgetPickerDrawer.axaml" Link="Views/WidgetPickerDrawer.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DashboardView.axaml.cs" Link="Views/DashboardView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DashboardView.axaml" Link="Views/DashboardView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/HeartbeatLogo.cs" Link="Views/HeartbeatLogo.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/LoadingOverlay.axaml.cs" Link="Views/LoadingOverlay.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/LoadingOverlay.axaml" Link="Views/LoadingOverlay.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/JiggleSimulation.cs" Link="Views/Maps/JiggleSimulation.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/NetworkMapCanvas.cs" Link="Views/Maps/NetworkMapCanvas.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/NetworkMapView.axaml.cs" Link="Views/Maps/NetworkMapView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/Maps/NetworkMapView.axaml" Link="Views/Maps/NetworkMapView.axaml" />
   </ItemGroup>
 </Project>
