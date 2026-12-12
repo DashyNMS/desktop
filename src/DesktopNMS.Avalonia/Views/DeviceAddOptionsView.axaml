@@ -5,7 +5,9 @@
              x:DataType="vm:DeviceAddOptionsViewModel">
 
     <!-- How a device is added, apart from its hostname - shared by Add device
-         and Bulk add devices (DeviceAddOptionsViewModel). -->
+         and Bulk add devices (DeviceAddOptionsViewModel). Essentials stay at
+         the top; optional transport, location, poller group and force-add
+         options sit behind Advanced (#667). -->
     <StackPanel>
         <TextBlock Text="SNMP" Classes="section" Margin="0,0,0,6" />
         <Border Classes="navTabTrack" HorizontalAlignment="Left">
@@ -15,7 +17,7 @@
             </StackPanel>
         </Border>
 
-        <!-- ==================== SNMP ==================== -->
+        <!-- ==================== SNMP essentials ==================== -->
         <StackPanel IsVisible="{Binding ShowSnmpFields}">
             <TextBlock Text="VERSION" Classes="section" Margin="0,14,0,6" />
             <Border Classes="navTabTrack" HorizontalAlignment="Left">
@@ -29,7 +31,8 @@
             <!-- v1 / v2c -->
             <StackPanel IsVisible="{Binding ShowCommunity}">
                 <TextBlock Text="COMMUNITY" Classes="section" Margin="0,14,0,6" />
-                <TextBox Text="{Binding Community}" />
+                <TextBox Text="{Binding Community}" PlaceholderText="Blank: try configured system credentials"
+                         AutomationProperties.Name="SNMP community" />
             </StackPanel>
 
             <!-- v3 -->
@@ -37,7 +40,8 @@
                 <Grid Margin="0,14,0,0" ColumnDefinitions="*,12,*">
                     <StackPanel>
                         <TextBlock Text="AUTH LEVEL" Classes="section" Margin="0,0,0,6" />
-                        <ComboBox HorizontalAlignment="Stretch" SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding AuthLevel}">
+                        <ComboBox HorizontalAlignment="Stretch" AutomationProperties.Name="SNMPv3 auth level"
+                                  SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding AuthLevel}">
                             <ComboBoxItem Content="noAuthNoPriv" />
                             <ComboBoxItem Content="authNoPriv" />
                             <ComboBoxItem Content="authPriv" />
@@ -45,7 +49,8 @@
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                         <TextBlock Text="AUTH ALGORITHM" Classes="section" Margin="0,0,0,6" />
-                        <ComboBox HorizontalAlignment="Stretch" SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding AuthAlgo}">
+                        <ComboBox HorizontalAlignment="Stretch" AutomationProperties.Name="SNMPv3 auth algorithm"
+                                  SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding AuthAlgo}">
                             <ComboBoxItem Content="MD5" />
                             <ComboBoxItem Content="SHA" />
                         </ComboBox>
@@ -53,73 +58,89 @@
                 </Grid>
 
                 <TextBlock Text="AUTH USERNAME" Classes="section" Margin="0,10,0,6" />
-                <TextBox Text="{Binding AuthName}" />
+                <TextBox Text="{Binding AuthName}" AutomationProperties.Name="SNMPv3 auth username" />
 
                 <TextBlock Text="AUTH PASSWORD" Classes="section" Margin="0,10,0,6" />
-                <TextBox Text="{Binding AuthPass}" PasswordChar="•" />
+                <TextBox Text="{Binding AuthPass}" PasswordChar="•" AutomationProperties.Name="SNMPv3 auth password" />
 
                 <Grid Margin="0,10,0,0" ColumnDefinitions="*,12,*">
                     <StackPanel>
                         <TextBlock Text="PRIVACY ALGORITHM" Classes="section" Margin="0,0,0,6" />
-                        <ComboBox HorizontalAlignment="Stretch" SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding CryptoAlgo}">
+                        <ComboBox HorizontalAlignment="Stretch" AutomationProperties.Name="SNMPv3 privacy algorithm"
+                                  SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding CryptoAlgo}">
                             <ComboBoxItem Content="AES" />
                             <ComboBoxItem Content="DES" />
                         </ComboBox>
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                         <TextBlock Text="PRIVACY PASSWORD" Classes="section" Margin="0,0,0,6" />
-                        <TextBox Text="{Binding CryptoPass}" PasswordChar="•" />
+                        <TextBox Text="{Binding CryptoPass}" PasswordChar="•" AutomationProperties.Name="SNMPv3 privacy password" />
                     </StackPanel>
                 </Grid>
             </StackPanel>
-
-            <Grid Margin="0,14,0,0" ColumnDefinitions="*,12,*">
-                <StackPanel>
-                    <TextBlock Text="PORT (OPTIONAL)" Classes="section" Margin="0,0,0,6" />
-                    <TextBox Text="{Binding Port}" />
-                </StackPanel>
-                <StackPanel Grid.Column="2">
-                    <TextBlock Text="TRANSPORT (OPTIONAL)" Classes="section" Margin="0,0,0,6" />
-                    <ComboBox HorizontalAlignment="Stretch" SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding Transport}">
-                        <ComboBoxItem Content="" />
-                        <ComboBoxItem Content="udp" />
-                        <ComboBoxItem Content="tcp" />
-                        <ComboBoxItem Content="udp6" />
-                        <ComboBoxItem Content="tcp6" />
-                    </ComboBox>
-                </StackPanel>
-            </Grid>
-
-            <CheckBox Content="Add as ICMP-only if SNMP checks fail" IsChecked="{Binding PingFallback}" Margin="0,14,0,0" />
         </StackPanel>
 
-        <!-- ==================== Ping only ==================== -->
+        <!-- ==================== Ping-only essentials ==================== -->
         <StackPanel IsVisible="{Binding ShowPingOnlyFields}">
-            <StackPanel IsVisible="{Binding ShowPerDevicePingOnlyFields}">
-                <TextBlock Text="SYSNAME" Classes="section" Margin="0,14,0,6" />
-                <TextBox Text="{Binding SysName}" />
-                <TextBlock Text="HARDWARE" Classes="section" Margin="0,10,0,6" />
-                <TextBox Text="{Binding Hardware}" />
-            </StackPanel>
-
             <TextBlock Text="OS" Classes="section" Margin="0,14,0,6" />
-            <AutoCompleteBox Text="{Binding Os}" ItemsSource="{Binding KnownOperatingSystems}" FilterMode="Contains" MinimumPrefixLength="0" />
+            <AutoCompleteBox Text="{Binding Os}" ItemsSource="{Binding KnownOperatingSystems}" FilterMode="Contains"
+                             MinimumPrefixLength="0" AutomationProperties.Name="Operating system" />
             <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0"
                        Text="Short name, e.g. &quot;ping&quot; (the default) - suggestions are drawn from the OSes already in your fleet, but any short name LibreNMS understands works here." />
             <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,6,0,0" IsVisible="{Binding IsBulk}"
                        Text="sysName and hardware describe a single device - set them per device with sysName and hardware columns in a CSV." />
         </StackPanel>
 
-        <TextBlock Text="LOCATION (OPTIONAL)" Classes="section" Margin="0,14,0,6" />
-        <AutoCompleteBox Text="{Binding Location}" ItemsSource="{Binding KnownLocations}" FilterMode="Contains" MinimumPrefixLength="0" />
-        <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0"
-                   Text="An existing location, or a new name to create one. Blank uses whatever the device reports." />
+        <!-- ==================== Advanced options ==================== -->
+        <Expander Name="AdvancedExpander" Header="Advanced" IsExpanded="False"
+                  HorizontalAlignment="Stretch" Margin="0,16,0,0" Padding="0,8,0,0">
+            <StackPanel>
+                <!-- SNMP advanced -->
+                <StackPanel IsVisible="{Binding ShowSnmpFields}">
+                    <Grid ColumnDefinitions="*,12,*">
+                        <StackPanel>
+                            <TextBlock Text="PORT (OPTIONAL)" Classes="section" Margin="0,0,0,6" />
+                            <TextBox Text="{Binding Port}" AutomationProperties.Name="SNMP port" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="TRANSPORT (OPTIONAL)" Classes="section" Margin="0,0,0,6" />
+                            <ComboBox HorizontalAlignment="Stretch" AutomationProperties.Name="SNMP transport"
+                                      SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding Transport}">
+                                <ComboBoxItem Content="" />
+                                <ComboBoxItem Content="udp" />
+                                <ComboBoxItem Content="tcp" />
+                                <ComboBoxItem Content="udp6" />
+                                <ComboBoxItem Content="tcp6" />
+                            </ComboBox>
+                        </StackPanel>
+                    </Grid>
 
-        <TextBlock Text="POLLER GROUP" Classes="section" Margin="0,14,0,6" />
-        <ComboBox HorizontalAlignment="Stretch" ItemsSource="{Binding PollerGroups}" SelectedItem="{Binding SelectedPollerGroup}" DisplayMemberBinding="{ReflectionBinding GroupName}" />
-        <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0"
-                   Text="For a distributed-poller setup. A device left on the wrong poller group never gets polled by whichever poller is actually watching for it." />
+                    <CheckBox Content="Add as ICMP-only if SNMP checks fail" IsChecked="{Binding PingFallback}" Margin="0,12,0,0" />
+                </StackPanel>
 
-        <CheckBox Content="Skip duplicate/reachability checks (force add)" IsChecked="{Binding ForceAdd}" Margin="0,16,0,0" />
+                <!-- Ping-only per-device advanced -->
+                <StackPanel IsVisible="{Binding ShowPerDevicePingOnlyFields}">
+                    <TextBlock Text="SYSNAME" Classes="section" Margin="0,0,0,6" />
+                    <TextBox Text="{Binding SysName}" AutomationProperties.Name="sysName" />
+                    <TextBlock Text="HARDWARE" Classes="section" Margin="0,10,0,6" />
+                    <TextBox Text="{Binding Hardware}" AutomationProperties.Name="Hardware" />
+                </StackPanel>
+
+                <TextBlock Text="LOCATION (OPTIONAL)" Classes="section" Margin="0,14,0,6" />
+                <AutoCompleteBox Text="{Binding Location}" ItemsSource="{Binding KnownLocations}" FilterMode="Contains"
+                                 MinimumPrefixLength="0" AutomationProperties.Name="Location" />
+                <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="An existing location, or a new name to create one. Blank uses whatever the device reports." />
+
+                <TextBlock Text="POLLER GROUP" Classes="section" Margin="0,14,0,6" />
+                <ComboBox HorizontalAlignment="Stretch" AutomationProperties.Name="Poller group"
+                          ItemsSource="{Binding PollerGroups}" SelectedItem="{Binding SelectedPollerGroup}"
+                          DisplayMemberBinding="{ReflectionBinding GroupName}" />
+                <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0"
+                           Text="For a distributed-poller setup. A device left on the wrong poller group never gets polled by whichever poller is actually watching for it." />
+
+                <CheckBox Content="Skip duplicate/reachability checks (force add)" IsChecked="{Binding ForceAdd}" Margin="0,14,0,0" />
+            </StackPanel>
+        </Expander>
     </StackPanel>
 </UserControl>

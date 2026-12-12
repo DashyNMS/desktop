@@ -30,6 +30,9 @@
             <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FFE6EAF0" />
             <SolidColorBrush x:Key="TextSecondaryBrush" Color="#FF98A2B3" />
             <SolidColorBrush x:Key="LinkBrush" Color="#FF6CA8FF" />
+            <SolidColorBrush x:Key="OkTagForegroundBrush" Color="#FF5FD078" />
+            <SolidColorBrush x:Key="CriticalTagForegroundBrush" Color="#FFFF8A87" />
+            <SolidColorBrush x:Key="MaintenanceTagForegroundBrush" Color="#FF8CBCFF" />
             <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="#FF333C4C" />
             <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="#FF4A5568" />
 
@@ -136,6 +139,9 @@
             <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FF1A1F29" />
             <SolidColorBrush x:Key="TextSecondaryBrush" Color="#FF6B7280" />
             <SolidColorBrush x:Key="LinkBrush" Color="#FF1D4ED8" />
+            <SolidColorBrush x:Key="OkTagForegroundBrush" Color="#FF166534" />
+            <SolidColorBrush x:Key="CriticalTagForegroundBrush" Color="#FF991B1B" />
+            <SolidColorBrush x:Key="MaintenanceTagForegroundBrush" Color="#FF1D4ED8" />
             <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="#FFC7CCD4" />
             <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="#FFAAB1BC" />
 
@@ -231,6 +237,10 @@
     <SolidColorBrush x:Key="WarningBrush" Color="#FFDB9A04" />
     <SolidColorBrush x:Key="OkBrush" Color="#FF2EA043" />
     <SolidColorBrush x:Key="MaintenanceBrush" Color="#FF4C9AFF" />
+    <SolidColorBrush x:Key="CriticalSoftBrush" Color="#29DA3633" />
+    <SolidColorBrush x:Key="WarningSoftBrush" Color="#29DB9A04" />
+    <SolidColorBrush x:Key="OkSoftBrush" Color="#292EA043" />
+    <SolidColorBrush x:Key="MaintenanceSoftBrush" Color="#294C9AFF" />
     <SolidColorBrush x:Key="OnSeverityDarkBrush" Color="#FF11141A" />
 
     <!-- Until AccentTheme applies Settings' accent colour.

@@ -6,26 +6,33 @@
         x:DataType="vm:DeviceListViewModel"
         Title="Filter devices"
         Classes="dialog sm"
-        Height="520"
+        Height="480"
         Icon="/Assets/app.ico">
 
-    <!-- The Devices tab's filters: a tab per facet. Every tick filters the list
-         as it's clicked, so there's no Apply step. -->
+    <!-- Standalone filter window fallback, sharing the same draft-backed
+         positive-selection model and Apply/Reset footer as the popover (#667). -->
     <Grid RowDefinitions="*,Auto">
-        <TabControl Grid.Row="0" Margin="10,6,10,0">
-            <TabItem Header="Type">
-                <views:FilterFacetSection DataContext="{Binding TypeFilter}" />
+        <TabControl Grid.Row="0" Classes="compactTabs" Margin="8,6,8,0">
+            <TabItem Header="{Binding FilterPopover.Type.HeaderText}">
+                <views:DeviceFilterFacetSection DataContext="{Binding FilterPopover.Type}" />
             </TabItem>
-            <TabItem Header="Location">
-                <views:FilterFacetSection DataContext="{Binding LocationFilter}" />
+            <TabItem Header="{Binding FilterPopover.Location.HeaderText}">
+                <views:DeviceFilterFacetSection DataContext="{Binding FilterPopover.Location}" />
             </TabItem>
-            <TabItem Header="Group">
-                <views:FilterFacetSection DataContext="{Binding GroupFilter}" />
+            <TabItem Header="{Binding FilterPopover.Group.HeaderText}">
+                <views:DeviceFilterFacetSection DataContext="{Binding FilterPopover.Group}" />
             </TabItem>
         </TabControl>
 
         <Border Grid.Row="1" Classes="dialogFooter">
-            <Button Content="Close" IsCancel="True" IsDefault="True" Classes="primary" Padding="20,7" HorizontalAlignment="Right" Click="OnClose" />
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <Button Content="Reset all" Command="{Binding FilterPopover.ResetCommand}" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Cancel" IsCancel="True" Click="OnClose" />
+                    <Button Content="{Binding FilterPopover.ApplyButtonText}" Command="{Binding FilterPopover.ApplyCommand}"
+                            IsDefault="True" Classes="primary" />
+                </StackPanel>
+            </Grid>
         </Border>
     </Grid>
 </Window>

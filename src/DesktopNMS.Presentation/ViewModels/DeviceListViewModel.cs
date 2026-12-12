@@ -96,6 +96,7 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
         TypeFilter = new FilterFacet(OnFilterChanged);
         LocationFilter = new FilterFacet(OnFilterChanged);
         GroupFilter = new FilterFacet(OnFilterChanged);
+        FilterPopover = new DeviceFilterPopoverViewModel(TypeFilter, LocationFilter, GroupFilter, OnFilterChanged);
 
         TypeFilter.PropertyChanged += OnFacetPropertyChanged;
         LocationFilter.PropertyChanged += OnFacetPropertyChanged;
@@ -119,6 +120,7 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
         ShowAlertsCommand = new RelayCommand(ShowAlertsForSelected, () => SelectedDevice is not null);
         ClearFiltersCommand = new RelayCommand(ClearFilters);
         ShowFiltersCommand = new RelayCommand(ShowFiltersDialog);
+        SelectAllStatesCommand = new RelayCommand(SelectAllStates);
         // No CanExecute gate on _session.IsConnected: RelayCommand only
         // re-evaluates when RaiseCanExecuteChanged() is explicitly called
         // (unlike WPF's own RoutedCommand, there is no automatic requery), and
@@ -182,8 +184,23 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
     /// </summary>
     public FilterFacet GroupFilter { get; }
 
-    /// <summary>True as soon as any of the three facets has something unchecked - drives the dot on the Devices tab's Filters button.</summary>
+    /// <summary>Draft-backed filter popover for Type, Location and Group with Apply/Reset (#667).</summary>
+    public DeviceFilterPopoverViewModel FilterPopover { get; }
+
+    /// <summary>True as soon as any of the three facets has something filtered - drives the badge on the Devices tab's Filters button.</summary>
     public bool IsFiltersActive => TypeFilter.HasActiveFilter || LocationFilter.HasActiveFilter || GroupFilter.HasActiveFilter;
+
+    /// <summary>
+    /// Number of active facet selections across Type, Location and Group (#667).
+    /// Shown as a badge on the Filters button when greater than zero.
+    /// </summary>
+    public int ActiveFilterCount =>
+        CountActiveFacetSelections(TypeFilter)
+        + CountActiveFacetSelections(LocationFilter)
+        + CountActiveFacetSelections(GroupFilter);
+
+    /// <summary>Accessible name for the Filters button, including the active count when filtered (#667).</summary>
+    public string FiltersButtonName => ActiveFilterCount > 0 ? $"Filters ({ActiveFilterCount} active)" : "Filters";
 
     /// <summary>
     /// True when the device list is filtered in any way at all - a facet, a
@@ -207,6 +224,9 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
 
     /// <summary>Opens the centered Type/Location/Group filter dialog (see <see cref="IWindowService.ShowDeviceFiltersDialog"/>).</summary>
     public RelayCommand ShowFiltersCommand { get; }
+
+    /// <summary>Selects the "All" segmented status chip, showing every device state (#667).</summary>
+    public RelayCommand SelectAllStatesCommand { get; }
 
     /// <summary>Opens the "Add device" dialog - see <see cref="AddDevice"/>.</summary>
     public RelayCommand AddDeviceCommand { get; }
@@ -256,27 +276,42 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
     public bool ShowUp
     {
         get => _showUp;
-        set { if (SetProperty(ref _showUp, value)) OnFilterChanged(); }
+        set { if (SetProperty(ref _showUp, value)) { RaiseStateFilterFlagsChanged(); OnFilterChanged(); } }
     }
 
     public bool ShowDown
     {
         get => _showDown;
-        set { if (SetProperty(ref _showDown, value)) OnFilterChanged(); }
+        set { if (SetProperty(ref _showDown, value)) { RaiseStateFilterFlagsChanged(); OnFilterChanged(); } }
     }
 
     /// <summary>Covers both Disabled and Ignored: neither is actively monitored.</summary>
     public bool ShowDisabled
     {
         get => _showDisabled;
-        set { if (SetProperty(ref _showDisabled, value)) OnFilterChanged(); }
+        set { if (SetProperty(ref _showDisabled, value)) { RaiseStateFilterFlagsChanged(); OnFilterChanged(); } }
     }
 
     public bool ShowMaintenance
     {
         get => _showMaintenance;
-        set { if (SetProperty(ref _showMaintenance, value)) OnFilterChanged(); }
+        set { if (SetProperty(ref _showMaintenance, value)) { RaiseStateFilterFlagsChanged(); OnFilterChanged(); } }
     }
+
+    /// <summary>True when all four device states are shown - drives the "All" segmented status chip (#667).</summary>
+    public bool IsAllStatesSelected => ShowUp && ShowDown && ShowMaintenance && ShowDisabled;
+
+    /// <summary>True when Up is explicitly selected as a narrowed state filter (#667).</summary>
+    public bool IsUpFilterActive => ShowUp && !IsAllStatesSelected;
+
+    /// <summary>True when Down is explicitly selected as a narrowed state filter (#667).</summary>
+    public bool IsDownFilterActive => ShowDown && !IsAllStatesSelected;
+
+    /// <summary>True when Maintenance is explicitly selected as a narrowed state filter (#667).</summary>
+    public bool IsMaintenanceFilterActive => ShowMaintenance && !IsAllStatesSelected;
+
+    /// <summary>True when Disabled / Ignored is explicitly selected as a narrowed state filter (#667).</summary>
+    public bool IsDisabledFilterActive => ShowDisabled && !IsAllStatesSelected;
 
     public string SearchText
     {
@@ -429,6 +464,42 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
 
     public int VisibleCount => DevicesView.Count;
 
+    /// <summary>Page header subtitle summarising fleet totals (#667).</summary>
+    public string SummaryText
+    {
+        get
+        {
+            if (!_hasLoadedOnce && TotalCount == 0)
+            {
+                return "Loading devices…";
+            }
+
+            var parts = new List<string>
+            {
+                $"{TotalCount:N0} devices",
+                $"{UpCount:N0} up",
+                $"{DownCount:N0} down",
+            };
+
+            if (MaintenanceCount > 0)
+            {
+                parts.Add($"{MaintenanceCount:N0} in maintenance");
+            }
+
+            if (DisabledCount > 0)
+            {
+                parts.Add($"{DisabledCount:N0} disabled");
+            }
+
+            return string.Join(" · ", parts);
+        }
+    }
+
+    /// <summary>Status bar count, distinguishing filtered subsets from the full fleet (#667).</summary>
+    public string ShownSummaryText => VisibleCount == TotalCount
+        ? $"{TotalCount:N0} shown"
+        : $"{VisibleCount:N0} of {TotalCount:N0} shown";
+
     /// <summary>Drives the loading/empty/no-matches split on the grid itself (issue #16) - distinct from <see cref="IsBusy"/>, which only covers whether a refresh is in flight after the first load.</summary>
     public ListLoadState LoadState { get; } = new();
 
@@ -486,6 +557,8 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
         StatusMessage = MaintenanceCount > 0
             ? $"{UpCount} up, {DownCount} down, {MaintenanceCount} in maintenance, {TotalCount} total."
             : $"{UpCount} up, {DownCount} down, {TotalCount} total.";
+        OnPropertyChanged(nameof(SummaryText));
+        OnPropertyChanged(nameof(ShownSummaryText));
         OnPropertyChanged(nameof(LastUpdatedText));
         LoadState.CompleteLoad(Devices.Count, VisibleCount);
     }
@@ -897,6 +970,71 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
         IsolateState(state);
     }
 
+    /// <summary>Shows every device state ("All" chip) without touching search or facet filters (#667).</summary>
+    public void SelectAllStates()
+    {
+        _showUp = true;
+        _showDown = true;
+        _showMaintenance = true;
+        _showDisabled = true;
+
+        RaiseStatePropertiesChanged();
+        OnFilterChanged();
+    }
+
+    /// <summary>
+    /// Handles a click on one segmented status chip (#667). A normal click
+    /// isolates that state (or returns to "All" if it is already the only
+    /// active state); holding Ctrl or Shift toggles that state alongside any
+    /// others already selected.
+    /// </summary>
+    public void SelectStateFilter(DeviceState state, bool additive = false)
+    {
+        if (!additive)
+        {
+            var isAlreadyOnly = state switch
+            {
+                DeviceState.Up => _showUp && !_showDown && !_showMaintenance && !_showDisabled,
+                DeviceState.Down => !_showUp && _showDown && !_showMaintenance && !_showDisabled,
+                DeviceState.Maintenance => !_showUp && !_showDown && _showMaintenance && !_showDisabled,
+                _ => !_showUp && !_showDown && !_showMaintenance && _showDisabled,
+            };
+
+            if (isAlreadyOnly)
+            {
+                SelectAllStates();
+                return;
+            }
+
+            IsolateState(state);
+            return;
+        }
+
+        if (IsAllStatesSelected)
+        {
+            IsolateState(state);
+            return;
+        }
+
+        switch (state)
+        {
+            case DeviceState.Up: _showUp = !_showUp; break;
+            case DeviceState.Down: _showDown = !_showDown; break;
+            case DeviceState.Maintenance: _showMaintenance = !_showMaintenance; break;
+            default: _showDisabled = !_showDisabled; break;
+        }
+
+        // Unchecking the last active state returns to All rather than leaving an empty table.
+        if (!_showUp && !_showDown && !_showMaintenance && !_showDisabled)
+        {
+            SelectAllStates();
+            return;
+        }
+
+        RaiseStatePropertiesChanged();
+        OnFilterChanged();
+    }
+
     /// <summary>Shift-click on a status badge: show only that status, hiding the rest.</summary>
     public void IsolateState(DeviceState state)
     {
@@ -905,11 +1043,37 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
         _showMaintenance = state == DeviceState.Maintenance;
         _showDisabled = state is DeviceState.Disabled or DeviceState.Ignored;
 
+        RaiseStatePropertiesChanged();
+        OnFilterChanged();
+    }
+
+    private void RaiseStatePropertiesChanged()
+    {
         OnPropertyChanged(nameof(ShowUp));
         OnPropertyChanged(nameof(ShowDown));
         OnPropertyChanged(nameof(ShowMaintenance));
         OnPropertyChanged(nameof(ShowDisabled));
-        OnFilterChanged();
+        RaiseStateFilterFlagsChanged();
+    }
+
+    private void RaiseStateFilterFlagsChanged()
+    {
+        OnPropertyChanged(nameof(IsAllStatesSelected));
+        OnPropertyChanged(nameof(IsUpFilterActive));
+        OnPropertyChanged(nameof(IsDownFilterActive));
+        OnPropertyChanged(nameof(IsMaintenanceFilterActive));
+        OnPropertyChanged(nameof(IsDisabledFilterActive));
+    }
+
+    private static int CountActiveFacetSelections(FilterFacet facet)
+    {
+        if (!facet.HasActiveFilter)
+        {
+            return 0;
+        }
+
+        var selected = facet.Options.Count(o => o.IsChecked);
+        return selected > 0 ? selected : 1;
     }
 
     // ---------------------------------------------------------------- helpers
@@ -967,6 +1131,10 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
     {
         DevicesView.Refresh();
         OnPropertyChanged(nameof(VisibleCount));
+        OnPropertyChanged(nameof(ShownSummaryText));
+        OnPropertyChanged(nameof(IsFiltersActive));
+        OnPropertyChanged(nameof(ActiveFilterCount));
+        OnPropertyChanged(nameof(FiltersButtonName));
         OnPropertyChanged(nameof(HasAnyFilterApplied));
         LoadState.UpdateVisibleCount(VisibleCount);
     }
@@ -986,6 +1154,8 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(IsFiltersActive));
+        OnPropertyChanged(nameof(ActiveFilterCount));
+        OnPropertyChanged(nameof(FiltersButtonName));
         OnPropertyChanged(nameof(HasAnyFilterApplied));
     }
 
@@ -1023,6 +1193,8 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(DisabledCount));
         OnPropertyChanged(nameof(TotalCount));
         OnPropertyChanged(nameof(VisibleCount));
+        OnPropertyChanged(nameof(SummaryText));
+        OnPropertyChanged(nameof(ShownSummaryText));
 
         // A maintenance scan can move rows in or out of the current filter
         // without the ObservableCollection itself changing, so the view needs

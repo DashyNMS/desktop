@@ -98,6 +98,15 @@ public static class Converters
     /// <summary>A device's state as a status dot's colour.</summary>
     public static readonly IValueConverter DeviceStateToBrush = new FuncValueConverter<DeviceState?, IBrush>(StateBrush);
 
+    /// <summary>A device's state as its status-tag icon so status never relies on colour alone (#667).</summary>
+    public static readonly IValueConverter DeviceStateToIcon = new FuncValueConverter<DeviceState?, Symbol>(state => state switch
+    {
+        DeviceState.Up => Symbol.Checkmark,
+        DeviceState.Down => Symbol.Dismiss,
+        DeviceState.Maintenance => Symbol.Wrench,
+        _ => Symbol.Prohibited,
+    });
+
     /// <summary>A device's state as a colour, for what draws its own dots - the maps.</summary>
     public static IBrush StateBrush(DeviceState? state) => state switch
     {

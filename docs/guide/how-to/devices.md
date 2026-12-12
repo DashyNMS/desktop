@@ -7,13 +7,13 @@ Start with its status, then compare the measurements and events around the time 
 ## Find and pin a device
 
 1. Open **Devices** and search for the device.
-2. Use the state badges or the filter button (type, location and device group) to narrow a large network, and click a column heading to sort it.
-3. Open the device to see its details.
-4. To keep it nearby, click the star beside the device in the list, or use **Pin** in the right-click menu or detail pane.
+2. Use the status chips (**All**, **Up**, **Down**, **Maintenance**, **Disabled**) or **Filters** (type, location and device group, with **Apply** and **Reset**) to narrow a large network. Use **Columns** to show or hide columns, **Recent** to jump back to recently viewed devices, and click a column heading to sort the list.
+3. Open the device to see its details, or select a row to inspect it in the side pane and use **Open device**, **Show alerts for this device**, or **More** for grouping, pinning, rediscovery and maintenance.
+4. To keep a device nearby, click the star beside it in the list, or choose **Pin** from the right-click menu or the detail pane's **More** menu.
 
 Pinned devices appear at the top of the list and can appear in a [dashboard widget](dashboard.md). To remove a pin, click the star again or choose **Unpin**.
 
-If your LibreNMS account has permission to add devices, use the **+** button on the toolbar to add one device, or the list button beside it to add several devices at once. In **Bulk add devices**, set shared SNMP or ping options on the left, then either **Paste a list** of hostnames or IP addresses or choose **Import a CSV** (**Save template…** exports a sample file). Only the `hostname` column is required; filled CSV cells override the shared settings. If any entries fail, fix them and choose **Retry failed**.
+If your LibreNMS account has permission to add devices, use **Add device** in the page header to add one device (optional settings such as port, transport, location, poller group and force-add sit under **Advanced**), or **Bulk add…** beside it to add several devices at once. In **Bulk add devices**, set shared SNMP or ping options on the left, then either **Paste a list** of hostnames or IP addresses or choose **Import a CSV** (**Save template…** exports a sample file). Only the `hostname` column is required; filled CSV cells override the shared settings. If any entries fail, fix them and choose **Retry failed**.
 
 Device Details shows each device's logo from LibreNMS in its header by default. You can turn this off under **Settings → Theme → Show device logos**.
 

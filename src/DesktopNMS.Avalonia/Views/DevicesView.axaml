@@ -8,132 +8,222 @@
              x:Class="DesktopNMS.Views.DevicesView"
              x:DataType="vm:DeviceListViewModel">
 
-    <!-- The Devices tab (#250, from the WPF app's DevicesView): state counts
-         that filter, search and the type, location and group filters, the
-         devices in a table - pinned ones on top, columns chosen from the
-         header's right-click menu - and the selected device beside it. -->
-    <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <!-- The Devices tab (#250, #667): page header with fleet totals and add
+         actions, segmented status filter chips, search, draft-backed Filters
+         popover with active-count badge, Recent popover, Columns chooser,
+         table with fixed columns and flexible Device column, and a detail
+         pane with one primary action, one secondary action and a More menu. -->
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
 
-        <!-- ======================== Counts, search and filters ======================== -->
-        <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="18,12">
-            <StackPanel>
-                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
-                    <!-- Shift-click shows only that state (see the code-behind). -->
-                    <WrapPanel VerticalAlignment="Center">
-                        <ToggleButton Classes="countBadge state" Tag="{x:Static models:DeviceState.Up}" IsChecked="{Binding ShowUp}"
-                                      ToolTip.Tip="Show/hide up (shift-click to show only up)" Margin="0,0,10,0">
-                            <StackPanel Orientation="Horizontal">
-                                <Ellipse Width="9" Height="9" Fill="{DynamicResource OkBrush}" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding UpCount}" FontWeight="SemiBold" Margin="8,0,5,0" />
-                                <TextBlock Text="up" Classes="subtle" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </ToggleButton>
-                        <ToggleButton Classes="countBadge state" Tag="{x:Static models:DeviceState.Down}" IsChecked="{Binding ShowDown}"
-                                      ToolTip.Tip="Show/hide down (shift-click to show only down)" Margin="0,0,10,0">
-                            <StackPanel Orientation="Horizontal">
-                                <Ellipse Width="9" Height="9" Fill="{DynamicResource CriticalBrush}" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding DownCount}" FontWeight="SemiBold" Margin="8,0,5,0" />
-                                <TextBlock Text="down" Classes="subtle" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </ToggleButton>
-                        <ToggleButton Classes="countBadge state" Tag="{x:Static models:DeviceState.Maintenance}" IsChecked="{Binding ShowMaintenance}"
-                                      ToolTip.Tip="Show/hide maintenance (shift-click to show only maintenance)" Margin="0,0,10,0">
-                            <StackPanel Orientation="Horizontal">
-                                <Ellipse Width="9" Height="9" Fill="{DynamicResource MaintenanceBrush}" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding MaintenanceCount}" FontWeight="SemiBold" Margin="8,0,5,0" />
-                                <TextBlock Text="in maintenance" Classes="subtle" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </ToggleButton>
-                        <ToggleButton Classes="countBadge state" Tag="{x:Static models:DeviceState.Disabled}" IsChecked="{Binding ShowDisabled}"
-                                      ToolTip.Tip="Show/hide disabled / ignored (shift-click to show only disabled / ignored)">
-                            <StackPanel Orientation="Horizontal">
-                                <Ellipse Width="9" Height="9" Fill="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding DisabledCount}" FontWeight="SemiBold" Margin="8,0,5,0" />
-                                <TextBlock Text="disabled / ignored" Classes="subtle" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </ToggleButton>
-                    </WrapPanel>
-
-                    <!-- Search, then the filters; the ✕ only once something filters. -->
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                        <TextBox Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search devices"
-                                 AutomationProperties.Name="Search devices"
-                                 Text="{Binding SearchText, Delay=200}" ToolTip.Tip="Filter by name, IP, OS, hardware, location or device id" Margin="0,0,8,0" />
-
-                        <!-- One trigger for every facet (type, location, group); the dot shows one's hiding something. -->
-                        <Panel Margin="0,0,4,0">
-                            <Button Classes="icon" Command="{Binding ShowFiltersCommand}" ToolTip.Tip="Filter by type, location or device group"
-                                    AutomationProperties.Name="Filter devices">
-                                <fi:SymbolIcon Symbol="Filter" />
-                            </Button>
-                            <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                     Margin="0,4,4,0" IsHitTestVisible="False" IsVisible="{Binding IsFiltersActive}" />
-                        </Panel>
-
-                        <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear all filters and search"
-                                AutomationProperties.Name="Clear search and filters" IsVisible="{Binding HasAnyFilterApplied}">
-                            <fi:SymbolIcon Symbol="Dismiss" />
-                        </Button>
-                    </StackPanel>
-
-                    <Rectangle Grid.Column="2" Classes="toolbarSeparator" Margin="14,4" />
-
-                    <Button Grid.Column="3" Classes="icon" Command="{Binding AddDeviceCommand}" ToolTip.Tip="Add device"
-                            AutomationProperties.Name="Add device" views:PermissionGate.Requires="AddDevices">
-                        <fi:SymbolIcon Symbol="Add" />
-                    </Button>
-
-                    <!-- A list beside the single +, for adding many at once. -->
-                    <Button Grid.Column="4" Classes="icon" Command="{Binding BulkAddDevicesCommand}" Margin="6,0,0,0"
-                            ToolTip.Tip="Bulk add devices - paste a list or import a CSV"
-                            AutomationProperties.Name="Bulk add devices" views:PermissionGate.Requires="AddDevices">
-                        <fi:SymbolIcon Symbol="AppsListDetail" />
-                    </Button>
-                </Grid>
-
-                <!-- A quick way back to what you just looked at; nothing at all when empty. -->
-                <StackPanel Orientation="Horizontal" Margin="0,12,0,0" IsVisible="{Binding HasRecentlyViewedDevices}">
-                    <TextBlock Text="Recently viewed:" Classes="subtle" VerticalAlignment="Center" Margin="0,0,10,0" />
-                    <ItemsControl ItemsSource="{Binding RecentlyViewedDevices}">
-                        <ItemsControl.ItemsPanel>
-                            <ItemsPanelTemplate>
-                                <StackPanel Orientation="Horizontal" Spacing="8" />
-                            </ItemsPanelTemplate>
-                        </ItemsControl.ItemsPanel>
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:RecentlyViewedDeviceItemViewModel">
-                                <Button Classes="chip" Command="{Binding OpenCommand}">
-                                    <TextBlock Text="{Binding DisplayName}" />
-                                </Button>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
+        <!-- ======================== Page header ======================== -->
+        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Devices" Classes="pageTitle" />
+                    <TextBlock Text="{Binding SummaryText}" Classes="subtle" Margin="0,2,0,0" />
                 </StackPanel>
-            </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Classes="primary" Command="{Binding AddDeviceCommand}"
+                            AutomationProperties.Name="Add device"
+                            ToolTip.Tip="Add a single device"
+                            views:PermissionGate.Requires="AddDevices">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Add" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Add device" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button Content="Bulk add…" Command="{Binding BulkAddDevicesCommand}"
+                            AutomationProperties.Name="Bulk add devices"
+                            ToolTip.Tip="Bulk add devices - paste a list or import a CSV"
+                            views:PermissionGate.Requires="AddDevices" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ======================== Toolbar & filters ======================== -->
+        <Border Grid.Row="1" Background="{DynamicResource BackgroundBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                Padding="20,0,20,12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <!-- Segmented status filter chips: normal click isolates a state; Ctrl/Shift-click combines states. -->
+                <WrapPanel VerticalAlignment="Center" Orientation="Horizontal">
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding IsAllStatesSelected, Mode=OneWay}"
+                                  Click="OnAllStatesClick"
+                                  AutomationProperties.Name="All devices"
+                                  ToolTip.Tip="Show devices in every state" Margin="0,0,6,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding TotalCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="All" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+
+                    <ToggleButton Classes="statusFilter state" Tag="{x:Static models:DeviceState.Up}"
+                                  IsChecked="{Binding IsUpFilterActive, Mode=OneWay}"
+                                  Click="OnStateFilterClick"
+                                  AutomationProperties.Name="Up devices"
+                                  ToolTip.Tip="Filter to up devices (Ctrl-click to combine states)" Margin="0,0,6,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource OkBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding UpCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Up" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+
+                    <ToggleButton Classes="statusFilter state" Tag="{x:Static models:DeviceState.Down}"
+                                  IsChecked="{Binding IsDownFilterActive, Mode=OneWay}"
+                                  Click="OnStateFilterClick"
+                                  AutomationProperties.Name="Down devices"
+                                  ToolTip.Tip="Filter to down devices (Ctrl-click to combine states)" Margin="0,0,6,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource CriticalBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding DownCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Down" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+
+                    <ToggleButton Classes="statusFilter state" Tag="{x:Static models:DeviceState.Maintenance}"
+                                  IsChecked="{Binding IsMaintenanceFilterActive, Mode=OneWay}"
+                                  Click="OnStateFilterClick"
+                                  AutomationProperties.Name="Devices in maintenance"
+                                  ToolTip.Tip="Filter to devices in maintenance (Ctrl-click to combine states)" Margin="0,0,6,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource MaintenanceBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding MaintenanceCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Maintenance" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+
+                    <ToggleButton Classes="statusFilter state" Tag="{x:Static models:DeviceState.Disabled}"
+                                  IsChecked="{Binding IsDisabledFilterActive, Mode=OneWay}"
+                                  Click="OnStateFilterClick"
+                                  AutomationProperties.Name="Disabled or ignored devices"
+                                  ToolTip.Tip="Filter to disabled or ignored devices (Ctrl-click to combine states)" Margin="0,0,6,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding DisabledCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Disabled" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+
+                    <!-- Placed beside the chips so showing/hiding it never shifts Search/Filters sideways (#667). -->
+                    <Button Classes="icon" Width="28" Height="28" Margin="0,0,0,4"
+                            Command="{Binding ClearFiltersCommand}"
+                            ToolTip.Tip="Clear all filters and search"
+                            AutomationProperties.Name="Clear search and filters"
+                            IsVisible="{Binding HasAnyFilterApplied}">
+                        <fi:SymbolIcon Symbol="Dismiss" FontSize="13" />
+                    </Button>
+                </WrapPanel>
+
+                <!-- Search, Filters popover, Clear, Recent popover, Columns -->
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <TextBox Name="SearchBox" Width="220" Classes="search"
+                             PlaceholderText="Search name, IP, hardware"
+                             AutomationProperties.Name="Search devices"
+                             Text="{Binding SearchText, Delay=200}"
+                             ToolTip.Tip="Filter by name, IP, OS, hardware, location or device id" />
+
+                    <Button Name="FiltersButton" Padding="10,6"
+                            AutomationProperties.Name="{Binding FiltersButtonName}"
+                            ToolTip.Tip="Filter by type, location or device group">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Filter" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Filters" VerticalAlignment="Center" />
+                            <Border Classes="countPill" IsVisible="{Binding IsFiltersActive}">
+                                <TextBlock Text="{Binding ActiveFilterCount}" />
+                            </Border>
+                        </StackPanel>
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedRight" Opening="OnFiltersFlyoutOpening">
+                                <Grid Width="340" Height="390" RowDefinitions="*,Auto">
+                                    <TabControl Grid.Row="0" Classes="compactTabs" Margin="4,0,4,0">
+                                        <TabItem Header="{Binding FilterPopover.Type.HeaderText}">
+                                            <views:DeviceFilterFacetSection DataContext="{Binding FilterPopover.Type}" />
+                                        </TabItem>
+                                        <TabItem Header="{Binding FilterPopover.Location.HeaderText}">
+                                            <views:DeviceFilterFacetSection DataContext="{Binding FilterPopover.Location}" />
+                                        </TabItem>
+                                        <TabItem Header="{Binding FilterPopover.Group.HeaderText}">
+                                            <views:DeviceFilterFacetSection DataContext="{Binding FilterPopover.Group}" />
+                                        </TabItem>
+                                    </TabControl>
+
+                                    <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="12,10">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <Button Content="Reset all" Command="{Binding FilterPopover.ResetCommand}" />
+                                            <Button Grid.Column="2" Content="{Binding FilterPopover.ApplyButtonText}"
+                                                    Command="{Binding FilterPopover.ApplyCommand}" Classes="primary" />
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+
+                    <!-- Recently viewed collapsed into a popover so it never permanently steals table height (#667). -->
+                    <Button Name="RecentButton" Padding="10,6"
+                            AutomationProperties.Name="Recently viewed devices"
+                            ToolTip.Tip="Open a recently viewed device"
+                            IsVisible="{Binding HasRecentlyViewedDevices}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="History" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Recent" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedRight">
+                                <StackPanel MinWidth="220" MaxWidth="320" Spacing="2" Margin="4">
+                                    <TextBlock Text="RECENTLY VIEWED" Classes="flyoutHeader" />
+                                    <ItemsControl ItemsSource="{Binding RecentlyViewedDevices}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:RecentlyViewedDeviceItemViewModel">
+                                                <Button Classes="flyoutItem" Command="{Binding OpenCommand}" Click="OnRecentItemClick">
+                                                    <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+
+                    <Button Name="ColumnsButton" Padding="10,6" Click="OnColumnsButtonClick"
+                            AutomationProperties.Name="Choose columns"
+                            ToolTip.Tip="Show or hide table columns">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="ColumnTriple" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Columns" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
         </Border>
 
         <!-- ======================== Error banner ======================== -->
-        <Border Grid.Row="1" Background="#33DA3633" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="18,10" IsVisible="{Binding HasError}">
+        <Border Grid.Row="2" Background="{DynamicResource CriticalSoftBrush}" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="18,10" IsVisible="{Binding HasError}">
             <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
         </Border>
 
         <!-- ======================== Content ======================== -->
-        <Grid Grid.Row="2">
+        <Grid Grid.Row="3">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" MinWidth="420" />
                 <ColumnDefinition Width="Auto" />
-                <ColumnDefinition Width="320" MinWidth="260" />
+                <ColumnDefinition Width="280" MinWidth="240" />
             </Grid.ColumnDefinitions>
 
-            <DataGrid infra:GridLayoutMemory.Key="Devices" infra:GridLayoutMemory.SkipSort="True" Name="DeviceGrid" Grid.Column="0" ItemsSource="{Binding DevicesView}" SelectedItem="{Binding SelectedDevice}"
+            <DataGrid infra:GridLayoutMemory.Key="DevicesV2" infra:GridLayoutMemory.SkipSort="True" Name="DeviceGrid" Grid.Column="0"
+                      ItemsSource="{Binding DevicesView}" SelectedItem="{Binding SelectedDevice}"
                       SelectionMode="Extended" IsVisible="{Binding LoadState.HasVisibleItems}">
                 <DataGrid.Columns>
                     <!-- Pinned devices always sort to the top - see the code-behind's Sorting handler. -->
-                    <DataGridTemplateColumn Header="" Width="44" CanUserSort="False" CanUserReorder="False">
+                    <DataGridTemplateColumn Header="" Width="44" CanUserSort="False" CanUserReorder="False" CanUserResize="False">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:DeviceItemViewModel">
                                 <Button Classes="icon" Width="28" Height="28" Command="{Binding TogglePinCommand}"
-                                        ToolTip.Tip="Pin this device to the top of the list"
+                                        ToolTip.Tip="{Binding PinButtonName}"
                                         AutomationProperties.Name="{Binding PinButtonName}"
                                         HorizontalAlignment="Center">
                                     <Panel>
@@ -145,90 +235,107 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
-                    <DataGridTemplateColumn Header="State" Width="100" SortMemberPath="State">
+                    <DataGridTemplateColumn Header="State" Width="108" MinWidth="98" SortMemberPath="State">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:DeviceItemViewModel">
-                                <StackPanel Orientation="Horizontal" Margin="10,0">
-                                    <Ellipse Width="9" Height="9" Margin="0,0,8,0" VerticalAlignment="Center" Fill="{Binding State, Converter={x:Static views:Converters.DeviceStateToBrush}}" />
-                                    <TextBlock Text="{Binding StateText}" VerticalAlignment="Center" />
+                                <Border Classes="stateTag"
+                                        Classes.up="{Binding IsUp}"
+                                        Classes.down="{Binding IsDown}"
+                                        Classes.maintenance="{Binding IsMaintenance}"
+                                        Margin="10,0">
+                                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                        <fi:SymbolIcon Symbol="{Binding State, Converter={x:Static views:Converters.DeviceStateToIcon}}" />
+                                        <TextBlock Text="{Binding StateText}" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <!-- Device absorbs most slack (2.4*) and Location shares overflow (1*) so both 1280 and 1920 stay balanced (#667). -->
+                    <DataGridTemplateColumn Header="Device" Width="2.4*" MinWidth="210" SortMemberPath="Name">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:DeviceItemViewModel">
+                                <StackPanel Margin="10,2" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding DeviceSubtitle}" Classes="subtle"
+                                               FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                               TextTrimming="CharacterEllipsis" IsVisible="{Binding HasDeviceSubtitle}" />
                                 </StackPanel>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
-                    <DataGridTemplateColumn Header="Device" Width="220" SortMemberPath="Name">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:DeviceItemViewModel">
-                                <StackPanel Margin="10,0" VerticalAlignment="Center">
-                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding AlternateName}" Classes="subtle" FontSize="12" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasAlternateName}" />
-                                </StackPanel>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-
-                    <DataGridTemplateColumn Header="IP" Width="130" SortMemberPath="Ip">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:DeviceItemViewModel">
-                                <TextBlock Text="{Binding Ip}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="OS" Width="110" SortMemberPath="Os">
+                    <DataGridTemplateColumn Header="OS" Width="108" MinWidth="96" SortMemberPath="Os">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:DeviceItemViewModel">
                                 <TextBlock Text="{Binding Os}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Hardware" Width="*" SortMemberPath="Hardware">
+
+                    <DataGridTemplateColumn Header="Hardware" Width="156" MinWidth="112" SortMemberPath="Hardware">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:DeviceItemViewModel">
-                                <TextBlock Text="{Binding Hardware}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Hardware}" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                           Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Location" Width="140" SortMemberPath="Location">
+
+                    <DataGridTemplateColumn Header="Location" Width="1*" MinWidth="112" SortMemberPath="Location">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:DeviceItemViewModel">
                                 <TextBlock Text="{Binding Location}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Uptime" Width="100" SortMemberPath="UptimeText">
+
+                    <DataGridTemplateColumn Header="Uptime" Width="100" MinWidth="96" SortMemberPath="UptimeText">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:DeviceItemViewModel">
-                                <TextBlock Text="{Binding UptimeText}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding UptimeText}" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                           HorizontalAlignment="Right" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
-                    <!-- Off by default (#40); shown from the header's right-click menu. -->
-                    <DataGridTemplateColumn Header="Type" Width="110" SortMemberPath="Type" IsVisible="False">
+                    <!-- Optional columns (#40, #667): shown from the Columns button or header right-click menu. -->
+                    <DataGridTemplateColumn Header="IP" Width="130" MinWidth="100" SortMemberPath="Ip" IsVisible="False">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:DeviceItemViewModel">
+                                <TextBlock Text="{Binding Ip}" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                           Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Type" Width="110" MinWidth="80" SortMemberPath="Type" IsVisible="False">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:DeviceItemViewModel">
                                 <TextBlock Text="{Binding Type}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Contact" Width="140" SortMemberPath="Contact" IsVisible="False">
+                    <DataGridTemplateColumn Header="Contact" Width="140" MinWidth="90" SortMemberPath="Contact" IsVisible="False">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:DeviceItemViewModel">
                                 <TextBlock Text="{Binding Contact}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Serial" Width="140" SortMemberPath="Serial" IsVisible="False">
+                    <DataGridTemplateColumn Header="Serial" Width="140" MinWidth="90" SortMemberPath="Serial" IsVisible="False">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:DeviceItemViewModel">
-                                <TextBlock Text="{Binding Serial}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding Serial}" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                           Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Last discovered" Width="140" SortMemberPath="LastDiscoveredText" IsVisible="False">
+                    <DataGridTemplateColumn Header="Last discovered" Width="140" MinWidth="110" SortMemberPath="LastDiscoveredText" IsVisible="False">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:DeviceItemViewModel">
-                                <TextBlock Text="{Binding LastDiscoveredText}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding LastDiscoveredText}" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                           Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
@@ -251,7 +358,7 @@
             </DataGrid>
 
             <views:LoadingOverlay Grid.Column="0" Text="Loading devices…" IsVisible="{Binding LoadState.IsLoading}" />
-            <views:EmptyState Grid.Column="0" Icon="Server" Title="No devices yet" Hint="Use + to add one." IsVisible="{Binding LoadState.IsEmpty}" />
+            <views:EmptyState Grid.Column="0" Icon="Server" Title="No devices yet" Hint="Use Add device to add your first device." IsVisible="{Binding LoadState.IsEmpty}" />
             <views:EmptyState Grid.Column="0" Icon="Filter" Title="Nothing matches the filters" Hint="Clear the search or filters to see more." IsVisible="{Binding LoadState.IsNoMatches}" />
 
             <GridSplitter Grid.Column="1" Width="4" ResizeDirection="Columns" Background="{DynamicResource BorderBrush}" />
@@ -259,53 +366,114 @@
             <!-- ==================== Detail pane ==================== -->
             <Border Grid.Column="2" Background="{DynamicResource SurfaceBrush}">
                 <Grid RowDefinitions="*,Auto">
-                    <TextBlock Grid.RowSpan="2" Text="Select a device to see its detail." Classes="subtle" HorizontalAlignment="Center" VerticalAlignment="Center"
-                               TextWrapping="Wrap" Margin="24" IsVisible="{Binding !HasSelection}" />
+                    <StackPanel Grid.RowSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                Spacing="8" Margin="24" IsVisible="{Binding !HasSelection}">
+                        <fi:SymbolIcon Symbol="Server" FontSize="24" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                        <TextBlock Text="Select a device" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <TextBlock Text="Choose a row to inspect its details and actions." Classes="subtle"
+                                   TextAlignment="Center" TextWrapping="Wrap" MaxWidth="220" />
+                    </StackPanel>
 
                     <!-- Several selected: a summary instead of one device's detail (#39). -->
                     <StackPanel Grid.Row="0" Margin="18" IsVisible="{Binding HasMultipleSelection}">
                         <TextBlock Text="{Binding SelectedCountText}" Classes="heading" TextWrapping="Wrap" />
-                        <TextBlock Text="Pin, unpin or add them to a device group together below. Per-device detail needs a single selection."
+                        <TextBlock Text="Use the actions below to group, pin, rediscover or schedule maintenance for the selected devices. Per-device detail needs a single selection."
                                    Classes="subtle" TextWrapping="Wrap" Margin="0,6,0,0" />
                     </StackPanel>
 
                     <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto" IsVisible="{Binding IsSingleSelection}">
-                        <StackPanel Margin="18" DataContext="{Binding SelectedDevice}" x:DataType="vm:DeviceItemViewModel">
-                            <StackPanel Orientation="Horizontal" Margin="0,0,0,4">
-                                <Ellipse Width="9" Height="9" Margin="0,0,8,0" VerticalAlignment="Center" Fill="{Binding State, Converter={x:Static views:Converters.DeviceStateToBrush}}" />
-                                <TextBlock Text="{Binding StateText}" Classes="subtle" VerticalAlignment="Center" />
-                            </StackPanel>
-                            <TextBlock Text="{Binding Name}" Classes="heading" TextWrapping="Wrap" />
-                            <TextBlock Text="{Binding AlternateName}" Classes="subtle" TextWrapping="Wrap" IsVisible="{Binding HasAlternateName}" />
+                        <StackPanel Margin="18" Spacing="12" DataContext="{Binding SelectedDevice}" x:DataType="vm:DeviceItemViewModel">
+                            <Border Classes="stateTag"
+                                    Classes.up="{Binding IsUp}"
+                                    Classes.down="{Binding IsDown}"
+                                    Classes.maintenance="{Binding IsMaintenance}">
+                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                    <fi:SymbolIcon Symbol="{Binding State, Converter={x:Static views:Converters.DeviceStateToIcon}}" />
+                                    <TextBlock Text="{Binding StateText}" />
+                                </StackPanel>
+                            </Border>
 
-                            <TextBlock Text="IP ADDRESS" Classes="section" />
-                            <SelectableTextBlock Text="{Binding Ip}" />
-                            <TextBlock Text="OPERATING SYSTEM" Classes="section" />
-                            <TextBlock Text="{Binding Os}" TextWrapping="Wrap" />
-                            <TextBlock Text="HARDWARE" Classes="section" />
-                            <TextBlock Text="{Binding Hardware}" TextWrapping="Wrap" />
-                            <TextBlock Text="TYPE" Classes="section" />
-                            <TextBlock Text="{Binding Type}" TextWrapping="Wrap" />
-                            <TextBlock Text="LOCATION" Classes="section" />
-                            <TextBlock Text="{Binding Location}" TextWrapping="Wrap" />
-                            <TextBlock Text="UPTIME" Classes="section" />
-                            <TextBlock Text="{Binding UptimeText}" />
-                            <TextBlock Text="DEVICE ID" Classes="section" />
-                            <TextBlock Text="{Binding DeviceId}" Classes="subtle" />
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding Name}" Classes="heading" TextWrapping="Wrap" />
+                                <SelectableTextBlock Text="{Binding Ip}" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                                     Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="{Binding AlternateName}" Classes="subtle" TextWrapping="Wrap"
+                                           IsVisible="{Binding HasAlternateName}" Margin="0,2,0,0" />
+                            </StackPanel>
+
+                            <Border Height="1" Background="{DynamicResource BorderBrush}" />
+
+                            <Grid ColumnDefinitions="92,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto"
+                                  ColumnSpacing="10" RowSpacing="8">
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="OS" Classes="subtle" VerticalAlignment="Center" />
+                                <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding Os}" TextWrapping="Wrap" />
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Hardware" Classes="subtle" VerticalAlignment="Center" />
+                                <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding Hardware}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextWrapping="Wrap" />
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Type" Classes="subtle" VerticalAlignment="Center" />
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding Type}" TextWrapping="Wrap" />
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="Location" Classes="subtle" VerticalAlignment="Center" />
+                                <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Location}" TextWrapping="Wrap" />
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="Uptime" Classes="subtle" VerticalAlignment="Center" />
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding DetailUptimeText}" TextWrapping="Wrap" />
+
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="Device ID" Classes="subtle" VerticalAlignment="Center" />
+                                <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding DeviceId}" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
+                            </Grid>
                         </StackPanel>
                     </ScrollViewer>
 
-                    <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,14" IsVisible="{Binding HasSelection}">
+                    <!-- Clear action hierarchy (#667): one primary, one secondary, and a More menu for operations. -->
+                    <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,14" IsVisible="{Binding HasSelection}">
                         <StackPanel Spacing="8">
-                            <!-- Open and Show alerts mean one device; the rest work on every selected one (#39). -->
                             <StackPanel Spacing="8" IsVisible="{Binding IsSingleSelection}">
-                                <Button Content="Open device" Command="{Binding ShowDeviceDetailCommand}" Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                                <Button Content="Show alerts for this device" Command="{Binding ShowAlertsCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                                <Button Content="Open device" Command="{Binding ShowDeviceDetailCommand}" Classes="primary"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                                <Button Content="Show alerts for this device" Command="{Binding ShowAlertsCommand}"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                        AutomationProperties.Name="More device actions">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <fi:SymbolIcon Symbol="MoreHorizontal" FontSize="14" VerticalAlignment="Center" />
+                                        <TextBlock Text="More" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <Button.Flyout>
+                                        <MenuFlyout Placement="TopEdgeAlignedRight">
+                                            <MenuItem Header="Add to group…" Command="{Binding AddSelectedToGroupCommand}" />
+                                            <MenuItem Header="{Binding PinSelectedLabel}" Command="{Binding PinSelectedCommand}" IsVisible="{Binding ShowPinSelectedAction}" />
+                                            <MenuItem Header="{Binding UnpinSelectedLabel}" Command="{Binding UnpinSelectedCommand}" IsVisible="{Binding ShowUnpinSelectedAction}" />
+                                            <Separator />
+                                            <MenuItem Header="{Binding RediscoverSelectedLabel}" Command="{Binding RediscoverSelectedCommand}" />
+                                            <MenuItem Header="{Binding MaintenanceSelectedLabel}" Command="{Binding MaintenanceSelectedCommand}" views:PermissionGate.Requires="EditDevices" />
+                                        </MenuFlyout>
+                                    </Button.Flyout>
+                                </Button>
                             </StackPanel>
-                            <Button Content="Add to group…" Command="{Binding AddSelectedToGroupCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
-                            <Button Content="{Binding PinSelectedLabel}" Command="{Binding PinSelectedCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="{Binding ShowPinSelectedAction}" />
-                            <Button Content="{Binding UnpinSelectedLabel}" Command="{Binding UnpinSelectedCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="{Binding ShowUnpinSelectedAction}" />
-                            <Button Content="{Binding RediscoverSelectedLabel}" Command="{Binding RediscoverSelectedCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+
+                            <StackPanel Spacing="8" IsVisible="{Binding HasMultipleSelection}">
+                                <Button Content="Add to group…" Command="{Binding AddSelectedToGroupCommand}" Classes="primary"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" />
+                                <Button Content="{Binding PinSelectedLabel}" Command="{Binding PinSelectedCommand}"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="{Binding ShowPinSelectedAction}" />
+                                <Button Content="{Binding UnpinSelectedLabel}" Command="{Binding UnpinSelectedCommand}"
+                                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" IsVisible="{Binding ShowUnpinSelectedAction}" />
+                                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                        AutomationProperties.Name="More bulk device actions">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <fi:SymbolIcon Symbol="MoreHorizontal" FontSize="14" VerticalAlignment="Center" />
+                                        <TextBlock Text="More" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <Button.Flyout>
+                                        <MenuFlyout Placement="TopEdgeAlignedRight">
+                                            <MenuItem Header="{Binding RediscoverSelectedLabel}" Command="{Binding RediscoverSelectedCommand}" />
+                                            <MenuItem Header="{Binding MaintenanceSelectedLabel}" Command="{Binding MaintenanceSelectedCommand}" views:PermissionGate.Requires="EditDevices" />
+                                        </MenuFlyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </Grid>
@@ -313,7 +481,7 @@
         </Grid>
 
         <!-- ======================== Status bar ======================== -->
-        <Border Grid.Row="3" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,8">
+        <Border Grid.Row="4" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,8">
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel Orientation="Horizontal" Spacing="10">
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" IsVisible="{Binding IsBusy}">
@@ -321,12 +489,11 @@
                         <views:HeartbeatLogo Width="14" Height="14" IsBeating="{Binding IsBusy}" VerticalAlignment="Center" />
                         <TextBlock Text="Refreshing" Classes="subtle" VerticalAlignment="Center" />
                     </StackPanel>
-                    <TextBlock Text="{Binding StatusMessage}" Classes="subtle" />
+                    <TextBlock Text="{Binding ShownSummaryText}" Classes="subtle" VerticalAlignment="Center" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14">
-                    <TextBlock Text="{Binding VisibleCount, StringFormat='{}{0} shown'}" Classes="subtle" />
-                    <TextBlock Text="{Binding LastUpdatedText, StringFormat='updated {0}'}" Classes="subtle" />
-                    <TextBlock Text="{Binding NextRefreshText, StringFormat='next in {0}'}" Classes="subtle" />
+                    <TextBlock Text="{Binding LastUpdatedText, StringFormat='Updated {0}'}" Classes="subtle" />
+                    <TextBlock Text="{Binding NextRefreshText, StringFormat='Next refresh in {0}'}" Classes="subtle" />
                 </StackPanel>
             </Grid>
         </Border>
