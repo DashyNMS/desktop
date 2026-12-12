@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Media;
+using DesktopNMS.Core.Models;
 using DesktopNMS.ViewModels;
 
 namespace DesktopNMS.Views.Maps;
@@ -38,13 +39,28 @@ public sealed class NetworkMapCanvas : Control
     private const double MinScale = 0.05;
     private const double MaxScale = 4;
 
-    /// <summary>Below this zoom, only the selected, hovered and neighbouring nodes are labelled - a label on every node would just be noise.</summary>
-    private const double LabelAllScale = 0.75;
+    /// <summary>Zoom step used by toolbar buttons and keyboard +/- shortcuts (#675).</summary>
+    private const double ZoomStepFactor = 1.25;
+
+    /// <summary>
+    /// Below 100% zoom, only alerting (down), selected, hovered and
+    /// selected-neighbour nodes are eligible for labels so dense maps stay
+    /// readable; at 100% and above, all non-overlapping labels render (#675).
+    /// </summary>
+    public const double LabelAllScale = 1.0;
+
+    /// <summary>Minimum readable label size (12 px floor, #666/#675).</summary>
+    private const double LabelFontSize = 12;
+
+    /// <summary>Extra clearance around each placed label when checking for overlap.</summary>
+    private const double LabelHorizontalPadding = 4;
+    private const double LabelVerticalPadding = 2;
 
     /// <summary>How far (screen pixels) the pointer must move before a press becomes a drag rather than a click.</summary>
     private const double DragThreshold = 3;
 
     private readonly Dictionary<MapNode, FormattedText> _labels = new();
+    private readonly List<(MapNode Node, Rect Bounds)> _lastRenderedLabels = new();
     private readonly JiggleSimulation<MapNode> _jiggle;
 
     private double _scale = 1;
@@ -55,10 +71,11 @@ public sealed class NetworkMapCanvas : Control
     private Point _lastPoint;
     private bool _isPanning;
     private bool _moved;
+    private int _lastHiddenLabelCount;
 
     static NetworkMapCanvas()
     {
-        AffectsRender<NetworkMapCanvas>(NodesProperty, EdgesProperty, SelectedNodeProperty, RenderVersionProperty);
+        AffectsRender<NetworkMapCanvas>(NodesProperty, EdgesProperty, SelectedNodeProperty, RenderVersionProperty, IsFocusedProperty);
         FocusableProperty.OverrideDefaultValue<NetworkMapCanvas>(true);
     }
 
@@ -66,6 +83,11 @@ public sealed class NetworkMapCanvas : Control
     {
         ClipToBounds = true;
         _jiggle = new JiggleSimulation<MapNode>(InvalidateVisual);
+        ActualThemeVariantChanged += (_, _) =>
+        {
+            _labels.Clear();
+            InvalidateVisual();
+        };
     }
 
     public IReadOnlyList<MapNode>? Nodes { get => GetValue(NodesProperty); set => SetValue(NodesProperty, value); }
@@ -78,11 +100,55 @@ public sealed class NetworkMapCanvas : Control
 
     public bool JiggleEnabled { get => GetValue(JiggleEnabledProperty); set => SetValue(JiggleEnabledProperty, value); }
 
+    /// <summary>Current zoom factor (1.0 = 100%).</summary>
+    public double Scale => _scale;
+
+    /// <summary>True when zoom is at or above the threshold that labels non-alerting nodes.</summary>
+    public bool IsShowingAllLabels => _scale >= LabelAllScale;
+
+    /// <summary>How many eligible labels were hidden due to overlap on the most recent render pass.</summary>
+    public int HiddenLabelCount => _lastHiddenLabelCount;
+
+    /// <summary>Screen-space bounds of every label drawn on the most recent render pass, exposed for layout verification tests.</summary>
+    internal IReadOnlyList<(MapNode Node, Rect Bounds)> LastRenderedLabels => _lastRenderedLabels;
+
     /// <summary>Raised when the user drops a node they dragged - the view model saves the layout.</summary>
     public event EventHandler<MapNode>? NodeMoved;
 
-    /// <summary>Raised on double-clicking a node.</summary>
+    /// <summary>Raised on double-clicking a node or pressing Enter on the selected node.</summary>
     public event EventHandler<MapNode>? NodeActivated;
+
+    /// <summary>Raised whenever zoom or the collision-hidden label count changes.</summary>
+    public event EventHandler<double>? ZoomChanged;
+
+    /// <summary>Raised when the hovered node changes, with its screen-space centre for positioning the hover card.</summary>
+    public event EventHandler<(MapNode? Node, Point ScreenPosition)>? HoveredNodeChanged;
+
+    /// <summary>Zooms in one step around the centre of the viewport.</summary>
+    public void ZoomIn() => ZoomAroundViewportCenter(_scale * ZoomStepFactor);
+
+    /// <summary>Zooms out one step around the centre of the viewport.</summary>
+    public void ZoomOut() => ZoomAroundViewportCenter(_scale / ZoomStepFactor);
+
+    /// <summary>Sets the zoom factor around the viewport centre (used by zoom controls and tests).</summary>
+    internal void SetZoom(double scale) => ZoomAroundViewportCenter(scale);
+
+    private void ZoomAroundViewportCenter(double targetScale)
+    {
+        var clamped = Math.Clamp(targetScale, MinScale, MaxScale);
+        if (Math.Abs(clamped - _scale) < 0.0001)
+        {
+            return;
+        }
+
+        var centre = new Point(Bounds.Width / 2, Bounds.Height / 2);
+        var before = ToMap(centre);
+        _scale = clamped;
+        _offset = new Vector(centre.X - (before.X * _scale), centre.Y - (before.Y * _scale));
+        SetHover(null);
+        ZoomChanged?.Invoke(this, _scale);
+        InvalidateVisual();
+    }
 
     /// <summary>Zooms and pans so every node fits, with a margin; leaves small maps at no more than 1:1.</summary>
     public void FitToView()
@@ -104,18 +170,28 @@ public sealed class NetworkMapCanvas : Control
 
         var centre = new Point((left + right) / 2, (top + bottom) / 2);
         _offset = new Vector((width / 2) - (centre.X * _scale), (height / 2) - (centre.Y * _scale));
+        SetHover(null);
+        ZoomChanged?.Invoke(this, _scale);
         InvalidateVisual();
     }
 
     /// <summary>Pans (without changing zoom, unless zoomed right out) so this node is in the middle.</summary>
     public void CenterOn(MapNode node)
     {
+        var scaleChanged = false;
         if (_scale < LabelAllScale)
         {
-            _scale = 1;
+            _scale = LabelAllScale;
+            scaleChanged = true;
         }
 
         _offset = new Vector((Bounds.Width / 2) - (node.X * _scale), (Bounds.Height / 2) - (node.Y * _scale));
+        SetHover(null);
+        if (scaleChanged)
+        {
+            ZoomChanged?.Invoke(this, _scale);
+        }
+
         InvalidateVisual();
     }
 
@@ -126,7 +202,9 @@ public sealed class NetworkMapCanvas : Control
         if (change.Property == NodesProperty)
         {
             _labels.Clear();
+            _lastRenderedLabels.Clear();
             _jiggle.Clear();
+            SetHover(null);
         }
         else if (change.Property == RenderVersionProperty)
         {
@@ -158,14 +236,24 @@ public sealed class NetworkMapCanvas : Control
 
         if (Nodes is not { Count: > 0 } nodes)
         {
+            _lastRenderedLabels.Clear();
+            if (_lastHiddenLabelCount != 0)
+            {
+                _lastHiddenLabelCount = 0;
+                ZoomChanged?.Invoke(this, _scale);
+            }
+
+            DrawFocusFrame(context);
             return;
         }
 
         var edges = Edges ?? Array.Empty<MapEdge>();
         var selected = SelectedNode;
         var lineBrush = Resource("TextSecondaryBrush", Brushes.Gray);
+        var criticalBrush = Resource("CriticalBrush", Brushes.IndianRed);
         var accent = Resource("AccentBrush", Brushes.DodgerBlue);
         var surface = Resource("SurfaceBrush", Brushes.Black);
+        var background = Resource("BackgroundBrush", Brushes.Black);
 
         var neighbours = selected is null
             ? new HashSet<MapNode>()
@@ -178,14 +266,16 @@ public sealed class NetworkMapCanvas : Control
         foreach (var edge in edges)
         {
             var highlighted = selected is not null && edge.Touches(selected);
-            var thickness = (edge.LinkCount > 1 ? 2.5 : 1.2) * (highlighted ? 1.6 : 1);
+            var thickness = (edge.LinkCount > 1 ? 2.5 : 1.5) * (highlighted ? 1.5 : 1);
 
-            // A link to a device that's down is dotted.
+            // A link to a down device is both dashed and red so status is clear
+            // without relying on colour alone (#675).
             var pen = edge.IsToOfflineDevice
-                ? new Pen(highlighted ? accent : lineBrush, thickness, new DashStyle([1.0, 2.5], 0), PenLineCap.Round)
+                ? new Pen(criticalBrush, thickness, new DashStyle([4.0, 3.0], 0), PenLineCap.Round)
                 : new Pen(highlighted ? accent : lineBrush, thickness);
 
-            using (context.PushOpacity(highlighted ? 1 : dimOthers ? 0.15 : 0.5))
+            var opacity = highlighted ? 1.0 : dimOthers ? 0.15 : edge.IsToOfflineDevice ? 0.85 : 0.70;
+            using (context.PushOpacity(opacity))
             {
                 DrawEdgeLine(context, pen, edge);
             }
@@ -194,52 +284,224 @@ public sealed class NetworkMapCanvas : Control
         var radius = NodeRadius;
         var outline = new Pen(surface, 1.5);
         var selectedRing = new Pen(accent, 3);
+        var keyboardFocusRing = new Pen(accent, 1.5, new DashStyle([3.0, 2.5], 0), PenLineCap.Round);
+        var downMarkPen = new Pen(Brushes.White, Math.Clamp(radius * 0.22, 1.2, 2.0), lineCap: PenLineCap.Round);
 
         foreach (var node in nodes)
         {
             var centre = Shown(node);
-            var faded = dimOthers && !ReferenceEquals(node, selected) && !neighbours.Contains(node);
+            var isSelected = ReferenceEquals(node, selected);
+            var faded = dimOthers && !isSelected && !neighbours.Contains(node);
 
             using (context.PushOpacity(faded ? 0.3 : 1))
             using (_jiggle.Stretch(node, centre, _scale) is { } stretch ? context.PushTransform(stretch) : default(DrawingContext.PushedState?))
             {
                 var fill = Converters.StateBrush(node.State);
+                var isDisabled = node.State is DeviceState.Disabled or DeviceState.Ignored;
+
                 if (node.IsNeighbour)
                 {
                     // A neighbour isn't a LibreNMS device - smaller, and square.
                     var half = radius * 0.7;
-                    context.DrawRectangle(fill, outline, new Rect(centre.X - half, centre.Y - half, half * 2, half * 2), 2, 2);
-                    if (ReferenceEquals(node, selected))
+                    var rect = new Rect(centre.X - half, centre.Y - half, half * 2, half * 2);
+                    if (isDisabled)
+                    {
+                        context.DrawRectangle(background, new Pen(fill, 2), rect, 2, 2);
+                    }
+                    else
+                    {
+                        context.DrawRectangle(fill, outline, rect, 2, 2);
+                    }
+
+                    if (isSelected)
                     {
                         context.DrawRectangle(null, selectedRing, new Rect(centre.X - half - 4, centre.Y - half - 4, (half + 4) * 2, (half + 4) * 2), 3, 3);
+                        if (IsFocused)
+                        {
+                            context.DrawRectangle(null, keyboardFocusRing, new Rect(centre.X - half - 8, centre.Y - half - 8, (half + 8) * 2, (half + 8) * 2), 4, 4);
+                        }
                     }
                 }
                 else
                 {
-                    context.DrawEllipse(fill, outline, centre, radius, radius);
-                    if (ReferenceEquals(node, selected))
+                    if (isDisabled)
+                    {
+                        // Hollow circle for disabled/ignored devices so state doesn't rely on colour alone (#675).
+                        context.DrawEllipse(background, new Pen(fill, 2), centre, radius, radius);
+                    }
+                    else
+                    {
+                        context.DrawEllipse(fill, outline, centre, radius, radius);
+                    }
+
+                    // Crisp white cross inside down nodes for a redundant non-colour status cue (#675).
+                    if (node.State == DeviceState.Down && radius >= 5)
+                    {
+                        var arm = radius * 0.42;
+                        context.DrawLine(downMarkPen, new Point(centre.X - arm, centre.Y - arm), new Point(centre.X + arm, centre.Y + arm));
+                        context.DrawLine(downMarkPen, new Point(centre.X + arm, centre.Y - arm), new Point(centre.X - arm, centre.Y + arm));
+                    }
+
+                    if (isSelected)
                     {
                         context.DrawEllipse(null, selectedRing, centre, radius + 4, radius + 4);
+                        if (IsFocused)
+                        {
+                            context.DrawEllipse(null, keyboardFocusRing, centre, radius + 8, radius + 8);
+                        }
                     }
                 }
             }
         }
 
-        // Labels last, so no node is drawn over one.
+        // Labels last, in priority order with collision-hiding so no two labels
+        // ever print over each other (#675).
+        RenderLabels(context, nodes, selected, neighbours, dimOthers, radius, surface, background);
+        DrawFocusFrame(context);
+    }
+
+    /// <summary>Candidate label passed to <see cref="SelectNonOverlappingLabels"/>.</summary>
+    internal readonly record struct LabelCandidate(MapNode Node, Rect Bounds, Rect PaddedBounds, bool Emphasise);
+
+    /// <summary>
+    /// Greedy priority-order collision filter: accepts a candidate only when its
+    /// padded screen rectangle does not intersect any higher-priority label.
+    /// </summary>
+    internal static List<LabelCandidate> SelectNonOverlappingLabels(IReadOnlyList<LabelCandidate> orderedCandidates)
+    {
+        var accepted = new List<LabelCandidate>(orderedCandidates.Count);
+        foreach (var candidate in orderedCandidates)
+        {
+            var overlaps = false;
+            for (var i = 0; i < accepted.Count; i++)
+            {
+                if (candidate.PaddedBounds.Intersects(accepted[i].PaddedBounds))
+                {
+                    overlaps = true;
+                    break;
+                }
+            }
+
+            if (!overlaps)
+            {
+                accepted.Add(candidate);
+            }
+        }
+
+        return accepted;
+    }
+
+    private void RenderLabels(
+        DrawingContext context,
+        IReadOnlyList<MapNode> nodes,
+        MapNode? selected,
+        HashSet<MapNode> neighbours,
+        bool dimOthers,
+        double radius,
+        IBrush surface,
+        IBrush background)
+    {
         var labelAll = _scale >= LabelAllScale;
+        var candidates = new List<(int Priority, int Connections, MapNode Node, bool Emphasise)>();
+
         foreach (var node in nodes)
         {
             var isFocus = ReferenceEquals(node, selected) || ReferenceEquals(node, _hover);
-            if ((!labelAll && !isFocus && !neighbours.Contains(node)) || (dimOthers && !isFocus && !neighbours.Contains(node)))
+            var isAlerting = node.IsAlerting;
+            var isNeighbourOfSelected = neighbours.Contains(node);
+
+            int priority;
+            if (isFocus)
+            {
+                priority = 0;
+            }
+            else if (isAlerting && (!dimOthers || isNeighbourOfSelected))
+            {
+                priority = 1;
+            }
+            else if (isNeighbourOfSelected)
+            {
+                priority = 2;
+            }
+            else if (labelAll && !dimOthers)
+            {
+                priority = 3;
+            }
+            else
             {
                 continue;
             }
 
-            DrawLabel(context, node, radius, isFocus, surface);
+            candidates.Add((priority, node.ConnectionCount, node, isFocus || isAlerting));
+        }
+
+        candidates.Sort((a, b) =>
+        {
+            var byPriority = a.Priority.CompareTo(b.Priority);
+            if (byPriority != 0)
+            {
+                return byPriority;
+            }
+
+            var byDegree = b.Connections.CompareTo(a.Connections);
+            if (byDegree != 0)
+            {
+                return byDegree;
+            }
+
+            return StringComparer.OrdinalIgnoreCase.Compare(a.Node.Name, b.Node.Name);
+        });
+
+        var prepared = new List<LabelCandidate>(candidates.Count);
+        foreach (var item in candidates)
+        {
+            var text = GetOrCreateLabel(item.Node);
+            var centre = Shown(item.Node);
+            var origin = new Point(centre.X - (text.Width / 2), centre.Y + radius + 4);
+            var bounds = new Rect(origin.X, origin.Y, text.Width, text.Height);
+            var padded = new Rect(
+                origin.X - LabelHorizontalPadding,
+                origin.Y - LabelVerticalPadding,
+                text.Width + (LabelHorizontalPadding * 2),
+                text.Height + (LabelVerticalPadding * 2));
+            prepared.Add(new LabelCandidate(item.Node, bounds, padded, item.Emphasise));
+        }
+
+        var visible = SelectNonOverlappingLabels(prepared);
+        var hiddenCount = prepared.Count - visible.Count;
+        if (hiddenCount != _lastHiddenLabelCount)
+        {
+            _lastHiddenLabelCount = hiddenCount;
+            ZoomChanged?.Invoke(this, _scale);
+        }
+
+        _lastRenderedLabels.Clear();
+
+        foreach (var placed in visible)
+        {
+            var text = GetOrCreateLabel(placed.Node);
+            var origin = placed.Bounds.TopLeft;
+
+            // Every label gets a backing plate so links never slice through text;
+            // focused and alerting labels use a stronger surface plate (#675).
+            var plateBrush = placed.Emphasise ? surface : background;
+            var plateOpacity = placed.Emphasise ? 0.92 : 0.78;
+            using (context.PushOpacity(plateOpacity))
+            {
+                context.DrawRectangle(
+                    plateBrush,
+                    null,
+                    new Rect(origin.X - 4, origin.Y - 1, text.Width + 8, text.Height + 2),
+                    3,
+                    3);
+            }
+
+            context.DrawText(text, origin);
+            _lastRenderedLabels.Add((placed.Node, placed.Bounds));
         }
     }
 
-    private void DrawLabel(DrawingContext context, MapNode node, double radius, bool emphasise, IBrush surface)
+    private FormattedText GetOrCreateLabel(MapNode node)
     {
         if (!_labels.TryGetValue(node, out var text))
         {
@@ -248,24 +510,24 @@ public sealed class NetworkMapCanvas : Control
                 CultureInfo.CurrentUICulture,
                 FlowDirection.LeftToRight,
                 new Typeface(this.TryFindResource("BodyFont", ActualThemeVariant, out var font) && font is FontFamily family ? family : FontFamily.Default),
-                11,
+                LabelFontSize,
                 Resource("TextPrimaryBrush", Brushes.White));
             _labels[node] = text;
         }
 
-        var centre = Shown(node);
-        var origin = new Point(centre.X - (text.Width / 2), centre.Y + radius + 3);
+        return text;
+    }
 
-        if (emphasise)
+    private void DrawFocusFrame(DrawingContext context)
+    {
+        if (!IsFocused)
         {
-            // A backing plate so the hovered/selected label reads over lines.
-            using (context.PushOpacity(0.85))
-            {
-                context.DrawRectangle(surface, null, new Rect(origin.X - 4, origin.Y - 1, text.Width + 8, text.Height + 2), 3, 3);
-            }
+            return;
         }
 
-        context.DrawText(text, origin);
+        var accent = Resource("AccentBrush", Brushes.DodgerBlue);
+        var rect = new Rect(Bounds.Size).Deflate(1.5);
+        context.DrawRectangle(null, new Pen(accent, 2), rect, 4, 4);
     }
 
     /// <summary>Node size tracks zoom, within limits - still findable zoomed out, not huge zoomed in.</summary>
@@ -386,6 +648,7 @@ public sealed class NetworkMapCanvas : Control
             }
 
             _moved = true;
+            SetHover(null);
 
             if (_dragNode is not null)
             {
@@ -406,12 +669,20 @@ public sealed class NetworkMapCanvas : Control
         }
 
         var hover = HitTest(point);
-        if (!ReferenceEquals(hover, _hover))
+        SetHover(hover);
+    }
+
+    private void SetHover(MapNode? hover)
+    {
+        if (ReferenceEquals(hover, _hover))
         {
-            _hover = hover;
-            Cursor = hover is null ? Cursor.Default : new Cursor(StandardCursorType.Hand);
-            InvalidateVisual();
+            return;
         }
+
+        _hover = hover;
+        Cursor = hover is null ? Cursor.Default : new Cursor(StandardCursorType.Hand);
+        HoveredNodeChanged?.Invoke(this, (hover, hover is null ? default : Shown(hover)));
+        InvalidateVisual();
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -440,9 +711,225 @@ public sealed class NetworkMapCanvas : Control
     protected override void OnPointerExited(PointerEventArgs e)
     {
         base.OnPointerExited(e);
-        if (_hover is not null)
+        SetHover(null);
+    }
+
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+
+        switch (e.Key)
         {
-            _hover = null;
+            case Key.Escape when SelectedNode is not null:
+                SelectedNode = null;
+                e.Handled = true;
+                return;
+            case Key.Enter when SelectedNode is not null:
+                NodeActivated?.Invoke(this, SelectedNode);
+                e.Handled = true;
+                return;
+            case Key.Space when SelectedNode is null && Nodes is { Count: > 0 } nodes:
+                var first = FindNextNodeByKey(nodes, null, Key.Right);
+                if (first is not null)
+                {
+                    SelectedNode = first;
+                    EnsureNodeVisible(first);
+                    e.Handled = true;
+                }
+
+                return;
+            case Key.Add or Key.OemPlus:
+                ZoomIn();
+                e.Handled = true;
+                return;
+            case Key.Subtract or Key.OemMinus:
+                ZoomOut();
+                e.Handled = true;
+                return;
+            case Key.D0 or Key.NumPad0:
+                FitToView();
+                e.Handled = true;
+                return;
+            case Key.PageDown or Key.OemCloseBrackets:
+                SelectSequentialNode(step: 1);
+                e.Handled = true;
+                return;
+            case Key.PageUp or Key.OemOpenBrackets:
+                SelectSequentialNode(step: -1);
+                e.Handled = true;
+                return;
+            case Key.Left or Key.Right or Key.Up or Key.Down:
+                HandleArrowKey(e);
+                return;
+        }
+    }
+
+    private void SelectSequentialNode(int step)
+    {
+        if (Nodes is not { Count: > 0 } nodes)
+        {
+            return;
+        }
+
+        var next = FindSequentialNode(nodes, SelectedNode, step);
+        if (next is not null)
+        {
+            SelectedNode = next;
+            EnsureNodeVisible(next);
+        }
+    }
+
+    /// <summary>
+    /// Deterministic sequential traversal (PageDown/PageUp or ]/[) across all
+    /// nodes in alerting-first order, guaranteeing 100% reachability in any layout (#675).
+    /// </summary>
+    internal static MapNode? FindSequentialNode(IReadOnlyList<MapNode> nodes, MapNode? current, int step)
+    {
+        if (nodes.Count == 0)
+        {
+            return null;
+        }
+
+        var ordered = nodes
+            .OrderBy(n => n.IsAlerting ? 0 : 1)
+            .ThenByDescending(n => n.ConnectionCount)
+            .ThenBy(n => n.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (current is null)
+        {
+            return step < 0 ? ordered[^1] : ordered[0];
+        }
+
+        var index = ordered.IndexOf(current);
+        if (index < 0)
+        {
+            return ordered[0];
+        }
+
+        return ordered[(index + step + ordered.Count) % ordered.Count];
+    }
+
+    private void HandleArrowKey(KeyEventArgs e)
+    {
+        var panMode = e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        if (panMode)
+        {
+            const double panStep = 60;
+            _offset += e.Key switch
+            {
+                Key.Left => new Vector(panStep, 0),
+                Key.Right => new Vector(-panStep, 0),
+                Key.Up => new Vector(0, panStep),
+                Key.Down => new Vector(0, -panStep),
+                _ => default,
+            };
+            SetHover(null);
+            InvalidateVisual();
+            e.Handled = true;
+            return;
+        }
+
+        if (Nodes is not { Count: > 0 } nodes)
+        {
+            return;
+        }
+
+        var next = FindNextNodeByKey(nodes, SelectedNode, e.Key);
+        if (next is not null)
+        {
+            SelectedNode = next;
+            EnsureNodeVisible(next);
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>
+    /// Picks the next node for arrow-key navigation: chooses the nearest node in
+    /// the arrow's direction, falling back to deterministic cycling so every node
+    /// is reachable from the keyboard (#675).
+    /// </summary>
+    internal static MapNode? FindNextNodeByKey(IReadOnlyList<MapNode> nodes, MapNode? current, Key key)
+    {
+        if (nodes.Count == 0)
+        {
+            return null;
+        }
+
+        var ordered = nodes
+            .OrderBy(n => n.IsAlerting ? 0 : 1)
+            .ThenByDescending(n => n.ConnectionCount)
+            .ThenBy(n => n.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (current is null)
+        {
+            return ordered[0];
+        }
+
+        var dir = key switch
+        {
+            Key.Right => new Vector(1, 0),
+            Key.Left => new Vector(-1, 0),
+            Key.Down => new Vector(0, 1),
+            Key.Up => new Vector(0, -1),
+            _ => default,
+        };
+
+        MapNode? best = null;
+        var bestScore = double.MaxValue;
+        foreach (var candidate in nodes)
+        {
+            if (ReferenceEquals(candidate, current))
+            {
+                continue;
+            }
+
+            var dx = candidate.X - current.X;
+            var dy = candidate.Y - current.Y;
+            var forward = (dx * dir.X) + (dy * dir.Y);
+            if (forward <= 0.5)
+            {
+                continue;
+            }
+
+            var lateral = Math.Abs((dx * dir.Y) - (dy * dir.X));
+            var score = forward + (lateral * 2.2);
+            if (score < bestScore)
+            {
+                bestScore = score;
+                best = candidate;
+            }
+        }
+
+        if (best is not null)
+        {
+            return best;
+        }
+
+        var index = ordered.IndexOf(current);
+        if (index < 0)
+        {
+            return ordered[0];
+        }
+
+        var step = key is Key.Left or Key.Up ? -1 : 1;
+        return ordered[(index + step + ordered.Count) % ordered.Count];
+    }
+
+    private void EnsureNodeVisible(MapNode node)
+    {
+        if (Bounds.Width <= 0 || Bounds.Height <= 0)
+        {
+            return;
+        }
+
+        var screen = Shown(node);
+        const double pad = 48;
+        if (screen.X < pad || screen.X > Bounds.Width - pad || screen.Y < pad || screen.Y > Bounds.Height - pad)
+        {
+            SetHover(null);
+            _offset = new Vector((Bounds.Width / 2) - (node.X * _scale), (Bounds.Height / 2) - (node.Y * _scale));
             InvalidateVisual();
         }
     }
@@ -456,7 +943,9 @@ public sealed class NetworkMapCanvas : Control
         _scale = Math.Clamp(_scale * Math.Pow(1.15, e.Delta.Y), MinScale, MaxScale);
 
         // Keep the point under the cursor fixed while zooming.
+        SetHover(null);
         _offset = new Vector(point.X - (before.X * _scale), point.Y - (before.Y * _scale));
+        ZoomChanged?.Invoke(this, _scale);
         InvalidateVisual();
         e.Handled = true;
     }

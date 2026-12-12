@@ -19,8 +19,15 @@ namespace DesktopNMS.ViewModels;
 /// data, not INotifyPropertyChanged: <see cref="Views.NetworkMapCanvas"/>
 /// draws the whole map itself and redraws when told to.
 /// </summary>
-public sealed class MapNode
+public sealed class MapNode : ObservableObject
 {
+    private string _name = string.Empty;
+    private DeviceState _state = DeviceState.Down;
+    private string? _ip;
+    private string? _location;
+    private string? _hardware;
+    private int _connectionCount;
+
     public MapNode(int deviceId)
     {
         DeviceId = deviceId;
@@ -28,9 +35,71 @@ public sealed class MapNode
 
     public int DeviceId { get; }
 
-    public string Name { get; set; } = string.Empty;
+    public string Name
+    {
+        get => _name;
+        set
+        {
+            if (SetProperty(ref _name, value))
+            {
+                OnPropertyChanged(nameof(OpenAccessibleName));
+            }
+        }
+    }
 
-    public DeviceState State { get; set; } = DeviceState.Down;
+    public DeviceState State
+    {
+        get => _state;
+        set
+        {
+            if (SetProperty(ref _state, value))
+            {
+                OnPropertyChanged(nameof(IsAlerting));
+                OnPropertyChanged(nameof(IsUp));
+                OnPropertyChanged(nameof(IsDown));
+                OnPropertyChanged(nameof(IsMaintenance));
+                OnPropertyChanged(nameof(StateText));
+            }
+        }
+    }
+
+    public string? Ip
+    {
+        get => _ip;
+        set
+        {
+            if (SetProperty(ref _ip, value))
+            {
+                OnPropertyChanged(nameof(SecondaryDetail));
+                OnPropertyChanged(nameof(AddressOrMac));
+            }
+        }
+    }
+
+    public string? Location
+    {
+        get => _location;
+        set
+        {
+            if (SetProperty(ref _location, value))
+            {
+                OnPropertyChanged(nameof(SecondaryDetail));
+                OnPropertyChanged(nameof(LocationOrView));
+            }
+        }
+    }
+
+    public string? Hardware
+    {
+        get => _hardware;
+        set => SetProperty(ref _hardware, value);
+    }
+
+    public int ConnectionCount
+    {
+        get => _connectionCount;
+        set => SetProperty(ref _connectionCount, value);
+    }
 
     /// <summary>Set for a switch neighbour from a Neighbours view (#55) rather than a LibreNMS device - its <see cref="DeviceId"/> is then a negative id of the map's own (see <see cref="Neighbours.NodeId"/>).</summary>
     public Neighbour? Neighbour { get; init; }
@@ -41,6 +110,46 @@ public sealed class MapNode
     public string? NeighbourViewName { get; init; }
 
     public bool IsNeighbour => Neighbour is not null;
+
+    public bool IsAlerting => State == DeviceState.Down;
+
+    public bool IsUp => State == DeviceState.Up;
+
+    public bool IsDown => State == DeviceState.Down;
+
+    public bool IsMaintenance => State == DeviceState.Maintenance;
+
+    public string StateText => IsNeighbour
+        ? State switch
+        {
+            DeviceState.Up => "Up",
+            DeviceState.Down => "Down",
+            _ => "Unknown",
+        }
+        : State switch
+        {
+            DeviceState.Up => "Up",
+            DeviceState.Down => "Down",
+            DeviceState.Maintenance => "Maintenance",
+            DeviceState.Disabled => "Disabled",
+            DeviceState.Ignored => "Ignored",
+            _ => "Unknown",
+        };
+
+    /// <summary>Compact address and location (or neighbour details) for the map hover card (#675).</summary>
+    public string SecondaryDetail => IsNeighbour
+        ? string.Join(" · ", new[] { Neighbour?.Description, Neighbour?.Mac }.Where(s => !string.IsNullOrWhiteSpace(s)))
+        : string.Join(" · ", new[] { Ip, Location }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+    public string AddressOrMac => IsNeighbour
+        ? (string.IsNullOrWhiteSpace(Neighbour?.Mac) ? "–" : Neighbour.Mac)
+        : (string.IsNullOrWhiteSpace(Ip) ? "–" : Ip);
+
+    public string LocationOrView => IsNeighbour
+        ? (string.IsNullOrWhiteSpace(NeighbourViewName) ? "Neighbour" : NeighbourViewName)
+        : (string.IsNullOrWhiteSpace(Location) ? "–" : Location);
+
+    public string OpenAccessibleName => $"Open {Name}";
 
     public double X { get; set; }
 
@@ -172,6 +281,11 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
     private IReadOnlyList<MapEdge> _edges = Array.Empty<MapEdge>();
     private MapScopeOption _selectedScope;
     private MapNode? _selectedNode;
+    private MapNode? _hoveredNode;
+    private bool _isListView;
+    private int _zoomPercent = 100;
+    private bool _allLabelsVisible = true;
+    private int _hiddenLabelCount;
     private bool _showUnlinkedDevices;
     private bool _showNeighbours = true;
     private NeighbourSnapshot? _neighbours;
@@ -214,13 +328,26 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => _session.IsConnected && !IsLoading);
         ResetLayoutCommand = new RelayCommand(ResetLayout);
         FitToViewCommand = new RelayCommand(() => FitToViewRequested?.Invoke(this, EventArgs.Empty));
+        ZoomInCommand = new RelayCommand(() => ZoomInRequested?.Invoke(this, EventArgs.Empty));
+        ZoomOutCommand = new RelayCommand(() => ZoomOutRequested?.Invoke(this, EventArgs.Empty));
         OpenSelectedDeviceCommand = new RelayCommand(OpenSelectedDevice);
+        OpenNodeCommand = new RelayCommand(p =>
+        {
+            if (p is MapNode node)
+            {
+                OpenDevice(node);
+            }
+        });
+        ClearSelectionCommand = new RelayCommand(() => SelectedNode = null);
         SelectNeighbourCommand = new RelayCommand(p =>
         {
             if (p is MapConnectionItem item)
             {
                 SelectedNode = item.Neighbour;
-                CenterOnRequested?.Invoke(this, item.Neighbour);
+                if (IsMapView)
+                {
+                    CenterOnRequested?.Invoke(this, item.Neighbour);
+                }
             }
         });
         ClearFiltersCommand = new RelayCommand(() => SearchText = string.Empty);
@@ -234,6 +361,12 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
 
     /// <summary>Asks the view to fit the whole map in the window - after a new scope is laid out, or from the toolbar.</summary>
     public event EventHandler? FitToViewRequested;
+
+    /// <summary>Asks the view to zoom the map canvas in one step (#675).</summary>
+    public event EventHandler? ZoomInRequested;
+
+    /// <summary>Asks the view to zoom the map canvas out one step (#675).</summary>
+    public event EventHandler? ZoomOutRequested;
 
     /// <summary>Asks the view to bring a node into the centre - search hits and neighbour clicks.</summary>
     public event EventHandler<MapNode>? CenterOnRequested;
@@ -288,6 +421,103 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
     }
 
     public bool HasSelectedNode => _selectedNode is not null;
+
+    /// <summary>The node under the pointer on the map canvas, driving the hover card (#675).</summary>
+    public MapNode? HoveredNode
+    {
+        get => _hoveredNode;
+        set
+        {
+            if (SetProperty(ref _hoveredNode, value))
+            {
+                OnPropertyChanged(nameof(HasHoveredNode));
+            }
+        }
+    }
+
+    public bool HasHoveredNode => _hoveredNode is not null;
+
+    /// <summary>Accessible list view alongside the topology canvas (#675).</summary>
+    public bool IsListView
+    {
+        get => _isListView;
+        set
+        {
+            if (SetProperty(ref _isListView, value))
+            {
+                if (value)
+                {
+                    HoveredNode = null;
+                }
+
+                OnPropertyChanged(nameof(IsMapView));
+            }
+        }
+    }
+
+    public bool IsMapView
+    {
+        get => !_isListView;
+        set => IsListView = !value;
+    }
+
+    /// <summary>Nodes in scope filtered by <see cref="SearchText"/> and sorted alerting-first for the List view (#675).</summary>
+    public ObservableCollection<MapNode> FilteredNodes { get; } = new();
+
+    public bool HasNoSearchMatches => !IsEmpty && !ShowLoading && !HasError && !string.IsNullOrWhiteSpace(_searchText) && FilteredNodes.Count == 0;
+
+    public int ZoomPercent
+    {
+        get => _zoomPercent;
+        private set
+        {
+            if (SetProperty(ref _zoomPercent, value))
+            {
+                OnPropertyChanged(nameof(ZoomText));
+                OnPropertyChanged(nameof(LabelModeHint));
+            }
+        }
+    }
+
+    public bool AllLabelsVisible
+    {
+        get => _allLabelsVisible;
+        private set
+        {
+            if (SetProperty(ref _allLabelsVisible, value))
+            {
+                OnPropertyChanged(nameof(LabelModeHint));
+            }
+        }
+    }
+
+    public int HiddenLabelCount
+    {
+        get => _hiddenLabelCount;
+        private set
+        {
+            if (SetProperty(ref _hiddenLabelCount, value))
+            {
+                OnPropertyChanged(nameof(LabelModeHint));
+            }
+        }
+    }
+
+    public string ZoomText => $"{_zoomPercent}%";
+
+    public string LabelModeHint => _allLabelsVisible
+        ? _hiddenLabelCount > 0
+            ? $"Zoom {_zoomPercent}% · {_hiddenLabelCount} overlapping {(_hiddenLabelCount == 1 ? "label" : "labels")} hidden"
+            : $"Zoom {_zoomPercent}% · all labels shown"
+        : $"Zoom {_zoomPercent}% · alerting labels only (zoom to 100% for all)";
+
+    /// <summary>Called by the view when the canvas zoom or collision-hidden label count changes.</summary>
+    public void UpdateZoomState(double scale, bool allLabelsVisible, int hiddenLabelCount = 0)
+    {
+        ZoomPercent = Math.Max(1, (int)Math.Round(scale * 100));
+        AllLabelsVisible = allLabelsVisible;
+        HiddenLabelCount = Math.Max(0, hiddenLabelCount);
+    }
 
     public string SelectedNodeStateText => _selectedNode is { IsNeighbour: true } neighbour
         ? neighbour.State switch
@@ -364,7 +594,7 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Finds the first device whose name contains this and centres the map on it.</summary>
+    /// <summary>Finds the first device whose name contains this and centres the map on it, or filters the list view.</summary>
     public string SearchText
     {
         get => _searchText;
@@ -372,7 +602,11 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _searchText, value))
             {
-                FindSearchMatch();
+                RebuildFilteredNodes();
+                if (IsMapView)
+                {
+                    FindSearchMatch();
+                }
             }
         }
     }
@@ -413,6 +647,7 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(LoadingText));
         OnPropertyChanged(nameof(ShowLoading));
         OnPropertyChanged(nameof(IsEmpty));
+        OnPropertyChanged(nameof(HasNoSearchMatches));
     }
 
     public string? ErrorMessage
@@ -455,7 +690,15 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
 
     public RelayCommand FitToViewCommand { get; }
 
+    public RelayCommand ZoomInCommand { get; }
+
+    public RelayCommand ZoomOutCommand { get; }
+
     public RelayCommand OpenSelectedDeviceCommand { get; }
+
+    public RelayCommand OpenNodeCommand { get; }
+
+    public RelayCommand ClearSelectionCommand { get; }
 
     public RelayCommand SelectNeighbourCommand { get; }
 
@@ -675,8 +918,10 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
             _devices = Array.Empty<Device>();
             _hasDevices = false;
             SelectedNode = null;
+            HoveredNode = null;
             Nodes = Array.Empty<MapNode>();
             Edges = Array.Empty<MapEdge>();
+            RebuildFilteredNodes();
             OnPropertyChanged(nameof(SummaryText));
         }
 
@@ -865,13 +1110,23 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
     {
         var byId = _devices.ToDictionary(d => d.DeviceId);
         var nameStyle = _settings.Current.DeviceNameStyle;
+        var connectionCounts = new Dictionary<MapNode, int>(_nodes.Count);
+        foreach (var edge in _edges)
+        {
+            connectionCounts[edge.A] = connectionCounts.GetValueOrDefault(edge.A) + 1;
+            connectionCounts[edge.B] = connectionCounts.GetValueOrDefault(edge.B) + 1;
+        }
 
         foreach (var node in _nodes)
         {
+            node.ConnectionCount = connectionCounts.GetValueOrDefault(node);
             if (byId.TryGetValue(node.DeviceId, out var device))
             {
                 node.Name = nameStyle.Resolve(device, device.Hostname);
                 node.State = _maintenanceIds.Contains(node.DeviceId) ? DeviceState.Maintenance : device.State;
+                node.Ip = device.Ip;
+                node.Location = device.Location;
+                node.Hardware = device.Hardware;
             }
             else if (node.IsNeighbour && _neighbours is { } snapshot)
             {
@@ -881,10 +1136,57 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
         }
 
         RenderVersion++;
+        RebuildFilteredNodes();
         OnPropertyChanged(nameof(SelectedNodeStateText));
         OnPropertyChanged(nameof(SelectedNodeDetail));
         RebuildSelectedConnections();
     }
+
+    private void RebuildFilteredNodes()
+    {
+        var term = _searchText.Trim();
+        var ordered = _nodes
+            .Where(n => term.Length == 0 || MatchesSearch(n, term))
+            .OrderBy(StateSortRank)
+            .ThenByDescending(n => n.ConnectionCount)
+            .ThenBy(n => n.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (!FilteredNodes.SequenceEqual(ordered))
+        {
+            var previousSelected = _selectedNode;
+            FilteredNodes.Clear();
+            foreach (var node in ordered)
+            {
+                FilteredNodes.Add(node);
+            }
+
+            if (previousSelected is not null && ordered.Contains(previousSelected) && !ReferenceEquals(_selectedNode, previousSelected))
+            {
+                SelectedNode = previousSelected;
+            }
+        }
+
+        OnPropertyChanged(nameof(HasNoSearchMatches));
+    }
+
+    private static bool MatchesSearch(MapNode node, string term) =>
+        node.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+        || (node.Ip?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+        || (node.Location?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+        || (node.Hardware?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+        || (node.NeighbourViewName?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+        || (node.Neighbour?.Mac?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false);
+
+    private static int StateSortRank(MapNode node) => node.State switch
+    {
+        DeviceState.Down => 0,
+        DeviceState.Maintenance => 1,
+        DeviceState.Up => 2,
+        DeviceState.Disabled => 3,
+        DeviceState.Ignored => 4,
+        _ => 5,
+    };
 
     private void RebuildSelectedConnections()
     {
@@ -966,8 +1268,10 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
         }
 
         var match = _nodes
-            .Where(n => n.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(n => n.Name.StartsWith(term, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .Where(n => MatchesSearch(n, term))
+            .OrderBy(n => n.Name.StartsWith(term, StringComparison.OrdinalIgnoreCase) ? 0
+                : n.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ? 1
+                : 2)
             .ThenBy(n => n.Name.Length)
             .FirstOrDefault();
 

@@ -7,9 +7,10 @@
              x:Class="DesktopNMS.Views.Maps.NetworkMapView"
              x:DataType="vm:NetworkMapViewModel">
 
-    <!-- Maps › Network (#56, #250): the LLDP/CDP topology, one device group
-         or the whole network, with the selected device's connections beside
-         it. Refresh is the tab bar's. -->
+    <!-- Maps › Network (#56, #250, #675): LLDP/CDP topology with alerting-first
+         collision-hidden labels, hover card, fixed status/link legend, top-right
+         named zoom/fit/reset controls, keyboard navigation and an accessible
+         Map | List view toggle. -->
     <UserControl.Styles>
         <Style Selector="Button.connection">
             <Setter Property="Background" Value="Transparent" />
@@ -23,44 +24,88 @@
         <Style Selector="Button.connection:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
         </Style>
+        <Style Selector="TextBlock.legendLabel">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.floatingCard">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="BoxShadow" Value="0 4 14 0 #38000000" />
+        </Style>
+        <Style Selector="Button.mapControl">
+            <Setter Property="Width" Value="32" />
+            <Setter Property="Height" Value="32" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.mapControl:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.mapControl:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="1.5" />
+        </Style>
+        <Style Selector="Button.mapControl fi|SymbolIcon">
+            <Setter Property="FontSize" Value="15" />
+        </Style>
     </UserControl.Styles>
 
     <Grid RowDefinitions="Auto,Auto,*">
 
-        <!-- ======================== Scope and find ======================== -->
-        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="18,12">
-            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
-                <WrapPanel VerticalAlignment="Center">
-                    <TextBlock Text="Show" Classes="subtle" VerticalAlignment="Center" Margin="0,0,10,0" />
-                    <ComboBox ItemsSource="{Binding Scopes}" SelectedItem="{Binding SelectedScope}" DisplayMemberBinding="{ReflectionBinding DisplayName}"
-                              Width="240" ToolTip.Tip="The whole network, or one device group" VerticalAlignment="Center" />
-                    <CheckBox IsChecked="{Binding ShowUnlinkedDevices}" VerticalAlignment="Center" Margin="16,0,0,0"
-                              ToolTip.Tip="Also show devices with no discovered links to anything else shown - laid out in a grid below the map">
-                        <TextBlock Text="Devices without links" />
-                    </CheckBox>
-                    <CheckBox IsChecked="{Binding ShowNeighbours}" VerticalAlignment="Center" Margin="16,0,0,0"
-                              ToolTip.Tip="Also show what your neighbourhoods find, for those set to show on the map (edit one on the Neighbours tab) - drawn as small squares joined to their switches. Double-click one to open it in its neighbourhood.">
-                        <TextBlock Text="Neighbours" />
-                    </CheckBox>
-                    <TextBlock Text="{Binding SummaryText}" Classes="subtle" VerticalAlignment="Center" Margin="16,0,0,0" />
+        <!-- ======================== Scope, view mode and find ======================== -->
+        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="18,10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <WrapPanel VerticalAlignment="Center" Orientation="Horizontal">
+                    <!-- Map | List segmented control (#675). -->
+                    <Border Classes="segmentedTrack" Margin="0,2,10,2">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <RadioButton Name="MapViewRadio" GroupName="NetworkMapViewMode" Classes="segmentedOption"
+                                         Content="Map" IsChecked="{Binding IsMapView}"
+                                         AutomationProperties.Name="Map view" />
+                            <RadioButton Name="ListViewRadio" GroupName="NetworkMapViewMode" Classes="segmentedOption"
+                                         Content="List" IsChecked="{Binding IsListView}"
+                                         AutomationProperties.Name="List view" />
+                        </StackPanel>
+                    </Border>
+
+                    <ComboBox Name="ScopeComboBox" ItemsSource="{Binding Scopes}" SelectedItem="{Binding SelectedScope}"
+                              DisplayMemberBinding="{ReflectionBinding DisplayName}"
+                              Width="200" Margin="0,2,8,2" VerticalAlignment="Center"
+                              AutomationProperties.Name="Map scope"
+                              ToolTip.Tip="The whole network, or one device group" />
+
+                    <ToggleButton Name="ShowUnlinkedToggle" Classes="statusFilter" IsChecked="{Binding ShowUnlinkedDevices}"
+                                  Margin="0,2,6,2" VerticalAlignment="Center"
+                                  AutomationProperties.Name="Show devices without links"
+                                  ToolTip.Tip="Also show devices with no discovered links to anything else shown - laid out in a grid below the map">
+                        <TextBlock Text="Devices without links" VerticalAlignment="Center" />
+                    </ToggleButton>
+
+                    <ToggleButton Name="ShowNeighboursToggle" Classes="statusFilter" IsChecked="{Binding ShowNeighbours}"
+                                  Margin="0,2,12,2" VerticalAlignment="Center"
+                                  AutomationProperties.Name="Show neighbours"
+                                  ToolTip.Tip="Also show what your neighbourhoods find, for those set to show on the map (edit one on the Neighbours tab) - drawn as small squares joined to their switches.">
+                        <TextBlock Text="Neighbours" VerticalAlignment="Center" />
+                    </ToggleButton>
+
+                    <TextBlock Text="{Binding SummaryText}" Classes="subtle" VerticalAlignment="Center" Margin="0,2,0,2" />
                 </WrapPanel>
 
-                <TextBox Grid.Column="1" Name="SearchBox" Width="220" Classes="search" PlaceholderText="Find device" Text="{Binding SearchText, Delay=300}"
+                <TextBox Grid.Column="1" Name="SearchBox" Width="220" Classes="search" PlaceholderText="Find device"
+                         Text="{Binding SearchText, Delay=250}"
                          AutomationProperties.Name="Find device on map"
-                         ToolTip.Tip="Find a device on the map by name" VerticalAlignment="Center" />
-
-                <Rectangle Grid.Column="2" Classes="toolbarSeparator" Margin="14,4" />
-
-                <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                    <Button Classes="icon" Command="{Binding FitToViewCommand}" ToolTip.Tip="Fit the whole map in view"
-                            AutomationProperties.Name="Fit map in view">
-                        <fi:SymbolIcon Symbol="ArrowMaximize" />
-                    </Button>
-                    <Button Classes="icon" Command="{Binding ResetLayoutCommand}" ToolTip.Tip="Reset layout - forget moved positions and lay the map out again"
-                            AutomationProperties.Name="Reset map layout">
-                        <fi:SymbolIcon Symbol="ArrowReset" />
-                    </Button>
-                </StackPanel>
+                         ToolTip.Tip="Find a device by name, IP or location" VerticalAlignment="Center" />
             </Grid>
         </Border>
 
@@ -69,33 +114,259 @@
             <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
         </Border>
 
-        <!-- ======================== Map and details ======================== -->
+        <!-- ======================== Map / List and details ======================== -->
         <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
-            <Border Background="{DynamicResource BackgroundBrush}">
-                <Panel>
-                    <maps:NetworkMapCanvas Name="MapCanvas" Nodes="{Binding Nodes}" Edges="{Binding Edges}" SelectedNode="{Binding SelectedNode}"
-                                           RenderVersion="{Binding RenderVersion}" JiggleEnabled="{Binding JigglePhysics}" />
+
+            <!-- ======================== Map canvas view ======================== -->
+            <Grid IsVisible="{Binding IsMapView}" RowDefinitions="*,Auto" Background="{DynamicResource BackgroundBrush}">
+                <Panel Name="MapStage" ClipToBounds="True">
+                    <maps:NetworkMapCanvas Name="MapCanvas"
+                                           Nodes="{Binding Nodes}"
+                                           Edges="{Binding Edges}"
+                                           SelectedNode="{Binding SelectedNode}"
+                                           RenderVersion="{Binding RenderVersion}"
+                                           JiggleEnabled="{Binding JigglePhysics}"
+                                           AutomationProperties.Name="Network topology map"
+                                           AutomationProperties.HelpText="Use arrow keys to select devices, Enter to open, or switch to List view for full keyboard and screen-reader access." />
 
                     <views:LoadingOverlay Text="{Binding LoadingText}" IsVisible="{Binding ShowLoading}" />
 
-                    <TextBlock Classes="subtle" HorizontalAlignment="Center" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="380" TextAlignment="Center"
-                               IsHitTestVisible="False" IsVisible="{Binding IsEmpty}"
-                               Text="No links between these devices. LibreNMS hasn't discovered any LLDP/CDP neighbours between them - tick 'Devices without links' to show them anyway." />
+                    <!-- Empty state -->
+                    <Border HorizontalAlignment="Center" VerticalAlignment="Center" Classes="floatingCard" Padding="18,14"
+                            IsHitTestVisible="False" IsVisible="{Binding IsEmpty}" MaxWidth="400">
+                        <TextBlock Classes="subtle" TextWrapping="Wrap" TextAlignment="Center"
+                                   Text="No links between these devices. LibreNMS hasn't discovered any LLDP/CDP neighbours between them - enable 'Devices without links' to show them anyway." />
+                    </Border>
 
-                    <TextBlock Text="Scroll to zoom · drag to pan · drag a device to move it · double-click to open" Classes="subtle" FontSize="12"
-                               HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="14,0,0,10" IsHitTestVisible="False" />
+                    <!-- Top-right grouped and named zoom/fit/reset controls (#675). -->
+                    <Border Name="MapControlsCard" Classes="floatingCard"
+                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="16" Padding="4">
+                        <StackPanel Spacing="2">
+                            <Button Name="ZoomInButton" Classes="mapControl" Command="{Binding ZoomInCommand}"
+                                    AutomationProperties.Name="Zoom in" ToolTip.Tip="Zoom in (+)">
+                                <fi:SymbolIcon Symbol="Add" />
+                            </Button>
+                            <Button Name="ZoomOutButton" Classes="mapControl" Command="{Binding ZoomOutCommand}"
+                                    AutomationProperties.Name="Zoom out" ToolTip.Tip="Zoom out (-)">
+                                <fi:SymbolIcon Symbol="Subtract" />
+                            </Button>
+                            <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="6,2" />
+                            <Button Name="FitToViewButton" Classes="mapControl" Command="{Binding FitToViewCommand}"
+                                    AutomationProperties.Name="Fit map in view" ToolTip.Tip="Fit the whole map in view (0)">
+                                <fi:SymbolIcon Symbol="ArrowMaximize" />
+                            </Button>
+                            <Button Name="ResetLayoutButton" Classes="mapControl" Command="{Binding ResetLayoutCommand}"
+                                    AutomationProperties.Name="Reset map layout" ToolTip.Tip="Reset layout - forget moved positions and lay the map out again">
+                                <fi:SymbolIcon Symbol="ArrowReset" />
+                            </Button>
+                            <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="6,2" />
+                            <TextBlock Name="ZoomReadout" Text="{Binding ZoomText}" Classes="subtle"
+                                       HorizontalAlignment="Center" Padding="2,3"
+                                       ToolTip.Tip="{Binding LabelModeHint}" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Hover card for the node under the pointer (#675). -->
+                    <Border Name="HoverCard" Classes="floatingCard"
+                            HorizontalAlignment="Left" VerticalAlignment="Top"
+                            Padding="12,10" MaxWidth="280"
+                            IsHitTestVisible="False" IsVisible="{Binding HasHoveredNode}">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="{Binding HoveredNode.Name, FallbackValue=''}" FontWeight="SemiBold" FontSize="13"
+                                       TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding HoveredNode.SecondaryDetail, FallbackValue=''}"
+                                       FontFamily="{DynamicResource MonoFont}" FontSize="12" Classes="subtle"
+                                       TextTrimming="CharacterEllipsis"
+                                       IsVisible="{Binding HoveredNode.SecondaryDetail, FallbackValue='', Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <Border Classes="stateTag" Margin="0,2,0,0"
+                                    Classes.up="{Binding HoveredNode.IsUp, FallbackValue=False}"
+                                    Classes.down="{Binding HoveredNode.IsDown, FallbackValue=False}"
+                                    Classes.maintenance="{Binding HoveredNode.IsMaintenance, FallbackValue=False}">
+                                <StackPanel Orientation="Horizontal" Spacing="5">
+                                    <fi:SymbolIcon Symbol="{Binding HoveredNode.State, FallbackValue=Prohibited, Converter={x:Static views:Converters.DeviceStateToIcon}}" />
+                                    <TextBlock Text="{Binding HoveredNode.StateText, FallbackValue=''}" />
+                                </StackPanel>
+                            </Border>
+                            <TextBlock Text="Double-click or press Enter to open" Classes="subtle" FontSize="12" Margin="0,2,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Fixed status and link legend card (#675), mirroring the canvas shapes and strokes. -->
+                    <Border Name="LegendCard" Classes="floatingCard"
+                            HorizontalAlignment="Left" VerticalAlignment="Bottom"
+                            Margin="16" Padding="12,8" IsHitTestVisible="False">
+                        <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,12,2">
+                                <Ellipse Width="10" Height="10" Fill="{DynamicResource OkBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="Up" Classes="legendLabel" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,12,2">
+                                <Grid Width="10" Height="10" VerticalAlignment="Center">
+                                    <Ellipse Width="10" Height="10" Fill="{DynamicResource CriticalBrush}" />
+                                    <Path Data="M 3,3 L 7,7 M 7,3 L 3,7" Stroke="White" StrokeThickness="1.3" StrokeLineCap="Round" />
+                                </Grid>
+                                <TextBlock Text="Down" Classes="legendLabel" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,12,2">
+                                <Ellipse Width="10" Height="10" Fill="{DynamicResource MaintenanceBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="Maintenance" Classes="legendLabel" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,12,2">
+                                <Ellipse Width="10" Height="10" Fill="{DynamicResource BackgroundBrush}" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="2" VerticalAlignment="Center" />
+                                <TextBlock Text="Disabled" Classes="legendLabel" />
+                            </StackPanel>
+
+                            <Border Width="1" Height="14" Background="{DynamicResource BorderBrush}" VerticalAlignment="Center" Margin="0,2,12,2" />
+
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,12,2">
+                                <Line StartPoint="0,1" EndPoint="18,1" Width="18" Height="2" Stroke="{DynamicResource TextSecondaryBrush}" Opacity="0.70" StrokeThickness="2" VerticalAlignment="Center" />
+                                <TextBlock Text="Active link" Classes="legendLabel" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,0,2">
+                                <Line StartPoint="0,1" EndPoint="18,1" Width="18" Height="2" Stroke="{DynamicResource CriticalBrush}" Opacity="0.85" StrokeThickness="2" StrokeDashArray="3,2" VerticalAlignment="Center" />
+                                <TextBlock Text="Link to down device" Classes="legendLabel" />
+                            </StackPanel>
+                        </WrapPanel>
+                    </Border>
                 </Panel>
-            </Border>
+
+                <!-- Map footer strip: label threshold state on left, navigation hints on right. -->
+                <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,6">
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+                        <TextBlock Name="LabelModeHintText" Text="{Binding LabelModeHint}" Classes="subtle" FontSize="12"
+                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="1" Classes="subtle" FontSize="12" VerticalAlignment="Center"
+                                   Text="Scroll to zoom · drag to pan · arrows to select · Enter to open" />
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- ======================== Accessible List view (#675) ======================== -->
+            <Panel IsVisible="{Binding IsListView}" Background="{DynamicResource BackgroundBrush}">
+                <DataGrid Name="NodeListGrid"
+                          ItemsSource="{Binding FilteredNodes}"
+                          SelectedItem="{Binding SelectedNode, Mode=TwoWay}"
+                          SelectionMode="Single"
+                          AutomationProperties.Name="Network map devices list">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Device" Width="2*" MinWidth="180" SortMemberPath="Name">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:MapNode">
+                                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="10,0">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                                BorderThickness="1" CornerRadius="4" Padding="6,1" VerticalAlignment="Center"
+                                                IsVisible="{Binding IsNeighbour}">
+                                            <TextBlock Text="Neighbour" Classes="subtle" FontSize="12" />
+                                        </Border>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="Status" Width="136" SortMemberPath="StateText">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:MapNode">
+                                    <Border Classes="stateTag" Margin="10,0"
+                                            Classes.up="{Binding IsUp}"
+                                            Classes.down="{Binding IsDown}"
+                                            Classes.maintenance="{Binding IsMaintenance}">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <fi:SymbolIcon Symbol="{Binding State, Converter={x:Static views:Converters.DeviceStateToIcon}}" />
+                                            <TextBlock Text="{Binding StateText}" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="IP / MAC" Width="150" SortMemberPath="AddressOrMac">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:MapNode">
+                                    <TextBlock Text="{Binding AddressOrMac}" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                               Classes="subtle" VerticalAlignment="Center" Margin="10,0" TextTrimming="CharacterEllipsis" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="Location" Width="*" MinWidth="120" SortMemberPath="LocationOrView">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:MapNode">
+                                    <TextBlock Text="{Binding LocationOrView}" FontSize="12" Classes="subtle"
+                                               VerticalAlignment="Center" Margin="10,0" TextTrimming="CharacterEllipsis" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="Links" Width="80" SortMemberPath="ConnectionCount">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:MapNode">
+                                    <TextBlock Text="{Binding ConnectionCount}" FontSize="12"
+                                               VerticalAlignment="Center" Margin="10,0" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+
+                        <DataGridTemplateColumn Header="Action" Width="92" CanUserSort="False">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:MapNode">
+                                    <Button Content="Open" Padding="10,4" FontSize="12" Margin="8,0"
+                                            VerticalAlignment="Center" HorizontalAlignment="Left"
+                                            Command="{Binding #NodeListGrid.((vm:NetworkMapViewModel)DataContext).OpenNodeCommand}"
+                                            CommandParameter="{Binding}"
+                                            AutomationProperties.Name="{Binding OpenAccessibleName}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <views:LoadingOverlay Text="{Binding LoadingText}" IsVisible="{Binding ShowLoading}" />
+
+                <Border HorizontalAlignment="Center" VerticalAlignment="Center" Classes="floatingCard" Padding="18,14"
+                        IsVisible="{Binding IsEmpty}" MaxWidth="400">
+                    <TextBlock Classes="subtle" TextWrapping="Wrap" TextAlignment="Center"
+                               Text="No links between these devices. Enable 'Devices without links' to list all devices in this scope." />
+                </Border>
+
+                <Border HorizontalAlignment="Center" VerticalAlignment="Center" Classes="floatingCard" Padding="18,14"
+                        IsVisible="{Binding HasNoSearchMatches}" MaxWidth="360">
+                    <StackPanel Spacing="10" HorizontalAlignment="Center">
+                        <TextBlock Classes="subtle" TextWrapping="Wrap" TextAlignment="Center"
+                                   Text="No devices on this map match your search." />
+                        <Button Content="Clear search" Command="{Binding ClearFiltersCommand}" HorizontalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+            </Panel>
 
             <!-- ======================== The selected device ======================== -->
             <Border Grid.Column="1" Width="320" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0"
                     IsVisible="{Binding HasSelectedNode}">
                 <Grid Margin="18" RowDefinitions="Auto,Auto,*">
                     <StackPanel>
-                        <TextBlock Text="{Binding SelectedNode.Name, FallbackValue=''}" Classes="heading" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding SelectedNodeStateText}" Classes="subtle" Margin="0,4,0,0" />
-                        <TextBlock Text="{Binding SelectedNodeDetail}" Classes="subtle" TextWrapping="Wrap" Margin="0,2,0,0" />
-                        <Button Command="{Binding OpenSelectedDeviceCommand}" HorizontalAlignment="Left" Padding="12,6" Margin="0,12,0,0">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                            <TextBlock Text="{Binding SelectedNode.Name, FallbackValue=''}" Classes="heading" TextWrapping="Wrap" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Classes="icon" Width="28" Height="28" VerticalAlignment="Top"
+                                    Command="{Binding ClearSelectionCommand}"
+                                    AutomationProperties.Name="Close device details"
+                                    ToolTip.Tip="Close details (Esc)">
+                                <fi:SymbolIcon Symbol="Dismiss" FontSize="14" />
+                            </Button>
+                        </Grid>
+
+                        <Border Classes="stateTag" Margin="0,8,0,0"
+                                Classes.up="{Binding SelectedNode.IsUp, FallbackValue=False}"
+                                Classes.down="{Binding SelectedNode.IsDown, FallbackValue=False}"
+                                Classes.maintenance="{Binding SelectedNode.IsMaintenance, FallbackValue=False}">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <fi:SymbolIcon Symbol="{Binding SelectedNode.State, FallbackValue=Prohibited, Converter={x:Static views:Converters.DeviceStateToIcon}}" />
+                                <TextBlock Text="{Binding SelectedNodeStateText}" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Text="{Binding SelectedNodeDetail}" Classes="subtle" FontSize="12" TextWrapping="Wrap" Margin="0,6,0,0"
+                                   IsVisible="{Binding SelectedNodeDetail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <Button Classes="primary" Command="{Binding OpenSelectedDeviceCommand}" HorizontalAlignment="Left" Padding="12,6" Margin="0,12,0,0">
                             <TextBlock Text="Open device" />
                         </Button>
                     </StackPanel>
@@ -111,7 +382,7 @@
                                             Command="{Binding #ConnectionList.((vm:NetworkMapViewModel)DataContext).SelectNeighbourCommand}" CommandParameter="{Binding}">
                                         <StackPanel>
                                             <TextBlock Text="{Binding NeighbourName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Classes="subtle" FontSize="11" TextTrimming="CharacterEllipsis">
+                                            <TextBlock Classes="subtle" FontSize="12" TextTrimming="CharacterEllipsis">
                                                 <Run Text="{Binding LocalPort, Mode=OneWay}" />
                                                 <Run Text=" ↔ " />
                                                 <Run Text="{Binding RemotePort, Mode=OneWay}" />

@@ -1,6 +1,7 @@
 # 2.1.0
 
 ## Improved
+- **Readable network map with legend and list view.** Network map now hides overlapping labels with alerting-first priority, adds a hover card, status and link legend, named zoom controls and keyboard navigation, and pairs the canvas with a searchable List view. {map}
 - **Add widgets from a side drawer while editing.** Open the right-hand picker drawer beside your dashboard grid, filter with category chips, and add multiple widgets at once from the count-aware button. {grid}
 - **Clearer, clip-free Dashboard.** Dashboard now shows its title, last-updated time and a labelled Edit dashboard button, keeps widgets unclipped at every window and sidebar width, and gives empty widgets direct next actions. {grid}
 - **Alerting-first Health with healthy ranges.** Health now opens on critical and warning sensors with a one-click All chip, shows each sensor's healthy range, and hides sentinel values on No data rows. {health}

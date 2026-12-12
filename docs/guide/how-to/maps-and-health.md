@@ -5,9 +5,10 @@ Maps help you follow connections and locations. Health helps you compare sensor 
 ## Follow a fault on the network map
 
 1. Open **Maps** and choose the network map.
-2. Find the device involved in the alert.
-3. Follow its links to identify neighbouring devices worth checking.
-4. Open those devices and compare their ports and alerts.
+2. Below 100% zoom, only down, selected and hovered devices are labelled so dense maps stay readable; zoom in to 100% or higher (using the scroll wheel, `+`/`-` keys or the top-right controls) to show all non-overlapping labels.
+3. Hover over any node to preview its address, location and status in a floating card, or use the fixed legend at the bottom-left to read device states and link types (solid lines for active links; dashed red lines for links to down devices).
+4. Find the device involved in the alert, follow its links to identify neighbouring devices worth checking, and press `Enter` or double-click a node to open it.
+5. Switch to **List** in the toolbar to browse, search, sort and open every device on the map with a keyboard or screen reader. On the map canvas, use the arrow keys to move between nodes (`Ctrl` or `Shift` + arrows to pan), `Enter` to open the selected device, `Esc` to clear selection and `0` to fit the whole map in view.
 
 ![Network map showing devices and their links](../../screenshots/network-map.png)
 
