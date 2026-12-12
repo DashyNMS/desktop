@@ -240,7 +240,7 @@ public sealed class DashboardViewTests
     public void DashboardView_and_EmptyState_xaml_contain_no_text_below_12px()
     {
         var viewsDir = FindViewsFolder();
-        foreach (var file in new[] { "DashboardView.axaml", "EmptyState.axaml" })
+        foreach (var file in new[] { "DashboardView.axaml", "EmptyState.axaml", "WidgetPickerDrawer.axaml" })
         {
             var doc = XDocument.Load(Path.Combine(viewsDir, file));
             var tooSmall = doc.Descendants()
@@ -248,6 +248,155 @@ public sealed class DashboardViewTests
                 .Where(e => double.TryParse((string?)e.Attribute("FontSize"), out var size) && size < 12)
                 .ToList();
             Assert.Empty(tooSmall);
+        }
+    }
+
+    [AvaloniaFact]
+    public void EditMode_labels_all_toolbar_buttons_and_wraps_instruction_hint()
+    {
+        using var harness = CreateDashboard(DemoWidgets());
+        harness.ViewModel.EditCommand.Execute(null);
+        var view = new DashboardView { DataContext = harness.ViewModel };
+        var window = HostWithTheme(view, 1280 - 208, 800);
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+
+            foreach (var (name, expectedLabel) in new[]
+            {
+                ("UndoEditButton", "Undo"),
+                ("TidyUpEditButton", "Tidy up"),
+                ("AddWidgetsEditButton", "Add widgets"),
+            })
+            {
+                var button = view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name);
+                Assert.True(button.IsEffectivelyVisible);
+                Assert.Equal(expectedLabel, AutomationProperties.GetName(button));
+                Assert.Contains(
+                    button.GetVisualDescendants().OfType<TextBlock>(),
+                    tb => tb.Text == expectedLabel);
+            }
+
+            var hint = view.GetVisualDescendants().OfType<TextBlock>().Single(tb => tb.Name == "EditBannerHint");
+            Assert.Equal(TextWrapping.Wrap, hint.TextWrapping);
+            Assert.Equal(600, hint.MaxWidth);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(1280 - 57, 800)]
+    [InlineData(1280 - 208, 800)]
+    [InlineData(1920 - 57, 1080)]
+    [InlineData(1920 - 208, 1080)]
+    public void WidgetPickerDrawer_sits_beside_grid_never_covering_it_and_resets_scroll(double viewWidth, double viewHeight)
+    {
+        using var harness = CreateDashboard(DemoWidgets());
+        harness.ViewModel.EditCommand.Execute(null);
+        harness.ViewModel.AddWidgetCommand.Execute(null);
+        var view = new DashboardView { DataContext = harness.ViewModel };
+        var window = HostWithTheme(view, viewWidth, viewHeight);
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            view.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+
+            var canvasScroll = view.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "CanvasScroll");
+            var drawer = view.GetVisualDescendants().OfType<WidgetPickerDrawer>().Single();
+            Assert.True(drawer.IsEffectivelyVisible);
+            Assert.Equal(480, drawer.Bounds.Width, 1);
+
+            // Drawer sits beside the grid in Grid.Column=1; it must not overlap CanvasScroll.
+            var scrollOrigin = canvasScroll.TranslatePoint(default, view)!.Value;
+            var drawerOrigin = drawer.TranslatePoint(default, view)!.Value;
+            Assert.True(scrollOrigin.X + canvasScroll.Bounds.Width <= drawerOrigin.X + 0.5,
+                $"Drawer (left={drawerOrigin.X:F1}) overlapped CanvasScroll (right={scrollOrigin.X + canvasScroll.Bounds.Width:F1}).");
+            Assert.True(canvasScroll.Bounds.Width > 400,
+                $"Expected grid to remain visible beside drawer, got width {canvasScroll.Bounds.Width:F1}.");
+
+            // Scroll starts at the top and resets to 0 from a nonzero offset on filter change.
+            var widgetList = drawer.GetVisualDescendants().OfType<ListBox>().Single(lb => lb.Name == "WidgetList");
+            var listScroll = widgetList.Scroll as ScrollViewer ?? widgetList.FindDescendantOfType<ScrollViewer>();
+            Assert.NotNull(listScroll);
+            Assert.Equal(0, listScroll!.Offset.Y, 0.5);
+            listScroll.Offset = new Vector(0, 120);
+            harness.ViewModel.WidgetPicker!.SearchText = "top";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(0, listScroll.Offset.Y, 0.5);
+            harness.ViewModel.WidgetPicker!.SearchText = string.Empty;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(harness.ViewModel.WidgetPicker!.Widgets.Count, widgetList.ItemCount);
+
+            // Disabled cards must not dim with opacity.
+            foreach (var item in widgetList.GetVisualDescendants().OfType<ListBoxItem>())
+            {
+                Assert.Equal(1.0, item.Opacity, 0.01);
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void WidgetPickerDrawer_updates_count_aware_primary_button_and_accessible_names()
+    {
+        using var harness = CreateDashboard(DemoWidgets());
+        harness.ViewModel.EditCommand.Execute(null);
+        harness.ViewModel.AddWidgetCommand.Execute(null);
+        var view = new DashboardView { DataContext = harness.ViewModel };
+        var window = HostWithTheme(view, 1440, 900);
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+
+            var drawer = view.GetVisualDescendants().OfType<WidgetPickerDrawer>().Single();
+            var addButton = drawer.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "AddButton");
+            var chosenSummary = drawer.GetVisualDescendants().OfType<TextBlock>().Single(tb => tb.Name == "ChosenSummaryText");
+
+            Assert.Equal("Add widgets", addButton.Content);
+            Assert.Equal("Select widgets to add", chosenSummary.Text);
+            Assert.False(addButton.IsEffectivelyEnabled);
+
+            var picker = harness.ViewModel.WidgetPicker!;
+            var available = picker.Widgets.Where(w => w.IsAvailable).Take(2).ToList();
+            picker.Toggle(available[0]);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Add 1 widget", addButton.Content);
+            Assert.Equal("1 selected", chosenSummary.Text);
+            Assert.True(addButton.IsEffectivelyEnabled);
+
+            picker.Toggle(available[1]);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Add 2 widgets", addButton.Content);
+            Assert.Equal("2 selected", chosenSummary.Text);
+
+            // Every visible button and search box in the drawer has an accessible name or label.
+            foreach (var button in drawer.GetVisualDescendants().OfType<Button>())
+            {
+                if (!button.IsEffectivelyVisible || button is RepeatButton || button.Name is "PART_ClearButton")
+                {
+                    continue;
+                }
+
+                var autoName = AutomationProperties.GetName(button);
+                var hasText = button.Content is string s && !string.IsNullOrWhiteSpace(s)
+                    || button.GetVisualDescendants().OfType<TextBlock>().Any(tb => tb.IsEffectivelyVisible && !string.IsNullOrWhiteSpace(tb.Text));
+                Assert.True(!string.IsNullOrWhiteSpace(autoName) || hasText,
+                    $"Unnamed Button (Name='{button.Name}') in WidgetPickerDrawer.");
+            }
+        }
+        finally
+        {
+            window.Close();
         }
     }
 

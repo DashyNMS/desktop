@@ -91,8 +91,29 @@ public sealed class WidgetCatalogEntry : ObservableObject
 
     public bool IsAvailable => UnavailableReason is null;
 
-    /// <summary>The description, or - for one that can't be added - the reason.</summary>
-    public string Subtitle => UnavailableReason ?? Description;
+    /// <summary>
+    /// The widget's description, or — when a prerequisite is missing — the setup
+    /// reason. Cards already on the dashboard keep their description because
+    /// the "On dashboard" status tag already conveys their state (#674).
+    /// </summary>
+    public string Subtitle => !AllowsSeveral && OnDashboard > 0 ? Description : UnavailableReason ?? Description;
+
+    /// <summary>True when the card should be visually recessed on a neutral surface rather than dimmed with opacity (#674).</summary>
+    public bool IsRecessed => !IsAvailable;
+
+    /// <summary>
+    /// At most one status tag per card (#674): already on the dashboard, needs
+    /// setup, can be added again, or suggested for this setup.
+    /// </summary>
+    public string? StatusTagText => !AllowsSeveral && OnDashboard > 0 ? "On dashboard"
+        : !IsAvailable ? "Needs setup"
+        : AllowsSeveral && OnDashboard > 0 ? "Add again"
+        : SuggestedBecause;
+
+    public bool HasStatusTag => StatusTagText is not null;
+
+    /// <summary>True when the single status tag highlights an actionable recommendation or repeat-add.</summary>
+    public bool IsAccentStatusTag => IsAvailable && (AllowsSeveral && OnDashboard > 0 || IsSuggested);
 
     /// <summary>"On the dashboard" for one of a kind; "On the dashboard · 2" for one you can have several of.</summary>
     public string? OnDashboardText => OnDashboard == 0 ? null
@@ -101,11 +122,37 @@ public sealed class WidgetCatalogEntry : ObservableObject
 
     public bool HasOnDashboardText => OnDashboardText is not null;
 
+    /// <summary>Accessible name for screen readers, including availability and selection state (#674).</summary>
+    public string AccessibleName
+    {
+        get
+        {
+            var parts = new List<string> { Name, Subtitle };
+            if (StatusTagText is not null)
+            {
+                parts.Add(StatusTagText);
+            }
+
+            if (IsChosen)
+            {
+                parts.Add("Selected");
+            }
+
+            return string.Join(". ", parts);
+        }
+    }
+
     /// <summary>Ticked, to be added with the others ticked (#277).</summary>
     public bool IsChosen
     {
         get => _isChosen;
-        set => SetProperty(ref _isChosen, value && IsAvailable);
+        set
+        {
+            if (SetProperty(ref _isChosen, value && IsAvailable))
+            {
+                OnPropertyChanged(nameof(AccessibleName));
+            }
+        }
     }
 
     public bool Matches(string term)
@@ -114,10 +161,24 @@ public sealed class WidgetCatalogEntry : ObservableObject
            || Category.Contains(term, StringComparison.CurrentCultureIgnoreCase);
 }
 
-/// <summary>A category in the picker's side list, with how many widgets it holds.</summary>
-public sealed record WidgetCategory(string Name, int Count)
+/// <summary>A category chip in the picker drawer, with how many widgets it holds (#674).</summary>
+public sealed class WidgetCategory(string name, int count) : ObservableObject
 {
+    private bool _isSelected;
+
+    public string Name { get; } = name;
+
+    public int Count { get; } = count;
+
     public string CountText => Count.ToString(CultureInfo.CurrentCulture);
+
+    public string AccessibleName => $"{Name}, {Count.ToString(CultureInfo.CurrentCulture)} widget{(Count == 1 ? string.Empty : "s")}";
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        internal set => SetProperty(ref _isSelected, value);
+    }
 }
 
 /// <summary>What the picker should know about the dashboard and the app, to mark and suggest widgets (#277).</summary>
@@ -156,7 +217,19 @@ public sealed class WidgetPickerViewModel : ObservableObject
                 .Select(name => new WidgetCategory(name, catalog.Count(e => e.Category == name)))
                 .Where(c => c.Count > 0))
             .ToList();
-        _selectedCategory = suggested > 0 ? Categories[1] : Categories[0];
+        _selectedCategory = Categories[0];
+        _selectedCategory.IsSelected = true;
+
+        Widgets = new ObservableCollection<WidgetCatalogEntry>();
+        AddCommand = new RelayCommand(Add, () => ChosenWidgets.Count > 0);
+        CancelCommand = new RelayCommand(() => RequestClose?.Invoke(this, false));
+        SelectCategoryCommand = new RelayCommand(parameter =>
+        {
+            if (parameter is WidgetCategory category)
+            {
+                SelectedCategory = category;
+            }
+        });
 
         foreach (var entry in catalog)
         {
@@ -171,8 +244,6 @@ public sealed class WidgetPickerViewModel : ObservableObject
             };
         }
 
-        Widgets = new ObservableCollection<WidgetCatalogEntry>();
-        AddCommand = new RelayCommand(Add, () => ChosenWidgets.Count > 0);
         Refilter();
     }
 
@@ -187,16 +258,29 @@ public sealed class WidgetPickerViewModel : ObservableObject
 
     public RelayCommand AddCommand { get; }
 
-    /// <summary>The widgets to add, in the picker's order, once the dialog closes with true.</summary>
+    public RelayCommand CancelCommand { get; }
+
+    public RelayCommand SelectCategoryCommand { get; }
+
+    /// <summary>The widgets to add, in the picker's order, once the drawer closes with true.</summary>
     public IReadOnlyList<WidgetCatalogEntry> Chosen { get; private set; } = Array.Empty<WidgetCatalogEntry>();
 
     private IReadOnlyList<WidgetCatalogEntry> ChosenWidgets => _catalog.Where(e => e.IsChosen).ToList();
 
-    /// <summary>"Add widget", or "Add 3 widgets".</summary>
-    public string AddText => ChosenWidgets.Count > 1 ? $"Add {ChosenWidgets.Count} widgets" : "Add widget";
+    /// <summary>Count-aware primary action label: "Add widgets", "Add 1 widget", or "Add 3 widgets" (#674).</summary>
+    public string AddText => ChosenWidgets.Count switch
+    {
+        0 => "Add widgets",
+        1 => "Add 1 widget",
+        var count => $"Add {count.ToString(CultureInfo.CurrentCulture)} widgets",
+    };
 
-    /// <summary>"2 chosen" beside the buttons, or a hint before anything is.</summary>
-    public string ChosenText => ChosenWidgets.Count == 0 ? "Click widgets to choose them - several at once if you like" : $"{ChosenWidgets.Count} chosen";
+    /// <summary>Selection state in the drawer footer: "2 selected" or a short prompt (#674).</summary>
+    public string ChosenText => ChosenWidgets.Count switch
+    {
+        0 => "Select widgets to add",
+        var count => $"{count.ToString(CultureInfo.CurrentCulture)} selected",
+    };
 
     public string SearchText
     {
@@ -215,10 +299,16 @@ public sealed class WidgetPickerViewModel : ObservableObject
         get => _selectedCategory;
         set
         {
-            if (value is not null && SetProperty(ref _selectedCategory, value))
+            if (value is null || ReferenceEquals(_selectedCategory, value))
             {
-                Refilter();
+                return;
             }
+
+            _selectedCategory.IsSelected = false;
+            _selectedCategory = value;
+            _selectedCategory.IsSelected = true;
+            OnPropertyChanged();
+            Refilter();
         }
     }
 
@@ -299,6 +389,7 @@ public sealed class WidgetPickerViewModel : ObservableObject
             .Where(e => _selectedCategory.Name == AllCategory
                         || (_selectedCategory.Name == SuggestedCategory ? e.IsSuggested : e.Category == _selectedCategory.Name))
             .Where(e => term.Length == 0 || e.Matches(term))
+            .OrderBy(CardSortTier)
             .ToList();
 
         Widgets.Clear();
@@ -313,6 +404,26 @@ public sealed class WidgetPickerViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(HasNoMatches));
+    }
+
+    /// <summary>
+    /// Orders actionable widgets ahead of already-added singletons so the first
+    /// viewport of the drawer is immediately useful (#674): suggested first,
+    /// then available, then repeat-addable, then unavailable.
+    /// </summary>
+    private static int CardSortTier(WidgetCatalogEntry entry)
+    {
+        if (!entry.IsAvailable)
+        {
+            return 3;
+        }
+
+        if (entry.IsSuggested)
+        {
+            return 0;
+        }
+
+        return entry.OnDashboard > 0 ? 2 : 1;
     }
 
     private void Add()

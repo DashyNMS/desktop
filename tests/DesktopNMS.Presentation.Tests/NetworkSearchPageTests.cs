@@ -292,7 +292,6 @@ public sealed class NetworkSearchPageTests
         public void AddPortGraphToDashboard(int deviceId, string ifName, string graphType, string title) { }
         public void ShowDeviceGraylog(int deviceId, GraylogMessage? message = null) { }
         public void ShowGraylogMessage(GraylogMessage message) { }
-        public IReadOnlyList<WidgetCatalogEntry> ShowWidgetPicker(IReadOnlyList<WidgetCatalogEntry> catalog) => Never<IReadOnlyList<WidgetCatalogEntry>>();
         public bool ShowWhatsNew() => false;
         public void ShowLicences() { }
         public void ShowHelp(DesktopNMS.Services.Help.HelpTopic topic) { }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Specialized;
+using System.ComponentModel;
 using System.Linq;
 using Avalonia;
 using Avalonia.Collections;
@@ -89,6 +90,7 @@ public partial class DashboardView : UserControl
             _viewModel.Widgets.CollectionChanged -= OnWidgetsChanged;
             _viewModel.WidgetAdded -= OnWidgetAdded;
             _viewModel.LayoutUpdated -= OnLayoutUpdated;
+            _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
         }
 
         _viewModel = ViewModel;
@@ -97,12 +99,28 @@ public partial class DashboardView : UserControl
             _viewModel.Widgets.CollectionChanged += OnWidgetsChanged;
             _viewModel.WidgetAdded += OnWidgetAdded;
             _viewModel.LayoutUpdated += OnLayoutUpdated;
+            _viewModel.PropertyChanged += OnViewModelPropertyChanged;
         }
 
         UpdateCanvasExtent();
     }
 
     private void OnLayoutUpdated(object? sender, EventArgs e) => UpdateCanvasExtent();
+
+    private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(DashboardViewModel.IsWidgetPickerOpen)
+            && _viewModel is { IsWidgetPickerOpen: false, IsEditMode: true })
+        {
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_viewModel is { IsWidgetPickerOpen: false, IsEditMode: true })
+                {
+                    AddWidgetsEditButton.Focus();
+                }
+            }, DispatcherPriority.Input);
+        }
+    }
 
     /// <summary>Places each widget on the canvas at its cell, scaling columns with <see cref="CellWidth"/>.</summary>
     private void OnContainerPrepared(object? sender, ContainerPreparedEventArgs e)
@@ -373,6 +391,17 @@ public partial class DashboardView : UserControl
     /// </summary>
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
+        if (ViewModel is { IsWidgetPickerOpen: true } openViewModel)
+        {
+            if (e.Key == Key.Escape)
+            {
+                openViewModel.CloseWidgetPicker();
+                e.Handled = true;
+            }
+
+            return;
+        }
+
         if (ViewModel is not { IsEditMode: true } viewModel || e.Source is TextBox)
         {
             return;

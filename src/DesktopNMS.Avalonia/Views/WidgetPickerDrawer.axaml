@@ -1,0 +1,312 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:fi="using:FluentIcons.Avalonia"
+             x:Class="DesktopNMS.Views.WidgetPickerDrawer"
+             x:DataType="vm:WidgetPickerViewModel"
+             Name="Root"
+             Width="480">
+
+    <!-- Right-hand widget picker drawer (#674): leaves the dashboard grid visible
+         beside it, resets scroll to the top on open, filters via search and
+         category chips, shows at most one status tag per card on a neutral
+         recessed surface (no opacity dimming), and displays the selected count
+         on the primary action. -->
+    <UserControl.Styles>
+        <Style Selector="ToggleButton.pickerChip">
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="10,0" />
+            <Setter Property="Margin" Value="0,0,6,6" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="ToggleButton.pickerChip:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.pickerChip:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.pickerChip:checked /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="ToggleButton.pickerChip:checked:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+
+        <!-- Cards: keep unavailable items focusable so keyboard and screen-reader
+             users can read their status and setup reason; selection stays a no-op
+             in the view model (#674). -->
+        <Style Selector="ListBox#WidgetList ListBoxItem" x:DataType="vm:WidgetCatalogEntry">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="6" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="ToolTip.Tip" Value="{Binding UnavailableReason}" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+        </Style>
+        <Style Selector="ListBox#WidgetList ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="ListBox#WidgetList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="ListBox#WidgetList ListBoxItem:pressed /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="ListBox#WidgetList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="ListBox#WidgetList ListBoxItem:disabled">
+            <Setter Property="Opacity" Value="1" />
+            <Setter Property="Cursor" Value="Arrow" />
+        </Style>
+        <Style Selector="ListBox#WidgetList ListBoxItem:disabled /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+
+        <Style Selector="Border.card">
+            <Setter Property="Padding" Value="12" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Border.card.recessed">
+            <Setter Property="Background" Value="{DynamicResource BackgroundBrush}" />
+            <Setter Property="Cursor" Value="Arrow" />
+        </Style>
+        <Style Selector="Border.card.recessed TextBlock.cardTitle">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <Style Selector="ListBoxItem:pointerover Border.card, ListBoxItem:focus-visible Border.card">
+            <Setter Property="BorderBrush" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <Style Selector="Border.card.chosen">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="Padding" Value="11" />
+        </Style>
+
+        <!-- Selection checkbox inside each available card. -->
+        <Style Selector="Border.tick">
+            <Setter Property="BorderBrush" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <Style Selector="Border.tick.chosen">
+            <Setter Property="Background" Value="{DynamicResource AccentFillBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentFillBrush}" />
+        </Style>
+
+        <Style Selector="Border.previewLine">
+            <Setter Property="Height" Value="5" />
+            <Setter Property="CornerRadius" Value="2.5" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="Background" Value="{DynamicResource BorderBrush}" />
+        </Style>
+        <Style Selector="Border.bar">
+            <Setter Property="Background" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style Selector="StackPanel.warning Border.bar.first">
+            <Setter Property="Background" Value="{DynamicResource CriticalBrush}" />
+        </Style>
+        <Style Selector="StackPanel.warning Border.bar.rest">
+            <Setter Property="Background" Value="{DynamicResource WarningBrush}" />
+        </Style>
+
+        <!-- Single status tag per card (#674): SurfaceBrush neutral pill keeps
+             >= 4.5:1 contrast in both themes even on recessed cards. -->
+        <Style Selector="Border.statusTag">
+            <Setter Property="CornerRadius" Value="11" />
+            <Setter Property="Padding" Value="8,2" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <Style Selector="Border.statusTag TextBlock">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <Style Selector="Border.statusTag.accent">
+            <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.statusTag.accent TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Border Background="{DynamicResource SurfaceBrush}"
+            BorderBrush="{DynamicResource BorderBrush}"
+            BorderThickness="1,0,0,0">
+        <Grid RowDefinitions="Auto,Auto,*,Auto">
+            <!-- Header -->
+            <DockPanel Grid.Row="0" Margin="20,16,16,12">
+                <Button DockPanel.Dock="Right" Name="CloseDrawerButton" Classes="icon small"
+                        ToolTip.Tip="Close" AutomationProperties.Name="Close widget picker"
+                        Command="{Binding CancelCommand}" VerticalAlignment="Center">
+                    <fi:SymbolIcon Symbol="Dismiss" FontSize="14" />
+                </Button>
+                <TextBlock Text="Add widgets" Classes="heading" VerticalAlignment="Center" />
+            </DockPanel>
+
+            <!-- Search + Category chips, separated from the scrollable card grid by a 1 px divider. -->
+            <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,0,20,8">
+                <StackPanel Spacing="10">
+                    <TextBox Name="SearchBox" Classes="search"
+                             PlaceholderText="Search widgets"
+                             AutomationProperties.Name="Search widgets"
+                             Text="{Binding SearchText}" />
+
+                    <ItemsControl Name="CategoryChips" ItemsSource="{Binding Categories}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:WidgetCategory">
+                                <ToggleButton Classes="pickerChip" IsChecked="{Binding IsSelected, Mode=OneWay}"
+                                              AutomationProperties.Name="{Binding AccessibleName}"
+                                              Command="{Binding #Root.((vm:WidgetPickerViewModel)DataContext).SelectCategoryCommand}"
+                                              CommandParameter="{Binding}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="{Binding CountText}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding Name}" />
+                                    </StackPanel>
+                                </ToggleButton>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- 2-column widget card grid -->
+            <Panel Grid.Row="2">
+                <ListBox Name="WidgetList" Padding="14,8,14,14" Background="Transparent"
+                         ItemsSource="{Binding Widgets}" SelectedItem="{Binding SelectedWidget}"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto">
+                    <ListBox.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <UniformGrid Columns="2" VerticalAlignment="Top" />
+                        </ItemsPanelTemplate>
+                    </ListBox.ItemsPanel>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate x:DataType="vm:WidgetCatalogEntry">
+                            <Border Classes="card" Classes.chosen="{Binding IsChosen}" Classes.recessed="{Binding IsRecessed}">
+                                <Grid RowDefinitions="Auto,Auto,*,Auto">
+                                    <Border Grid.Row="0" Height="56" CornerRadius="5"
+                                            Background="{DynamicResource SurfaceAltBrush}"
+                                            Padding="10,8" Margin="0,0,0,10" ClipToBounds="True">
+                                        <Panel>
+                                            <!-- List: rows with a dot. -->
+                                            <StackPanel IsVisible="{Binding Preview, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:WidgetPreviewKind.List}}">
+                                                <StackPanel Orientation="Horizontal"><Ellipse Width="6" Height="6" Fill="{DynamicResource CriticalBrush}" Margin="0,0,6,6" /><Border Classes="previewLine" Width="108" /></StackPanel>
+                                                <StackPanel Orientation="Horizontal"><Ellipse Width="6" Height="6" Fill="{DynamicResource WarningBrush}" Margin="0,0,6,6" /><Border Classes="previewLine" Width="84" /></StackPanel>
+                                                <StackPanel Orientation="Horizontal"><Ellipse Width="6" Height="6" Fill="{DynamicResource OkBrush}" Margin="0,0,6,6" /><Border Classes="previewLine" Width="96" /></StackPanel>
+                                            </StackPanel>
+
+                                            <!-- Gauges: three rings. -->
+                                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                        IsVisible="{Binding Preview, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:WidgetPreviewKind.Gauges}}">
+                                                <Ellipse Width="36" Height="36" Stroke="{DynamicResource CriticalBrush}" StrokeThickness="4" Margin="5,0" />
+                                                <Ellipse Width="36" Height="36" Stroke="{DynamicResource WarningBrush}" StrokeThickness="4" Margin="5,0" />
+                                                <Ellipse Width="36" Height="36" Stroke="{DynamicResource BorderBrush}" StrokeThickness="4" Margin="5,0" />
+                                            </StackPanel>
+
+                                            <!-- Tiles: four count tiles. -->
+                                            <UniformGrid Columns="4" IsVisible="{Binding Preview, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:WidgetPreviewKind.Tiles}}">
+                                                <Border CornerRadius="4" Margin="2" Background="{DynamicResource OkBrush}" Opacity="0.75" />
+                                                <Border CornerRadius="4" Margin="2" Background="{DynamicResource CriticalBrush}" Opacity="0.75" />
+                                                <Border CornerRadius="4" Margin="2" Background="{DynamicResource MaintenanceBrush}" Opacity="0.75" />
+                                                <Border CornerRadius="4" Margin="2" Background="{DynamicResource BorderBrush}" />
+                                            </UniformGrid>
+
+                                            <!-- Graph: a line over a baseline. -->
+                                            <Panel IsVisible="{Binding Preview, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:WidgetPreviewKind.Graph}}">
+                                                <Polyline Points="0,34 18,26 34,30 52,16 70,22 88,8 106,18 124,12 150,20"
+                                                          Stroke="{DynamicResource AccentBrush}" StrokeThickness="2" StrokeJoin="Round" />
+                                                <Border Height="1" VerticalAlignment="Bottom" Background="{DynamicResource BorderBrush}" />
+                                            </Panel>
+
+                                            <!-- Ranked: bars of falling length; red and amber for the warning kind. -->
+                                            <StackPanel Classes.warning="{Binding Preview, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:WidgetPreviewKind.RankedWarning}}">
+                                                <StackPanel.IsVisible>
+                                                    <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                                                        <Binding Path="Preview" Converter="{x:Static ObjectConverters.Equal}" ConverterParameter="{x:Static vm:WidgetPreviewKind.Ranked}" />
+                                                        <Binding Path="Preview" Converter="{x:Static ObjectConverters.Equal}" ConverterParameter="{x:Static vm:WidgetPreviewKind.RankedWarning}" />
+                                                    </MultiBinding>
+                                                </StackPanel.IsVisible>
+                                                <Border Classes="previewLine bar first" Width="144" />
+                                                <Border Classes="previewLine bar rest" Width="100" Opacity="0.75" />
+                                                <Border Classes="previewLine bar rest" Width="64" Opacity="0.5" />
+                                            </StackPanel>
+                                        </Panel>
+                                    </Border>
+
+                                    <DockPanel Grid.Row="1">
+                                        <Border DockPanel.Dock="Right" Classes="tick" Classes.chosen="{Binding IsChosen}"
+                                                Width="18" Height="18" CornerRadius="4" BorderThickness="1.5"
+                                                Margin="6,0,0,0" VerticalAlignment="Center"
+                                                IsVisible="{Binding IsAvailable}">
+                                            <fi:SymbolIcon Symbol="Checkmark" FontSize="12" Foreground="White"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           IsVisible="{Binding IsChosen}" />
+                                        </Border>
+                                        <TextBlock Classes="cardTitle" Text="{Binding Name}" FontWeight="SemiBold" FontSize="13"
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    </DockPanel>
+
+                                    <TextBlock Grid.Row="2" Text="{Binding Subtitle}" TextWrapping="Wrap"
+                                               FontSize="12" Margin="0,3,0,0" Classes="subtle" />
+
+                                    <Border Grid.Row="3" Classes="statusTag" Classes.accent="{Binding IsAccentStatusTag}"
+                                            HorizontalAlignment="Left" Margin="0,10,0,0"
+                                            IsVisible="{Binding HasStatusTag}">
+                                        <TextBlock Text="{Binding StatusTagText}" />
+                                    </Border>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+
+                <TextBlock Text="No widgets match." HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Classes="subtle" IsVisible="{Binding HasNoMatches}" />
+            </Panel>
+
+            <!-- Footer: selection state on left, Close + count-aware primary action on right. -->
+            <Border Grid.Row="3" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="20,12">
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
+                        <Button Name="CloseButton" Content="Close" Command="{Binding CancelCommand}" Padding="12,6" />
+                        <Button Name="AddButton" Content="{Binding AddText}" Command="{Binding AddCommand}" Classes="primary" Padding="14,6" />
+                    </StackPanel>
+                    <TextBlock Name="ChosenSummaryText" Text="{Binding ChosenText}" Classes="subtle"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+                </DockPanel>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>
