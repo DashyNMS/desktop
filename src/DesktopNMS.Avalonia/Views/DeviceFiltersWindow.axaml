@@ -6,13 +6,16 @@
         x:DataType="vm:DeviceListViewModel"
         Title="Filter devices"
         Classes="dialog sm"
-        Height="480"
+        Height="520"
         Icon="/Assets/app.ico">
 
     <!-- Standalone filter window fallback, sharing the same draft-backed
          positive-selection model and Apply/Reset footer as the popover (#667). -->
-    <Grid RowDefinitions="*,Auto">
-        <TabControl Grid.Row="0" Classes="compactTabs" Margin="8,6,8,0">
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border Grid.Row="0" Classes="dialogHeader">
+            <TextBlock Text="Filter devices" Classes="heading" />
+        </Border>
+        <TabControl Grid.Row="1" Classes="compactTabs" Margin="8,6,8,0">
             <TabItem Header="{Binding FilterPopover.Type.HeaderText}">
                 <views:DeviceFilterFacetSection DataContext="{Binding FilterPopover.Type}" />
             </TabItem>
@@ -24,7 +27,7 @@
             </TabItem>
         </TabControl>
 
-        <Border Grid.Row="1" Classes="dialogFooter">
+        <Border Grid.Row="2" Classes="dialogFooter">
             <Grid ColumnDefinitions="Auto,*,Auto">
                 <Button Content="Reset all" Command="{Binding FilterPopover.ResetCommand}" />
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">

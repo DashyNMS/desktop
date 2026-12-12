@@ -19,7 +19,7 @@ namespace DesktopNMS.ViewModels;
 /// switches it into edit mode for a specific existing (static) group.
 /// Only ever builds a static group - see <see cref="DeviceGroup.IsEditableAsStatic"/>.
 /// </summary>
-public sealed class DeviceGroupEditorViewModel : ObservableObject
+public sealed class DeviceGroupEditorViewModel : ObservableObject, IUnsavedChanges
 {
     private readonly ILibreNmsClient _client;
     private readonly ILogger<DeviceGroupEditorViewModel> _logger;
@@ -36,6 +36,12 @@ public sealed class DeviceGroupEditorViewModel : ObservableObject
     private bool _isBusy;
     private string? _errorMessage;
 
+    /// <summary>The name and description the dialog opened with, for <see cref="HasUnsavedChanges"/>.</summary>
+    private string _openedWith;
+
+    /// <summary>The members once they've loaded - empty until then, as the picker is.</summary>
+    private string _openedWithDevices = string.Empty;
+
     public DeviceGroupEditorViewModel(ILibreNmsClient client, ILogger<DeviceGroupEditorViewModel> logger)
     {
         _client = client;
@@ -48,6 +54,7 @@ public sealed class DeviceGroupEditorViewModel : ObservableObject
 
         SaveCommand = new AsyncRelayCommand(SaveAsync, () => !IsBusy && !string.IsNullOrWhiteSpace(Name));
 
+        _openedWith = Snapshot();
         _ = LoadDevicesAsync();
     }
 
@@ -66,7 +73,18 @@ public sealed class DeviceGroupEditorViewModel : ObservableObject
         _originalName = group.Name;
         Name = group.Name;
         Description = group.Description ?? string.Empty;
+        _openedWith = Snapshot();
     }
+
+    public bool HasUnsavedChanges => Snapshot() != _openedWith || DeviceSnapshot() != _openedWithDevices;
+
+    public string UnsavedChangesSubject => Name;
+
+    public bool IsSaving => IsBusy;
+
+    private string Snapshot() => Confirmations.Snapshot(Name, Description);
+
+    private string DeviceSnapshot() => Confirmations.Snapshot(DevicePickerItems.Where(d => d.IsChecked).Select(d => d.DeviceId));
 
     public bool IsEditMode => _originalName is not null;
 
@@ -161,6 +179,8 @@ public sealed class DeviceGroupEditorViewModel : ObservableObject
                     DevicePickerItems.Add(new DevicePickerItemViewModel(device, memberSet.Contains(device.DeviceId)));
                 }
             }
+
+            _openedWithDevices = DeviceSnapshot();
         }
         catch (LibreNmsApiException ex)
         {

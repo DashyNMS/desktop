@@ -5,25 +5,28 @@
         x:Class="DesktopNMS.Views.AlertFiltersWindow"
         x:DataType="vm:MainViewModel"
         Title="Filter alerts"
-        Width="380" Height="500"
-        CanResize="False"
-        ShowInTaskbar="False"
-        Icon="/Assets/app.ico"
-        WindowStartupLocation="CenterOwner">
+        Classes="dialog sm"
+        Height="500"
+        Icon="/Assets/app.ico">
 
     <!-- The Alerts tab's filters (#162): one facet so far, device group. Live,
-         like the Devices filters - no Apply step. -->
+         like Network Search's filters, so the footer offers Reset and Done
+         rather than Apply (#670). -->
     <Grid RowDefinitions="Auto,*,Auto">
-        <StackPanel Grid.Row="0" Margin="18,18,18,0">
-            <TextBlock Text="Device group" Classes="heading" />
-            <TextBlock Text="Show alerts on devices in the checked groups. Counts are alerts, not devices."
-                       Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0" />
-        </StackPanel>
-
+        <Border Grid.Row="0" Classes="dialogHeader">
+            <StackPanel Spacing="4">
+                <TextBlock Text="Filter alerts" Classes="heading" />
+                <TextBlock Text="Show alerts on devices in the checked groups. Counts are alerts, not devices."
+                           Classes="subtle" TextWrapping="Wrap" />
+            </StackPanel>
+        </Border>
         <views:FilterFacetSection Grid.Row="1" DataContext="{Binding GroupFilter}" />
-
-        <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="24,14">
-            <Button Content="Close" IsCancel="True" IsDefault="True" Classes="primary" Padding="20,7" HorizontalAlignment="Right" Click="OnClose" />
+        <Border Grid.Row="2" Classes="dialogFooter">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <Button Content="Reset" Command="{Binding GroupFilter.CheckAllCommand}"
+                        ToolTip.Tip="Show alerts from every group again" />
+                <Button Grid.Column="2" Content="Done" IsCancel="True" IsDefault="True" Classes="primary" Click="OnClose" />
+            </Grid>
         </Border>
     </Grid>
 </Window>

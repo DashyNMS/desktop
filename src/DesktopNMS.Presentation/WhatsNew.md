@@ -3,6 +3,7 @@
 ## Improved
 - **Labelled sidebar and unified status bar.** Wide windows now open with page labels and sub-pages visible, an alert count that never covers the label, and a labelled Refresh now button in the status bar. {desktop}
 - **Clearer Devices page.** Filter devices with segmented status chips and a draft Filters popover, pick columns and recent devices cleanly, and find extra actions under More. {device}
+- **Consistent dialogs that keep your edits.** Every dialog shares one size, title and button order, and editors ask before Esc throws away unsaved changes. {grid}
 - **Safer device editing and deletion.** Edit now pins an unsaved-changes save bar at the bottom and asks you to type a device's name before deleting it. {shield}
 - **Higher contrast and screen-reader names.** Primary buttons, links and severity pills meet WCAG AA contrast across themes, and icon buttons and search boxes expose clear accessible names. {look}
 - **Website and support.** Find the project at dashynms.net and email support@dashynms.net for help. {link}

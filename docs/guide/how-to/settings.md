@@ -1,6 +1,6 @@
 # Change your connection and desktop settings
 
-Open Settings from the gear button. Choose **Apply** to apply changes while keeping Settings open, or **Apply & Save** when you are finished.
+Open Settings from the gear button. Choose **Apply** to apply changes while keeping Settings open, or **Apply & Save** when you are finished. Press **F1** for help with the section you have open.
 
 ## Change the server address or token
 

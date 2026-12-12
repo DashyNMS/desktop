@@ -54,6 +54,9 @@ public sealed class ConfirmDialogViewModel : ObservableObject
 
     public string ConfirmLabel { get; }
 
+    /// <summary>Names the safe way out when "Cancel" would be ambiguous - "Keep editing" on a discard prompt (#670), where cancelling could read as cancelling the edits.</summary>
+    public string CancelLabel { get; init; } = "Cancel";
+
     /// <summary>Tints the title red for an error notice - same red the rest of the app already uses for error banners/text.</summary>
     public bool IsError { get; }
 

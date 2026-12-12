@@ -24,7 +24,7 @@ public sealed record EditorChoice<T>(T Value, string Name)
 /// on the network map - with a live count of what the rules match right
 /// now, so a view can be tuned before it's saved.
 /// </summary>
-public sealed class NeighbourViewEditorViewModel : ObservableObject
+public sealed class NeighbourViewEditorViewModel : ObservableObject, IUnsavedChanges
 {
     private const int PreviewNames = 6;
 
@@ -44,6 +44,9 @@ public sealed class NeighbourViewEditorViewModel : ObservableObject
     /// <summary>Rules from a newer version (DashyNMS Mobile or a later desktop) that this editor can't show - kept aside and saved back unchanged (#197).</summary>
     private readonly List<NeighbourRule> _unsupportedRules = new();
 
+    /// <summary>The neighbourhood as the dialog opened with it, for <see cref="HasUnsavedChanges"/>.</summary>
+    private string _openedWith;
+
     public NeighbourViewEditorViewModel(INeighbourDirectory directory, IDeviceCache devices)
     {
         _directory = directory;
@@ -61,8 +64,19 @@ public sealed class NeighbourViewEditorViewModel : ObservableObject
         SaveCommand = new RelayCommand(Save);
 
         AddRule(new NeighbourRule());
+        _openedWith = Snapshot();
         _ = LoadSnapshotAsync();
     }
+
+    public bool HasUnsavedChanges => Snapshot() != _openedWith;
+
+    public string UnsavedChangesSubject => Name;
+
+    /// <summary>Saving is local and immediate, so never in flight.</summary>
+    public bool IsSaving => false;
+
+    /// <summary>What saving would store, so a blank rule row added and left empty isn't a change.</summary>
+    private string Snapshot() => System.Text.Json.JsonSerializer.Serialize(Build());
 
     public bool HasUnsupportedRules => _unsupportedRules.Count > 0;
 
@@ -182,6 +196,7 @@ public sealed class NeighbourViewEditorViewModel : ObservableObject
 
         OnPropertyChanged(nameof(Title));
         SchedulePreview();
+        _openedWith = Snapshot();
     }
 
     private NeighbourViewDefinition Build() => new()

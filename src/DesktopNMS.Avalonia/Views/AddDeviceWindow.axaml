@@ -14,12 +14,7 @@
     <Grid RowDefinitions="Auto,*,Auto">
         <Border Grid.Row="0" Classes="dialogHeader">
             <StackPanel Spacing="4">
-                <Grid ColumnDefinitions="*,Auto">
-                    <TextBlock Text="Add device" Classes="heading" VerticalAlignment="Center" />
-                    <Button Grid.Column="1" Content="Bulk add several…" Classes="link"
-                            Command="{Binding BulkAddCommand}" VerticalAlignment="Center"
-                            ToolTip.Tip="Paste a list of hostnames or import a CSV to add many devices at once" />
-                </Grid>
+                <TextBlock Text="Add device" Classes="heading" />
                 <TextBlock Classes="subtle" TextWrapping="Wrap"
                            Text="Leave SNMP credentials blank to try each configured system credential in turn." />
             </StackPanel>
@@ -39,9 +34,12 @@
         </ScrollViewer>
 
         <Border Grid.Row="2" Classes="dialogFooter">
-            <Grid ColumnDefinitions="*,Auto">
-                <TextBlock Text="Adding…" Classes="subtle" VerticalAlignment="Center" IsVisible="{Binding IsBusy}" />
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+            <!-- Secondary on the left; Cancel then the primary on the right (#670). -->
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <Button Content="Add several…" Command="{Binding BulkAddCommand}"
+                        ToolTip.Tip="Paste a list of hostnames or import a CSV to add many devices at once" />
+                <TextBlock Grid.Column="1" Text="Adding…" Classes="subtle" VerticalAlignment="Center" HorizontalAlignment="Right" Margin="0,0,12,0" IsVisible="{Binding IsBusy}" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
                     <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
                     <Button Content="Add device" Command="{Binding AddCommand}" Classes="primary" IsDefault="True" />
                 </StackPanel>

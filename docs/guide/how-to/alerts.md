@@ -12,7 +12,7 @@ Use Alerts to work out what needs attention and leave a note for the next person
 4. Include acknowledged alerts if you are following up work already claimed.
 5. Select an alert to read its details.
 
-The filter button also lets you narrow the list by device group. Clear search and filters if an expected alert is missing. Counts and lists only cover devices your LibreNMS account can see, so an empty list on a restricted account does not guarantee the whole network is clear.
+The filter button also lets you narrow the list by device group. Ticks apply straight away; **Reset** shows every group again and **Done** closes the filter. Clear search and filters if an expected alert is missing. Counts and lists only cover devices your LibreNMS account can see, so an empty list on a restricted account does not guarantee the whole network is clear.
 
 ## Work out why it fired
 

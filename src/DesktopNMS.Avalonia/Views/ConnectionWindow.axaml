@@ -6,83 +6,93 @@
         x:Class="DesktopNMS.Views.ConnectionWindow"
         x:DataType="vm:ConnectionViewModel"
         Title="Connect to LibreNMS"
-        Width="480"
+        Classes="dialog md"
         SizeToContent="Height"
-        CanResize="False"
-        Icon="/Assets/app.ico"
-        WindowStartupLocation="CenterScreen">
+        Icon="/Assets/app.ico">
 
-    <StackPanel Margin="24">
-        <TextBlock Text="Connect to LibreNMS" Classes="heading" />
-        <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,6,0,0">
-            <Run Text="{x:Static signin:SignInHelp.TokenHint}" />
-            <Run Text="DashyNMS stores it encrypted for" /><Run Text=" " /><Run Text="{x:Static infra:PlatformText.SecretsKeptFor}" /><Run Text="." />
-        </TextBlock>
-
-        <Label Content="_Server address" Target="ServerBox" Classes="section" Padding="0" Margin="0,14,0,6" />
-        <TextBox x:Name="ServerBox" Text="{Binding ServerUrl}" />
-        <TextBlock Text="For example https://nms.example.com" Classes="subtle" Margin="0,4,0,0" />
-
-        <Label Content="_Backup address (optional)" Target="BackupBox" Classes="section" Padding="0" Margin="0,14,0,6" />
-        <TextBox x:Name="BackupBox" Text="{Binding BackupAddress}" />
-        <TextBlock Text="Another address for the same server, e.g. https://192.0.2.20/. Used if the server address stops answering twice in a row, until you switch back."
-                   Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0" />
-
-        <StackPanel IsVisible="{Binding ShowsTokenEntry}">
-            <DockPanel LastChildFill="False" Margin="0,14,0,6">
-                <Label DockPanel.Dock="Left" Content="API _token" Target="TokenBox" Classes="section" Padding="0" Margin="0" />
-                <!-- Straight to where tokens are made, for the address above. -->
-                <Button DockPanel.Dock="Right" Classes="link" Command="{Binding OpenTokensPageCommand}">
-                    <TextBlock Text="Open the API Tokens page" />
-                </Button>
-            </DockPanel>
-            <TextBox x:Name="TokenBox" PasswordChar="•" RevealPassword="False" Text="{Binding ApiToken}"
-                     AutomationProperties.Name="API token" />
-
-            <!-- A token copied from LibreNMS: offered, never filled in silently. -->
-            <Border x:Name="CopiedTokenOffer" IsVisible="False"
-                    Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
-                    BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,6,0,0">
-                <DockPanel>
-                    <Button DockPanel.Dock="Right" Content="Use it" Padding="10,2" Click="OnUseCopiedToken" />
-                    <TextBlock Text="You've copied a LibreNMS API token. Use it?" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0" />
-                </DockPanel>
-            </Border>
-            <TextBlock Text="Leave blank to use the token already saved." Classes="subtle" Margin="0,4,0,0" />
-
-            <Button Content="Sign in with LibreNMS instead" Command="{Binding UseLibreNmsCommand}" IsVisible="{Binding ShowsLibreNmsLink}" Classes="link" Margin="0,8,0,0" />
-        </StackPanel>
-        <StackPanel IsVisible="{Binding ShowsWebSignIn}" Spacing="8" Margin="0,16,0,0">
-            <TextBlock Text="Sign in on your LibreNMS website. DashyNMS creates its API token for you; your password is not saved." TextWrapping="Wrap" />
-            <Button Content="Sign in with LibreNMS" Command="{Binding SignInWithLibreNmsCommand}" IsEnabled="{Binding !IsBusy}" Classes="primary" IsDefault="True" />
-            <TextBlock Classes="subtle" TextWrapping="Wrap" Text="The sign-in browser uses your operating system's certificate trust. For a private certificate it cannot validate, use an API token instead." />
-            <Button Content="Use an API token instead" Command="{Binding UseTokenCommand}" Classes="link" />
-        </StackPanel>
-
-        <CheckBox Content="Remember this token" IsChecked="{Binding RememberToken}" Margin="0,14,0,0" />
-        <CheckBox Content="Allow an untrusted or self-signed certificate" IsChecked="{Binding AllowUntrustedCertificate}" />
-
-        <Border Classes="errorNotice" Margin="0,14,0,0" IsVisible="{Binding HasError}">
-            <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
-        </Border>
-        <Border Classes="okNotice" Margin="0,14,0,0" IsVisible="{Binding HasSuccess}">
-            <TextBlock Text="{Binding SuccessMessage}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
-        </Border>
-
-        <DockPanel Margin="0,20,0,0" LastChildFill="False">
-            <!-- No server to hand: the whole app on an example network (DemoMode). -->
-            <Button DockPanel.Dock="Left" Classes="link" VerticalAlignment="Center" Command="{Binding TryDemoCommand}" IsVisible="{Binding CanTryDemo}"
-                    ToolTip.Tip="DashyNMS restarts on an example network, so you can look around without a LibreNMS server. Nothing you have saved here is changed.">
-                <TextBlock Text="Try the demo" />
-            </Button>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8">
-                <TextBlock Text="Checking…" Classes="subtle" VerticalAlignment="Center" Margin="0,0,4,0" IsVisible="{Binding IsBusy}" />
-                <Button Classes="link" VerticalAlignment="Center" Margin="0,0,6,0" Command="{Binding HelpCommand}" AutomationProperties.Name="Help with signing in">
-                    <TextBlock Text="Help" />
-                </Button>
-                <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
-                <Button Content="Connect" Command="{Binding ConnectCommand}" Classes="primary" IsDefault="True" IsVisible="{Binding ShowsTokenEntry}" />
+    <Grid RowDefinitions="Auto,Auto,Auto">
+        <Border Grid.Row="0" Classes="dialogHeader">
+            <StackPanel Spacing="4">
+                <TextBlock Text="Connect to LibreNMS" Classes="heading" />
+                <TextBlock Classes="subtle" TextWrapping="Wrap">
+                    <Run Text="{x:Static signin:SignInHelp.TokenHint}" />
+                    <Run Text="DashyNMS stores it encrypted for" /><Run Text=" " /><Run Text="{x:Static infra:PlatformText.SecretsKeptFor}" /><Run Text="." />
+                </TextBlock>
             </StackPanel>
-        </DockPanel>
-    </StackPanel>
+        </Border>
+
+        <StackPanel Grid.Row="1" Margin="24,18">
+            <Label Content="_Server address" Target="ServerBox" Classes="section" Padding="0" Margin="0,0,0,6" />
+            <TextBox x:Name="ServerBox" Text="{Binding ServerUrl}" />
+            <TextBlock Text="For example https://nms.example.com" Classes="subtle" Margin="0,4,0,0" />
+
+            <Label Content="_Backup address (optional)" Target="BackupBox" Classes="section" Padding="0" Margin="0,14,0,6" />
+            <TextBox x:Name="BackupBox" Text="{Binding BackupAddress}" />
+            <TextBlock Text="Another address for the same server, e.g. https://192.0.2.20/. Used if the server address stops answering twice in a row, until you switch back."
+                       Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0" />
+
+            <StackPanel IsVisible="{Binding ShowsTokenEntry}">
+                <DockPanel LastChildFill="False" Margin="0,14,0,6">
+                    <Label DockPanel.Dock="Left" Content="API _token" Target="TokenBox" Classes="section" Padding="0" Margin="0" />
+                    <!-- Straight to where tokens are made, for the address above. -->
+                    <Button DockPanel.Dock="Right" Classes="link" Command="{Binding OpenTokensPageCommand}">
+                        <TextBlock Text="Open the API Tokens page" />
+                    </Button>
+                </DockPanel>
+                <TextBox x:Name="TokenBox" PasswordChar="•" RevealPassword="False" Text="{Binding ApiToken}"
+                         AutomationProperties.Name="API token" />
+
+                <!-- A token copied from LibreNMS: offered, never filled in silently. -->
+                <Border x:Name="CopiedTokenOffer" IsVisible="False"
+                        Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                        BorderThickness="1" CornerRadius="5" Padding="10,6" Margin="0,6,0,0">
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Content="Use it" Padding="10,2" Click="OnUseCopiedToken" />
+                        <TextBlock Text="You've copied a LibreNMS API token. Use it?" VerticalAlignment="Center" TextWrapping="Wrap" Margin="0,0,10,0" />
+                    </DockPanel>
+                </Border>
+                <TextBlock Text="Leave blank to use the token already saved." Classes="subtle" Margin="0,4,0,0" />
+
+                <Button Content="Sign in with LibreNMS instead" Command="{Binding UseLibreNmsCommand}" IsVisible="{Binding ShowsLibreNmsLink}" Classes="link" Margin="0,8,0,0" />
+            </StackPanel>
+            <StackPanel IsVisible="{Binding ShowsWebSignIn}" Spacing="8" Margin="0,16,0,0">
+                <TextBlock Text="Sign in on your LibreNMS website. DashyNMS creates its API token for you; your password is not saved." TextWrapping="Wrap" />
+                <Button Content="Sign in with LibreNMS" Command="{Binding SignInWithLibreNmsCommand}" IsEnabled="{Binding !IsBusy}" Classes="primary" IsDefault="True" />
+                <TextBlock Classes="subtle" TextWrapping="Wrap" Text="The sign-in browser uses your operating system's certificate trust. For a private certificate it cannot validate, use an API token instead." />
+                <Button Content="Use an API token instead" Command="{Binding UseTokenCommand}" Classes="link" />
+            </StackPanel>
+
+            <CheckBox Content="Remember this token" IsChecked="{Binding RememberToken}" Margin="0,14,0,0" />
+            <CheckBox Content="Allow an untrusted or self-signed certificate" IsChecked="{Binding AllowUntrustedCertificate}" />
+
+            <Border Classes="errorNotice" Margin="0,14,0,0" IsVisible="{Binding HasError}">
+                <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+            </Border>
+            <Border Classes="okNotice" Margin="0,14,0,0" IsVisible="{Binding HasSuccess}">
+                <TextBlock Text="{Binding SuccessMessage}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+            </Border>
+
+        </StackPanel>
+
+        <!-- Secondary links on the left; Cancel then Connect on the right (#670). -->
+        <Border Grid.Row="2" Classes="dialogFooter">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                    <Button Classes="link" VerticalAlignment="Center" Command="{Binding HelpCommand}" AutomationProperties.Name="Help with signing in">
+                        <TextBlock Text="Help" />
+                    </Button>
+                    <!-- No server to hand: the whole app on an example network (DemoMode). -->
+                    <Button Classes="link" VerticalAlignment="Center" Command="{Binding TryDemoCommand}" IsVisible="{Binding CanTryDemo}"
+                            ToolTip.Tip="DashyNMS restarts on an example network, so you can look around without a LibreNMS server. Nothing you have saved here is changed.">
+                        <TextBlock Text="Try the demo" />
+                    </Button>
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                    <TextBlock Text="Checking…" Classes="subtle" VerticalAlignment="Center" Margin="0,0,4,0" IsVisible="{Binding IsBusy}" />
+                    <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
+                    <Button Content="Connect" Command="{Binding ConnectCommand}" Classes="primary" IsDefault="True" IsVisible="{Binding ShowsTokenEntry}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
 </Window>

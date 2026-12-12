@@ -48,7 +48,7 @@
                          it (#66); in typed-confirmation mode, Confirm becomes default
                          only once the required name matches verbatim (#668). -->
                     <Button x:Name="CancelButton"
-                            Content="Cancel"
+                            Content="{Binding CancelLabel}"
                             Command="{Binding CancelCommand}"
                             IsCancel="True"
                             IsDefault="{Binding IsCancelDefault}"

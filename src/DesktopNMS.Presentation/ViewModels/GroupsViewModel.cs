@@ -244,10 +244,10 @@ public sealed class GroupsViewModel : ObservableObject
     private async Task DeleteGroupAsync(GroupListItemViewModel item)
     {
         var message = item.IsEditableAsStatic
-            ? $"Delete the group \"{item.Name}\" from LibreNMS? {Confirmations.CannotBeUndone}"
-            : $"Delete the group \"{item.Name}\" from LibreNMS? {Confirmations.CannotBeUndone} Its rules can only be recreated in LibreNMS's own web UI, not in DashyNMS.";
+            ? $"Delete the group \"{item.Name}\" from LibreNMS? Its devices stay in LibreNMS; only the group and its member list go. {Confirmations.CannotBeUndone}"
+            : $"Delete the group \"{item.Name}\" from LibreNMS? Its devices stay in LibreNMS; only the group goes. {Confirmations.CannotBeUndone} Its rules can only be recreated in LibreNMS's own web UI, not in DashyNMS.";
 
-        if (!_windows.Confirm("Delete group", message, "Delete", destructive: true))
+        if (!_windows.Confirm("Delete group", message, "Delete group", destructive: true))
         {
             return;
         }

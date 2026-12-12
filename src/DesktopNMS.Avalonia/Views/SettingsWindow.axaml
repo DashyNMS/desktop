@@ -9,9 +9,9 @@
         x:Class="DesktopNMS.Views.SettingsWindow"
         x:DataType="vm:SettingsViewModel"
         Title="DashyNMS settings"
-        Width="860" Height="640" MinWidth="640" MinHeight="440"
-        Icon="/Assets/app.ico"
-        WindowStartupLocation="CenterOwner">
+        Classes="dialog lg resizable"
+        Height="640" MinWidth="640" MinHeight="440"
+        Icon="/Assets/app.ico">
 
     <Window.KeyBindings>
         <KeyBinding Gesture="F1" Command="{Binding HelpCommand}" />
@@ -107,7 +107,7 @@
             <ScrollViewer x:Name="SettingsContent" Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="28,24">
                 <Panel>
                     <StackPanel IsVisible="{Binding IsSensorDefinitionsSectionSelected}">
-                        <TextBlock Text="Sensor definitions" FontSize="24" FontWeight="SemiBold" Margin="0,0,0,16" />
+                        <TextBlock Text="Sensor definitions" Classes="heading" Margin="0,0,0,14" />
                         <TextBlock Text="Give state readings names and colours using independently updated definitions." Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,16" />
                         <CheckBox Content="Use sensor definitions" IsChecked="{Binding SensorDefinitionsEnabled}" />
                         <TextBlock Text="Definitions stay with this installation after sign-out. Turning this off and applying removes all downloaded definitions." Classes="subtle" TextWrapping="Wrap" Margin="0,6,0,16" />
@@ -986,13 +986,13 @@
                                     <!-- What new chats start with. -->
                                     <StackPanel IsVisible="{Binding HasModels}" Classes="providerSection">
                                         <TextBlock Text="Default setup" FontWeight="SemiBold" />
-                                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0" IsVisible="{Binding IsAgentRoute}">
+                                        <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8" Margin="0,8,0,0" IsVisible="{Binding IsAgentRoute}">
                                             <ComboBox ItemsSource="{Binding Agent.Provider.Models, FallbackValue={x:Null}}" SelectedValue="{Binding Agent.DefaultModel, FallbackValue={x:Null}}"
                                                       SelectedValueBinding="{ReflectionBinding Id}" DisplayMemberBinding="{ReflectionBinding Name}" Width="190" AutomationProperties.Name="Default model" ToolTip.Tip="What new chats start with" />
                                             <ComboBox ItemsSource="{Binding Agent.DefaultEfforts, FallbackValue={x:Null}}" SelectedIndex="{Binding Agent.DefaultEffortIndex, FallbackValue=-1}"
                                                       DisplayMemberBinding="{ReflectionBinding Value}" Width="160"
                                                       IsVisible="{Binding Agent.HasDefaultEfforts, FallbackValue=False}" AutomationProperties.Name="Default reasoning" ToolTip.Tip="How much new chats reason" />
-                                        </StackPanel>
+                                        </WrapPanel>
                                         <ComboBox Margin="0,8,0,0" IsVisible="{Binding UsesSignIn}" ItemsSource="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).Intelligence.Models}"
                                                   SelectedValue="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).IntelligenceModel}" SelectedValueBinding="{ReflectionBinding Slug}"
                                                   DisplayMemberBinding="{ReflectionBinding DisplayName}" Width="190" AutomationProperties.Name="Default model" ToolTip.Tip="What new chats start with" />
@@ -1165,21 +1165,18 @@
             </ScrollViewer>
         </Grid>
 
-        <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="24,14">
-            <DockPanel LastChildFill="False">
-                <Button DockPanel.Dock="Left" Classes="link" VerticalAlignment="Center" Command="{Binding HelpCommand}" AutomationProperties.Name="Help with this section"
-                        ToolTip.Tip="Help with this section (F1)">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <fi:SymbolIcon Symbol="QuestionCircle" FontSize="16" Foreground="{DynamicResource AccentBrush}" />
-                        <TextBlock Text="Help" />
-                    </StackPanel>
-                </Button>
-            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
-                <Button Content="Apply" Command="{Binding SaveCommand}" CommandParameter="apply" />
-                <Button Content="Apply &amp; Save" Command="{Binding SaveCommand}" Classes="primary" IsDefault="True" />
-            </StackPanel>
-            </DockPanel>
+        <!-- Secondary action on the left; Cancel then the primary on the right (#670).
+             Help for the open section stays on F1 rather than a footer link, so Apply
+             is the footer's only secondary action and reads as one. -->
+        <Border Grid.Row="1" Classes="dialogFooter">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <Button Content="Apply" Command="{Binding SaveCommand}" CommandParameter="apply"
+                        ToolTip.Tip="Use these settings now and keep this window open" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
+                    <Button Content="Apply &amp; Save" Command="{Binding SaveCommand}" Classes="primary" IsDefault="True" />
+                </StackPanel>
+            </Grid>
         </Border>
 
         <!-- Add provider (#316): over the whole window, every provider DashyNMS supports with what each needs. -->

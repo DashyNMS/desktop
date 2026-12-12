@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using DesktopNMS.Infrastructure;
 using DesktopNMS.ViewModels;
 
 namespace DesktopNMS.Views;
@@ -21,6 +22,7 @@ public partial class NeighbourViewEditorWindow : Window
         InitializeComponent();
         DataContext = viewModel;
         viewModel.RequestClose += OnRequestClose;
+        UnsavedChangesGuard.Attach(this, viewModel, () => Saved);
         Opened += (_, _) => NameBox.Focus();
     }
 

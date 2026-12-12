@@ -16,7 +16,7 @@ namespace DesktopNMS.ViewModels;
 /// mode. No delete anywhere in this dialog or its caller - LibreNMS's API has
 /// no delete route for templates (confirmed live).
 /// </summary>
-public sealed class AlertTemplateEditorViewModel : ObservableObject
+public sealed class AlertTemplateEditorViewModel : ObservableObject, IUnsavedChanges
 {
     private readonly ILibreNmsClient _client;
     private readonly ILogger<AlertTemplateEditorViewModel> _logger;
@@ -29,6 +29,12 @@ public sealed class AlertTemplateEditorViewModel : ObservableObject
     private bool _isBusy;
     private string? _errorMessage;
 
+    /// <summary>The fields the dialog opened with, for <see cref="HasUnsavedChanges"/>.</summary>
+    private string _openedWith;
+
+    /// <summary>The attached rules once they've loaded - empty until then, as the picker is.</summary>
+    private string _openedWithRules = string.Empty;
+
     public AlertTemplateEditorViewModel(ILibreNmsClient client, ILogger<AlertTemplateEditorViewModel> logger)
     {
         _client = client;
@@ -38,6 +44,7 @@ public sealed class AlertTemplateEditorViewModel : ObservableObject
 
         SaveCommand = new AsyncRelayCommand(SaveAsync, () => !IsBusy && !string.IsNullOrWhiteSpace(Name) && !string.IsNullOrWhiteSpace(Template));
 
+        _openedWith = Snapshot();
         _ = LoadRulesAsync();
     }
 
@@ -49,7 +56,16 @@ public sealed class AlertTemplateEditorViewModel : ObservableObject
         Template = template.Template ?? string.Empty;
         TemplateTitle = template.Title;
         TitleRec = template.TitleRec;
+        _openedWith = Snapshot();
     }
+
+    public bool HasUnsavedChanges => Snapshot() != _openedWith || Confirmations.Snapshot(RulesPicker.CheckedIds) != _openedWithRules;
+
+    public string UnsavedChangesSubject => Name;
+
+    public bool IsSaving => IsBusy;
+
+    private string Snapshot() => Confirmations.Snapshot(Name, Template, TemplateTitle, TitleRec);
 
     public bool IsEditMode => _originalTemplate is not null;
 
@@ -132,6 +148,7 @@ public sealed class AlertTemplateEditorViewModel : ObservableObject
             var attached = (_originalTemplate?.AlertRules ?? new System.Collections.Generic.List<int>()).ToHashSet();
 
             RulesPicker.Load(rules.Select(r => (r.Id, r.Name ?? $"Rule {r.Id}")), attached);
+            _openedWithRules = Confirmations.Snapshot(RulesPicker.CheckedIds);
         }
         catch (LibreNmsApiException ex)
         {

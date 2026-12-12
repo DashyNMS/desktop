@@ -433,7 +433,7 @@ public sealed class IntelligenceChatListViewModel : ObservableObject, IDisposabl
         var agentRecord = chat.Data.ProviderSession is not null && chat.Data.Provider is { } provider && provider != DesktopNMS.Core.Configuration.AppSettings.IntelligenceProviderChatGpt
             ? " The agent that answered keeps its own record of the conversation in its own folder."
             : string.Empty;
-        if (!_windows.Confirm("Delete chat?", $"Delete '{chat.Title}' and its saved messages from this PC?{agentRecord}", "Delete", destructive: true)) return;
+        if (!_windows.Confirm("Delete chat?", $"Delete '{chat.Title}' and its saved messages from this PC?{agentRecord}", "Delete chat", destructive: true)) return;
         if (chat.Scope != scope || !Chats.Contains(chat)) return;
         if (!IsReadOnly) _writer.Delete(scope, chat.Data.Id);
         var wasSelected = ReferenceEquals(chat, SelectedChat);

@@ -166,7 +166,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            if (_isEditing && _isDirty && !_windows.Confirm("Discard changes", $"Discard your unsaved changes to \"{_map?.Name}\"? {Confirmations.CannotBeUndone}", "Discard", destructive: true))
+            if (_isEditing && _isDirty && !_windows.Confirm("Discard unsaved changes?", Confirmations.DiscardEditsMessage(_map?.Name), "Discard changes", destructive: true))
             {
                 // Put the list selection back on the map still being edited.
                 _dispatcher.Post(() => OnPropertyChanged(nameof(SelectedSummary)));
@@ -518,7 +518,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
 
     private void NewMap()
     {
-        if (_isEditing && _isDirty && !_windows.Confirm("Discard changes", $"Discard your unsaved changes to \"{_map?.Name}\"? {Confirmations.CannotBeUndone}", "Discard", destructive: true))
+        if (_isEditing && _isDirty && !_windows.Confirm("Discard unsaved changes?", Confirmations.DiscardEditsMessage(_map?.Name), "Discard changes", destructive: true))
         {
             return;
         }
@@ -602,7 +602,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
 
     private void DeleteMap()
     {
-        if (_map is null || !_windows.Confirm("Delete map", $"Delete the map \"{_map.Name}\"? {Confirmations.CannotBeUndone} Export it first if you might want it back.", "Delete", destructive: true))
+        if (_map is null || !_windows.Confirm("Delete map", $"Delete the map \"{_map.Name}\"? {Confirmations.CannotBeUndone} Export it first if you might want it back.", "Delete map", destructive: true))
         {
             return;
         }
@@ -677,7 +677,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
 
     private void CancelEditing()
     {
-        if (_isDirty && !_windows.Confirm("Discard changes", $"Discard your unsaved changes? {Confirmations.CannotBeUndone}", "Discard", destructive: true))
+        if (_isDirty && !_windows.Confirm("Discard unsaved changes?", Confirmations.DiscardEditsMessage(null), "Discard changes", destructive: true))
         {
             return;
         }

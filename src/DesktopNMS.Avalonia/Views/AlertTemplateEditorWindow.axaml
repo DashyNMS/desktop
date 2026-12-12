@@ -5,30 +5,31 @@
         x:Class="DesktopNMS.Views.AlertTemplateEditorWindow"
         x:DataType="vm:AlertTemplateEditorViewModel"
         Title="{Binding Title}"
-        Width="600" Height="860" MinWidth="480" MinHeight="480"
-        ShowInTaskbar="False"
-        Icon="/Assets/app.ico"
-        WindowStartupLocation="CenterOwner">
+        Classes="dialog lg resizable"
+        Height="820" MinWidth="480" MinHeight="480"
+        Icon="/Assets/app.ico">
 
     <!-- Add or edit an alert template (#23, from the WPF app's editor): its
          name, titles, the Blade template and the rules it's attached to. -->
-    <Grid Margin="24" RowDefinitions="Auto,*,Auto">
-        <TextBlock Grid.Row="0" Text="{Binding Title}" Classes="heading" Margin="0,0,0,14" />
+    <Grid RowDefinitions="Auto,*,Auto,Auto">
+        <Border Grid.Row="0" Classes="dialogHeader">
+            <TextBlock Text="{Binding Title}" Classes="heading" />
+        </Border>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="0,0,10,0">
+            <StackPanel Margin="24,18,34,18">
                 <TextBlock Text="NAME" Classes="section" Margin="0,0,0,6" />
-                <TextBox Name="NameBox" Text="{Binding Name}" Margin="0,0,0,14" />
+                <TextBox Name="NameBox" Text="{Binding Name}" AutomationProperties.Name="Name" Margin="0,0,0,14" />
 
                 <TextBlock Text="TITLE (OPTIONAL)" Classes="section" Margin="0,0,0,6" />
-                <TextBox Text="{Binding TemplateTitle}" Margin="0,0,0,14" />
+                <TextBox Text="{Binding TemplateTitle}" AutomationProperties.Name="Title" Margin="0,0,0,14" />
 
                 <TextBlock Text="RECOVERY TITLE (OPTIONAL)" Classes="section" Margin="0,0,0,6" />
-                <TextBox Text="{Binding TitleRec}" Margin="0,0,0,14" />
+                <TextBox Text="{Binding TitleRec}" AutomationProperties.Name="Recovery title" Margin="0,0,0,14" />
 
                 <TextBlock Text="TEMPLATE" Classes="section" Margin="0,0,0,6" />
                 <!-- AcceptsTab: Blade templates are indented, so Tab inserts rather than moving on. -->
-                <TextBox Text="{Binding Template}" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap"
+                <TextBox Text="{Binding Template}" AutomationProperties.Name="Template" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap"
                          FontFamily="{DynamicResource MonoFont}" FontSize="12" Height="380" VerticalContentAlignment="Top" Margin="0,0,0,14" />
 
                 <TextBlock Text="ATTACHED RULES" Classes="section" Margin="0,0,0,6" />
@@ -47,16 +48,18 @@
             </StackPanel>
         </ScrollViewer>
 
-        <StackPanel Grid.Row="2">
-            <Border Classes="errorNotice" Margin="0,14,0,0" IsVisible="{Binding HasError}">
-                <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
-            </Border>
+        <Border Grid.Row="2" Classes="errorNotice" Margin="24,0,24,14" IsVisible="{Binding HasError}">
+            <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+        </Border>
 
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
-                <TextBlock Text="Saving…" Classes="subtle" VerticalAlignment="Center" Margin="0,0,4,0" IsVisible="{Binding IsBusy}" />
-                <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
-                <Button Content="Save" Command="{Binding SaveCommand}" Classes="primary" IsDefault="True" views:PermissionGate.Requires="ChangeTemplates" />
-            </StackPanel>
-        </StackPanel>
+        <Border Grid.Row="3" Classes="dialogFooter">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Saving…" Classes="subtle" VerticalAlignment="Center" IsVisible="{Binding IsBusy}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
+                    <Button Content="Save" Command="{Binding SaveCommand}" Classes="primary" IsDefault="True" views:PermissionGate.Requires="ChangeTemplates" />
+                </StackPanel>
+            </Grid>
+        </Border>
     </Grid>
 </Window>
