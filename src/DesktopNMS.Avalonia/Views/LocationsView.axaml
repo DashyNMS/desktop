@@ -17,15 +17,18 @@
             <Grid ColumnDefinitions="*,Auto,Auto,Auto">
                 <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBox Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search locations"
+                             AutomationProperties.Name="Search locations"
                              Text="{Binding SearchText, Delay=200}" ToolTip.Tip="Filter by name" Margin="0,0,8,0" />
-                    <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search" IsVisible="{Binding HasAnyFilterApplied}">
+                    <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search"
+                            AutomationProperties.Name="Clear search" IsVisible="{Binding HasAnyFilterApplied}">
                         <fi:SymbolIcon Symbol="Dismiss" />
                     </Button>
                 </StackPanel>
 
                 <Rectangle Grid.Column="2" Classes="toolbarSeparator" Margin="14,4" />
 
-                <Button Grid.Column="3" Classes="icon" Command="{Binding AddLocationCommand}" ToolTip.Tip="Add location" views:PermissionGate.Requires="CreateLocations">
+                <Button Grid.Column="3" Classes="icon" Command="{Binding AddLocationCommand}" ToolTip.Tip="Add location"
+                        AutomationProperties.Name="Add location" views:PermissionGate.Requires="CreateLocations">
                     <fi:SymbolIcon Symbol="Add" />
                 </Button>
             </Grid>
@@ -50,21 +53,21 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Latitude" Width="100" SortMemberPath="Location.Latitude">
+                    <DataGridTemplateColumn Header="Latitude" Width="110" SortMemberPath="Location.Latitude">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
                                 <TextBlock Text="{Binding LatitudeText}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Longitude" Width="100" SortMemberPath="Location.Longitude">
+                    <DataGridTemplateColumn Header="Longitude" Width="115" SortMemberPath="Location.Longitude">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
                                 <TextBlock Text="{Binding LongitudeText}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Fixed" Width="70" SortMemberPath="FixedCoordinatesText">
+                    <DataGridTemplateColumn Header="Fixed" Width="88" SortMemberPath="FixedCoordinatesText">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
                                 <TextBlock Text="{Binding FixedCoordinatesText}" Margin="10,0" VerticalAlignment="Center"
@@ -72,7 +75,7 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Devices" Width="80" SortMemberPath="MemberCount">
+                    <DataGridTemplateColumn Header="Devices" Width="100" SortMemberPath="MemberCount">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
                                 <TextBlock Text="{Binding MemberCountText}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" />
@@ -83,10 +86,12 @@
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
                                 <StackPanel Orientation="Horizontal" Margin="6,0" Spacing="2">
-                                    <Button Classes="icon" Width="28" Height="28" Command="{Binding EditCommand}" ToolTip.Tip="Edit this location">
+                                    <Button Classes="icon" Width="28" Height="28" Command="{Binding EditCommand}" ToolTip.Tip="Edit this location"
+                                            AutomationProperties.Name="{Binding Name, StringFormat='Edit {0}'}">
                                         <fi:SymbolIcon Symbol="Edit" FontSize="14" />
                                     </Button>
                                     <Button Classes="icon" Width="28" Height="28" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete this location"
+                                            AutomationProperties.Name="{Binding Name, StringFormat='Delete {0}'}"
                                             Foreground="{DynamicResource CriticalBrush}" views:PermissionGate.Requires="DeleteLocations">
                                         <fi:SymbolIcon Symbol="Delete" FontSize="14" />
                                     </Button>

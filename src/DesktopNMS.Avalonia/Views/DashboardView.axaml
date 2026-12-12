@@ -195,7 +195,7 @@
                                 <!-- Set up in the panel beside the dashboard (#275). -->
                                 <Border Grid.Column="2" CornerRadius="9" Padding="8,1" Margin="0,0,6,0" VerticalAlignment="Center"
                                         Background="{DynamicResource AccentSubtleBrush}" IsVisible="{Binding IsEditingWidget}">
-                                    <TextBlock Text="Live preview" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}" />
+                                    <TextBlock Text="Live preview" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LinkBrush}" />
                                 </Border>
 
                                 <!-- Widget-specific controls (a Top widget's count and eye), templated by type. -->
@@ -651,7 +651,8 @@
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
-                <ToggleButton Classes="glyph" IsChecked="{Binding Widget.HideQuiet}" IsVisible="{Binding Widget.OffersHideQuiet}">
+                <ToggleButton Classes="glyph" IsChecked="{Binding Widget.HideQuiet}" IsVisible="{Binding Widget.OffersHideQuiet}"
+                              AutomationProperties.Name="Hide quiet ports">
                     <ToolTip.Tip>
                         <Panel>
                             <TextBlock Text="Hiding ports with no errors - click to show them" IsVisible="{Binding Widget.HideQuiet}" />
@@ -683,6 +684,7 @@
                 </Button>
 
                 <TextBox Grid.Row="1" Classes="search" PlaceholderText="{Binding SearchHint}" ToolTip.Tip="{Binding SearchHint}"
+                         AutomationProperties.Name="{Binding SearchHint}"
                          Text="{Binding SearchText, Delay=500}" Margin="12,0,12,6" IsVisible="{Binding IsSearchOpen}" />
 
                 <Panel Grid.Row="2">
@@ -742,7 +744,8 @@
                         ToolTip.Tip="{Binding Widget.SpotlightToolTip}" AutomationProperties.Name="Spotlight">
                     <fi:SymbolIcon Symbol="Target" />
                 </Button>
-                <ToggleButton Classes="glyph" IsChecked="{Binding Widget.IsSearchOpen}" ToolTip.Tip="Search">
+                <ToggleButton Classes="glyph" IsChecked="{Binding Widget.IsSearchOpen}" ToolTip.Tip="Search"
+                              AutomationProperties.Name="Search log entries">
                     <fi:SymbolIcon Symbol="Search" />
                 </ToggleButton>
                 <ComboBox Classes="compact" MinWidth="56" ItemsSource="{Binding CountChoices}" SelectedItem="{Binding Widget.SelectedCount}" ToolTip.Tip="How many to show" />
@@ -776,7 +779,8 @@
                                         </Grid>
                                     </Button>
                                     <Button Classes="icon small unpin" Command="{Binding UnpinCommand}" Margin="0,0,4,0"
-                                            HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="Unpin this device">
+                                            HorizontalAlignment="Right" VerticalAlignment="Center" ToolTip.Tip="Unpin this device"
+                                            AutomationProperties.Name="{Binding DisplayName, StringFormat='Unpin {0}'}">
                                         <fi:SymbolIcon Symbol="PinOff" />
                                     </Button>
                                 </Panel>
@@ -794,6 +798,7 @@
         <DataTemplate DataType="vm:GraphWidgetViewModel">
             <Panel>
                 <Button Classes="bare" Command="{Binding OpenGraphCommand}" ToolTip.Tip="Open in Device Details" Focusable="False"
+                        AutomationProperties.Name="{Binding Title, StringFormat='Open {0} in Device Details'}"
                         IsVisible="{Binding Svg, Converter={x:Static ObjectConverters.IsNotNull}}">
                     <Image Source="{Binding Svg, Converter={x:Static views:Converters.SvgToImage}}" Stretch="Uniform" />
                 </Button>
@@ -970,7 +975,7 @@
                     <TextBlock Text="{Binding ToastText}" VerticalAlignment="Center" Margin="0,0,8,0" />
                     <Button Content="Set up…" Command="{Binding ToastSetUpCommand}" Padding="10,4" IsVisible="{Binding ToastCanSetUp}" />
                     <Button Content="Undo" Command="{Binding UndoCommand}" Classes="primary" Padding="12,4" />
-                    <Button Classes="icon small" ToolTip.Tip="Dismiss" Command="{Binding DismissToastCommand}">
+                    <Button Classes="icon small" ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss notification" Command="{Binding DismissToastCommand}">
                         <fi:SymbolIcon Symbol="Dismiss" FontSize="12" />
                     </Button>
                 </StackPanel>
@@ -982,7 +987,7 @@
                 <DockPanel>
                     <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,12">
                         <DockPanel>
-                            <Button DockPanel.Dock="Right" Classes="icon small" ToolTip.Tip="Close" Command="{Binding CloseSetUpCommand}" VerticalAlignment="Top">
+                            <Button DockPanel.Dock="Right" Classes="icon small" ToolTip.Tip="Close" AutomationProperties.Name="Close widget settings" Command="{Binding CloseSetUpCommand}" VerticalAlignment="Top">
                                 <fi:SymbolIcon Symbol="Dismiss" FontSize="12" />
                             </Button>
                             <StackPanel>
@@ -1004,7 +1009,7 @@
                     <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="16,12">
                         <StackPanel DataContext="{Binding SetUpWidget}" x:DataType="vm:DashboardWidgetViewModel">
                             <TextBlock Text="TITLE" Classes="section" Margin="0,0,0,6" />
-                            <TextBox Text="{Binding Title, UpdateSourceTrigger=LostFocus}" />
+                            <TextBox Text="{Binding Title, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Widget title" />
 
                             <TextBlock Text="SIZE" Classes="section" Margin="0,16,0,6" />
                             <UniformGrid Columns="4">
@@ -1022,7 +1027,8 @@
                                         <StackPanel>
                                             <DockPanel Margin="0,0,0,6">
                                                 <Button DockPanel.Dock="Right" Content="Add sensor" Padding="8,3" Command="{Binding TogglePickerCommand}" IsVisible="{Binding !IsPickerOpen}" />
-                                                <Button DockPanel.Dock="Right" Classes="icon small" ToolTip.Tip="Back to the sensors on it" Command="{Binding TogglePickerCommand}" IsVisible="{Binding IsPickerOpen}">
+                                                <Button DockPanel.Dock="Right" Classes="icon small" ToolTip.Tip="Back to the sensors on it"
+                                                        AutomationProperties.Name="Back to widget sensors" Command="{Binding TogglePickerCommand}" IsVisible="{Binding IsPickerOpen}">
                                                     <fi:SymbolIcon Symbol="ArrowLeft" />
                                                 </Button>
                                                 <TextBlock Text="SENSORS" Classes="section" Margin="0" VerticalAlignment="Center" />
@@ -1035,6 +1041,7 @@
                                                         <DataTemplate x:DataType="vm:SensorItemViewModel">
                                                             <DockPanel Margin="0,3">
                                                                 <Button DockPanel.Dock="Right" Classes="icon small" ToolTip.Tip="Remove from widget" VerticalAlignment="Center"
+                                                                        AutomationProperties.Name="{Binding Description, StringFormat='Remove {0} from widget'}"
                                                                         Command="{Binding $parent[ItemsControl].((vm:SensorWidgetViewModel)DataContext).RemoveSensorCommand}"
                                                                         CommandParameter="{Binding}">
                                                                     <fi:SymbolIcon Symbol="Delete" />
@@ -1053,7 +1060,8 @@
 
                                             <!-- Adding: search, then Add. -->
                                             <StackPanel IsVisible="{Binding IsPickerOpen}">
-                                                <TextBox Classes="search" PlaceholderText="Search by device or sensor" Text="{Binding PickerSearchText, Delay=200}" Margin="0,0,0,8" />
+                                                <TextBox Classes="search" PlaceholderText="Search by device or sensor"
+                                                         AutomationProperties.Name="Search by device or sensor" Text="{Binding PickerSearchText, Delay=200}" Margin="0,0,0,8" />
                                                 <ItemsControl ItemsSource="{Binding PickerResults}">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate x:DataType="vm:SensorPickerItem">
@@ -1082,10 +1090,12 @@
                                             <!-- Choosing: search the devices. -->
                                             <StackPanel IsVisible="{Binding IsDevicePickerOpen}">
                                                 <DockPanel Margin="0,0,0,6">
-                                                    <Button DockPanel.Dock="Right" Classes="icon small" ToolTip.Tip="Back" Command="{Binding ToggleDevicePickerCommand}">
+                                                    <Button DockPanel.Dock="Right" Classes="icon small" ToolTip.Tip="Back"
+                                                            AutomationProperties.Name="Back to graph settings" Command="{Binding ToggleDevicePickerCommand}">
                                                         <fi:SymbolIcon Symbol="ArrowLeft" />
                                                     </Button>
-                                                    <TextBox Classes="search" PlaceholderText="Search devices" Text="{Binding DevicePickerSearchText, Delay=200}" Margin="0,0,8,0" />
+                                                    <TextBox Classes="search" PlaceholderText="Search devices"
+                                                             AutomationProperties.Name="Search devices" Text="{Binding DevicePickerSearchText, Delay=200}" Margin="0,0,8,0" />
                                                 </DockPanel>
                                                 <ItemsControl ItemsSource="{Binding DevicePickerResults}">
                                                     <ItemsControl.ItemTemplate>

@@ -344,21 +344,42 @@
                                         </Flyout>
                                     </FlyoutBase.AttachedFlyout>
                                 </Button>
-                                <Border x:Name="AlertBadge" CornerRadius="8" MinWidth="16" Height="16" Padding="4,0"
-                                        HorizontalAlignment="Left" VerticalAlignment="Top" Margin="32,3,0,0"
+                                <Border x:Name="AlertBadge"
                                         IsHitTestVisible="False"
+                                        Classes="alertBadge"
                                         Classes.critical="{Binding AlertBadgeIsCritical}"
+                                        Classes.expanded="{Binding IsNavExpanded}"
                                         IsVisible="{Binding ShowAlertBadge}"
                                         AutomationProperties.Name="{Binding AlertBadgeToolTip}">
                                     <Border.Styles>
-                                        <Style Selector="Border">
+                                        <Style Selector="Border.alertBadge">
                                             <Setter Property="Background" Value="{DynamicResource WarningBrush}" />
+                                            <Setter Property="CornerRadius" Value="9" />
+                                            <Setter Property="MinWidth" Value="18" />
+                                            <Setter Property="Height" Value="18" />
+                                            <Setter Property="Padding" Value="4,0" />
+                                            <Setter Property="HorizontalAlignment" Value="Left" />
+                                            <Setter Property="VerticalAlignment" Value="Top" />
+                                            <Setter Property="Margin" Value="30,3,0,0" />
                                         </Style>
-                                        <Style Selector="Border.critical">
+                                        <Style Selector="Border.alertBadge.expanded">
+                                            <Setter Property="HorizontalAlignment" Value="Right" />
+                                            <Setter Property="VerticalAlignment" Value="Center" />
+                                            <Setter Property="Margin" Value="0,0,16,0" />
+                                            <Setter Property="MinWidth" Value="20" />
+                                            <Setter Property="Padding" Value="6,0" />
+                                        </Style>
+                                        <Style Selector="Border.alertBadge.critical">
                                             <Setter Property="Background" Value="{DynamicResource CriticalBrush}" />
                                         </Style>
+                                        <Style Selector="Border.alertBadge TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource OnSeverityDarkBrush}" />
+                                        </Style>
+                                        <Style Selector="Border.alertBadge.critical TextBlock">
+                                            <Setter Property="Foreground" Value="White" />
+                                        </Style>
                                     </Border.Styles>
-                                    <TextBlock Text="{Binding AlertBadgeText}" Foreground="White" FontSize="10" FontWeight="SemiBold"
+                                    <TextBlock Text="{Binding AlertBadgeText}" FontSize="12" FontWeight="SemiBold"
                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                             </Panel>

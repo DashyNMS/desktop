@@ -30,7 +30,8 @@
                     <TextBlock Text="Auto-update" />
                 </CheckBox>
                 <ComboBox ItemsSource="{Binding AutoUpdateIntervalOptions}" SelectedItem="{Binding SelectedAutoUpdateInterval}"
-                          DisplayMemberBinding="{ReflectionBinding Label}" IsEnabled="{Binding AutoUpdate}" Width="150" />
+                          DisplayMemberBinding="{ReflectionBinding Label}" IsEnabled="{Binding AutoUpdate}" Width="175"
+                          AutomationProperties.Name="Graylog auto-update interval" />
             </StackPanel>
 
             <views:CsvExportButton Grid.Column="3" Export="{Binding Csv}" Margin="0,0,8,0" ScopeHint="Export the current page of Graylog messages" />
@@ -41,6 +42,7 @@
         <!-- ==================== Filters ==================== -->
         <WrapPanel Grid.Row="1" Margin="0,0,0,10">
             <TextBox Name="SearchBox" Classes="search" PlaceholderText="Search messages" Text="{Binding SearchText, Delay=500}"
+                     AutomationProperties.Name="Search Graylog messages"
                      ToolTip.Tip="Searches the message text" Width="240" Margin="0,0,8,6" />
             <ComboBox ItemsSource="{Binding DeviceOptions}" SelectedItem="{Binding SelectedDevice}" DisplayMemberBinding="{ReflectionBinding Label}"
                       IsTextSearchEnabled="True" ToolTip.Tip="Device - type to find one" Width="200" Margin="0,0,8,6" IsVisible="{Binding IsFleet}" />
@@ -69,7 +71,7 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                     <DataGridTextColumn Header="Origin" Width="120" Binding="{Binding OriginText}" x:DataType="vm:GraylogMessageItemViewModel" />
-                    <DataGridTextColumn Header="Timestamp" Width="145" Binding="{Binding TimestampText}" x:DataType="vm:GraylogMessageItemViewModel" />
+                    <DataGridTextColumn Header="Timestamp" Width="160" Binding="{Binding TimestampText}" x:DataType="vm:GraylogMessageItemViewModel" />
                     <DataGridTextColumn Header="Level" Width="120" Binding="{Binding LevelText}" x:DataType="vm:GraylogMessageItemViewModel" />
                     <DataGridTextColumn Header="Source" Width="130" Binding="{Binding SourceText}" x:DataType="vm:GraylogMessageItemViewModel" />
                     <DataGridTextColumn Header="Message" Width="*" MinWidth="200" Binding="{Binding MessageText}" x:DataType="vm:GraylogMessageItemViewModel" />
@@ -119,6 +121,7 @@
                 <StackPanel>
                     <TextBlock Text="Message" Classes="section" Margin="0,0,0,6" />
                     <TextBox Text="{Binding SelectedMessage.FullText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
+                             AutomationProperties.Name="Selected message text"
                              FontFamily="{DynamicResource MonoFont}" ScrollViewer.VerticalScrollBarVisibility="Auto" Height="170" VerticalContentAlignment="Top" />
                 </StackPanel>
 

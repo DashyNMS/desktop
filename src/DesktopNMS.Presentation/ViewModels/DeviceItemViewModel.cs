@@ -36,8 +36,17 @@ public sealed class DeviceItemViewModel : ObservableObject
     public bool IsPinned
     {
         get => _isPinned;
-        set => SetProperty(ref _isPinned, value);
+        set
+        {
+            if (SetProperty(ref _isPinned, value))
+            {
+                OnPropertyChanged(nameof(PinButtonName));
+            }
+        }
     }
+
+    /// <summary>State-aware accessible name for the row pin button (#666).</summary>
+    public string PinButtonName => IsPinned ? $"Unpin {Name}" : $"Pin {Name}";
 
     public RelayCommand TogglePinCommand { get; }
 
@@ -138,6 +147,7 @@ public sealed class DeviceItemViewModel : ObservableObject
     {
         _nameStyle = nameStyle;
         OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(PinButtonName));
         OnPropertyChanged(nameof(AlternateName));
         OnPropertyChanged(nameof(HasAlternateName));
     }
@@ -174,6 +184,7 @@ public sealed class DeviceItemViewModel : ObservableObject
         OnPropertyChanged(nameof(State));
         OnPropertyChanged(nameof(StateText));
         OnPropertyChanged(nameof(Name));
+        OnPropertyChanged(nameof(PinButtonName));
         OnPropertyChanged(nameof(AlternateName));
         OnPropertyChanged(nameof(HasAlternateName));
         OnPropertyChanged(nameof(Ip));

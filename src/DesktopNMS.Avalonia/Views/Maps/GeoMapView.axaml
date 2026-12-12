@@ -24,7 +24,7 @@
             <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
         </Style>
         <Style Selector="TextBlock.legend">
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="12" />
             <Setter Property="Margin" Value="5,0,12,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -44,11 +44,13 @@
                 </WrapPanel>
 
                 <TextBox Grid.Column="1" Name="SearchBox" Width="220" Classes="search" PlaceholderText="Find location or device" Text="{Binding SearchText, Delay=300}"
+                         AutomationProperties.Name="Find location or device"
                          ToolTip.Tip="Find a location, or the location of a device, by name" VerticalAlignment="Center" />
 
                 <Rectangle Grid.Column="2" Classes="toolbarSeparator" Margin="14,4" />
 
-                <Button Grid.Column="3" Classes="icon" Command="{Binding FitToViewCommand}" ToolTip.Tip="Fit every location in view" VerticalAlignment="Center">
+                <Button Grid.Column="3" Classes="icon" Command="{Binding FitToViewCommand}" ToolTip.Tip="Fit every location in view"
+                        AutomationProperties.Name="Fit all locations in view" VerticalAlignment="Center">
                     <fi:SymbolIcon Symbol="ArrowMaximize" />
                 </Button>
             </Grid>
@@ -88,7 +90,7 @@
                 </Border>
 
                 <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="{DynamicResource SurfaceBrush}" Opacity="0.85" Padding="10,4" IsHitTestVisible="False">
-                    <TextBlock Classes="subtle" FontSize="11" Text="Scroll to zoom · drag to pan · click a pin for its devices · double-click a merged pin to zoom in" />
+                    <TextBlock Classes="subtle" FontSize="12" Text="Scroll to zoom · drag to pan · click a pin for its devices · double-click a merged pin to zoom in" />
                 </Border>
 
                 <!-- The tile provider's credit. OpenStreetMap's licence requires it
@@ -97,9 +99,9 @@
                 <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="{DynamicResource SurfaceBrush}" Opacity="0.85" Padding="8,3">
                     <Panel>
                         <Button Classes="link" Command="{Binding OpenAttributionCommand}" IsVisible="{Binding IsOpenStreetMap}">
-                            <TextBlock Text="© OpenStreetMap contributors" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                            <TextBlock Text="© OpenStreetMap contributors" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
                         </Button>
-                        <TextBlock Text="{Binding OtherTilesCredit}" Classes="subtle" FontSize="11" IsVisible="{Binding !IsOpenStreetMap}" />
+                        <TextBlock Text="{Binding OtherTilesCredit}" Classes="subtle" FontSize="12" IsVisible="{Binding !IsOpenStreetMap}" />
                     </Panel>
                 </Border>
             </Panel>

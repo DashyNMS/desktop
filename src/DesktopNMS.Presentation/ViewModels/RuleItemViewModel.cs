@@ -89,6 +89,9 @@ public sealed class RuleItemViewModel : ObservableObject
 
     public string StatusToolTip => IsDisabled ? "Disabled - click to enable" : "Enabled - click to disable";
 
+    /// <summary>State-aware accessible name for the row enable/disable button (#666).</summary>
+    public string ToggleStatusName => IsDisabled ? $"Enable {Name}" : $"Disable {Name}";
+
     public string? Notes => _rule.Notes;
 
     /// <summary>

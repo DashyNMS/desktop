@@ -71,16 +71,19 @@
 
                 <!-- Clear, then search, then + - the same corner as every other tab. -->
                 <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
-                    <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and filters" Margin="0,0,4,0" IsVisible="{Binding HasAnyFilterApplied}">
+                    <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and filters"
+                            AutomationProperties.Name="Clear search and filters" Margin="0,0,4,0" IsVisible="{Binding HasAnyFilterApplied}">
                         <fi:SymbolIcon Symbol="Dismiss" />
                     </Button>
                     <TextBox Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search" Text="{Binding SearchText, Delay=200}"
+                             AutomationProperties.Name="Search neighbours"
                              ToolTip.Tip="Filter by name, description, IP, switch, port or MAC" />
                 </StackPanel>
 
                 <Rectangle Grid.Column="4" Classes="toolbarSeparator" Margin="14,4" />
 
-                <Button Grid.Column="5" Classes="icon" Command="{Binding NewViewCommand}" ToolTip.Tip="New neighbourhood" VerticalAlignment="Center">
+                <Button Grid.Column="5" Classes="icon" Command="{Binding NewViewCommand}" ToolTip.Tip="New neighbourhood"
+                        AutomationProperties.Name="New neighbourhood" VerticalAlignment="Center">
                     <fi:SymbolIcon Symbol="Add" />
                 </Button>
             </Grid>
@@ -131,7 +134,7 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
-                    <DataGridTextColumn Header="IP address" Width="120" Binding="{ReflectionBinding IpText}" SortMemberPath="IpText" />
+                    <DataGridTextColumn Header="IP address" Width="136" Binding="{ReflectionBinding IpText}" SortMemberPath="IpText" />
 
                     <DataGridTemplateColumn Header="Switch" Width="*" MinWidth="140" SortMemberPath="SwitchName">
                         <DataGridTemplateColumn.CellTemplate>
@@ -146,9 +149,9 @@
 
                     <DataGridTextColumn Header="Port" Width="100" Binding="{ReflectionBinding PortText}" SortMemberPath="PortText" />
                     <DataGridTextColumn Header="Port description" Width="140" Binding="{ReflectionBinding PortDescriptionText}" SortMemberPath="PortDescriptionText" IsVisible="False" />
-                    <DataGridTextColumn Header="In" Width="90" Binding="{ReflectionBinding InText}" SortMemberPath="InBps" />
-                    <DataGridTextColumn Header="Out" Width="90" Binding="{ReflectionBinding OutText}" SortMemberPath="OutBps" />
-                    <DataGridTemplateColumn Header="Errors" Width="80" SortMemberPath="ErrorsPerSecond">
+                    <DataGridTextColumn Header="In" Width="106" Binding="{ReflectionBinding InText}" SortMemberPath="InBps" />
+                    <DataGridTextColumn Header="Out" Width="106" Binding="{ReflectionBinding OutText}" SortMemberPath="OutBps" />
+                    <DataGridTemplateColumn Header="Errors" Width="92" SortMemberPath="ErrorsPerSecond">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:NeighbourItemViewModel">
                                 <TextBlock Text="{Binding ErrorsText}" ToolTip.Tip="{Binding ErrorsToolTip}" VerticalAlignment="Center" Margin="10,0" />

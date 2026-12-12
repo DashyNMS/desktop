@@ -30,6 +30,7 @@
                       DisplayMemberBinding="{ReflectionBinding Label}" IsEnabled="{Binding AutoUpdate}" Width="165" Margin="0,0,12,6"
                       AutomationProperties.Name="Log auto-update interval" />
             <TextBox Classes="search" PlaceholderText="Search" Text="{Binding SearchText, Delay=300}"
+                     AutomationProperties.Name="Search logs"
                      ToolTip.Tip="Searches the device, message, rule and detail" Width="240" Margin="0,0,8,6" />
             <!-- The server filters by device; typing jumps to a match. -->
             <ComboBox ItemsSource="{Binding DeviceOptions}" SelectedItem="{Binding SelectedDevice}" DisplayMemberBinding="{ReflectionBinding Name}"
@@ -49,7 +50,7 @@
         <Panel Grid.Row="2">
             <DataGrid Name="EventsGrid" ItemsSource="{Binding Events}" SelectedItem="{Binding SelectedEvent}" SelectionMode="Single" IsVisible="{Binding ShowingEventLog}">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Time" Binding="{Binding TimeText}" SortMemberPath="Local" Width="130" />
+                    <DataGridTextColumn Header="Time" Binding="{Binding TimeText}" SortMemberPath="Local" Width="160" />
                     <DataGridTextColumn Header="Device" Binding="{Binding DeviceName}" Width="170" />
                     <DataGridTextColumn Header="Type" Binding="{Binding TypeText}" Width="110" />
                     <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*" />
@@ -59,7 +60,7 @@
 
             <DataGrid Name="AlertsGrid" ItemsSource="{Binding Alerts}" SelectedItem="{Binding SelectedAlert}" SelectionMode="Single" IsVisible="{Binding ShowingAlertLog}">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Time" Binding="{Binding TimeText}" SortMemberPath="Local" Width="130" />
+                    <DataGridTextColumn Header="Time" Binding="{Binding TimeText}" SortMemberPath="Local" Width="160" />
                     <DataGridTextColumn Header="Device" Binding="{Binding DeviceName}" Width="170" />
                     <DataGridTemplateColumn Header="Rule" Width="220" SortMemberPath="RuleName">
                         <DataGridTemplateColumn.CellTemplate>

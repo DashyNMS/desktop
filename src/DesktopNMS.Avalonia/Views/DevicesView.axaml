@@ -57,31 +57,36 @@
                     <!-- Search, then the filters; the ✕ only once something filters. -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
                         <TextBox Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search devices"
+                                 AutomationProperties.Name="Search devices"
                                  Text="{Binding SearchText, Delay=200}" ToolTip.Tip="Filter by name, IP, OS, hardware, location or device id" Margin="0,0,8,0" />
 
                         <!-- One trigger for every facet (type, location, group); the dot shows one's hiding something. -->
                         <Panel Margin="0,0,4,0">
-                            <Button Classes="icon" Command="{Binding ShowFiltersCommand}" ToolTip.Tip="Filter by type, location or device group">
+                            <Button Classes="icon" Command="{Binding ShowFiltersCommand}" ToolTip.Tip="Filter by type, location or device group"
+                                    AutomationProperties.Name="Filter devices">
                                 <fi:SymbolIcon Symbol="Filter" />
                             </Button>
                             <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Top"
                                      Margin="0,4,4,0" IsHitTestVisible="False" IsVisible="{Binding IsFiltersActive}" />
                         </Panel>
 
-                        <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear all filters and search" IsVisible="{Binding HasAnyFilterApplied}">
+                        <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear all filters and search"
+                                AutomationProperties.Name="Clear search and filters" IsVisible="{Binding HasAnyFilterApplied}">
                             <fi:SymbolIcon Symbol="Dismiss" />
                         </Button>
                     </StackPanel>
 
                     <Rectangle Grid.Column="2" Classes="toolbarSeparator" Margin="14,4" />
 
-                    <Button Grid.Column="3" Classes="icon" Command="{Binding AddDeviceCommand}" ToolTip.Tip="Add device" views:PermissionGate.Requires="AddDevices">
+                    <Button Grid.Column="3" Classes="icon" Command="{Binding AddDeviceCommand}" ToolTip.Tip="Add device"
+                            AutomationProperties.Name="Add device" views:PermissionGate.Requires="AddDevices">
                         <fi:SymbolIcon Symbol="Add" />
                     </Button>
 
                     <!-- A list beside the single +, for adding many at once. -->
                     <Button Grid.Column="4" Classes="icon" Command="{Binding BulkAddDevicesCommand}" Margin="6,0,0,0"
-                            ToolTip.Tip="Bulk add devices - paste a list or import a CSV" views:PermissionGate.Requires="AddDevices">
+                            ToolTip.Tip="Bulk add devices - paste a list or import a CSV"
+                            AutomationProperties.Name="Bulk add devices" views:PermissionGate.Requires="AddDevices">
                         <fi:SymbolIcon Symbol="AppsListDetail" />
                     </Button>
                 </Grid>
@@ -127,7 +132,10 @@
                     <DataGridTemplateColumn Header="" Width="44" CanUserSort="False" CanUserReorder="False">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:DeviceItemViewModel">
-                                <Button Classes="icon" Width="28" Height="28" Command="{Binding TogglePinCommand}" ToolTip.Tip="Pin this device to the top of the list" HorizontalAlignment="Center">
+                                <Button Classes="icon" Width="28" Height="28" Command="{Binding TogglePinCommand}"
+                                        ToolTip.Tip="Pin this device to the top of the list"
+                                        AutomationProperties.Name="{Binding PinButtonName}"
+                                        HorizontalAlignment="Center">
                                     <Panel>
                                         <fi:SymbolIcon Symbol="Star" IconVariant="Filled" FontSize="14" Foreground="{DynamicResource AccentBrush}" IsVisible="{Binding IsPinned}" />
                                         <fi:SymbolIcon Symbol="Star" FontSize="14" IsVisible="{Binding !IsPinned}" />
@@ -153,7 +161,7 @@
                             <DataTemplate x:DataType="vm:DeviceItemViewModel">
                                 <StackPanel Margin="10,0" VerticalAlignment="Center">
                                     <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding AlternateName}" Classes="subtle" FontSize="11" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasAlternateName}" />
+                                    <TextBlock Text="{Binding AlternateName}" Classes="subtle" FontSize="12" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasAlternateName}" />
                                 </StackPanel>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>

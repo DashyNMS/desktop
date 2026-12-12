@@ -112,7 +112,7 @@
             <Setter Property="Margin" Value="0,0,0,10" />
         </Style>
         <Style Selector="TextBlock.helpLink">
-            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
             <Setter Property="TextDecorations" Value="Underline" />
         </Style>
         <Style Selector="Button.helpEntry TextBlock">

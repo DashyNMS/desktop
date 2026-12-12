@@ -16,6 +16,7 @@
             <Color x:Key="BorderColor">#FF2C3442</Color>
             <Color x:Key="TextPrimaryColor">#FFE6EAF0</Color>
             <Color x:Key="TextSecondaryColor">#FF98A2B3</Color>
+            <Color x:Key="LinkColor">#FF6CA8FF</Color>
             <Color x:Key="ScrollBarThumbColor">#FF333C4C</Color>
             <Color x:Key="ScrollBarThumbHoverColor">#FF4A5568</Color>
             <SolidColorBrush x:Key="BackgroundBrush" Color="#FF11141A" />
@@ -28,6 +29,7 @@
             <SolidColorBrush x:Key="BorderBrush" Color="#FF2C3442" />
             <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FFE6EAF0" />
             <SolidColorBrush x:Key="TextSecondaryBrush" Color="#FF98A2B3" />
+            <SolidColorBrush x:Key="LinkBrush" Color="#FF6CA8FF" />
             <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="#FF333C4C" />
             <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="#FF4A5568" />
 
@@ -122,6 +124,7 @@
             <Color x:Key="BorderColor">#FFD8DDE5</Color>
             <Color x:Key="TextPrimaryColor">#FF1A1F29</Color>
             <Color x:Key="TextSecondaryColor">#FF6B7280</Color>
+            <Color x:Key="LinkColor">#FF1D4ED8</Color>
             <Color x:Key="ScrollBarThumbColor">#FFC7CCD4</Color>
             <Color x:Key="ScrollBarThumbHoverColor">#FFAAB1BC</Color>
             <SolidColorBrush x:Key="BackgroundBrush" Color="#FFF5F6F8" />
@@ -132,6 +135,7 @@
             <SolidColorBrush x:Key="BorderBrush" Color="#FFD8DDE5" />
             <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FF1A1F29" />
             <SolidColorBrush x:Key="TextSecondaryBrush" Color="#FF6B7280" />
+            <SolidColorBrush x:Key="LinkBrush" Color="#FF1D4ED8" />
             <SolidColorBrush x:Key="ScrollBarThumbBrush" Color="#FFC7CCD4" />
             <SolidColorBrush x:Key="ScrollBarThumbHoverBrush" Color="#FFAAB1BC" />
 
@@ -227,11 +231,25 @@
     <SolidColorBrush x:Key="WarningBrush" Color="#FFDB9A04" />
     <SolidColorBrush x:Key="OkBrush" Color="#FF2EA043" />
     <SolidColorBrush x:Key="MaintenanceBrush" Color="#FF4C9AFF" />
+    <SolidColorBrush x:Key="OnSeverityDarkBrush" Color="#FF11141A" />
 
-    <!-- Until AccentTheme applies Settings' accent colour. -->
+    <!-- Until AccentTheme applies Settings' accent colour.
+         AccentBrush is used for rings, icons and focus borders; AccentFillBrush
+         is darkened when needed so white text on filled controls always meets
+         WCAG AA 4.5:1 contrast (#666). -->
     <SolidColorBrush x:Key="AccentBrush" Color="#FF3B82F6" />
     <SolidColorBrush x:Key="AccentSubtleBrush" Color="#FF3B82F6" Opacity="0.16" />
+    <SolidColorBrush x:Key="AccentFillBrush" Color="#FF2563EB" />
+    <SolidColorBrush x:Key="AccentFillHoverBrush" Color="#FF1D4ED8" />
     <SolidColorBrush x:Key="AccentForegroundBrush" Color="White" />
+
+    <!-- Shared layout and dialog sizing tokens (#666). -->
+    <x:Double x:Key="DialogWidthSmall">420</x:Double>
+    <x:Double x:Key="DialogWidthMedium">560</x:Double>
+    <x:Double x:Key="DialogWidthLarge">760</x:Double>
+    <x:Double x:Key="SettingsContentMaxWidth">760</x:Double>
+    <x:Double x:Key="TableRowHeight">40</x:Double>
+    <x:Double x:Key="TableRowHeightCompact">36</x:Double>
 
     <!-- Fluent's accent - focus borders, ticks, sliders, selected items - which
          it would otherwise take from the OS. ThemeSetup keeps it in step with

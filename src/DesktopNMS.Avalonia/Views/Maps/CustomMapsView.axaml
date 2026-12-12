@@ -218,10 +218,12 @@
             <Grid RowDefinitions="Auto,*">
                 <Grid Margin="14,12,10,8" ColumnDefinitions="*,Auto,Auto">
                     <TextBlock Text="CUSTOM MAPS" Classes="section" VerticalAlignment="Center" />
-                    <Button Grid.Column="1" Classes="icon" Command="{Binding ImportMapCommand}" ToolTip.Tip="Import a map (.map file)" Margin="0,0,2,0">
+                    <Button Grid.Column="1" Classes="icon" Command="{Binding ImportMapCommand}" ToolTip.Tip="Import a map (.map file)"
+                            AutomationProperties.Name="Import map" Margin="0,0,2,0">
                         <fi:SymbolIcon Symbol="ArrowImport" />
                     </Button>
-                    <Button Grid.Column="2" Classes="icon" Command="{Binding NewMapCommand}" ToolTip.Tip="New map">
+                    <Button Grid.Column="2" Classes="icon" Command="{Binding NewMapCommand}" ToolTip.Tip="New map"
+                            AutomationProperties.Name="New map">
                         <fi:SymbolIcon Symbol="Add" />
                     </Button>
                 </Grid>
@@ -260,7 +262,8 @@
                         <Button Command="{Binding ExportMapCommand}" Padding="10,6" ToolTip.Tip="Save this map as a .map file"><TextBlock Text="Export…" /></Button>
                         <Button Command="{Binding DuplicateMapCommand}" Padding="10,6"><TextBlock Text="Duplicate" /></Button>
                         <Button Command="{Binding DeleteMapCommand}" Padding="10,6"><TextBlock Text="Delete" /></Button>
-                        <Button Classes="icon" Click="OnFitClick" ToolTip.Tip="Fit the map in view">
+                        <Button Classes="icon" Click="OnFitClick" ToolTip.Tip="Fit the map in view"
+                                AutomationProperties.Name="Fit map in view">
                             <fi:SymbolIcon Symbol="ArrowMaximize" />
                         </Button>
                     </StackPanel>
