@@ -95,6 +95,8 @@ public sealed class FleetLogsViewTests
             Assert.Equal(TextTrimming.None, builtCell.TextTrimming);
             Assert.True(builtCell.FontSize >= 12, $"Expected Time FontSize >= 12, got {builtCell.FontSize}.");
             Assert.Equal(expectedTime, builtCell.Text);
+            Assert.True(double.IsNaN(builtCell.Width), $"Expected Time TextBlock to size freely to its column, got Width={builtCell.Width}.");
+            Assert.True(double.IsPositiveInfinity(builtCell.MaxWidth), $"Expected Time TextBlock to have no MaxWidth cap, got MaxWidth={builtCell.MaxWidth}.");
         }
         finally
         {

@@ -578,6 +578,10 @@ public sealed class FleetLogsViewModel : ObservableObject
 
         _selectedDevice = DeviceOptions.FirstOrDefault(o => o.DeviceId == chosen) ?? AllDevices;
         OnPropertyChanged(nameof(SelectedDevice));
+        if (_selectedDevice.DeviceId != chosen)
+        {
+            RaiseFilterStateChanged();
+        }
     }
 
     private void RaiseFilterStateChanged()

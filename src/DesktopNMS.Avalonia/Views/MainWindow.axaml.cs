@@ -144,7 +144,7 @@ public partial class MainWindow : Window
             { IsNeighboursTabSelected: true } => NeighboursViewControl.FocusSearch,
             { IsNetworkMapTabSelected: true } => NetworkMapViewControl.FocusSearch,
             { IsGeoMapTabSelected: true } => GeoMapViewControl.FocusSearch,
-            { IsGraylogLogsTabSelected: true } => LogsViewControl.FocusSearch,
+            { IsLogsFamilyTabSelected: true } => LogsViewControl.FocusSearch,
             { IsNetworkSearchTabSelected: true } => NetworkSearchViewControl.FocusPageFilter,
             { IsHelpTabSelected: true } => HelpViewControl.FocusSearch,
 

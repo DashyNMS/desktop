@@ -123,6 +123,20 @@ public sealed class FleetLogsAutoUpdateTests
         vm.ClearRangeFilterCommand.Execute(null);
         Assert.Equal(0, vm.ActiveFilterCount);
         Assert.False(vm.HasActiveFilters);
+
+        // Removing the selected device on a poll reconciles filter chip state and count.
+        vm.SetDevices(new[] { new Device { DeviceId = 42, SysName = "core-sw-01.example.net" } });
+        vm.SelectedDevice = vm.DeviceOptions.Single(o => o.DeviceId == 42);
+        Assert.True(vm.HasDeviceFilter);
+        Assert.Equal(1, vm.ActiveFilterCount);
+
+        var notified = new List<string>();
+        vm.PropertyChanged += (_, e) => { if (e.PropertyName is not null) notified.Add(e.PropertyName); };
+        vm.SetDevices(Array.Empty<Device>());
+        Assert.False(vm.HasDeviceFilter);
+        Assert.Equal(0, vm.ActiveFilterCount);
+        Assert.Contains(nameof(FleetLogsViewModel.HasDeviceFilter), notified);
+        Assert.Contains(nameof(FleetLogsViewModel.ActiveFilterCount), notified);
     }
 
     [Fact]
