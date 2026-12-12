@@ -4,6 +4,7 @@ using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Media;
+using Avalonia.Threading;
 using DesktopNMS.Core.Models;
 using DesktopNMS.ViewModels;
 
@@ -72,6 +73,7 @@ public sealed class NetworkMapCanvas : Control
     private bool _isPanning;
     private bool _moved;
     private int _lastHiddenLabelCount;
+    private bool _zoomNotificationPending;
 
     static NetworkMapCanvas()
     {
@@ -226,6 +228,7 @@ public sealed class NetworkMapCanvas : Control
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
     {
         base.OnDetachedFromVisualTree(e);
+        _zoomNotificationPending = false;
         _jiggle.Clear();
     }
 
@@ -240,7 +243,7 @@ public sealed class NetworkMapCanvas : Control
             if (_lastHiddenLabelCount != 0)
             {
                 _lastHiddenLabelCount = 0;
-                ZoomChanged?.Invoke(this, _scale);
+                PostZoomChanged();
             }
 
             DrawFocusFrame(context);
@@ -472,7 +475,7 @@ public sealed class NetworkMapCanvas : Control
         if (hiddenCount != _lastHiddenLabelCount)
         {
             _lastHiddenLabelCount = hiddenCount;
-            ZoomChanged?.Invoke(this, _scale);
+            PostZoomChanged();
         }
 
         _lastRenderedLabels.Clear();
@@ -528,6 +531,29 @@ public sealed class NetworkMapCanvas : Control
         var accent = Resource("AccentBrush", Brushes.DodgerBlue);
         var rect = new Rect(Bounds.Size).Deflate(1.5);
         context.DrawRectangle(null, new Pen(accent, 2), rect, 4, 4);
+    }
+
+    /// <summary>
+    /// Coalesces and posts <see cref="ZoomChanged"/> after the current render
+    /// pass finishes so raising <c>PropertyChanged</c> never invalidates layout
+    /// synchronously inside <see cref="Render"/> (#728).
+    /// </summary>
+    private void PostZoomChanged()
+    {
+        if (_zoomNotificationPending)
+        {
+            return;
+        }
+
+        _zoomNotificationPending = true;
+        Dispatcher.UIThread.Post(() =>
+        {
+            _zoomNotificationPending = false;
+            if (VisualRoot is not null)
+            {
+                ZoomChanged?.Invoke(this, _scale);
+            }
+        }, DispatcherPriority.Background);
     }
 
     /// <summary>Node size tracks zoom, within limits - still findable zoomed out, not huge zoomed in.</summary>

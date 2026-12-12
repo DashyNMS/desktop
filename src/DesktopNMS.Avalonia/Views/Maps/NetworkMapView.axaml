@@ -61,45 +61,56 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid RowDefinitions="Auto,Auto,*">
+    <Grid RowDefinitions="Auto,Auto,Auto,*">
 
-        <!-- ======================== Scope, view mode and find ======================== -->
-        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="18,10">
+        <!-- ======================== Page header (#728) ======================== -->
+        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Network map" Classes="pageTitle" />
+                    <TextBlock Text="{Binding SummaryText}" Classes="subtle" Margin="0,2,0,0"
+                               IsVisible="{Binding SummaryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </StackPanel>
+
+                <!-- Map | List segmented control (#675, #728). -->
+                <Border Grid.Column="1" Classes="segmentedTrack" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <RadioButton Name="MapViewRadio" GroupName="NetworkMapViewMode" Classes="segmentedOption"
+                                     Content="Map" IsChecked="{Binding IsMapView}"
+                                     AutomationProperties.Name="Map view" />
+                        <RadioButton Name="ListViewRadio" GroupName="NetworkMapViewMode" Classes="segmentedOption"
+                                     Content="List" IsChecked="{Binding IsListView}"
+                                     AutomationProperties.Name="List view" />
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- ======================== Toolbar & filters (#728) ======================== -->
+        <Border Grid.Row="1" Background="{DynamicResource BackgroundBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                Padding="20,0,20,12">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
                 <WrapPanel VerticalAlignment="Center" Orientation="Horizontal">
-                    <!-- Map | List segmented control (#675). -->
-                    <Border Classes="segmentedTrack" Margin="0,2,10,2">
-                        <StackPanel Orientation="Horizontal" Spacing="2">
-                            <RadioButton Name="MapViewRadio" GroupName="NetworkMapViewMode" Classes="segmentedOption"
-                                         Content="Map" IsChecked="{Binding IsMapView}"
-                                         AutomationProperties.Name="Map view" />
-                            <RadioButton Name="ListViewRadio" GroupName="NetworkMapViewMode" Classes="segmentedOption"
-                                         Content="List" IsChecked="{Binding IsListView}"
-                                         AutomationProperties.Name="List view" />
-                        </StackPanel>
-                    </Border>
-
                     <ComboBox Name="ScopeComboBox" ItemsSource="{Binding Scopes}" SelectedItem="{Binding SelectedScope}"
                               DisplayMemberBinding="{ReflectionBinding DisplayName}"
-                              Width="200" Margin="0,2,8,2" VerticalAlignment="Center"
+                              Width="200" Margin="0,0,8,4" VerticalAlignment="Center"
                               AutomationProperties.Name="Map scope"
                               ToolTip.Tip="The whole network, or one device group" />
 
                     <ToggleButton Name="ShowUnlinkedToggle" Classes="statusFilter" IsChecked="{Binding ShowUnlinkedDevices}"
-                                  Margin="0,2,6,2" VerticalAlignment="Center"
+                                  Margin="0,0,6,4" VerticalAlignment="Center"
                                   AutomationProperties.Name="Show devices without links"
                                   ToolTip.Tip="Also show devices with no discovered links to anything else shown - laid out in a grid below the map">
                         <TextBlock Text="Devices without links" VerticalAlignment="Center" />
                     </ToggleButton>
 
                     <ToggleButton Name="ShowNeighboursToggle" Classes="statusFilter" IsChecked="{Binding ShowNeighbours}"
-                                  Margin="0,2,12,2" VerticalAlignment="Center"
+                                  Margin="0,0,6,4" VerticalAlignment="Center"
                                   AutomationProperties.Name="Show neighbours"
                                   ToolTip.Tip="Also show what your neighbourhoods find, for those set to show on the map (edit one on the Neighbours tab) - drawn as small squares joined to their switches.">
                         <TextBlock Text="Neighbours" VerticalAlignment="Center" />
                     </ToggleButton>
-
-                    <TextBlock Text="{Binding SummaryText}" Classes="subtle" VerticalAlignment="Center" Margin="0,2,0,2" />
                 </WrapPanel>
 
                 <TextBox Grid.Column="1" Name="SearchBox" Width="220" Classes="search" PlaceholderText="Find device"
@@ -110,16 +121,15 @@
         </Border>
 
         <!-- ======================== Error banner ======================== -->
-        <Border Grid.Row="1" Background="#33DA3633" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="18,10" IsVisible="{Binding HasError}">
+        <Border Grid.Row="2" Background="#33DA3633" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="18,10" IsVisible="{Binding HasError}">
             <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
         </Border>
 
         <!-- ======================== Map / List and details ======================== -->
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+        <Grid Grid.Row="3" ColumnDefinitions="*,Auto">
 
             <!-- ======================== Map canvas view ======================== -->
-            <Grid IsVisible="{Binding IsMapView}" RowDefinitions="*,Auto" Background="{DynamicResource BackgroundBrush}">
-                <Panel Name="MapStage" ClipToBounds="True">
+            <Panel Name="MapStage" IsVisible="{Binding IsMapView}" Background="{DynamicResource BackgroundBrush}" ClipToBounds="True">
                     <maps:NetworkMapCanvas Name="MapCanvas"
                                            Nodes="{Binding Nodes}"
                                            Edges="{Binding Edges}"
@@ -228,18 +238,7 @@
                             </StackPanel>
                         </WrapPanel>
                     </Border>
-                </Panel>
-
-                <!-- Map footer strip: label threshold state on left, navigation hints on right. -->
-                <Border Grid.Row="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,6">
-                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
-                        <TextBlock Name="LabelModeHintText" Text="{Binding LabelModeHint}" Classes="subtle" FontSize="12"
-                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                        <TextBlock Grid.Column="1" Classes="subtle" FontSize="12" VerticalAlignment="Center"
-                                   Text="Scroll to zoom · drag to pan · arrows to select · Enter to open" />
-                    </Grid>
-                </Border>
-            </Grid>
+            </Panel>
 
             <!-- ======================== Accessible List view (#675) ======================== -->
             <Panel IsVisible="{Binding IsListView}" Background="{DynamicResource BackgroundBrush}">

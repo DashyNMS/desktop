@@ -451,6 +451,7 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
                 }
 
                 OnPropertyChanged(nameof(IsMapView));
+                OnPropertyChanged(nameof(StatusBarText));
             }
         }
     }
@@ -475,6 +476,7 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
             {
                 OnPropertyChanged(nameof(ZoomText));
                 OnPropertyChanged(nameof(LabelModeHint));
+                OnPropertyChanged(nameof(StatusBarText));
             }
         }
     }
@@ -487,6 +489,7 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _allLabelsVisible, value))
             {
                 OnPropertyChanged(nameof(LabelModeHint));
+                OnPropertyChanged(nameof(StatusBarText));
             }
         }
     }
@@ -499,6 +502,7 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _hiddenLabelCount, value))
             {
                 OnPropertyChanged(nameof(LabelModeHint));
+                OnPropertyChanged(nameof(StatusBarText));
             }
         }
     }
@@ -507,16 +511,54 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
 
     public string LabelModeHint => _allLabelsVisible
         ? _hiddenLabelCount > 0
-            ? $"Zoom {_zoomPercent}% · {_hiddenLabelCount} overlapping {(_hiddenLabelCount == 1 ? "label" : "labels")} hidden"
-            : $"Zoom {_zoomPercent}% · all labels shown"
-        : $"Zoom {_zoomPercent}% · alerting labels only (zoom to 100% for all)";
+            ? $"Zoom {_zoomPercent}% · {_hiddenLabelCount} {(_hiddenLabelCount == 1 ? "label" : "labels")} hidden"
+            : $"Zoom {_zoomPercent}% · all labels"
+        : $"Zoom {_zoomPercent}% · alerting labels only (100% for all)";
+
+    /// <summary>Left-hand text shown in <c>MainWindow</c>'s unified status bar beside Refresh now (#728).</summary>
+    public string StatusBarText => IsListView
+        ? _nodes.Count == 0
+            ? "No devices to show"
+            : FilteredNodes.Count == _nodes.Count
+                ? $"{_nodes.Count} {(_nodes.Count == 1 ? "device" : "devices")} shown · Enter or double-click to open"
+                : $"{FilteredNodes.Count} of {_nodes.Count} shown · Enter or double-click to open"
+        : $"{LabelModeHint} · Scroll to zoom · drag to pan · arrows to select";
 
     /// <summary>Called by the view when the canvas zoom or collision-hidden label count changes.</summary>
     public void UpdateZoomState(double scale, bool allLabelsVisible, int hiddenLabelCount = 0)
     {
-        ZoomPercent = Math.Max(1, (int)Math.Round(scale * 100));
-        AllLabelsVisible = allLabelsVisible;
-        HiddenLabelCount = Math.Max(0, hiddenLabelCount);
+        var nextZoom = Math.Max(1, (int)Math.Round(scale * 100));
+        var nextHidden = Math.Max(0, hiddenLabelCount);
+        var zoomChanged = nextZoom != _zoomPercent;
+        var allChanged = allLabelsVisible != _allLabelsVisible;
+        var hiddenChanged = nextHidden != _hiddenLabelCount;
+        if (!zoomChanged && !allChanged && !hiddenChanged)
+        {
+            return;
+        }
+
+        _zoomPercent = nextZoom;
+        _allLabelsVisible = allLabelsVisible;
+        _hiddenLabelCount = nextHidden;
+
+        if (zoomChanged)
+        {
+            OnPropertyChanged(nameof(ZoomPercent));
+            OnPropertyChanged(nameof(ZoomText));
+        }
+
+        if (allChanged)
+        {
+            OnPropertyChanged(nameof(AllLabelsVisible));
+        }
+
+        if (hiddenChanged)
+        {
+            OnPropertyChanged(nameof(HiddenLabelCount));
+        }
+
+        OnPropertyChanged(nameof(LabelModeHint));
+        OnPropertyChanged(nameof(StatusBarText));
     }
 
     public string SelectedNodeStateText => _selectedNode is { IsNeighbour: true } neighbour
@@ -648,6 +690,7 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowLoading));
         OnPropertyChanged(nameof(IsEmpty));
         OnPropertyChanged(nameof(HasNoSearchMatches));
+        OnPropertyChanged(nameof(StatusBarText));
     }
 
     public string? ErrorMessage
@@ -1168,6 +1211,7 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(HasNoSearchMatches));
+        OnPropertyChanged(nameof(StatusBarText));
     }
 
     private static bool MatchesSearch(MapNode node, string term) =>
