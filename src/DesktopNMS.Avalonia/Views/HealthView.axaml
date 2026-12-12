@@ -5,36 +5,42 @@
              x:Class="DesktopNMS.Views.HealthView"
              x:DataType="vm:HealthViewModel">
 
-    <!-- The Health tab (#250, from the WPF app's HealthView): the fleet's
-         sensors by category, each with its own counts, search and table. -->
+    <!-- The Health tab (#250, #672): the fleet's sensors by category,
+         opening on critical and warning sensors with healthy ranges and a
+         table skeleton on tab switches so stale rows never linger. -->
     <Grid RowDefinitions="Auto,Auto,*">
 
         <!-- ======================== Categories ======================== -->
-        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="18,12">
+        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,12">
             <Border Classes="navTabTrack" HorizontalAlignment="Left">
                 <StackPanel Orientation="Horizontal">
-                    <RadioButton Classes="navTab" GroupName="HealthCategory" Content="dBm" IsChecked="{Binding IsDbmCategorySelected, Mode=OneWay}" Command="{Binding SelectDbmCategoryCommand}" />
-                    <RadioButton Classes="navTab" GroupName="HealthCategory" Content="Signal" IsChecked="{Binding IsSignalCategorySelected, Mode=OneWay}" Command="{Binding SelectSignalCategoryCommand}" />
-                    <RadioButton Classes="navTab" GroupName="HealthCategory" Content="Temperature" IsChecked="{Binding IsTemperatureCategorySelected, Mode=OneWay}" Command="{Binding SelectTemperatureCategoryCommand}" />
-                    <RadioButton Classes="navTab" GroupName="HealthCategory" Content="Fan speed" IsChecked="{Binding IsFanSpeedCategorySelected, Mode=OneWay}" Command="{Binding SelectFanSpeedCategoryCommand}" />
-                    <RadioButton Classes="navTab" GroupName="HealthCategory" Content="State" IsChecked="{Binding IsStateCategorySelected, Mode=OneWay}" Command="{Binding SelectStateCategoryCommand}" />
+                    <RadioButton Name="DbmTab" Classes="navTab" GroupName="HealthCategory" Content="dBm"
+                                 IsChecked="{Binding IsDbmCategorySelected, Mode=OneWay}" Command="{Binding SelectDbmCategoryCommand}"
+                                 AutomationProperties.Name="dBm sensors" />
+                    <RadioButton Name="SignalTab" Classes="navTab" GroupName="HealthCategory" Content="Signal"
+                                 IsChecked="{Binding IsSignalCategorySelected, Mode=OneWay}" Command="{Binding SelectSignalCategoryCommand}"
+                                 AutomationProperties.Name="Signal sensors" />
+                    <RadioButton Name="TemperatureTab" Classes="navTab" GroupName="HealthCategory" Content="Temperature"
+                                 IsChecked="{Binding IsTemperatureCategorySelected, Mode=OneWay}" Command="{Binding SelectTemperatureCategoryCommand}"
+                                 AutomationProperties.Name="Temperature sensors" />
+                    <RadioButton Name="FanSpeedTab" Classes="navTab" GroupName="HealthCategory" Content="Fan speed"
+                                 IsChecked="{Binding IsFanSpeedCategorySelected, Mode=OneWay}" Command="{Binding SelectFanSpeedCategoryCommand}"
+                                 AutomationProperties.Name="Fan speed sensors" />
+                    <RadioButton Name="StateTab" Classes="navTab" GroupName="HealthCategory" Content="State"
+                                 IsChecked="{Binding IsStateCategorySelected, Mode=OneWay}" Command="{Binding SelectStateCategoryCommand}"
+                                 AutomationProperties.Name="State sensors" />
                 </StackPanel>
             </Border>
         </Border>
 
         <!-- ======================== Error banner ======================== -->
-        <Border Grid.Row="1" Background="#33DA3633" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="18,10" IsVisible="{Binding HasError}">
+        <Border Grid.Row="1" Background="#33DA3633" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="20,10" IsVisible="{Binding HasError}">
             <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
         </Border>
 
         <!-- ======================== The chosen category ======================== -->
-        <!-- The selection on a wrapper: on the view itself it would bind against the category's own view model. -->
-        <Panel Grid.Row="2">
-            <Panel IsVisible="{Binding IsDbmCategorySelected}"><views:SensorCategoryView Name="DbmCategoryView" DataContext="{Binding Dbm}" /></Panel>
-            <Panel IsVisible="{Binding IsSignalCategorySelected}"><views:SensorCategoryView Name="SignalCategoryView" DataContext="{Binding Signal}" /></Panel>
-            <Panel IsVisible="{Binding IsTemperatureCategorySelected}"><views:SensorCategoryView Name="TemperatureCategoryView" DataContext="{Binding Temperature}" /></Panel>
-            <Panel IsVisible="{Binding IsFanSpeedCategorySelected}"><views:SensorCategoryView Name="FanSpeedCategoryView" DataContext="{Binding FanSpeed}" /></Panel>
-            <Panel IsVisible="{Binding IsStateCategorySelected}"><views:SensorCategoryView Name="StateCategoryView" DataContext="{Binding States}" /></Panel>
-        </Panel>
+        <!-- Single view bound to CurrentCategory so tab switches clear the
+             previous rows immediately and paint the table skeleton first. -->
+        <views:SensorCategoryView Grid.Row="2" Name="ActiveCategoryView" DataContext="{Binding CurrentCategory}" />
     </Grid>
 </UserControl>

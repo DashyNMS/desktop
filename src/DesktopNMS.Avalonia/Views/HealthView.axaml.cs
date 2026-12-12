@@ -12,16 +12,5 @@ public partial class HealthView : UserControl
     }
 
     /// <summary>Puts the caret in the showing category's search box (Ctrl+F).</summary>
-    public void FocusSearch()
-    {
-        var category = (DataContext as HealthViewModel)?.SelectedCategory switch
-        {
-            HealthCategory.Signal => SignalCategoryView,
-            HealthCategory.Temperature => TemperatureCategoryView,
-            HealthCategory.FanSpeed => FanSpeedCategoryView,
-            HealthCategory.State => StateCategoryView,
-            _ => DbmCategoryView,
-        };
-        category.FocusSearch();
-    }
+    public void FocusSearch() => ActiveCategoryView.FocusSearch();
 }

@@ -78,5 +78,9 @@
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/MiddleEllipsisTextBlock.cs" Link="Views/MiddleEllipsisTextBlock.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/AlertsView.axaml.cs" Link="Views/AlertsView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/AlertsView.axaml" Link="Views/AlertsView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/HealthView.axaml.cs" Link="Views/HealthView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/HealthView.axaml" Link="Views/HealthView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/SensorCategoryView.axaml.cs" Link="Views/SensorCategoryView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/SensorCategoryView.axaml" Link="Views/SensorCategoryView.axaml" />
   </ItemGroup>
 </Project>

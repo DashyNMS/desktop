@@ -9,53 +9,68 @@
              x:DataType="vm:SensorCategoryViewModel">
 
     <!-- One of the Health tab's sensor categories (dBm, signal, temperature,
-         fan speed): status counts that filter, search, and the sensors. -->
-    <Grid RowDefinitions="Auto,*">
+         fan speed, state): alerting-first status filter chips with one-click All,
+         search, healthy range column, and a final-size table skeleton (#672). -->
+    <Grid RowDefinitions="Auto,*,Auto">
 
         <!-- ======================== Counts and search ======================== -->
-        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="18,12">
-            <Grid ColumnDefinitions="*,Auto">
-                <!-- Shift-click shows only that status (see the code-behind). -->
-                <WrapPanel VerticalAlignment="Center">
-                    <ToggleButton Classes="countBadge severity" Tag="{x:Static models:AlertSeverity.Critical}" IsChecked="{Binding ShowCritical}"
-                                  ToolTip.Tip="Show/hide critical (shift-click to show only critical)" Margin="0,0,10,0">
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="9" Height="9" Fill="{DynamicResource CriticalBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding CriticalCount}" FontWeight="SemiBold" Margin="8,0,5,0" />
-                            <TextBlock Text="critical" Classes="subtle" VerticalAlignment="Center" />
+        <Border Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,10,20,12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <!-- Full-contrast statusFilter chips (#667, #672); shift-click isolates a status. -->
+                <WrapPanel VerticalAlignment="Center" Orientation="Horizontal">
+                    <ToggleButton Name="AllChip" Classes="statusFilter" IsChecked="{Binding IsAllSelected, Mode=OneWay}"
+                                  Command="{Binding ShowAllCommand}"
+                                  AutomationProperties.Name="All sensors"
+                                  ToolTip.Tip="Show sensors of every status" Margin="0,0,6,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding TotalCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="All" VerticalAlignment="Center" />
                         </StackPanel>
                     </ToggleButton>
-                    <ToggleButton Classes="countBadge severity" Tag="{x:Static models:AlertSeverity.Warning}" IsChecked="{Binding ShowWarning}"
-                                  ToolTip.Tip="Show/hide warning (shift-click to show only warning)" Margin="0,0,10,0">
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="9" Height="9" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding WarningCount}" FontWeight="SemiBold" Margin="8,0,5,0" />
-                            <TextBlock Text="warning" Classes="subtle" VerticalAlignment="Center" />
+                    <ToggleButton Name="CriticalChip" Classes="statusFilter severity" Tag="{x:Static models:AlertSeverity.Critical}" IsChecked="{Binding ShowCritical}"
+                                  AutomationProperties.Name="Critical sensors"
+                                  ToolTip.Tip="Show/hide critical sensors (shift-click to show only critical)" Margin="0,0,6,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource CriticalBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding CriticalCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Critical" VerticalAlignment="Center" />
                         </StackPanel>
                     </ToggleButton>
-                    <ToggleButton Classes="countBadge severity" Tag="{x:Static models:AlertSeverity.Ok}" IsChecked="{Binding ShowOk}"
-                                  ToolTip.Tip="Show/hide ok (shift-click to show only ok)" Margin="0,0,10,0">
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="9" Height="9" Fill="{DynamicResource OkBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding OkCount}" FontWeight="SemiBold" Margin="8,0,5,0" />
-                            <TextBlock Text="ok" Classes="subtle" VerticalAlignment="Center" />
+                    <ToggleButton Name="WarningChip" Classes="statusFilter severity" Tag="{x:Static models:AlertSeverity.Warning}" IsChecked="{Binding ShowWarning}"
+                                  AutomationProperties.Name="Warning sensors"
+                                  ToolTip.Tip="Show/hide warning sensors (shift-click to show only warning)" Margin="0,0,6,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding WarningCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Warning" VerticalAlignment="Center" />
                         </StackPanel>
                     </ToggleButton>
-                    <ToggleButton Classes="countBadge severity" Tag="{x:Static models:AlertSeverity.Unknown}" IsChecked="{Binding ShowUnknown}"
-                                  ToolTip.Tip="Show/hide no data (shift-click to show only no data)">
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="9" Height="9" Fill="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding UnknownCount}" FontWeight="SemiBold" Margin="8,0,5,0" />
-                            <TextBlock Text="no data" Classes="subtle" VerticalAlignment="Center" />
+                    <ToggleButton Name="OkChip" Classes="statusFilter severity" Tag="{x:Static models:AlertSeverity.Ok}" IsChecked="{Binding ShowOk}"
+                                  AutomationProperties.Name="OK sensors"
+                                  ToolTip.Tip="Show/hide OK sensors (shift-click to show only OK)" Margin="0,0,6,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource OkBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding OkCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="OK" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Name="NoDataChip" Classes="statusFilter severity" Tag="{x:Static models:AlertSeverity.Unknown}" IsChecked="{Binding ShowUnknown}"
+                                  AutomationProperties.Name="No data sensors"
+                                  ToolTip.Tip="Show/hide no data sensors (shift-click to show only no data)" Margin="0,0,0,4">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding UnknownCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="No data" VerticalAlignment="Center" />
                         </StackPanel>
                     </ToggleButton>
                 </WrapPanel>
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <TextBox Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search sensors" Text="{Binding SearchText, Delay=200}"
                              AutomationProperties.Name="Search sensors"
-                             ToolTip.Tip="Filter by device or sensor description" Margin="0,0,8,0" />
-                    <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and filters"
+                             ToolTip.Tip="Filter by device or sensor description" />
+                    <Button Name="ClearFiltersButton" Classes="icon" Command="{Binding ClearFiltersCommand}"
+                            ToolTip.Tip="Reset search and filters to critical and warning"
                             AutomationProperties.Name="Clear search and filters">
                         <fi:SymbolIcon Symbol="Dismiss" />
                     </Button>
@@ -65,29 +80,88 @@
 
         <!-- ======================== Sensors ======================== -->
         <Panel Grid.Row="1">
-            <DataGrid infra:GridLayoutMemory.Key="Health.Sensors" Name="SensorsGrid" ItemsSource="{Binding SensorsView}" SelectedItem="{Binding SelectedSensor}" SelectionMode="Single"
-                      IsVisible="{Binding LoadState.HasVisibleItems}">
+            <DataGrid infra:GridLayoutMemory.Key="Health.Sensors" Name="SensorsGrid"
+                      ItemsSource="{Binding SensorsView}" SelectedItem="{Binding SelectedSensor}" SelectionMode="Single"
+                      IsVisible="{Binding ShowGrid}">
                 <DataGrid.Columns>
-                    <DataGridTemplateColumn Header="Status" Width="110" SortMemberPath="Severity">
+                    <DataGridTemplateColumn Header="Status" Width="136" SortMemberPath="SeverityRank">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:SensorItemViewModel">
-                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="10,0">
-                                    <Ellipse Width="9" Height="9" VerticalAlignment="Center" Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
-                                    <TextBlock Text="{Binding SeverityText}" VerticalAlignment="Center" />
-                                </StackPanel>
+                                <Border Classes="stateTag"
+                                        Classes.down="{Binding IsCritical}"
+                                        Classes.warn="{Binding IsWarning}"
+                                        Classes.up="{Binding IsOk}"
+                                        Margin="10,0">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Ellipse Width="7" Height="7" VerticalAlignment="Center"
+                                                 Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
+                                        <TextBlock Text="{Binding SeverityText}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Device" Width="220" Binding="{ReflectionBinding DeviceName}" SortMemberPath="DeviceName" />
-                    <DataGridTextColumn Header="Sensor" Width="*" Binding="{ReflectionBinding Description}" SortMemberPath="Description" />
-                    <DataGridTemplateColumn Header="Value" Width="140" SortMemberPath="ValueText">
+                    <DataGridTemplateColumn Header="Device" Width="200" SortMemberPath="DeviceName">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:SensorItemViewModel">
-                                <TextBlock Text="{Binding ValueText}" ToolTip.Tip="{Binding ValueTooltip}" VerticalAlignment="Center" />
+                                <views:MiddleEllipsisTextBlock FullText="{Binding DeviceName}" VerticalAlignment="Center" Margin="10,0"
+                                                               ToolTip.Tip="{Binding DeviceName}" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Last update" Width="140" Binding="{ReflectionBinding LastUpdateText}" SortMemberPath="LastUpdateText" />
+                    <DataGridTemplateColumn Header="Sensor" Width="*" MinWidth="180" SortMemberPath="Description">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:SensorItemViewModel">
+                                <TextBlock Text="{Binding Description}" TextTrimming="CharacterEllipsis"
+                                           VerticalAlignment="Center" Margin="10,0"
+                                           ToolTip.Tip="{Binding Description}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Value" Width="130" SortMemberPath="Value">
+                        <DataGridTemplateColumn.HeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.HeaderTemplate>
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:SensorItemViewModel">
+                                <TextBlock Text="{Binding ValueText}" ToolTip.Tip="{Binding ValueTooltip}"
+                                           AutomationProperties.Name="{Binding ValueAccessibleName}"
+                                           FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold"
+                                           HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Healthy range" Width="150" SortMemberPath="HealthyRangeText">
+                        <DataGridTemplateColumn.HeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.HeaderTemplate>
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:SensorItemViewModel">
+                                <TextBlock Text="{Binding HealthyRangeText}" ToolTip.Tip="{Binding HealthyRangeTooltip}"
+                                           AutomationProperties.Name="{Binding HealthyRangeAccessibleName}"
+                                           Classes="subtle" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                           HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Last update" Width="145" SortMemberPath="LastUpdate">
+                        <DataGridTemplateColumn.HeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.HeaderTemplate>
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:SensorItemViewModel">
+                                <TextBlock Text="{Binding LastUpdateText}" Classes="subtle"
+                                           FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                           HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                 </DataGrid.Columns>
                 <DataGrid.ContextMenu>
                     <ContextMenu>
@@ -96,9 +170,118 @@
                 </DataGrid.ContextMenu>
             </DataGrid>
 
-            <views:LoadingOverlay Text="Loading sensors…" IsVisible="{Binding LoadState.IsLoading}" />
-            <views:EmptyState Icon="Temperature" Title="{Binding NoneFoundMessage, Converter={x:Static views:Converters.WithoutFullStop}}" IsVisible="{Binding LoadState.IsEmpty}" />
-            <views:EmptyState Icon="Search" Title="Nothing matches" Hint="Nothing matches the current filters." IsVisible="{Binding LoadState.IsNoMatches}" />
+            <!-- Final-size table skeleton shown on initial load and category tab switches (#672, S-09). -->
+            <Border Name="SkeletonView" Background="{DynamicResource BackgroundBrush}"
+                    IsVisible="{Binding ShowSkeleton}"
+                    AutomationProperties.Name="Loading sensors">
+                <StackPanel>
+                    <Border Background="{DynamicResource DataGridColumnHeaderBackgroundBrush}"
+                            BorderBrush="{DynamicResource DataGridGridLinesBrush}" BorderThickness="0,0,0,1" Height="34">
+                        <Grid ColumnDefinitions="136,200,*,130,150,145">
+                            <TextBlock Grid.Column="0" Text="Status" Classes="subtle" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" />
+                            <TextBlock Grid.Column="1" Text="Device" Classes="subtle" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" />
+                            <TextBlock Grid.Column="2" Text="Sensor" Classes="subtle" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" />
+                            <TextBlock Grid.Column="3" Text="Value" Classes="subtle" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0" />
+                            <TextBlock Grid.Column="4" Text="Healthy range" Classes="subtle" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0" />
+                            <TextBlock Grid.Column="5" Text="Last update" Classes="subtle" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0" />
+                        </Grid>
+                    </Border>
+                    <Border BorderBrush="{DynamicResource DataGridGridLinesBrush}" BorderThickness="0,0,0,1" Height="40">
+                        <Grid ColumnDefinitions="136,200,*,130,150,145">
+                            <Border Grid.Column="0" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="10" Height="20" Width="74" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="1" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="126" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="2" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="210" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="3" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="72" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="4" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="88" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="5" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="96" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                        </Grid>
+                    </Border>
+                    <Border BorderBrush="{DynamicResource DataGridGridLinesBrush}" BorderThickness="0,0,0,1" Height="40">
+                        <Grid ColumnDefinitions="136,200,*,130,150,145">
+                            <Border Grid.Column="0" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="10" Height="20" Width="78" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="1" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="112" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="2" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="178" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="3" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="68" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="4" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="84" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="5" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="96" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                        </Grid>
+                    </Border>
+                    <Border BorderBrush="{DynamicResource DataGridGridLinesBrush}" BorderThickness="0,0,0,1" Height="40">
+                        <Grid ColumnDefinitions="136,200,*,130,150,145">
+                            <Border Grid.Column="0" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="10" Height="20" Width="64" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="1" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="138" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="2" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="236" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="3" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="64" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="4" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="92" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="5" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="96" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                        </Grid>
+                    </Border>
+                    <Border BorderBrush="{DynamicResource DataGridGridLinesBrush}" BorderThickness="0,0,0,1" Height="40">
+                        <Grid ColumnDefinitions="136,200,*,130,150,145">
+                            <Border Grid.Column="0" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="10" Height="20" Width="74" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="1" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="118" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="2" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="192" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="3" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="74" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="4" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="88" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="5" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="96" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                        </Grid>
+                    </Border>
+                    <Border BorderBrush="{DynamicResource DataGridGridLinesBrush}" BorderThickness="0,0,0,1" Height="40">
+                        <Grid ColumnDefinitions="136,200,*,130,150,145">
+                            <Border Grid.Column="0" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="10" Height="20" Width="68" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="1" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="132" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="2" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="164" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="3" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="70" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="4" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="82" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="5" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="96" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                        </Grid>
+                    </Border>
+                    <Border BorderBrush="{DynamicResource DataGridGridLinesBrush}" BorderThickness="0,0,0,1" Height="40">
+                        <Grid ColumnDefinitions="136,200,*,130,150,145">
+                            <Border Grid.Column="0" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="10" Height="20" Width="74" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="1" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="108" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="2" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="222" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="3" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="66" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="4" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="88" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="5" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="96" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Border>
+
+            <views:EmptyState Icon="Pulse"
+                              Title="{Binding NoneFoundMessage, Converter={x:Static views:Converters.WithoutFullStop}}"
+                              IsVisible="{Binding ShowEmpty}" />
+
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10"
+                        IsVisible="{Binding ShowAlertingEmpty}">
+                <views:EmptyState Icon="CheckmarkCircle"
+                                  Title="No critical or warning sensors"
+                                  Hint="{Binding AlertingEmptyHint}" />
+                <Button Content="Show all sensors" Command="{Binding ShowAllCommand}"
+                        HorizontalAlignment="Center"
+                        AutomationProperties.Name="Show all sensors" />
+            </StackPanel>
+
+            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10"
+                        IsVisible="{Binding ShowFilterNoMatches}">
+                <views:EmptyState Icon="Search"
+                                  Title="Nothing matches"
+                                  Hint="Nothing matches the current filters." />
+                <Button Content="Show all sensors" Command="{Binding ShowAllCommand}"
+                        HorizontalAlignment="Center"
+                        AutomationProperties.Name="Show all sensors" />
+            </StackPanel>
         </Panel>
+
+        <!-- Quiet footer bar when the default Critical + Warning filter hides healthy sensors (#672). -->
+        <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,1,0,0" Padding="20,8" IsVisible="{Binding ShowAlertingFilterBanner}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <TextBlock Text="{Binding AlertingFilterBannerText}" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
+                <Button Grid.Column="1" Content="Show all" Command="{Binding ShowAllCommand}" Padding="10,4" FontSize="12"
+                        AutomationProperties.Name="Show all sensors in this category" />
+            </Grid>
+        </Border>
     </Grid>
 </UserControl>

@@ -28,10 +28,13 @@ public sealed class SensorCategoryViewModel : ObservableObject
     private SensorItemViewModel? _selectedSensor;
     private string _searchText = string.Empty;
 
+    // Alerting-first default (#672): open on critical and warning sensors so
+    // faults are immediately visible above the fold; All is one click away.
     private bool _showCritical = true;
     private bool _showWarning = true;
-    private bool _showOk = true;
-    private bool _showUnknown = true;
+    private bool _showOk;
+    private bool _showUnknown;
+    private bool _isSwitching;
 
     public SensorCategoryViewModel(
         IWindowService windows,
@@ -49,7 +52,10 @@ public sealed class SensorCategoryViewModel : ObservableObject
         SensorsView.Filter = FilterSensor;
 
         OpenDeviceCommand = new RelayCommand(OpenSelectedDevice, () => SelectedSensor?.DeviceUrl is not null);
-        ClearFiltersCommand = new RelayCommand(ClearFilters);
+        ClearFiltersCommand = new RelayCommand(ClearFilters, () => CanClearFilters);
+        ShowAllCommand = new RelayCommand(ShowAll);
+
+        LoadState.PropertyChanged += (_, _) => RaiseSurfaceVisibilityChanged();
     }
 
     /// <summary>Shown in the status bar when this category has no sensors at all.</summary>
@@ -62,6 +68,9 @@ public sealed class SensorCategoryViewModel : ObservableObject
     public RelayCommand OpenDeviceCommand { get; }
 
     public RelayCommand ClearFiltersCommand { get; }
+
+    /// <summary>One-click action to show sensors of every status (All chip and empty-state CTA).</summary>
+    public RelayCommand ShowAllCommand { get; }
 
     // -------------------------------------------------------------- filtering
 
@@ -95,6 +104,65 @@ public sealed class SensorCategoryViewModel : ObservableObject
         get => _searchText;
         set { if (SetProperty(ref _searchText, value)) OnFilterChanged(); }
     }
+
+    /// <summary>True when every severity status is included (the "All" chip).</summary>
+    public bool IsAllSelected => _showCritical && _showWarning && _showOk && _showUnknown;
+
+    /// <summary>True when showing the default alerting-only filter (Critical + Warning, no search text).</summary>
+    public bool IsAlertingOnlyFilter => _showCritical && _showWarning && !_showOk && !_showUnknown && string.IsNullOrWhiteSpace(_searchText);
+
+    /// <summary>True when search text or non-default status chips are active and can be reset to Critical + Warning.</summary>
+    public bool CanClearFilters => !IsAlertingOnlyFilter;
+
+    /// <summary>How many sensors in this category are currently hidden by the active filter.</summary>
+    public int HiddenCount => Math.Max(0, TotalCount - VisibleCount);
+
+    /// <summary>True when the default Critical + Warning filter is showing rows while healthy/no-data sensors are hidden.</summary>
+    public bool ShowAlertingFilterBanner => ShowGrid && IsAlertingOnlyFilter && HiddenCount > 0;
+
+    /// <summary>Quiet footer summary explaining the default alerting-first filter and how many sensors are hidden.</summary>
+    public string AlertingFilterBannerText => HiddenCount == 1
+        ? "Showing critical and warning sensors · 1 other sensor hidden"
+        : $"Showing critical and warning sensors · {HiddenCount} other sensors hidden";
+
+    /// <summary>True during a category tab switch so stale rows from the previous tab are cleared and replaced by the table skeleton (#672).</summary>
+    public bool IsSwitching
+    {
+        get => _isSwitching;
+        private set
+        {
+            if (SetProperty(ref _isSwitching, value))
+            {
+                RaiseSurfaceVisibilityChanged();
+            }
+        }
+    }
+
+    /// <summary>True while initial sensor data is loading or while switching category tabs.</summary>
+    public bool ShowSkeleton => _isSwitching || LoadState.IsLoading;
+
+    /// <summary>True when the sensor table itself should be rendered.</summary>
+    public bool ShowGrid => !_isSwitching && LoadState.HasVisibleItems;
+
+    /// <summary>True when the server returned no sensors in this category.</summary>
+    public bool ShowEmpty => !_isSwitching && LoadState.IsEmpty;
+
+    /// <summary>True when sensors exist, the default alerting-only filter is active, and none are critical or warning.</summary>
+    public bool ShowAlertingEmpty => !_isSwitching && LoadState.IsNoMatches && IsAlertingOnlyFilter;
+
+    /// <summary>True when a search term or custom filter hides every sensor in this category.</summary>
+    public bool ShowFilterNoMatches => !_isSwitching && LoadState.IsNoMatches && !IsAlertingOnlyFilter;
+
+    /// <summary>Explains how many non-alerting sensors exist when the default Critical + Warning filter is empty.</summary>
+    public string AlertingEmptyHint => TotalCount == 1
+        ? "1 sensor in this category is OK or has no data."
+        : $"All {TotalCount} sensors in this category are OK or have no data.";
+
+    /// <summary>Marks the start of a tab transition so the view clears rows and shows the skeleton immediately.</summary>
+    public void BeginSwitch() => IsSwitching = true;
+
+    /// <summary>Ends a tab transition once the new category's frame is ready to render.</summary>
+    public void EndSwitch() => IsSwitching = false;
 
     // ------------------------------------------------------------------ state
 
@@ -131,15 +199,23 @@ public sealed class SensorCategoryViewModel : ObservableObject
 
     // --------------------------------------------------------------- updates
 
-    /// <summary>Replaces this category's sensor list with a fresh fetch.</summary>
+    /// <summary>Replaces this category's sensor list with a fresh fetch, sorted alerting-first (Critical, Warning, OK, No data).</summary>
     public void Apply(IReadOnlyList<Sensor> sensors, Func<int, string> deviceNameFor, LibreNmsConnection? connection, AppSettings settings)
     {
-        var ordered = sensors
-            .OrderBy(s => deviceNameFor(s.DeviceId), StringComparer.OrdinalIgnoreCase)
-            .ThenBy(s => s.Description, StringComparer.OrdinalIgnoreCase)
+        var prepared = sensors
+            .Select(s =>
+            {
+                var deviceName = deviceNameFor(s.DeviceId);
+                var thresholds = _thresholdsSelector(settings, s);
+                var severity = s.StateDefinition?.Severity ?? thresholds.Evaluate(s.Current);
+                return (Sensor: s, DeviceName: deviceName, Thresholds: thresholds, Rank: SeverityRankOf(severity));
+            })
+            .OrderBy(x => x.Rank)
+            .ThenBy(x => x.DeviceName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.Sensor.Description, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        var incoming = ordered.Select(s => s.SensorId).ToHashSet();
+        var incoming = prepared.Select(x => x.Sensor.SensorId).ToHashSet();
 
         // A first fill (sign-in, or this list opened for the first time)
         // lands as one Reset rather than a notification per row (#70);
@@ -155,15 +231,13 @@ public sealed class SensorCategoryViewModel : ObservableObject
                 }
             }
 
-            for (var target = 0; target < ordered.Count; target++)
+            for (var target = 0; target < prepared.Count; target++)
             {
-                var sensor = ordered[target];
-                var deviceName = deviceNameFor(sensor.DeviceId);
-                var thresholds = _thresholdsSelector(settings, sensor);
+                var (sensor, deviceName, thresholds, _) = prepared[target];
 
                 if (_index.TryGetValue(sensor.SensorId, out var existing))
                 {
-                    existing.Update(sensor, deviceName, connection, thresholds);
+                    existing.Update(sensor, deviceName, connection, thresholds, settings);
 
                     var currentIndex = Sensors.IndexOf(existing, target);
                     if (currentIndex >= 0 && currentIndex != target && target < Sensors.Count)
@@ -173,7 +247,7 @@ public sealed class SensorCategoryViewModel : ObservableObject
                 }
                 else
                 {
-                    var item = new SensorItemViewModel(sensor, deviceName, connection, thresholds, _unitSuffix);
+                    var item = new SensorItemViewModel(sensor, deviceName, connection, thresholds, _unitSuffix, settings);
                     _index[sensor.SensorId] = item;
                     Sensors.Insert(Math.Min(target, Sensors.Count), item);
                 }
@@ -188,12 +262,28 @@ public sealed class SensorCategoryViewModel : ObservableObject
         }
     }
 
-    /// <summary>Re-evaluates every row's severity, e.g. after the thresholds changed in Settings.</summary>
+    /// <summary>Re-evaluates every row's severity and healthy range, e.g. after the thresholds changed in Settings.</summary>
     public void ApplyThresholds(AppSettings settings)
     {
         foreach (var sensor in Sensors)
         {
-            sensor.ApplyThresholds(_thresholdsSelector(settings, sensor.Model));
+            sensor.ApplyThresholds(_thresholdsSelector(settings, sensor.Model), settings);
+        }
+
+        // Re-order alerting-first if any sensor changed severity under the new thresholds.
+        var desired = Sensors
+            .OrderBy(s => s.SeverityRank)
+            .ThenBy(s => s.DeviceName, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(s => s.Description, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        for (var target = 0; target < desired.Count; target++)
+        {
+            var currentIndex = Sensors.IndexOf(desired[target], target);
+            if (currentIndex >= 0 && currentIndex != target && target < Sensors.Count)
+            {
+                Sensors.Move(currentIndex, target);
+            }
         }
 
         RaiseCountsChanged();
@@ -209,13 +299,34 @@ public sealed class SensorCategoryViewModel : ObservableObject
         }
     }
 
+    private void ShowAll()
+    {
+        _showCritical = true;
+        _showWarning = true;
+        _showOk = true;
+        _showUnknown = true;
+
+        OnPropertyChanged(nameof(ShowCritical));
+        OnPropertyChanged(nameof(ShowWarning));
+        OnPropertyChanged(nameof(ShowOk));
+        OnPropertyChanged(nameof(ShowUnknown));
+        OnFilterChanged();
+    }
+
     private void ClearFilters()
     {
-        ShowCritical = true;
-        ShowWarning = true;
-        ShowOk = true;
-        ShowUnknown = true;
-        SearchText = string.Empty;
+        _showCritical = true;
+        _showWarning = true;
+        _showOk = false;
+        _showUnknown = false;
+        _searchText = string.Empty;
+
+        OnPropertyChanged(nameof(ShowCritical));
+        OnPropertyChanged(nameof(ShowWarning));
+        OnPropertyChanged(nameof(ShowOk));
+        OnPropertyChanged(nameof(ShowUnknown));
+        OnPropertyChanged(nameof(SearchText));
+        OnFilterChanged();
     }
 
     /// <summary>Shift-click on a status badge: show only that status, hiding the rest.</summary>
@@ -234,6 +345,14 @@ public sealed class SensorCategoryViewModel : ObservableObject
     }
 
     // ---------------------------------------------------------------- helpers
+
+    private static int SeverityRankOf(AlertSeverity severity) => severity switch
+    {
+        AlertSeverity.Critical => 0,
+        AlertSeverity.Warning => 1,
+        AlertSeverity.Ok => 2,
+        _ => 3,
+    };
 
     private bool FilterSensor(object item)
     {
@@ -262,22 +381,44 @@ public sealed class SensorCategoryViewModel : ObservableObject
     private void OnFilterChanged()
     {
         SensorsView.Refresh();
+        OnPropertyChanged(nameof(IsAllSelected));
+        OnPropertyChanged(nameof(IsAlertingOnlyFilter));
+        OnPropertyChanged(nameof(CanClearFilters));
         OnPropertyChanged(nameof(VisibleCount));
+        OnPropertyChanged(nameof(HiddenCount));
+        OnPropertyChanged(nameof(AlertingFilterBannerText));
+        ClearFiltersCommand.RaiseCanExecuteChanged();
         LoadState.UpdateVisibleCount(VisibleCount);
+        RaiseSurfaceVisibilityChanged();
     }
 
     private void RaiseCountsChanged()
     {
+        // A threshold change can move rows in or out of the current filter
+        // without the ObservableCollection itself changing; refresh before
+        // publishing VisibleCount and LoadState so they never lag behind.
+        SensorsView.Refresh();
+
         OnPropertyChanged(nameof(CriticalCount));
         OnPropertyChanged(nameof(WarningCount));
         OnPropertyChanged(nameof(OkCount));
         OnPropertyChanged(nameof(UnknownCount));
         OnPropertyChanged(nameof(TotalCount));
         OnPropertyChanged(nameof(VisibleCount));
+        OnPropertyChanged(nameof(HiddenCount));
+        OnPropertyChanged(nameof(AlertingEmptyHint));
+        OnPropertyChanged(nameof(AlertingFilterBannerText));
         LoadState.CompleteLoad(TotalCount, VisibleCount);
+        RaiseSurfaceVisibilityChanged();
+    }
 
-        // A threshold change can move rows in or out of the current filter
-        // without the ObservableCollection itself changing.
-        SensorsView.Refresh();
+    private void RaiseSurfaceVisibilityChanged()
+    {
+        OnPropertyChanged(nameof(ShowSkeleton));
+        OnPropertyChanged(nameof(ShowGrid));
+        OnPropertyChanged(nameof(ShowEmpty));
+        OnPropertyChanged(nameof(ShowAlertingEmpty));
+        OnPropertyChanged(nameof(ShowFilterNoMatches));
+        OnPropertyChanged(nameof(ShowAlertingFilterBanner));
     }
 }

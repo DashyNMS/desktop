@@ -30,10 +30,11 @@ Use **Settings → Window and start-up → Default map** to choose which map ope
 
 ## Check readings across the network
 
-1. Open **Health**.
+1. Open **Health**. Each category opens filtered to **Critical** and **Warning** sensors first, sorted by severity, so faults appear at the top without scrolling past healthy readings.
 2. Choose the sensor category you need: **dBm**, **Signal**, **Temperature**, **Fan speed** or **State**.
-3. Search or filter to the relevant devices.
-4. Open a device to compare a concerning reading with its history.
+3. Choose **All** to view every sensor in that category, or toggle individual status chips (**Critical**, **Warning**, **OK**, **No data**). Shift-click a status chip to show only that status, or search by device or sensor description.
+4. Compare each **Value** against its **Healthy range** column (sensors classified as **No data** display `–` instead of a raw sentinel value; hover to inspect the raw reading or threshold bounds).
+5. Open a device to compare a concerning reading with its history.
 
 ![Health readings across devices](../../screenshots/health.png)
 
