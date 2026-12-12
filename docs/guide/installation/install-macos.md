@@ -1,6 +1,6 @@
 # Install on macOS
 
-DashyNMS runs on macOS 13 Ventura or later. There's a separate download for Apple silicon Macs (M1 and later) and for Intel Macs. If you're not sure which you have, open the Apple menu and choose **About This Mac**. A Mac with Apple silicon lists a **Chip** such as "Apple M2". An Intel Mac lists a **Processor**.
+DashyNMS runs on macOS 15 Sequoia or later. On macOS 13 or 14, use DashyNMS 2.0, the last version that supports them. There's a separate download for Apple silicon Macs (M1 and later) and for Intel Macs. If you're not sure which you have, open the Apple menu and choose **About This Mac**. A Mac with Apple silicon lists a **Chip** such as "Apple M2". An Intel Mac lists a **Processor**.
 
 ## Install
 

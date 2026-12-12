@@ -4,7 +4,7 @@
 
 - A computer running one of these:
   - Windows 10 (version 1809 or later) or Windows 11, on a 64-bit Intel or AMD processor.
-  - macOS 13 Ventura or later, on an Apple silicon or Intel Mac.
+  - macOS 15 Sequoia or later, on an Apple silicon or Intel Mac.
   - Linux with a desktop, on a 64-bit Intel, AMD or ARM processor.
 - A LibreNMS server that your computer can reach, with its API turned on.
 - An account on that server that's allowed to use the API.
