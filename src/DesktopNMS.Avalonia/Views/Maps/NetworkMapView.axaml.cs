@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Threading;
 using DesktopNMS.ViewModels;
 
@@ -26,7 +27,7 @@ public partial class NetworkMapView : UserControl
         MapCanvas.HoveredNodeChanged += OnHoveredNodeChanged;
         HoverCard.SizeChanged += (_, _) => PositionHoverCard();
         NodeListGrid.DoubleTapped += OnListDoubleTapped;
-        NodeListGrid.KeyDown += OnListKeyDown;
+        NodeListGrid.AddHandler(KeyDownEvent, OnListKeyDown, RoutingStrategies.Tunnel);
     }
 
     /// <summary>Puts the caret in the find box (Ctrl+F).</summary>

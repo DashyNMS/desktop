@@ -237,6 +237,12 @@ public sealed class NetworkMapCanvas : Control
         if (Nodes is not { Count: > 0 } nodes)
         {
             _lastRenderedLabels.Clear();
+            if (_lastHiddenLabelCount != 0)
+            {
+                _lastHiddenLabelCount = 0;
+                ZoomChanged?.Invoke(this, _scale);
+            }
+
             DrawFocusFrame(context);
             return;
         }
@@ -744,10 +750,64 @@ public sealed class NetworkMapCanvas : Control
                 FitToView();
                 e.Handled = true;
                 return;
+            case Key.PageDown or Key.OemCloseBrackets:
+                SelectSequentialNode(step: 1);
+                e.Handled = true;
+                return;
+            case Key.PageUp or Key.OemOpenBrackets:
+                SelectSequentialNode(step: -1);
+                e.Handled = true;
+                return;
             case Key.Left or Key.Right or Key.Up or Key.Down:
                 HandleArrowKey(e);
                 return;
         }
+    }
+
+    private void SelectSequentialNode(int step)
+    {
+        if (Nodes is not { Count: > 0 } nodes)
+        {
+            return;
+        }
+
+        var next = FindSequentialNode(nodes, SelectedNode, step);
+        if (next is not null)
+        {
+            SelectedNode = next;
+            EnsureNodeVisible(next);
+        }
+    }
+
+    /// <summary>
+    /// Deterministic sequential traversal (PageDown/PageUp or ]/[) across all
+    /// nodes in alerting-first order, guaranteeing 100% reachability in any layout (#675).
+    /// </summary>
+    internal static MapNode? FindSequentialNode(IReadOnlyList<MapNode> nodes, MapNode? current, int step)
+    {
+        if (nodes.Count == 0)
+        {
+            return null;
+        }
+
+        var ordered = nodes
+            .OrderBy(n => n.IsAlerting ? 0 : 1)
+            .ThenByDescending(n => n.ConnectionCount)
+            .ThenBy(n => n.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (current is null)
+        {
+            return step < 0 ? ordered[^1] : ordered[0];
+        }
+
+        var index = ordered.IndexOf(current);
+        if (index < 0)
+        {
+            return ordered[0];
+        }
+
+        return ordered[(index + step + ordered.Count) % ordered.Count];
     }
 
     private void HandleArrowKey(KeyEventArgs e)
@@ -868,6 +928,7 @@ public sealed class NetworkMapCanvas : Control
         const double pad = 48;
         if (screen.X < pad || screen.X > Bounds.Width - pad || screen.Y < pad || screen.Y > Bounds.Height - pad)
         {
+            SetHover(null);
             _offset = new Vector((Bounds.Width / 2) - (node.X * _scale), (Bounds.Height / 2) - (node.Y * _scale));
             InvalidateVisual();
         }
@@ -882,6 +943,7 @@ public sealed class NetworkMapCanvas : Control
         _scale = Math.Clamp(_scale * Math.Pow(1.15, e.Delta.Y), MinScale, MaxScale);
 
         // Keep the point under the cursor fixed while zooming.
+        SetHover(null);
         _offset = new Vector(point.X - (before.X * _scale), point.Y - (before.Y * _scale));
         ZoomChanged?.Invoke(this, _scale);
         InvalidateVisual();

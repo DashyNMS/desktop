@@ -156,6 +156,46 @@ public sealed class NetworkMapViewTests
         Assert.NotSame(upRight, wrapped);
     }
 
+    [Fact]
+    public void Sequential_keyboard_traversal_reaches_every_node_in_any_layout()
+    {
+        var nodes = new[]
+        {
+            new MapNode(1) { Name = "A", State = DeviceState.Up, X = 80, Y = 240, ConnectionCount = 2 },
+            new MapNode(2) { Name = "B", State = DeviceState.Up, X = 160, Y = 80, ConnectionCount = 2 },
+            new MapNode(3) { Name = "C", State = DeviceState.Up, X = 320, Y = 320, ConnectionCount = 2 },
+            new MapNode(4) { Name = "D", State = DeviceState.Up, X = 80, Y = 0, ConnectionCount = 2 },
+            new MapNode(5) { Name = "E", State = DeviceState.Up, X = 320, Y = 0, ConnectionCount = 2 },
+        };
+
+        var visited = new HashSet<MapNode>();
+        MapNode? current = null;
+        for (var i = 0; i < nodes.Length; i++)
+        {
+            current = NetworkMapCanvas.FindSequentialNode(nodes, current, step: 1);
+            Assert.NotNull(current);
+            visited.Add(current);
+        }
+
+        Assert.Equal(nodes.Length, visited.Count);
+    }
+
+    [Fact]
+    public void MapNode_notifies_status_properties_when_state_updates_in_place()
+    {
+        var node = new MapNode(1) { Name = "core-sw-01", State = DeviceState.Up };
+        var changed = new List<string?>();
+        node.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        node.State = DeviceState.Down;
+
+        Assert.Contains(nameof(MapNode.State), changed);
+        Assert.Contains(nameof(MapNode.StateText), changed);
+        Assert.Contains(nameof(MapNode.IsUp), changed);
+        Assert.Contains(nameof(MapNode.IsDown), changed);
+        Assert.Equal("Down", node.StateText);
+    }
+
     [AvaloniaFact]
     public void NetworkMapView_interactive_controls_have_accessible_names_and_legend()
     {

@@ -19,8 +19,15 @@ namespace DesktopNMS.ViewModels;
 /// data, not INotifyPropertyChanged: <see cref="Views.NetworkMapCanvas"/>
 /// draws the whole map itself and redraws when told to.
 /// </summary>
-public sealed class MapNode
+public sealed class MapNode : ObservableObject
 {
+    private string _name = string.Empty;
+    private DeviceState _state = DeviceState.Down;
+    private string? _ip;
+    private string? _location;
+    private string? _hardware;
+    private int _connectionCount;
+
     public MapNode(int deviceId)
     {
         DeviceId = deviceId;
@@ -28,17 +35,71 @@ public sealed class MapNode
 
     public int DeviceId { get; }
 
-    public string Name { get; set; } = string.Empty;
+    public string Name
+    {
+        get => _name;
+        set
+        {
+            if (SetProperty(ref _name, value))
+            {
+                OnPropertyChanged(nameof(OpenAccessibleName));
+            }
+        }
+    }
 
-    public DeviceState State { get; set; } = DeviceState.Down;
+    public DeviceState State
+    {
+        get => _state;
+        set
+        {
+            if (SetProperty(ref _state, value))
+            {
+                OnPropertyChanged(nameof(IsAlerting));
+                OnPropertyChanged(nameof(IsUp));
+                OnPropertyChanged(nameof(IsDown));
+                OnPropertyChanged(nameof(IsMaintenance));
+                OnPropertyChanged(nameof(StateText));
+            }
+        }
+    }
 
-    public string? Ip { get; set; }
+    public string? Ip
+    {
+        get => _ip;
+        set
+        {
+            if (SetProperty(ref _ip, value))
+            {
+                OnPropertyChanged(nameof(SecondaryDetail));
+                OnPropertyChanged(nameof(AddressOrMac));
+            }
+        }
+    }
 
-    public string? Location { get; set; }
+    public string? Location
+    {
+        get => _location;
+        set
+        {
+            if (SetProperty(ref _location, value))
+            {
+                OnPropertyChanged(nameof(SecondaryDetail));
+                OnPropertyChanged(nameof(LocationOrView));
+            }
+        }
+    }
 
-    public string? Hardware { get; set; }
+    public string? Hardware
+    {
+        get => _hardware;
+        set => SetProperty(ref _hardware, value);
+    }
 
-    public int ConnectionCount { get; set; }
+    public int ConnectionCount
+    {
+        get => _connectionCount;
+        set => SetProperty(ref _connectionCount, value);
+    }
 
     /// <summary>Set for a switch neighbour from a Neighbours view (#55) rather than a LibreNMS device - its <see cref="DeviceId"/> is then a negative id of the map's own (see <see cref="Neighbours.NodeId"/>).</summary>
     public Neighbour? Neighbour { get; init; }
@@ -1091,10 +1152,19 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
             .ThenBy(n => n.Name, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        FilteredNodes.Clear();
-        foreach (var node in ordered)
+        if (!FilteredNodes.SequenceEqual(ordered))
         {
-            FilteredNodes.Add(node);
+            var previousSelected = _selectedNode;
+            FilteredNodes.Clear();
+            foreach (var node in ordered)
+            {
+                FilteredNodes.Add(node);
+            }
+
+            if (previousSelected is not null && ordered.Contains(previousSelected) && !ReferenceEquals(_selectedNode, previousSelected))
+            {
+                SelectedNode = previousSelected;
+            }
         }
 
         OnPropertyChanged(nameof(HasNoSearchMatches));
@@ -1198,8 +1268,10 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
         }
 
         var match = _nodes
-            .Where(n => n.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
-            .OrderBy(n => n.Name.StartsWith(term, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+            .Where(n => MatchesSearch(n, term))
+            .OrderBy(n => n.Name.StartsWith(term, StringComparison.OrdinalIgnoreCase) ? 0
+                : n.Name.Contains(term, StringComparison.OrdinalIgnoreCase) ? 1
+                : 2)
             .ThenBy(n => n.Name.Length)
             .FirstOrDefault();
 
