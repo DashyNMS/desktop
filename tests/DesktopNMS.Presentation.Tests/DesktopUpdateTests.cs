@@ -271,6 +271,7 @@ public sealed class DesktopUpdateTests : IDisposable
     [Theory]
     [InlineData("2.0.0-edge.3", "2.0.0-edge.4", UpdateChannel.Edge, true)]
     [InlineData("2.0.0-nightly.9", "2.0.0-edge.4", UpdateChannel.Edge, true)]
+    [InlineData("2.0.0", "2.1.0-edge.1", UpdateChannel.Edge, true)]
     [InlineData("2.0.0-edge.4", "2.0.0-edge.4", UpdateChannel.Edge, false)]
     [InlineData("2.0.0-preview.20", "2.0.0-edge.4", UpdateChannel.Nightly, false)]
     [InlineData("1.1.0", "2.0.0-edge.4", UpdateChannel.Stable, false)]
