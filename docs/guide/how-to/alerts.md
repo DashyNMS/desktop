@@ -8,11 +8,12 @@ Use Alerts to work out what needs attention and leave a note for the next person
 
 1. Open **Alerts**.
 2. Search by host, rule, note or alert ID.
-3. Use the critical and warning badges to change which severities appear. Shift-click a severity to show only that one.
-4. Include acknowledged alerts if you are following up work already claimed.
-5. Select an alert to read its details.
+3. Use the **Critical** and **Warning** filter chips to change which severities appear. Shift-click a severity to show only that one.
+4. Toggle **Acknowledged** if you are following up work already claimed.
+5. Switch between **Flat list** and **Group by rule** when many devices trigger the same rule. Each rule group shows its count and lets you expand its alerts, **Filter** the flat list to that rule, or acknowledge every active alert for that rule together.
+6. Select an alert to read its details.
 
-The filter button also lets you narrow the list by device group. Ticks apply straight away; **Reset** shows every group again and **Done** closes the filter. Clear search and filters if an expected alert is missing. Counts and lists only cover devices your LibreNMS account can see, so an empty list on a restricted account does not guarantee the whole network is clear.
+Choose **Filters** to narrow the list by device group. Tick the groups you want, then choose **Apply** (or **Reset** to show every group again). The **Filters** button shows a count badge while a group filter is active. Clear search and filters if an expected alert is missing. Counts and lists only cover devices your LibreNMS account can see, so an empty list on a restricted account does not guarantee the whole network is clear.
 
 ## Work out why it fired
 
@@ -27,18 +28,18 @@ An alert can contain several faults, such as a rule firing on several sensors or
 ## Acknowledge with a note
 
 1. Select the alert.
-2. Enter a note, such as `Investigating uplink errors; next check at 14:30`.
+2. Enter a note in the detail pane, such as `Investigating uplink errors; next check at 14:30`.
 3. Choose **Acknowledge** (or press **Ctrl+A**).
 4. Check the resulting state or action message before moving on.
 
-Use **Return to active** if the alert needs attention again. An **Undo** action appears for supported acknowledgement changes. If the controls are unavailable, check your LibreNMS account's permissions.
+When an alert is already acknowledged, **Return to active** becomes the primary action in the detail pane. An **Undo** action appears for supported acknowledgement changes. If the controls are unavailable, check your LibreNMS account's permissions.
 
-For several alerts, select the intended rows before acknowledging them. Review any bulk-action confirmation so you do not claim unrelated work. Press **F5** to refresh the list or **Ctrl+L** to clear active filters.
+For several alerts, tick their row checkboxes (or use the header checkbox, Ctrl-click or Shift-click) to open the bulk bar at the top of the list, then choose **Acknowledge** or **Add note…**. In **Group by rule** view, you can also tick a rule group or use its **Acknowledge** button directly. Review any bulk-action confirmation so you do not claim unrelated work. Press **F5** to refresh the list or **Ctrl+L** to clear active filters.
 
 ## Export a handover list
 
 1. Apply the search and filters for the alerts you want to share.
-2. Open **Export the alerts shown**.
+2. Open **Export**.
 3. Choose **Copy as CSV** or **Save as CSV…**.
 
 Check the exported file before sending it; device names and notes may identify your network. To change desktop popups without changing shared alerting, use [notification settings](notifications.md).

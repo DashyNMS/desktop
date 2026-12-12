@@ -9,23 +9,27 @@
         Height="500"
         Icon="/Assets/app.ico">
 
-    <!-- The Alerts tab's filters (#162): one facet so far, device group. Live,
-         like Network Search's filters, so the footer offers Reset and Done
-         rather than Apply (#670). -->
+    <!-- Draft-backed device-group filter for Alerts (#162, #670, #671): changes
+         stay local until Apply or Reset commits them. -->
     <Grid RowDefinitions="Auto,*,Auto">
         <Border Grid.Row="0" Classes="dialogHeader">
             <StackPanel Spacing="4">
                 <TextBlock Text="Filter alerts" Classes="heading" />
-                <TextBlock Text="Show alerts on devices in the checked groups. Counts are alerts, not devices."
+                <TextBlock Text="Tick groups to show only alerts on devices in those groups. Counts are alerts, not devices."
                            Classes="subtle" TextWrapping="Wrap" />
             </StackPanel>
         </Border>
-        <views:FilterFacetSection Grid.Row="1" DataContext="{Binding GroupFilter}" />
+        <views:DeviceFilterFacetSection Grid.Row="1" DataContext="{Binding AlertFilterDialog.Group}" />
         <Border Grid.Row="2" Classes="dialogFooter">
             <Grid ColumnDefinitions="Auto,*,Auto">
-                <Button Content="Reset" Command="{Binding GroupFilter.CheckAllCommand}"
+                <Button Content="Reset" Command="{Binding AlertFilterDialog.ResetCommand}"
                         ToolTip.Tip="Show alerts from every group again" />
-                <Button Grid.Column="2" Content="Done" IsCancel="True" IsDefault="True" Classes="primary" Click="OnClose" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
+                    <Button Content="{Binding AlertFilterDialog.ApplyButtonText}"
+                            Command="{Binding AlertFilterDialog.ApplyCommand}"
+                            IsDefault="True" Classes="primary" />
+                </StackPanel>
             </Grid>
         </Border>
     </Grid>

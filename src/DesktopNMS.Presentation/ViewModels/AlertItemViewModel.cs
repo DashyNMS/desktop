@@ -31,6 +31,7 @@ public sealed class AlertItemViewModel : ObservableObject
     private AlertDisplayContext _context;
     private bool _isUpdating;
     private bool _isExpanded;
+    private bool _isSelected;
     private IReadOnlyList<AlertFaultRowViewModel> _children = Array.Empty<AlertFaultRowViewModel>();
 
     private AlertDetail _detail = AlertDetail.Empty;
@@ -112,6 +113,10 @@ public sealed class AlertItemViewModel : ObservableObject
 
     public AlertSeverity Severity => _group.Severity;
 
+    public bool IsCritical => Severity == AlertSeverity.Critical;
+
+    public bool IsWarning => Severity == AlertSeverity.Warning;
+
     public AlertState State => _group.State;
 
     /// <summary>The device name, following the user's hostname/sysName preference.</summary>
@@ -123,6 +128,19 @@ public sealed class AlertItemViewModel : ObservableObject
         _context.DeviceNameStyle.ResolveSecondary(_context.DeviceFor(_alert.DeviceId), _alert.Hostname, DeviceName);
 
     public bool HasAlternateDeviceName => AlternateDeviceName is not null;
+
+    /// <summary>Full device name (plus alternate name when present) for the truncated device cell's tooltip (#671).</summary>
+    public string DeviceTooltip => HasAlternateDeviceName ? $"{DeviceName}\n{AlternateDeviceName}" : DeviceName;
+
+    /// <summary>Accessible name for the row's selection checkbox (#671).</summary>
+    public string SelectionAccessibleName => $"Select {RuleName} on {DeviceName}";
+
+    /// <summary>Whether this alert is ticked for bulk actions (#671).</summary>
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set => SetProperty(ref _isSelected, value);
+    }
 
     public string RuleName => _alert.DisplayRuleName;
 
@@ -389,10 +407,14 @@ public sealed class AlertItemViewModel : ObservableObject
         OnPropertyChanged(nameof(EntityName));
         OnPropertyChanged(nameof(HasEntityName));
         OnPropertyChanged(nameof(Severity));
+        OnPropertyChanged(nameof(IsCritical));
+        OnPropertyChanged(nameof(IsWarning));
         OnPropertyChanged(nameof(State));
         OnPropertyChanged(nameof(DeviceName));
         OnPropertyChanged(nameof(AlternateDeviceName));
         OnPropertyChanged(nameof(HasAlternateDeviceName));
+        OnPropertyChanged(nameof(DeviceTooltip));
+        OnPropertyChanged(nameof(SelectionAccessibleName));
         OnPropertyChanged(nameof(RuleName));
         OnPropertyChanged(nameof(SeverityText));
         OnPropertyChanged(nameof(StateText));

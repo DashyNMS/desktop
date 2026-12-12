@@ -165,8 +165,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         Alerts = new BatchObservableCollection<AlertItemViewModel>();
         AlertsView = new FilteredView(Alerts);
+        AlertRuleGroups = new ObservableCollection<AlertRuleGroupViewModel>();
         GroupFilter = new FilterFacet(OnFilterChanged);
         GroupFilter.PropertyChanged += OnGroupFilterPropertyChanged;
+        AlertFilterDialog = new AlertFilterDialogViewModel(GroupFilter, OnFilterChanged);
         _groupMembership.Changed += OnGroupMembershipChanged;
 
         AlertsView.Filter = FilterAlert;
@@ -174,6 +176,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         RefreshCommand = new RelayCommand(RequestRefresh, () => _isConnected && !_isBusy);
         AcknowledgeCommand = new AsyncRelayCommand(AcknowledgeSelectedAsync, () => CanAcknowledge);
         UnacknowledgeCommand = new AsyncRelayCommand(UnacknowledgeSelectedAsync, () => CanUnacknowledge);
+        ClearSelectionCommand = new RelayCommand(ClearSelection, () => SelectedCount > 0);
+        ToggleSelectAllVisibleCommand = new RelayCommand(ToggleSelectAllVisible, () => VisibleCount > 0);
         OpenDeviceCommand = new RelayCommand(OpenSelectedDevice, () => SelectedAlert is not null);
         // The row's procedure icon passes its own alert as the parameter
         // (clicking it needn't select the row first); the context menu and
@@ -281,11 +285,26 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public FilteredView AlertsView { get; }
 
+    /// <summary>Visible alerts grouped by rule for the Alerts tab's "Group by rule" mode (#671).</summary>
+    public ObservableCollection<AlertRuleGroupViewModel> AlertRuleGroups { get; }
+
+    /// <summary>Draft-backed view model for <c>AlertFiltersWindow</c> (#671).</summary>
+    public AlertFilterDialogViewModel AlertFilterDialog { get; }
+
     public RelayCommand RefreshCommand { get; }
 
     public AsyncRelayCommand AcknowledgeCommand { get; }
 
     public AsyncRelayCommand UnacknowledgeCommand { get; }
+
+    /// <summary>Clears the current alert selection from the bulk bar (#671).</summary>
+    public RelayCommand ClearSelectionCommand { get; }
+
+    /// <summary>Selects or deselects every visible alert from the table header checkbox (#671).</summary>
+    public RelayCommand ToggleSelectAllVisibleCommand { get; }
+
+    /// <summary>Raised when selection is changed from the view model (checkboxes, Clear selection, Group by rule) so the grid can sync SelectedItems.</summary>
+    public event EventHandler? SelectionSyncRequested;
 
     /// <summary>Opens the alert's device in this app's own Device Details window (issue #158) - also what double-clicking a row does.</summary>
     public RelayCommand OpenDeviceCommand { get; }
@@ -963,8 +982,45 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     public FilterFacet GroupFilter { get; }
 
-    /// <summary>Drives the dot on the toolbar's filter button - the dialog's checkboxes aren't visible until it's opened.</summary>
+    /// <summary>Drives the active-count pill on the Alerts toolbar's Filters button (#671).</summary>
     public bool IsGroupFilterActive => GroupFilter.HasActiveFilter;
+
+    /// <summary>Number of checked device groups when the alert group filter is active (#671).</summary>
+    public int ActiveGroupFilterCount => GroupFilter.HasActiveFilter
+        ? Math.Max(1, GroupFilter.Options.Count(o => o.IsChecked))
+        : 0;
+
+    /// <summary>Accessible name for the Alerts toolbar's Filters button (#671).</summary>
+    public string AlertFiltersButtonName => ActiveGroupFilterCount > 0
+        ? $"Filters ({ActiveGroupFilterCount} active)"
+        : "Filters";
+
+    private bool _isGroupedByRule;
+    private readonly HashSet<int> _expandedRuleGroupIds = new();
+
+    /// <summary>True when the Alerts list shows collapsible per-rule groups instead of a flat table (#671).</summary>
+    public bool IsGroupedByRule
+    {
+        get => _isGroupedByRule;
+        set
+        {
+            if (SetProperty(ref _isGroupedByRule, value))
+            {
+                OnPropertyChanged(nameof(IsFlatView));
+                if (value)
+                {
+                    RebuildRuleGroups();
+                }
+            }
+        }
+    }
+
+    /// <summary>Complement of <see cref="IsGroupedByRule"/> for the Flat list / Group by rule segmented control (#671).</summary>
+    public bool IsFlatView
+    {
+        get => !_isGroupedByRule;
+        set => IsGroupedByRule = !value;
+    }
 
     // ------------------------------------------------------------------ state
 
@@ -1008,10 +1064,48 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public int SelectedCount => _selectedAlerts.Count;
 
+    public string SelectedCountText => $"{SelectedCount} selected";
+
     public bool HasMultipleSelection => SelectedCount > 1;
+
+    /// <summary>Shows the bulk action bar when two or more alerts are selected (#671).</summary>
+    public bool ShowBulkBar => HasMultipleSelection;
+
+    /// <summary>Tri-state value for the Flat list header "select all" checkbox (#671).</summary>
+    public bool? SelectAllState
+    {
+        get
+        {
+            var visible = AlertsView.Cast<AlertItemViewModel>().ToList();
+            if (visible.Count == 0)
+            {
+                return false;
+            }
+
+            var selectedVisible = visible.Count(a => a.IsSelected);
+            if (selectedVisible == 0)
+            {
+                return false;
+            }
+
+            return selectedVisible == visible.Count ? true : null;
+        }
+    }
 
     /// <summary>True when exactly one alert is selected, i.e. the single-alert detail view should show.</summary>
     public bool IsSingleSelection => SelectedCount == 1;
+
+    /// <summary>Shows the note input above the primary button when the selection can be acknowledged (#671).</summary>
+    public bool ShowAcknowledgeNoteInput => HasSelection && CanAcknowledge;
+
+    /// <summary>Shows the Acknowledge button when at least one selected alert is not yet acknowledged (#671).</summary>
+    public bool ShowAcknowledgeAction => HasSelection && CanAcknowledge;
+
+    /// <summary>Shows the Return to active button when at least one selected alert is acknowledged (#671).</summary>
+    public bool ShowUnacknowledgeAction => HasSelection && CanUnacknowledge;
+
+    /// <summary>Promotes Return to active to the primary button when all selected alerts are already acknowledged (#671).</summary>
+    public bool IsUnacknowledgePrimary => !CanAcknowledge && CanUnacknowledge;
 
     public string AcknowledgeButtonLabel => _bulkKind == AlertChangeKind.Acknowledged
         ? "Acknowledging…"
@@ -1156,27 +1250,124 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public void UpdateSelectedAlerts(IEnumerable<AlertItemViewModel> alerts)
     {
         _selectedAlerts.Clear();
-        _selectedAlerts.AddRange(alerts);
+        _selectedAlerts.AddRange(alerts.Distinct());
 
+        var selectedSet = new HashSet<AlertItemViewModel>(_selectedAlerts);
+        foreach (var alert in Alerts)
+        {
+            alert.IsSelected = selectedSet.Contains(alert);
+        }
+
+        if (_selectedAlerts.Count == 0)
+        {
+            if (_selectedAlert is not null)
+            {
+                SelectedAlert = null;
+            }
+        }
+        else if (_selectedAlert is null || !selectedSet.Contains(_selectedAlert))
+        {
+            SelectedAlert = _selectedAlerts[0];
+        }
+
+        RaiseSelectionChanged();
+    }
+
+    /// <summary>Toggles one alert's checkbox without disturbing other checked alerts (#671).</summary>
+    public void SetAlertSelected(AlertItemViewModel alert, bool isSelected)
+    {
+        alert.IsSelected = isSelected;
+        if (isSelected)
+        {
+            if (!_selectedAlerts.Contains(alert))
+            {
+                _selectedAlerts.Add(alert);
+            }
+
+            if (_selectedAlert is null)
+            {
+                SelectedAlert = alert;
+            }
+        }
+        else
+        {
+            _selectedAlerts.Remove(alert);
+            if (ReferenceEquals(_selectedAlert, alert))
+            {
+                SelectedAlert = _selectedAlerts.FirstOrDefault();
+            }
+        }
+
+        RaiseSelectionChanged();
+        SelectionSyncRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Selects a single alert from the Group by rule list so its detail shows in the side pane (#671).</summary>
+    public void SelectSingleAlert(AlertItemViewModel alert)
+    {
+        UpdateSelectedAlerts(new[] { alert });
+        SelectionSyncRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Clears every selected alert from the bulk bar or header checkbox (#671).</summary>
+    public void ClearSelection()
+    {
+        if (_selectedAlerts.Count == 0 && _selectedAlert is null)
+        {
+            return;
+        }
+
+        UpdateSelectedAlerts(Array.Empty<AlertItemViewModel>());
+        SelectionSyncRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>Selects every visible alert when not all are selected; otherwise clears selection (#671).</summary>
+    public void ToggleSelectAllVisible()
+    {
+        var visible = AlertsView.Cast<AlertItemViewModel>().ToList();
+        if (visible.Count == 0)
+        {
+            return;
+        }
+
+        var allSelected = visible.All(a => a.IsSelected);
+        UpdateSelectedAlerts(allSelected ? Array.Empty<AlertItemViewModel>() : visible);
+        SelectionSyncRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RaiseSelectionChanged()
+    {
         OnPropertyChanged(nameof(SelectedAlerts));
         OnPropertyChanged(nameof(SelectedCount));
+        OnPropertyChanged(nameof(SelectedCountText));
         OnPropertyChanged(nameof(HasMultipleSelection));
+        OnPropertyChanged(nameof(ShowBulkBar));
         OnPropertyChanged(nameof(IsSingleSelection));
+        OnPropertyChanged(nameof(SelectAllState));
         OnPropertyChanged(nameof(SelectionSummary));
         OnPropertyChanged(nameof(AcknowledgeButtonLabel));
         OnPropertyChanged(nameof(UnacknowledgeButtonLabel));
         OnPropertyChanged(nameof(CanAcknowledge));
         OnPropertyChanged(nameof(CanUnacknowledge));
+        OnPropertyChanged(nameof(ShowAcknowledgeNoteInput));
+        OnPropertyChanged(nameof(ShowAcknowledgeAction));
+        OnPropertyChanged(nameof(ShowUnacknowledgeAction));
+        OnPropertyChanged(nameof(IsUnacknowledgePrimary));
         RaiseCommandStates();
+
+        foreach (var group in AlertRuleGroups)
+        {
+            group.RefreshState();
+        }
     }
 
     public bool CanAcknowledge =>
         _isConnected && !_isBulkUpdating && SelectedAlerts.Count > 0
-        && (SelectedAlerts.Count > 1 || SelectedAlerts[0].State != AlertState.Acknowledged);
+        && SelectedAlerts.Any(a => a.State != AlertState.Acknowledged);
 
     public bool CanUnacknowledge =>
         _isConnected && !_isBulkUpdating && SelectedAlerts.Count > 0
-        && (SelectedAlerts.Count > 1 || SelectedAlerts[0].State == AlertState.Acknowledged);
+        && SelectedAlerts.Any(a => a.State == AlertState.Acknowledged || a.IsPartlyAcknowledged);
 
     public string AcknowledgeNote
     {
@@ -1391,6 +1582,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public int AcknowledgedCount => Alerts.Count(a => a.State == AlertState.Acknowledged);
 
     public int TotalCount => Alerts.Count;
+
+    /// <summary>Subtitle under the "Active alerts" page title (#671).</summary>
+    public string AlertsSummaryText => $"{CriticalCount} critical · {WarningCount} warning · {AcknowledgedCount} acknowledged";
 
     /// <summary>
     /// What the Alerts tab's count badge and the tray count (#269): active
@@ -1658,11 +1852,117 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void ShowAlertFilters()
     {
+        AlertFilterDialog.Open();
         _windows.ShowAlertFiltersDialog();
+    }
 
-        // Cleared after the (modal) dialog closes, not while it's open, so
-        // its search box doesn't visibly empty itself.
-        GroupFilter.ClearSearch();
+    /// <summary>Rebuilds the rule-grouped alert list from the current filtered view (#671).</summary>
+    private void RebuildRuleGroups()
+    {
+        var grouped = AlertsView.Cast<AlertItemViewModel>()
+            .GroupBy(a => (a.RuleId, a.RuleName))
+            .Select(g => new AlertRuleGroupViewModel(
+                g.Key.RuleId,
+                g.Key.RuleName,
+                g.ToList(),
+                isExpanded: _expandedRuleGroupIds.Contains(g.Key.RuleId),
+                onExpandedChanged: OnRuleGroupExpandedChanged,
+                onToggleSelectAll: ToggleRuleGroupSelection,
+                onFilterByRule: FilterToRuleGroup,
+                onAcknowledgeRule: AcknowledgeRuleGroupAsync,
+                canExecuteActions: () => _isConnected && !_isBulkUpdating))
+            .OrderBy(g => g.Severity switch
+            {
+                AlertSeverity.Critical => 0,
+                AlertSeverity.Warning => 1,
+                _ => 2,
+            })
+            .ThenByDescending(g => g.AlertCount)
+            .ThenBy(g => g.RuleName, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        AlertRuleGroups.Clear();
+        foreach (var group in grouped)
+        {
+            AlertRuleGroups.Add(group);
+        }
+    }
+
+    private void OnRuleGroupExpandedChanged(int ruleId, bool isExpanded)
+    {
+        if (isExpanded)
+        {
+            _expandedRuleGroupIds.Add(ruleId);
+        }
+        else
+        {
+            _expandedRuleGroupIds.Remove(ruleId);
+        }
+    }
+
+    private void ToggleRuleGroupSelection(AlertRuleGroupViewModel group)
+    {
+        var allSelected = group.Alerts.All(a => a.IsSelected);
+        var updated = new HashSet<AlertItemViewModel>(_selectedAlerts);
+        foreach (var alert in group.Alerts)
+        {
+            if (allSelected)
+            {
+                updated.Remove(alert);
+            }
+            else
+            {
+                updated.Add(alert);
+            }
+        }
+
+        UpdateSelectedAlerts(updated);
+        SelectionSyncRequested?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void FilterToRuleGroup(AlertRuleGroupViewModel group)
+    {
+        FilterRule = new AlertRule { Id = group.RuleId, Name = group.RuleName };
+        IsGroupedByRule = false;
+    }
+
+    private async Task AcknowledgeRuleGroupAsync(AlertRuleGroupViewModel group)
+    {
+        if (!_session.IsConnected)
+        {
+            return;
+        }
+
+        var items = group.Alerts.Where(a => a.State != AlertState.Acknowledged).ToList();
+        if (items.Count == 0)
+        {
+            return;
+        }
+
+        if (items.Count > Confirmations.BulkThreshold && !_settings.Current.SuppressBulkAlertActionConfirmation)
+        {
+            var (title, message, confirmLabel) = BulkConfirmText(AlertChangeKind.Acknowledged, items.Count);
+            var (confirmed, dontAskAgain) = _windows.ConfirmWithOptOut(title, message, confirmLabel);
+
+            if (dontAskAgain)
+            {
+                _settings.Current.SuppressBulkAlertActionConfirmation = true;
+                _settings.Save();
+            }
+
+            if (!confirmed)
+            {
+                return;
+            }
+        }
+
+        var note = string.IsNullOrWhiteSpace(AcknowledgeNote) ? "Acknowledged from DashyNMS" : AcknowledgeNote.Trim();
+        await RunAlertActionAsync(
+            items,
+            "Acknowledge failed",
+            item => Actions.AcknowledgeGroupAsync(item.Key, note, untilClear: true),
+            AlertChangeKind.Acknowledged,
+            onAllSucceeded: () => AcknowledgeNote = string.Empty).ConfigureAwait(true);
     }
 
     /// <summary>
@@ -1718,6 +2018,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (e.PropertyName == nameof(FilterFacet.HasActiveFilter))
         {
             OnPropertyChanged(nameof(IsGroupFilterActive));
+            OnPropertyChanged(nameof(ActiveGroupFilterCount));
+            OnPropertyChanged(nameof(AlertFiltersButtonName));
             OnPropertyChanged(nameof(HasActiveFilters));
         }
     }
@@ -1903,6 +2205,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         RaiseCountsChanged();
         RebuildGroupFilter();
+        RebuildRuleGroups();
+
+        // Drop any selected alerts that were removed by this refresh.
+        if (_selectedAlerts.RemoveAll(a => !_index.ContainsKey(a.Key)) > 0)
+        {
+            RaiseSelectionChanged();
+        }
 
         // The selected row may have been removed by this refresh.
         if (SelectedAlert is not null && !_index.ContainsKey(SelectedAlert.Key))
@@ -1913,6 +2222,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             OnPropertyChanged(nameof(CanAcknowledge));
             OnPropertyChanged(nameof(CanUnacknowledge));
+            OnPropertyChanged(nameof(ShowAcknowledgeNoteInput));
+            OnPropertyChanged(nameof(ShowAcknowledgeAction));
+            OnPropertyChanged(nameof(ShowUnacknowledgeAction));
+            OnPropertyChanged(nameof(IsUnacknowledgePrimary));
             RaiseCommandStates();
 
             // The alert may have moved on since the faults were fetched.
@@ -2741,9 +3054,42 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private void OnFilterChanged()
     {
         AlertsView.Refresh();
+
+        // Prune selections that are no longer visible after a filter or search
+        // change so bulk Acknowledge can never silently act on hidden alerts (#671).
+        if (_selectedAlerts.Count > 0)
+        {
+            var visible = new HashSet<AlertItemViewModel>(AlertsView.Cast<AlertItemViewModel>());
+            var removed = _selectedAlerts.RemoveAll(a => !visible.Contains(a));
+            if (removed > 0)
+            {
+                foreach (var alert in Alerts)
+                {
+                    if (!visible.Contains(alert) && alert.IsSelected)
+                    {
+                        alert.IsSelected = false;
+                    }
+                }
+
+                if (_selectedAlert is not null && !visible.Contains(_selectedAlert))
+                {
+                    SelectedAlert = _selectedAlerts.FirstOrDefault();
+                }
+
+                RaiseSelectionChanged();
+                SelectionSyncRequested?.Invoke(this, EventArgs.Empty);
+            }
+        }
+
+        RebuildRuleGroups();
         OnPropertyChanged(nameof(VisibleCount));
         OnPropertyChanged(nameof(StatusBarSummaryText));
         OnPropertyChanged(nameof(HasActiveFilters));
+        OnPropertyChanged(nameof(IsGroupFilterActive));
+        OnPropertyChanged(nameof(ActiveGroupFilterCount));
+        OnPropertyChanged(nameof(AlertFiltersButtonName));
+        OnPropertyChanged(nameof(SelectAllState));
+        ToggleSelectAllVisibleCommand.RaiseCanExecuteChanged();
         LoadState.UpdateVisibleCount(VisibleCount);
 
         if (!_suppressFilterPersistence)
@@ -2821,8 +3167,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(WarningCount));
         OnPropertyChanged(nameof(AcknowledgedCount));
         OnPropertyChanged(nameof(TotalCount));
+        OnPropertyChanged(nameof(AlertsSummaryText));
         OnPropertyChanged(nameof(VisibleCount));
         OnPropertyChanged(nameof(StatusBarSummaryText));
+        OnPropertyChanged(nameof(SelectAllState));
+        ToggleSelectAllVisibleCommand.RaiseCanExecuteChanged();
     }
 
     private void RaiseCommandStates()
@@ -2830,6 +3179,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         RefreshCommand.RaiseCanExecuteChanged();
         AcknowledgeCommand.RaiseCanExecuteChanged();
         UnacknowledgeCommand.RaiseCanExecuteChanged();
+        ClearSelectionCommand.RaiseCanExecuteChanged();
+        ToggleSelectAllVisibleCommand.RaiseCanExecuteChanged();
         AcknowledgeFaultCommand.RaiseCanExecuteChanged();
         UnacknowledgeFaultCommand.RaiseCanExecuteChanged();
         OpenDeviceCommand.RaiseCanExecuteChanged();
@@ -2837,6 +3188,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         FilterBySelectedRuleCommand.RaiseCanExecuteChanged();
         FilterBySelectedDeviceCommand.RaiseCanExecuteChanged();
         SignOutCommand.RaiseCanExecuteChanged();
+        foreach (var group in AlertRuleGroups)
+        {
+            group.RefreshState();
+        }
     }
 
     public void Dispose()
