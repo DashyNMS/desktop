@@ -23,7 +23,20 @@ public static class UnsavedChangesGuard
         var discarding = false;
         window.Closing += (_, e) =>
         {
-            if (discarding || saved() || e.CloseReason != WindowCloseReason.WindowClosing || !editor.HasUnsavedChanges)
+            if (discarding || saved() || e.CloseReason != WindowCloseReason.WindowClosing)
+            {
+                return;
+            }
+
+            // A save still on its way to LibreNMS may yet store the edits, so
+            // "will be lost" would be wrong: stay open until it succeeds or fails.
+            if (editor.IsSaving)
+            {
+                e.Cancel = true;
+                return;
+            }
+
+            if (!editor.HasUnsavedChanges)
             {
                 return;
             }
@@ -33,6 +46,12 @@ public static class UnsavedChangesGuard
             e.Cancel = true;
             Dispatcher.UIThread.Post(() =>
             {
+                // A save may have finished, and closed the editor, before this ran.
+                if (discarding || saved() || editor.IsSaving || !editor.HasUnsavedChanges)
+                {
+                    return;
+                }
+
                 if (ConfirmDiscard(window, editor.UnsavedChangesSubject))
                 {
                     discarding = true;

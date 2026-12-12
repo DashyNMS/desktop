@@ -211,10 +211,32 @@ public sealed class DialogConsistencyTests
         Assert.False(window.IsVisible);
     }
 
+    [AvaloniaFact]
+    public void Editor_stays_open_without_asking_while_a_save_is_in_flight()
+    {
+        var editor = new FakeEditor { HasUnsavedChanges = true, IsSaving = true };
+        var window = new Window();
+        ApplyTheme(window);
+        window.Show();
+        UnsavedChangesGuard.Attach(window, editor, () => false);
+
+        window.Close();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.True(window.IsVisible);
+        Assert.Empty(window.OwnedWindows);
+
+        editor.IsSaving = false;
+        editor.HasUnsavedChanges = false;
+        window.Close();
+    }
+
     private sealed class FakeEditor : IUnsavedChanges
     {
         public bool HasUnsavedChanges { get; set; }
 
         public string UnsavedChangesSubject { get; set; } = string.Empty;
+
+        public bool IsSaving { get; set; }
     }
 }

@@ -112,6 +112,7 @@ public sealed class RuleEditorViewModel : ObservableObject, IUnsavedChanges
         SaveCommand = new AsyncRelayCommand(SaveAsync, () => !IsBusy && !string.IsNullOrWhiteSpace(Name));
 
         _openedWith = Snapshot();
+        _openedWithTargets = TargetSnapshot();
         _ = LoadPickerDataAsync();
     }
 
@@ -174,6 +175,8 @@ public sealed class RuleEditorViewModel : ObservableObject, IUnsavedChanges
     public bool HasUnsavedChanges => Snapshot() != _openedWith || TargetSnapshot() != _openedWithTargets;
 
     public string UnsavedChangesSubject => Name;
+
+    public bool IsSaving => IsBusy;
 
     private string Snapshot() => Confirmations.Snapshot(
         Name, SelectedSeverity.Value, Notes, Procedure, Disabled, InvertMap, Invert, Recovery, Acknowledgement,

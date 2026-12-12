@@ -59,6 +59,8 @@ public sealed class LocationEditorViewModel : ObservableObject, IUnsavedChanges
 
     public string UnsavedChangesSubject => Name;
 
+    public bool IsSaving => IsBusy;
+
     private string Snapshot() => Confirmations.Snapshot(Name, Latitude, Longitude, FixedCoordinates);
 
     public bool IsEditMode => _originalId is not null;

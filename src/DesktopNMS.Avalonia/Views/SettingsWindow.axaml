@@ -986,13 +986,13 @@
                                     <!-- What new chats start with. -->
                                     <StackPanel IsVisible="{Binding HasModels}" Classes="providerSection">
                                         <TextBlock Text="Default setup" FontWeight="SemiBold" />
-                                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,8,0,0" IsVisible="{Binding IsAgentRoute}">
+                                        <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8" Margin="0,8,0,0" IsVisible="{Binding IsAgentRoute}">
                                             <ComboBox ItemsSource="{Binding Agent.Provider.Models, FallbackValue={x:Null}}" SelectedValue="{Binding Agent.DefaultModel, FallbackValue={x:Null}}"
                                                       SelectedValueBinding="{ReflectionBinding Id}" DisplayMemberBinding="{ReflectionBinding Name}" Width="190" AutomationProperties.Name="Default model" ToolTip.Tip="What new chats start with" />
                                             <ComboBox ItemsSource="{Binding Agent.DefaultEfforts, FallbackValue={x:Null}}" SelectedIndex="{Binding Agent.DefaultEffortIndex, FallbackValue=-1}"
                                                       DisplayMemberBinding="{ReflectionBinding Value}" Width="160"
                                                       IsVisible="{Binding Agent.HasDefaultEfforts, FallbackValue=False}" AutomationProperties.Name="Default reasoning" ToolTip.Tip="How much new chats reason" />
-                                        </StackPanel>
+                                        </WrapPanel>
                                         <ComboBox Margin="0,8,0,0" IsVisible="{Binding UsesSignIn}" ItemsSource="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).Intelligence.Models}"
                                                   SelectedValue="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).IntelligenceModel}" SelectedValueBinding="{ReflectionBinding Slug}"
                                                   DisplayMemberBinding="{ReflectionBinding DisplayName}" Width="190" AutomationProperties.Name="Default model" ToolTip.Tip="What new chats start with" />

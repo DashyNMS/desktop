@@ -72,6 +72,9 @@ public sealed class NeighbourViewEditorViewModel : ObservableObject, IUnsavedCha
 
     public string UnsavedChangesSubject => Name;
 
+    /// <summary>Saving is local and immediate, so never in flight.</summary>
+    public bool IsSaving => false;
+
     /// <summary>What saving would store, so a blank rule row added and left empty isn't a change.</summary>
     private string Snapshot() => System.Text.Json.JsonSerializer.Serialize(Build());
 

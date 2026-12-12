@@ -63,8 +63,13 @@ public static class Modal
     /// </summary>
     private static void FitToScreen(Window window, Window? owner)
     {
+        // A dialog reopening where it was left (WindowPlacementMemory) opens on
+        // that screen, not necessarily the owner's.
         var anchor = owner ?? window;
-        if ((anchor.Screens.ScreenFromWindow(anchor) ?? anchor.Screens.Primary) is not { } screen)
+        var opensOn = window.WindowStartupLocation == WindowStartupLocation.Manual
+            ? window.Screens.ScreenFromPoint(window.Position)
+            : anchor.Screens.ScreenFromWindow(anchor);
+        if ((opensOn ?? anchor.Screens.Primary) is not { } screen)
         {
             return;
         }

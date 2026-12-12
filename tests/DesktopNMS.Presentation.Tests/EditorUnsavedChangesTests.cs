@@ -56,6 +56,18 @@ public sealed class EditorUnsavedChangesTests
         Assert.True(editor.HasUnsavedChanges);
     }
 
+    [Fact]
+    public void Rule_editor_is_clean_before_its_targets_load()
+    {
+        // The client answers nothing, so the device, group and location picker never fills.
+        var editor = new RuleEditorViewModel(Proxy<ILibreNmsClient>(), NullLogger<RuleEditorViewModel>.Instance);
+
+        Assert.False(editor.HasUnsavedChanges);
+
+        editor.Name = "BGP session down";
+        Assert.True(editor.HasUnsavedChanges);
+    }
+
     [Theory]
     [InlineData("Branch North", "Your edits to \"Branch North\" will be lost. This can't be undone.")]
     [InlineData("  ", "Your edits will be lost. This can't be undone.")]

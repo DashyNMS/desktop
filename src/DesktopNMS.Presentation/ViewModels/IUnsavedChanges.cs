@@ -13,4 +13,7 @@ public interface IUnsavedChanges
 
     /// <summary>What the edits belong to, named in the discard prompt; blank for something not yet named.</summary>
     string UnsavedChangesSubject { get; }
+
+    /// <summary>Whether a save is still on its way, when closing would neither keep nor lose the edits for certain.</summary>
+    bool IsSaving { get; }
 }

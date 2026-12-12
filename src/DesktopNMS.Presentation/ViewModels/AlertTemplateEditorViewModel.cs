@@ -63,6 +63,8 @@ public sealed class AlertTemplateEditorViewModel : ObservableObject, IUnsavedCha
 
     public string UnsavedChangesSubject => Name;
 
+    public bool IsSaving => IsBusy;
+
     private string Snapshot() => Confirmations.Snapshot(Name, Template, TemplateTitle, TitleRec);
 
     public bool IsEditMode => _originalTemplate is not null;

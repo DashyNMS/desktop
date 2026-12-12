@@ -80,6 +80,8 @@ public sealed class DeviceGroupEditorViewModel : ObservableObject, IUnsavedChang
 
     public string UnsavedChangesSubject => Name;
 
+    public bool IsSaving => IsBusy;
+
     private string Snapshot() => Confirmations.Snapshot(Name, Description);
 
     private string DeviceSnapshot() => Confirmations.Snapshot(DevicePickerItems.Where(d => d.IsChecked).Select(d => d.DeviceId));
