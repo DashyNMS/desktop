@@ -2,7 +2,7 @@
 
   <!--
     The desktop app's view models and services with no UI framework in them
-    (#249): plain net9.0, independent of the Avalonia UI. Namespaces are unchanged
+    (#249): plain net10.0, independent of the Avalonia UI. Namespaces are unchanged
     (DesktopNMS.ViewModels, DesktopNMS.Services, DesktopNMS.Infrastructure);
     only the assembly differs, so XAML refers to these types with
     ";assembly=DesktopNMS.Presentation". Nothing here may reference WPF,
@@ -10,7 +10,7 @@
     interfaces.
   -->
   <PropertyGroup>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>DesktopNMS</RootNamespace>
     <AssemblyName>DesktopNMS.Presentation</AssemblyName>
   </PropertyGroup>
@@ -36,7 +36,6 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.15" />
     <PackageReference Include="Microsoft.Extensions.Logging" Version="10.0.15" />
     <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="11.0.0" />
-    <PackageReference Include="System.Text.Json" Version="10.0.16" />
     <PackageReference Include="ModelContextProtocol.Core" Version="2.4.1" />
     <PackageReference Include="QRCoder" Version="1.9.0" />
   </ItemGroup>

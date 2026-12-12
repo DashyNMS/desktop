@@ -12,8 +12,8 @@ privately under [SECURITY.md](../SECURITY.md).
 ## Requirements
 
 - Windows 10 1809 (build 17763) or later, macOS 13 or later, or Linux with a desktop session.
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) to build, and the .NET 9 runtime to run and test.
-  `winget install Microsoft.DotNet.SDK.10 Microsoft.DotNet.Runtime.9`, or install Visual Studio with the
+- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) to build, run and test.
+  `winget install Microsoft.DotNet.SDK.10`, or install Visual Studio with the
   **.NET desktop development** workload on Windows. Install the .NET SDK directly on macOS or Linux.
 - A LibreNMS instance with the API enabled, and a token from
   **Settings, API, API Access**.
@@ -650,7 +650,7 @@ then pin this app to the edge package it produces.
 To produce a single self-contained `.exe`:
 
 For an installable build with Intelligence's network tools, first publish
-the MCP server (requires the .NET 10 SDK alongside .NET 9, and Python 3 for
+the MCP server (requires the .NET 10 SDK, and Python 3 for
 its dependency notices):
 
 ```powershell
