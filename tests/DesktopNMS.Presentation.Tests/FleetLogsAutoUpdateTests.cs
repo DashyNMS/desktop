@@ -84,6 +84,78 @@ public sealed class FleetLogsAutoUpdateTests
         Assert.NotNull(vm.SelectedEvent);
     }
 
+    [Fact]
+    public void Live_paused_interval_label_and_active_filter_chips_reconcile()
+    {
+        var fixture = new Fixture();
+        var vm = fixture.ViewModel;
+        vm.Activate();
+
+        Assert.True(vm.AutoUpdate);
+        Assert.False(vm.IsPaused);
+        Assert.Equal("every 30 s", vm.AutoUpdateIntervalShortText);
+
+        vm.IsPaused = true;
+        Assert.False(vm.AutoUpdate);
+        Assert.False(fixture.Timer.IsEnabled);
+
+        vm.SelectAutoUpdateIntervalCommand.Execute(vm.AutoUpdateIntervalOptions[0]);
+        Assert.Equal("every 10 s", vm.AutoUpdateIntervalShortText);
+        vm.SelectAutoUpdateIntervalCommand.Execute(vm.AutoUpdateIntervalOptions[2]);
+        Assert.Equal("every 1 min", vm.AutoUpdateIntervalShortText);
+        vm.SelectAutoUpdateIntervalCommand.Execute(vm.AutoUpdateIntervalOptions[3]);
+        Assert.Equal("every 5 min", vm.AutoUpdateIntervalShortText);
+
+        // Active filter count tracks only filters for the visible log.
+        Assert.Equal(0, vm.ActiveFilterCount);
+        Assert.False(vm.HasActiveFilters);
+
+        vm.SearchText = "example";
+        vm.SelectedRange = FleetLogsViewModel.RangeOptions[2];
+        Assert.Equal(2, vm.ActiveFilterCount);
+        Assert.True(vm.HasSearchFilter);
+        Assert.True(vm.HasRangeFilter);
+
+        vm.ClearSearchCommand.Execute(null);
+        Assert.Equal(1, vm.ActiveFilterCount);
+        Assert.False(vm.HasSearchFilter);
+
+        vm.ClearRangeFilterCommand.Execute(null);
+        Assert.Equal(0, vm.ActiveFilterCount);
+        Assert.False(vm.HasActiveFilters);
+    }
+
+    [Fact]
+    public async Task Load_more_keeps_existing_rows_visible_without_initial_loading_overlay()
+    {
+        var fixture = new Fixture();
+        fixture.Events = () => Task.FromResult<IReadOnlyList<EventLogEntry>>(
+            Enumerable.Range(1, FleetLogsViewModel.PageSize)
+                .Select(i => new EventLogEntry { Id = i, DeviceId = 1, Message = $"Event {i}" })
+                .ToList());
+        var vm = fixture.ViewModel;
+        vm.Activate();
+        Assert.True(vm.CanLoadMore);
+
+        var pending = new TaskCompletionSource<IReadOnlyList<EventLogEntry>>();
+        fixture.Events = () => pending.Task;
+        vm.LoadMoreCommand.Execute(null);
+
+        Assert.True(vm.IsLoading);
+        Assert.True(vm.IsLoadingMore);
+        Assert.False(vm.ShowInitialLoading);
+        Assert.Equal(FleetLogsViewModel.PageSize, vm.Events.Count);
+
+        pending.SetResult(Enumerable.Range(1, FleetLogsViewModel.PageSize + 20)
+            .Select(i => new EventLogEntry { Id = i, DeviceId = 1, Message = $"Event {i}" })
+            .ToList());
+        await pending.Task;
+
+        Assert.False(vm.IsLoading);
+        Assert.False(vm.IsLoadingMore);
+        Assert.Equal(FleetLogsViewModel.PageSize + 20, vm.Events.Count);
+    }
+
     private sealed class Fixture
     {
         public Timer Timer { get; } = new();

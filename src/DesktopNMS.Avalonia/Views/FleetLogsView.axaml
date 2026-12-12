@@ -2,65 +2,332 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DesktopNMS.ViewModels"
              xmlns:views="using:DesktopNMS.Views"
+             xmlns:fi="using:FluentIcons.Avalonia"
              x:Class="DesktopNMS.Views.FleetLogsView"
              x:DataType="vm:FleetLogsViewModel">
 
-    <!-- The Logs tab's Event log and Alert log (#287): every device's
-         entries, with filters across the top, as the Graylog view has. -->
+    <!-- The Logs tab's Event log and Alert log (#287, #676): page header with
+         labelled Export and Refresh actions, segmented Live / Paused auto-update
+         control with cadence picker, labelled filter bar with active-filter
+         chips and count, non-clipping monospace Time column, and a sticky footer
+         with Load older and freshness. -->
+    <UserControl.Styles>
+        <Style Selector="Button#IntervalButton.paused">
+            <Setter Property="Opacity" Value="0.55" />
+        </Style>
+        <Style Selector="Button#IntervalButton.paused:pointerover">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
+    </UserControl.Styles>
+
     <Grid RowDefinitions="Auto,Auto,*,Auto">
 
-        <!-- ==================== Header ==================== -->
-        <Grid Margin="0,0,0,10" ColumnDefinitions="*,Auto,Auto">
-            <Panel VerticalAlignment="Center">
-                <TextBlock Text="Event log" Classes="heading" IsVisible="{Binding ShowingEventLog}" />
-                <TextBlock Text="Alert log" Classes="heading" IsVisible="{Binding ShowingAlertLog}" />
-            </Panel>
-            <Panel Grid.Column="1" Margin="0,0,8,0" VerticalAlignment="Center">
-                <views:CsvExportButton Export="{Binding EventsCsv}" IsVisible="{Binding ShowingEventLog}" />
-                <views:CsvExportButton Export="{Binding AlertsCsv}" IsVisible="{Binding ShowingAlertLog}" />
-            </Panel>
-            <Button Grid.Column="2" Command="{Binding RefreshCommand}" Padding="10,7"><TextBlock Text="Refresh" /></Button>
-        </Grid>
+        <!-- ======================== Page header ======================== -->
+        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Event log" Classes="pageTitle" IsVisible="{Binding ShowingEventLog}" />
+                    <TextBlock Text="Alert log" Classes="pageTitle" IsVisible="{Binding ShowingAlertLog}" />
+                    <TextBlock Text="Latest events from every device" Classes="subtle" Margin="0,2,0,0"
+                               IsVisible="{Binding ShowingEventLog}" />
+                    <TextBlock Text="Alert rule transitions from every device" Classes="subtle" Margin="0,2,0,0"
+                               IsVisible="{Binding ShowingAlertLog}" />
+                </StackPanel>
 
-        <!-- ==================== Filters ==================== -->
-        <WrapPanel Grid.Row="1" Margin="0,0,0,10">
-            <CheckBox Content="Auto-update" IsChecked="{Binding AutoUpdate}" VerticalAlignment="Center" Margin="0,0,8,6"
-                      AutomationProperties.Name="Auto-update the event and alert logs" />
-            <ComboBox ItemsSource="{Binding AutoUpdateIntervalOptions}" SelectedItem="{Binding SelectedAutoUpdateInterval}"
-                      DisplayMemberBinding="{ReflectionBinding Label}" IsEnabled="{Binding AutoUpdate}" Width="165" Margin="0,0,12,6"
-                      AutomationProperties.Name="Log auto-update interval" />
-            <TextBox Classes="search" PlaceholderText="Search" Text="{Binding SearchText, Delay=300}"
-                     AutomationProperties.Name="Search logs"
-                     ToolTip.Tip="Searches the device, message, rule and detail" Width="240" Margin="0,0,8,6" />
-            <!-- The server filters by device; typing jumps to a match. -->
-            <ComboBox ItemsSource="{Binding DeviceOptions}" SelectedItem="{Binding SelectedDevice}" DisplayMemberBinding="{ReflectionBinding Name}"
-                      IsTextSearchEnabled="True" Width="200" ToolTip.Tip="Whose entries - type to find one" Margin="0,0,8,6" />
-            <ComboBox ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding SelectedType}" Width="150"
-                      ToolTip.Tip="One type of event" Margin="0,0,8,6" IsVisible="{Binding ShowingEventLog}" />
-            <ComboBox ItemsSource="{x:Static vm:FleetLogsViewModel.StateOptions}" SelectedItem="{Binding SelectedState}" DisplayMemberBinding="{ReflectionBinding Label}"
-                      Width="150" ToolTip.Tip="One state" Margin="0,0,8,6" IsVisible="{Binding ShowingAlertLog}" />
-            <ComboBox ItemsSource="{x:Static vm:FleetLogsViewModel.RangeOptions}" SelectedItem="{Binding SelectedRange}" DisplayMemberBinding="{ReflectionBinding Label}"
-                      Width="140" ToolTip.Tip="How far back" Margin="0,0,8,6" />
-            <Button Classes="chip" Command="{Binding ClearFiltersCommand}" VerticalAlignment="Center" Margin="0,0,8,6" IsVisible="{Binding HasActiveFilters}">
-                <TextBlock Text="Clear filters" />
-            </Button>
-        </WrapPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Name="ExportButton" Padding="10,6" VerticalAlignment="Center"
+                            AutomationProperties.Name="Export logs"
+                            ToolTip.Tip="Export the loaded entries as CSV">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Share" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Export" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem Header="Copy as CSV" Command="{Binding CurrentCsv.CopyCommand}" />
+                                <MenuItem Header="Save as CSV…" Command="{Binding CurrentCsv.SaveCommand}" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
 
-        <!-- ==================== Entries ==================== -->
+                    <Button Name="RefreshButton" Padding="10,6" VerticalAlignment="Center"
+                            Command="{Binding RefreshCommand}"
+                            AutomationProperties.Name="Refresh logs"
+                            ToolTip.Tip="Refresh now (F5)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="ArrowClockwise" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Refresh" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ==================== Toolbar & filters ==================== -->
+        <Border Grid.Row="1" Background="{DynamicResource BackgroundBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                Padding="20,0,20,12">
+            <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                    <!-- Segmented Live / Paused auto-update toggle + cadence picker (#676). -->
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Border Classes="segmentedTrack">
+                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                <RadioButton Name="LiveRadio" GroupName="FleetLogsLiveMode" Classes="segmentedOption"
+                                             IsChecked="{Binding AutoUpdate}"
+                                             AutomationProperties.Name="Live auto-update"
+                                             ToolTip.Tip="Refresh the log automatically on the chosen interval">
+                                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                        <fi:SymbolIcon Symbol="Play" FontSize="12" VerticalAlignment="Center" />
+                                        <TextBlock Text="Live" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton Name="PausedRadio" GroupName="FleetLogsLiveMode" Classes="segmentedOption"
+                                             IsChecked="{Binding IsPaused}"
+                                             AutomationProperties.Name="Pause auto-update"
+                                             ToolTip.Tip="Pause automatic log updates">
+                                    <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                        <fi:SymbolIcon Symbol="Pause" FontSize="12" VerticalAlignment="Center" />
+                                        <TextBlock Text="Paused" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </RadioButton>
+                            </StackPanel>
+                        </Border>
+
+                        <Button Name="IntervalButton" Height="28" Padding="8,0" VerticalAlignment="Center"
+                                Background="Transparent" BorderBrush="Transparent"
+                                Classes.paused="{Binding IsPaused}"
+                                AutomationProperties.Name="{Binding AutoUpdateIntervalAccessibleName}"
+                                ToolTip.Tip="Choose how often the log refreshes while Live">
+                            <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                <TextBlock Text="{Binding AutoUpdateIntervalShortText}" Classes="subtle" VerticalAlignment="Center" />
+                                <fi:SymbolIcon Symbol="ChevronDown" FontSize="12" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                            </StackPanel>
+                            <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedLeft">
+                                    <StackPanel MinWidth="170" Spacing="2" Margin="2">
+                                        <TextBlock Text="REFRESH INTERVAL" Classes="flyoutHeader" />
+                                        <ItemsControl ItemsSource="{Binding AutoUpdateIntervalOptions}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:GraylogIntervalOption">
+                                                    <Button Classes="flyoutItem"
+                                                            Click="OnIntervalOptionClick"
+                                                            AutomationProperties.Name="{Binding Label}">
+                                                        <TextBlock Text="{Binding Label}" FontSize="13" />
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+
+                    <!-- Search and filter dropdowns; wrap cleanly on narrow windows. -->
+                    <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal">
+                        <TextBox Name="SearchBox" Classes="search" PlaceholderText="Search messages"
+                                 Text="{Binding SearchText, Delay=300}"
+                                 AutomationProperties.Name="Search logs"
+                                 ToolTip.Tip="Searches the device, message, rule and detail"
+                                 Width="220" Margin="0,0,8,0" />
+                        <!-- The server filters by device; typing jumps to a match. -->
+                        <ComboBox Name="DeviceFilterBox"
+                                  ItemsSource="{Binding DeviceOptions}" SelectedItem="{Binding SelectedDevice}"
+                                  DisplayMemberBinding="{ReflectionBinding Name}"
+                                  IsTextSearchEnabled="True" Width="165" Margin="0,0,8,0"
+                                  AutomationProperties.Name="Filter by device"
+                                  ToolTip.Tip="Filter by device - type to find one" />
+                        <ComboBox Name="TypeFilterBox"
+                                  ItemsSource="{Binding TypeOptions}" SelectedItem="{Binding SelectedType}"
+                                  Width="125" Margin="0,0,8,0"
+                                  AutomationProperties.Name="Filter by event type"
+                                  ToolTip.Tip="Filter by event type"
+                                  IsVisible="{Binding ShowingEventLog}" />
+                        <ComboBox Name="StateFilterBox"
+                                  ItemsSource="{x:Static vm:FleetLogsViewModel.StateOptions}" SelectedItem="{Binding SelectedState}"
+                                  DisplayMemberBinding="{ReflectionBinding Label}"
+                                  Width="125" Margin="0,0,8,0"
+                                  AutomationProperties.Name="Filter by alert state"
+                                  ToolTip.Tip="Filter by alert state"
+                                  IsVisible="{Binding ShowingAlertLog}" />
+                        <ComboBox Name="RangeFilterBox"
+                                  ItemsSource="{x:Static vm:FleetLogsViewModel.RangeOptions}" SelectedItem="{Binding SelectedRange}"
+                                  DisplayMemberBinding="{ReflectionBinding Label}"
+                                  Width="125"
+                                  AutomationProperties.Name="Filter by time range"
+                                  ToolTip.Tip="Filter loaded entries by time range" />
+                    </WrapPanel>
+                </Grid>
+
+                <!-- Active-filter chips with count badge and Clear all (#676). -->
+                <WrapPanel Name="ActiveFiltersBar" Orientation="Horizontal" IsVisible="{Binding HasActiveFilters}">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,10,4">
+                        <TextBlock Text="Active filters" Classes="subtle" VerticalAlignment="Center" />
+                        <Border Name="ActiveFilterCountPill" Classes="countPill"
+                                AutomationProperties.Name="{Binding ActiveFiltersSummary}">
+                            <TextBlock Text="{Binding ActiveFilterCount}" />
+                        </Border>
+                    </StackPanel>
+
+                    <Border Classes="filterChip" Margin="0,0,6,4" IsVisible="{Binding HasSearchFilter}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Search:" Classes="subtle" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <TextBlock Text="{Binding SearchText}" FontSize="12" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" MaxWidth="180" TextTrimming="CharacterEllipsis" />
+                            <Button Classes="icon" Width="22" Height="22" Margin="6,0,0,0"
+                                    Command="{Binding ClearSearchCommand}"
+                                    ToolTip.Tip="Clear search filter"
+                                    AutomationProperties.Name="Clear search filter">
+                                <fi:SymbolIcon Symbol="Dismiss" FontSize="12" />
+                            </Button>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="filterChip" Margin="0,0,6,4" IsVisible="{Binding HasDeviceFilter}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Device:" Classes="subtle" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <TextBlock Text="{Binding SelectedDevice.Name}" FontSize="12" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" MaxWidth="180" TextTrimming="CharacterEllipsis" />
+                            <Button Classes="icon" Width="22" Height="22" Margin="6,0,0,0"
+                                    Command="{Binding ClearDeviceFilterCommand}"
+                                    ToolTip.Tip="Show all devices again"
+                                    AutomationProperties.Name="Clear device filter">
+                                <fi:SymbolIcon Symbol="Dismiss" FontSize="12" />
+                            </Button>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="filterChip" Margin="0,0,6,4" IsVisible="{Binding HasTypeFilter}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Type:" Classes="subtle" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <TextBlock Text="{Binding SelectedType}" FontSize="12" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                            <Button Classes="icon" Width="22" Height="22" Margin="6,0,0,0"
+                                    Command="{Binding ClearTypeFilterCommand}"
+                                    ToolTip.Tip="Show any event type"
+                                    AutomationProperties.Name="Clear event type filter">
+                                <fi:SymbolIcon Symbol="Dismiss" FontSize="12" />
+                            </Button>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="filterChip" Margin="0,0,6,4" IsVisible="{Binding HasStateFilter}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="State:" Classes="subtle" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <TextBlock Text="{Binding SelectedState.Label}" FontSize="12" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                            <Button Classes="icon" Width="22" Height="22" Margin="6,0,0,0"
+                                    Command="{Binding ClearStateFilterCommand}"
+                                    ToolTip.Tip="Show any alert state"
+                                    AutomationProperties.Name="Clear alert state filter">
+                                <fi:SymbolIcon Symbol="Dismiss" FontSize="12" />
+                            </Button>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="filterChip" Margin="0,0,6,4" IsVisible="{Binding HasRangeFilter}">
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Time:" Classes="subtle" VerticalAlignment="Center" Margin="0,0,5,0" />
+                            <TextBlock Text="{Binding SelectedRange.Label}" FontSize="12" FontWeight="SemiBold"
+                                       VerticalAlignment="Center" />
+                            <Button Classes="icon" Width="22" Height="22" Margin="6,0,0,0"
+                                    Command="{Binding ClearRangeFilterCommand}"
+                                    ToolTip.Tip="Show any time range"
+                                    AutomationProperties.Name="Clear time range filter">
+                                <fi:SymbolIcon Symbol="Dismiss" FontSize="12" />
+                            </Button>
+                        </StackPanel>
+                    </Border>
+
+                    <Button Name="ClearAllFiltersButton" Classes="statusAction" VerticalAlignment="Center" Margin="2,0,0,4"
+                            Command="{Binding ClearFiltersCommand}"
+                            AutomationProperties.Name="Clear all filters"
+                            ToolTip.Tip="Reset search and all active filters">
+                        <TextBlock Text="Clear all" />
+                    </Button>
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- ======================== Entries ======================== -->
         <Panel Grid.Row="2">
-            <DataGrid Name="EventsGrid" ItemsSource="{Binding Events}" SelectedItem="{Binding SelectedEvent}" SelectionMode="Single" IsVisible="{Binding ShowingEventLog}">
+            <DataGrid Name="EventsGrid" ItemsSource="{Binding Events}" SelectedItem="{Binding SelectedEvent}"
+                      SelectionMode="Single" IsVisible="{Binding ShowingEventLog}">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Time" Binding="{Binding TimeText}" SortMemberPath="Local" Width="160" />
-                    <DataGridTextColumn Header="Device" Binding="{Binding DeviceName}" Width="170" />
-                    <DataGridTextColumn Header="Type" Binding="{Binding TypeText}" Width="110" />
-                    <DataGridTextColumn Header="Message" Binding="{Binding Message}" Width="*" />
-                    <DataGridTextColumn Header="User" Binding="{Binding Username}" Width="100" />
+                    <DataGridTemplateColumn Header="Time" SortMemberPath="Local" MinWidth="170" Width="175">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:FleetEventRow">
+                                <TextBlock Text="{Binding TimeText}"
+                                           FontFamily="{DynamicResource MonoFont}"
+                                           FontSize="12"
+                                           TextTrimming="None"
+                                           VerticalAlignment="Center"
+                                           Margin="10,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Device" SortMemberPath="DeviceName" MinWidth="140" Width="180">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:FleetEventRow">
+                                <TextBlock Text="{Binding DeviceName}"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           Margin="10,0"
+                                           ToolTip.Tip="{Binding DeviceName}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Type" SortMemberPath="TypeText" MinWidth="95" Width="115">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:FleetEventRow">
+                                <Border Classes="stateTag" Margin="10,0" ToolTip.Tip="{Binding TypeText}">
+                                    <TextBlock Text="{Binding TypeText}" TextTrimming="CharacterEllipsis" />
+                                </Border>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Message" SortMemberPath="Message" MinWidth="240" Width="*">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:FleetEventRow">
+                                <TextBlock Text="{Binding Message}"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           Margin="10,0"
+                                           ToolTip.Tip="{Binding Message}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="User" SortMemberPath="Username" MinWidth="80" Width="100">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:FleetEventRow">
+                                <TextBlock Text="{Binding Username}"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           Margin="10,0"
+                                           ToolTip.Tip="{Binding Username}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                 </DataGrid.Columns>
             </DataGrid>
 
-            <DataGrid Name="AlertsGrid" ItemsSource="{Binding Alerts}" SelectedItem="{Binding SelectedAlert}" SelectionMode="Single" IsVisible="{Binding ShowingAlertLog}">
+            <DataGrid Name="AlertsGrid" ItemsSource="{Binding Alerts}" SelectedItem="{Binding SelectedAlert}"
+                      SelectionMode="Single" IsVisible="{Binding ShowingAlertLog}">
                 <DataGrid.Columns>
-                    <DataGridTextColumn Header="Time" Binding="{Binding TimeText}" SortMemberPath="Local" Width="160" />
+                    <DataGridTemplateColumn Header="Time" SortMemberPath="Local" MinWidth="170" Width="175">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:FleetAlertRow">
+                                <TextBlock Text="{Binding TimeText}"
+                                           FontFamily="{DynamicResource MonoFont}"
+                                           FontSize="12"
+                                           TextTrimming="None"
+                                           VerticalAlignment="Center"
+                                           Margin="10,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                     <DataGridTextColumn Header="Device" Binding="{Binding DeviceName}" Width="170" />
                     <DataGridTemplateColumn Header="Rule" Width="220" SortMemberPath="RuleName">
                         <DataGridTemplateColumn.CellTemplate>
@@ -78,7 +345,7 @@
                 </DataGrid.Columns>
             </DataGrid>
 
-            <views:LoadingOverlay Text="Loading…" IsVisible="{Binding IsLoading}" />
+            <views:LoadingOverlay Text="Loading…" IsVisible="{Binding ShowInitialLoading}" />
 
             <TextBlock Text="{Binding EmptyText}" Classes="subtle" HorizontalAlignment="Center" VerticalAlignment="Center"
                        IsHitTestVisible="False" IsVisible="{Binding ShowsEmpty}" />
@@ -89,15 +356,46 @@
             </Border>
         </Panel>
 
-        <!-- ==================== Footer ==================== -->
-        <DockPanel Grid.Row="3" Margin="0,10,0,0">
-            <Button DockPanel.Dock="Right" Command="{Binding LoadMoreCommand}" Padding="12,6" IsVisible="{Binding CanLoadMore}">
-                <TextBlock Text="Load more" />
-            </Button>
-            <TextBlock DockPanel.Dock="Right" Text="{Binding LastUpdatedText}" Classes="subtle" Margin="12,0" VerticalAlignment="Center"
-                       TextWrapping="Wrap" MaxWidth="480" />
-            <TextBlock Text="{Binding CountText}" Classes="subtle" VerticalAlignment="Center"
-                       ToolTip.Tip="Double-click an entry to open that device's log in Device Details" />
-        </DockPanel>
+        <!-- ==================== Sticky footer ==================== -->
+        <Border Name="StickyFooter" Grid.Row="3"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="20,5"
+                MinHeight="34">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding CountText}" Classes="subtle" VerticalAlignment="Center"
+                               ToolTip.Tip="Double-click an entry to open that device's log in Device Details" />
+                    <TextBlock Text="·" Classes="subtle" VerticalAlignment="Center" IsVisible="{Binding CanLoadMore}" />
+                    <Button Name="LoadOlderButton" Classes="statusAction" VerticalAlignment="Center"
+                            Command="{Binding LoadMoreCommand}" IsVisible="{Binding CanLoadMore}"
+                            AutomationProperties.Name="Load older log entries"
+                            ToolTip.Tip="Load 100 older entries from LibreNMS (up to 1,000)">
+                        <TextBlock Text="Load older" />
+                    </Button>
+                    <TextBlock Text="Loading older…" Classes="subtle" VerticalAlignment="Center"
+                               IsVisible="{Binding IsLoadingMore}" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <StackPanel Name="FooterLiveBadge" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                                IsVisible="{Binding AutoUpdate}">
+                        <Ellipse Width="7" Height="7" Fill="{DynamicResource OkBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="Live" Classes="subtle" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <StackPanel Name="FooterPausedBadge" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                                IsVisible="{Binding IsPaused}">
+                        <Ellipse Width="7" Height="7" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="Paused" FontSize="12" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource WarningTagForegroundBrush}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Text="·" Classes="subtle" VerticalAlignment="Center"
+                               IsVisible="{Binding LastUpdatedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock Text="{Binding LastUpdatedText}" Classes="subtle"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="480" />
+                </StackPanel>
+            </Grid>
+        </Border>
     </Grid>
 </UserControl>

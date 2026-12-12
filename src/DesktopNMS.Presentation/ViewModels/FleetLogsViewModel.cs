@@ -153,6 +153,7 @@ public sealed class FleetLogsViewModel : ObservableObject
     private bool _eventsExhausted;
     private bool _alertsExhausted;
     private bool _isLoading;
+    private bool _isLoadingMore;
     private string? _errorMessage;
     private string _searchText = string.Empty;
     private LogDeviceOption _selectedDevice;
@@ -186,6 +187,18 @@ public sealed class FleetLogsViewModel : ObservableObject
         RefreshCommand = new AsyncRelayCommand(() => LoadAsync(reset: false), () => !IsLoading);
         LoadMoreCommand = new AsyncRelayCommand(LoadMoreAsync, () => CanLoadMore);
         ClearFiltersCommand = new RelayCommand(ClearFilters, () => HasActiveFilters);
+        ClearSearchCommand = new RelayCommand(() => SearchText = string.Empty, () => HasSearchFilter);
+        ClearDeviceFilterCommand = new RelayCommand(() => SelectedDevice = AllDevices, () => HasDeviceFilter);
+        ClearTypeFilterCommand = new RelayCommand(() => SelectedType = AnyType, () => HasTypeFilter);
+        ClearStateFilterCommand = new RelayCommand(() => SelectedState = StateOptions[0], () => HasStateFilter);
+        ClearRangeFilterCommand = new RelayCommand(() => SelectedRange = RangeOptions[0], () => HasRangeFilter);
+        SelectAutoUpdateIntervalCommand = new RelayCommand(p =>
+        {
+            if (p is GraylogIntervalOption option)
+            {
+                SelectedAutoUpdateInterval = option;
+            }
+        });
         OpenSelectedCommand = new RelayCommand(OpenSelected);
         ShowEventLogCommand = new RelayCommand(() => ShowingEventLog = true);
         ShowAlertLogCommand = new RelayCommand(() => ShowingEventLog = false);
@@ -234,6 +247,9 @@ public sealed class FleetLogsViewModel : ObservableObject
 
     public CsvExport AlertsCsv { get; }
 
+    /// <summary>The CSV export for whichever log is currently visible.</summary>
+    public CsvExport CurrentCsv => ShowingEventLog ? EventsCsv : AlertsCsv;
+
     public AsyncRelayCommand RefreshCommand { get; }
 
     /// <summary>Shared by the two LibreNMS logs; preferences last for this session.</summary>
@@ -244,10 +260,19 @@ public sealed class FleetLogsViewModel : ObservableObject
         {
             if (SetProperty(ref _autoUpdate, value))
             {
+                OnPropertyChanged(nameof(IsPaused));
+                OnPropertyChanged(nameof(AutoUpdateIntervalAccessibleName));
                 UpdateTimer();
                 if (value && _isActive) _ = LoadAsync(reset: false, silent: true);
             }
         }
+    }
+
+    /// <summary>Inverse of <see cref="AutoUpdate"/> for the Live / Paused segmented control (#676).</summary>
+    public bool IsPaused
+    {
+        get => !_autoUpdate;
+        set => AutoUpdate = !value;
     }
 
     public IReadOnlyList<GraylogIntervalOption> AutoUpdateIntervalOptions => GraylogIntervalOption.All;
@@ -261,9 +286,26 @@ public sealed class FleetLogsViewModel : ObservableObject
                 && SetProperty(ref _selectedAutoUpdateInterval, value))
             {
                 _autoUpdateTimer.Interval = TimeSpan.FromSeconds(value.Seconds);
+                OnPropertyChanged(nameof(AutoUpdateIntervalShortText));
+                OnPropertyChanged(nameof(AutoUpdateIntervalAccessibleName));
             }
         }
     }
+
+    /// <summary>Compact cadence label beside the Live / Paused control (e.g. "every 30 s").</summary>
+    public string AutoUpdateIntervalShortText => FormatShortInterval(_selectedAutoUpdateInterval.Seconds);
+
+    /// <summary>Screen-reader name for the cadence picker button.</summary>
+    public string AutoUpdateIntervalAccessibleName => $"Auto-update interval, {_selectedAutoUpdateInterval.Label}";
+
+    public RelayCommand SelectAutoUpdateIntervalCommand { get; }
+
+    private static string FormatShortInterval(int seconds) => seconds switch
+    {
+        < 60 => $"every {seconds} s",
+        60 => "every 1 min",
+        _ => $"every {seconds / 60} min",
+    };
 
     /// <summary>Failures leave the last good rows visible and say when they were read.</summary>
     public string LastUpdatedText
@@ -282,6 +324,16 @@ public sealed class FleetLogsViewModel : ObservableObject
 
     public RelayCommand ClearFiltersCommand { get; }
 
+    public RelayCommand ClearSearchCommand { get; }
+
+    public RelayCommand ClearDeviceFilterCommand { get; }
+
+    public RelayCommand ClearTypeFilterCommand { get; }
+
+    public RelayCommand ClearStateFilterCommand { get; }
+
+    public RelayCommand ClearRangeFilterCommand { get; }
+
     /// <summary>A row double-clicked: that device's event log or alert history in Device Details.</summary>
     public RelayCommand OpenSelectedCommand { get; }
 
@@ -297,10 +349,12 @@ public sealed class FleetLogsViewModel : ObservableObject
             if (SetProperty(ref _showingEventLog, value))
             {
                 OnPropertyChanged(nameof(ShowingAlertLog));
+                OnPropertyChanged(nameof(CurrentCsv));
                 OnPropertyChanged(nameof(CanLoadMore));
                 OnPropertyChanged(nameof(EmptyText));
                 OnPropertyChanged(nameof(ShowsEmpty));
                 OnPropertyChanged(nameof(CountText));
+                RaiseFilterStateChanged();
                 _updateError = null;
                 OnPropertyChanged(nameof(LastUpdatedText));
                 LoadMoreCommand.RaiseCanExecuteChanged();
@@ -337,8 +391,7 @@ public sealed class FleetLogsViewModel : ObservableObject
         {
             if (value is not null && SetProperty(ref _selectedDevice, value))
             {
-                OnPropertyChanged(nameof(HasActiveFilters));
-                ClearFiltersCommand.RaiseCanExecuteChanged();
+                RaiseFilterStateChanged();
                 _ = LoadAsync(reset: true);
             }
         }
@@ -403,9 +456,26 @@ public sealed class FleetLogsViewModel : ObservableObject
                 LoadMoreCommand.RaiseCanExecuteChanged();
                 OnPropertyChanged(nameof(CanLoadMore));
                 OnPropertyChanged(nameof(ShowsEmpty));
+                OnPropertyChanged(nameof(ShowInitialLoading));
             }
         }
     }
+
+    /// <summary>True while fetching an older page so existing rows stay visible instead of showing a full-table overlay (#676).</summary>
+    public bool IsLoadingMore
+    {
+        get => _isLoadingMore;
+        private set
+        {
+            if (SetProperty(ref _isLoadingMore, value))
+            {
+                OnPropertyChanged(nameof(ShowInitialLoading));
+            }
+        }
+    }
+
+    /// <summary>Full-table loading overlay shown only for initial loads or filter resets, not Load older.</summary>
+    public bool ShowInitialLoading => IsLoading && !IsLoadingMore;
 
     public string? ErrorMessage
     {
@@ -421,9 +491,28 @@ public sealed class FleetLogsViewModel : ObservableObject
 
     public bool HasError => _errorMessage is not null;
 
-    public bool HasActiveFilters =>
-        _searchText.Length > 0 || _selectedDevice.DeviceId is not null || _selectedType != AnyType
-        || _selectedState.State is not null || _selectedRange.Span is not null;
+    public bool HasSearchFilter => !string.IsNullOrWhiteSpace(_searchText);
+
+    public bool HasDeviceFilter => _selectedDevice.DeviceId is not null;
+
+    public bool HasTypeFilter => ShowingEventLog && _selectedType != AnyType;
+
+    public bool HasStateFilter => ShowingAlertLog && _selectedState.State is not null;
+
+    public bool HasRangeFilter => _selectedRange.Span is not null;
+
+    /// <summary>Number of filters currently narrowing the visible log (#676).</summary>
+    public int ActiveFilterCount =>
+        (HasSearchFilter ? 1 : 0)
+        + (HasDeviceFilter ? 1 : 0)
+        + (HasTypeFilter ? 1 : 0)
+        + (HasStateFilter ? 1 : 0)
+        + (HasRangeFilter ? 1 : 0);
+
+    public bool HasActiveFilters => ActiveFilterCount > 0;
+
+    /// <summary>Screen-reader summary for the active-filter count badge.</summary>
+    public string ActiveFiltersSummary => ActiveFilterCount == 1 ? "1 active filter" : $"{ActiveFilterCount} active filters";
 
     public bool CanLoadMore => !IsLoading && (ShowingEventLog
         ? _eventsLoaded && !_eventsExhausted && _eventLimit < MaxEntries
@@ -491,11 +580,28 @@ public sealed class FleetLogsViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedDevice));
     }
 
-    private void FiltersChanged(bool refetchEvents)
+    private void RaiseFilterStateChanged()
     {
+        OnPropertyChanged(nameof(HasSearchFilter));
+        OnPropertyChanged(nameof(HasDeviceFilter));
+        OnPropertyChanged(nameof(HasTypeFilter));
+        OnPropertyChanged(nameof(HasStateFilter));
+        OnPropertyChanged(nameof(HasRangeFilter));
+        OnPropertyChanged(nameof(ActiveFilterCount));
         OnPropertyChanged(nameof(HasActiveFilters));
+        OnPropertyChanged(nameof(ActiveFiltersSummary));
         OnPropertyChanged(nameof(EmptyText));
         ClearFiltersCommand.RaiseCanExecuteChanged();
+        ClearSearchCommand.RaiseCanExecuteChanged();
+        ClearDeviceFilterCommand.RaiseCanExecuteChanged();
+        ClearTypeFilterCommand.RaiseCanExecuteChanged();
+        ClearStateFilterCommand.RaiseCanExecuteChanged();
+        ClearRangeFilterCommand.RaiseCanExecuteChanged();
+    }
+
+    private void FiltersChanged(bool refetchEvents)
+    {
+        RaiseFilterStateChanged();
 
         // A type or a search needs a deeper page to find anything rare.
         if (refetchEvents && ShowingEventLog && _eventsLoaded
@@ -544,11 +650,11 @@ public sealed class FleetLogsViewModel : ObservableObject
             _alertLimit = Math.Min(MaxEntries, _alertLimit + PageSize);
         }
 
-        await LoadAsync(reset: false).ConfigureAwait(true);
+        await LoadAsync(reset: false, loadingMore: true).ConfigureAwait(true);
     }
 
     /// <param name="reset">The device changed: start again from one page, for both logs.</param>
-    private async Task LoadAsync(bool reset, bool silent = false)
+    private async Task LoadAsync(bool reset, bool silent = false, bool loadingMore = false)
     {
         // A timer never interrupts or overlaps a user request or an earlier tick.
         if (silent && (IsLoading || _isUpdating)) return;
@@ -567,6 +673,7 @@ public sealed class FleetLogsViewModel : ObservableObject
         _isUpdating = silent;
         if (!silent)
         {
+            IsLoadingMore = loadingMore;
             IsLoading = true;
             ErrorMessage = null;
         }
@@ -626,6 +733,7 @@ public sealed class FleetLogsViewModel : ObservableObject
             if (ReferenceEquals(_loadCts, cts))
             {
                 _loadCts = null;
+                IsLoadingMore = false;
                 IsLoading = false;
                 _isUpdating = false;
                 OnPropertyChanged(nameof(LastUpdatedText));

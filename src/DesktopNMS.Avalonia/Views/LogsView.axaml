@@ -7,13 +7,14 @@
 
     <!-- The Logs tab: LibreNMS's event log and alert log for every device
          (#287), and Graylog (#114) - see LogsViewModel. Which log shows is
-         chosen in the sidebar. -->
-    <Panel Margin="24,18">
+         chosen in the sidebar. FleetLogsView runs edge-to-edge with its own
+         header, toolbar and sticky footer (#676). -->
+    <Panel>
         <Panel IsVisible="{Binding IsFleetLogSelected}">
-            <views:FleetLogsView DataContext="{Binding Fleet}" />
+            <views:FleetLogsView Name="FleetView" DataContext="{Binding Fleet}" />
         </Panel>
 
-        <Panel IsVisible="{Binding IsGraylogSelected}">
+        <Panel Margin="24,18" IsVisible="{Binding IsGraylogSelected}">
             <!-- On a wrapper: on the view itself it would bind against the view's own DataContext. -->
             <Panel IsVisible="{Binding Graylog.IsConfigured}">
                 <views:GraylogMessagesView Name="GraylogView" DataContext="{Binding Graylog}" />

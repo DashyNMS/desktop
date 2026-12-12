@@ -97,5 +97,7 @@
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/NetworkMapCanvas.cs" Link="Views/Maps/NetworkMapCanvas.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/NetworkMapView.axaml.cs" Link="Views/Maps/NetworkMapView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/Maps/NetworkMapView.axaml" Link="Views/Maps/NetworkMapView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/FleetLogsView.axaml.cs" Link="Views/FleetLogsView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/FleetLogsView.axaml" Link="Views/FleetLogsView.axaml" />
   </ItemGroup>
 </Project>
