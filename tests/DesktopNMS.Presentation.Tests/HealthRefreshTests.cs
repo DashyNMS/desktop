@@ -135,6 +135,15 @@ public sealed class HealthRefreshTests
         Assert.False(health.Dbm.ShowOk);
         Assert.False(health.Dbm.ShowUnknown);
         Assert.Equal(2, health.Dbm.VisibleCount);
+
+        // ResetAndShowAll recovers from a non-matching search by clearing search and enabling all statuses.
+        health.Dbm.SearchText = "nonexistent-sensor-xyz";
+        Assert.True(health.Dbm.ShowFilterNoMatches);
+        health.Dbm.ResetAndShowAllCommand.Execute(null);
+        Assert.Equal(string.Empty, health.Dbm.SearchText);
+        Assert.True(health.Dbm.IsAllSelected);
+        Assert.Equal(4, health.Dbm.VisibleCount);
+        Assert.True(health.Dbm.ShowGrid);
     }
 
     [Fact]
@@ -203,87 +212,81 @@ public sealed class HealthRefreshTests
         Assert.Equal("1000 to 20000 RPM", health.FanSpeed.Sensors.Single(s => s.SensorId == 4).HealthyRangeText);
         Assert.Equal("–", health.States.Sensors.Single(s => s.SensorId == 5).HealthyRangeText);
 
-        // Overriding sensor limits with app thresholds updates the healthy range live.
+        // A stricter sensor critical limit (50) overrides a looser app warning limit (60).
+        var tightCritical = new SensorItemViewModel(
+            new Sensor { SensorId = 6, DeviceId = 1, SensorClass = "temperature", Description = "Hot ASIC", Current = 55, LimitHigh = 50 },
+            "core-sw-01.example.net", null, SensorCategoryRegistry.Resolve("temperature")!.Thresholds(settings, new Sensor { LimitHigh = 50 }), " °C", settings);
+        Assert.Equal("0 to 50 °C", tightCritical.HealthyRangeText);
+        Assert.Equal("0 to 50 °C", tightCritical.HealthyRangeAccessibleName);
+
+        // Overriding sensor limits with app thresholds updates the healthy range and accessible name live.
+        var changedProps = new List<string?>();
+        var cpu = health.Temperature.Sensors.Single(s => s.SensorId == 3);
+        cpu.PropertyChanged += (_, e) => changedProps.Add(e.PropertyName);
+
         settings.OverrideSensorLimitsWithAppThresholds = true;
         settings.TemperatureThresholds.HighWarning = 55;
         health.Dbm.ApplyThresholds(settings);
         health.Temperature.ApplyThresholds(settings);
 
         Assert.Equal("> -12.5 dBm", health.Dbm.Sensors.Single(s => s.SensorId == 2).HealthyRangeText);
-        Assert.Equal("0 to 55 °C", health.Temperature.Sensors.Single(s => s.SensorId == 3).HealthyRangeText);
+        Assert.Equal("0 to 55 °C", cpu.HealthyRangeText);
+        Assert.Contains(nameof(SensorItemViewModel.HealthyRangeAccessibleName), changedProps);
     }
 
     [Fact]
     public void Switching_category_tabs_shows_skeleton_immediately_and_ignores_stale_switches()
     {
-        var original = DesktopNMS.Infrastructure.UiThread.Dispatcher;
         var queued = new Queue<Action>();
         var deferred = new DeferredDispatcher(queued);
-        DesktopNMS.Infrastructure.UiThread.Use(deferred, (interval, _) => new InertTestTimer { Interval = interval });
-        try
+        var settings = new AppSettings();
+        var store = Proxy<ISettingsStore>((method, _) => method.Name == "get_Current" ? settings : null);
+        var session = Proxy<ISessionService>((method, _) => method.Name == "get_IsConnected" ? true : null);
+        var activity = Proxy<IAppActivity>((method, _) => method.Name == "get_IsInBackground" ? false : null);
+        var cache = Proxy<IDeviceCache>((_, _) => null);
+        using var monitor = new SensorMonitor(null!, session, store, cache, null!, activity, NullLogger<SensorMonitor>.Instance);
+        using var health = new HealthViewModel(monitor, session, store, cache, null!, dispatcher: deferred);
+
+        health.ApplyPollResult(new SensorPollResult
         {
-            var settings = new AppSettings();
-            var store = Proxy<ISettingsStore>((method, _) => method.Name == "get_Current" ? settings : null);
-            var session = Proxy<ISessionService>((method, _) => method.Name == "get_IsConnected" ? true : null);
-            var activity = Proxy<IAppActivity>((method, _) => method.Name == "get_IsInBackground" ? false : null);
-            var cache = Proxy<IDeviceCache>((_, _) => null);
-            using var monitor = new SensorMonitor(null!, session, store, cache, null!, activity, NullLogger<SensorMonitor>.Instance);
-            using var health = new HealthViewModel(monitor, session, store, cache, null!);
+            Succeeded = true,
+            CompletedAt = DateTimeOffset.Now,
+            Sensors =
+            [
+                new Sensor { SensorId = 1, DeviceId = 1, SensorClass = "dbm", Description = "Optic", Current = -15 },
+                new Sensor { SensorId = 2, DeviceId = 1, SensorClass = "temperature", Description = "Chassis", Current = 80 },
+                new Sensor { SensorId = 3, DeviceId = 1, SensorClass = "state", Description = "PSU", Current = 2, StateDefinition = new("Failed", AlertSeverity.Critical, true, "test/psu", "1.0") },
+            ],
+        });
 
-            health.ApplyPollResult(new SensorPollResult
-            {
-                Succeeded = true,
-                CompletedAt = DateTimeOffset.Now,
-                Sensors =
-                [
-                    new Sensor { SensorId = 1, DeviceId = 1, SensorClass = "dbm", Description = "Optic", Current = -15 },
-                    new Sensor { SensorId = 2, DeviceId = 1, SensorClass = "temperature", Description = "Chassis", Current = 80 },
-                    new Sensor { SensorId = 3, DeviceId = 1, SensorClass = "state", Description = "PSU", Current = 2, StateDefinition = new("Failed", AlertSeverity.Critical, true, "test/psu", "1.0") },
-                ],
-            });
+        Assert.True(health.Dbm.ShowGrid);
+        Assert.False(health.Dbm.ShowSkeleton);
 
-            Assert.True(health.Dbm.ShowGrid);
-            Assert.False(health.Dbm.ShowSkeleton);
+        // Switch to Temperature: skeleton shows immediately, grid is hidden.
+        health.SelectedCategory = HealthCategory.Temperature;
+        Assert.Same(health.Temperature, health.CurrentCategory);
+        Assert.True(health.Temperature.IsSwitching);
+        Assert.True(health.Temperature.ShowSkeleton);
+        Assert.False(health.Temperature.ShowGrid);
 
-            // Switch to Temperature: skeleton shows immediately, grid is hidden.
-            health.SelectedCategory = HealthCategory.Temperature;
-            Assert.Same(health.Temperature, health.CurrentCategory);
-            Assert.True(health.Temperature.IsSwitching);
-            Assert.True(health.Temperature.ShowSkeleton);
-            Assert.False(health.Temperature.ShowGrid);
+        // Switch again to State before Temperature's background callback runs.
+        health.SelectedCategory = HealthCategory.State;
+        Assert.Same(health.States, health.CurrentCategory);
+        Assert.False(health.Temperature.IsSwitching);
+        Assert.True(health.States.IsSwitching);
+        Assert.True(health.States.ShowSkeleton);
+        Assert.False(health.States.ShowGrid);
 
-            // Switch again to State before Temperature's background callback runs.
-            health.SelectedCategory = HealthCategory.State;
-            Assert.Same(health.States, health.CurrentCategory);
-            Assert.False(health.Temperature.IsSwitching);
-            Assert.True(health.States.IsSwitching);
-            Assert.True(health.States.ShowSkeleton);
-            Assert.False(health.States.ShowGrid);
+        // Running the first (stale) callback must not end State's switch early.
+        queued.Dequeue()();
+        Assert.True(health.States.IsSwitching);
+        Assert.True(health.States.ShowSkeleton);
 
-            // Running the first (stale) callback must not end State's switch early.
-            queued.Dequeue()();
-            Assert.True(health.States.IsSwitching);
-            Assert.True(health.States.ShowSkeleton);
-
-            // Running State's callback reveals the State grid.
-            queued.Dequeue()();
-            Assert.False(health.States.IsSwitching);
-            Assert.False(health.States.ShowSkeleton);
-            Assert.True(health.States.ShowGrid);
-        }
-        finally
-        {
-            DesktopNMS.Infrastructure.UiThread.Use(original, (interval, _) => new InertTestTimer { Interval = interval });
-        }
-    }
-
-    private sealed class InertTestTimer : DesktopNMS.Infrastructure.IUiTimer
-    {
-        public TimeSpan Interval { get; set; }
-        public bool IsEnabled { get; private set; }
-        public event EventHandler? Tick { add { } remove { } }
-        public void Start() => IsEnabled = true;
-        public void Stop() => IsEnabled = false;
+        // Running State's callback reveals the State grid.
+        queued.Dequeue()();
+        Assert.False(health.States.IsSwitching);
+        Assert.False(health.States.ShowSkeleton);
+        Assert.True(health.States.ShowGrid);
     }
 
     private sealed class DeferredDispatcher(Queue<Action> queue) : DesktopNMS.Infrastructure.IUiDispatcher

@@ -268,9 +268,9 @@
                 <views:EmptyState Icon="Search"
                                   Title="Nothing matches"
                                   Hint="Nothing matches the current filters." />
-                <Button Content="Show all sensors" Command="{Binding ShowAllCommand}"
+                <Button Content="Show all sensors" Command="{Binding ResetAndShowAllCommand}"
                         HorizontalAlignment="Center"
-                        AutomationProperties.Name="Show all sensors" />
+                        AutomationProperties.Name="Clear search and show all sensors" />
             </StackPanel>
         </Panel>
 

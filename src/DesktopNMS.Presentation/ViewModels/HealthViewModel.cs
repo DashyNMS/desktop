@@ -52,14 +52,14 @@ public sealed class HealthViewModel : ObservableObject, IDisposable
         ISessionService session,
         ISettingsStore settings,
         IDeviceCache devices,
-        IWindowService windows, IAppMetrics? metrics = null)
+        IWindowService windows, IAppMetrics? metrics = null, IUiDispatcher? dispatcher = null)
     {
         _screenLoad = new ScreenLoadTiming(metrics, MetricArea.Health);
         _sensorMonitor = sensorMonitor;
         _session = session;
         _settings = settings;
         _devices = devices;
-        _dispatcher = UiThread.Dispatcher;
+        _dispatcher = dispatcher ?? UiThread.Dispatcher;
 
         // Thresholds delegate to SensorCategoryRegistry rather than the raw
         // *ThresholdSettings, so a sensor's own LibreNMS-configured limit

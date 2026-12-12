@@ -54,6 +54,7 @@ public sealed class SensorCategoryViewModel : ObservableObject
         OpenDeviceCommand = new RelayCommand(OpenSelectedDevice, () => SelectedSensor?.DeviceUrl is not null);
         ClearFiltersCommand = new RelayCommand(ClearFilters, () => CanClearFilters);
         ShowAllCommand = new RelayCommand(ShowAll);
+        ResetAndShowAllCommand = new RelayCommand(ResetAndShowAll);
 
         LoadState.PropertyChanged += (_, _) => RaiseSurfaceVisibilityChanged();
     }
@@ -69,8 +70,11 @@ public sealed class SensorCategoryViewModel : ObservableObject
 
     public RelayCommand ClearFiltersCommand { get; }
 
-    /// <summary>One-click action to show sensors of every status (All chip and empty-state CTA).</summary>
+    /// <summary>One-click action to show sensors of every status (All chip and alerting-empty CTA).</summary>
     public RelayCommand ShowAllCommand { get; }
+
+    /// <summary>Clears any search text and shows sensors of every status (used by the no-matches recovery CTA).</summary>
+    public RelayCommand ResetAndShowAllCommand { get; }
 
     // -------------------------------------------------------------- filtering
 
@@ -310,6 +314,22 @@ public sealed class SensorCategoryViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowWarning));
         OnPropertyChanged(nameof(ShowOk));
         OnPropertyChanged(nameof(ShowUnknown));
+        OnFilterChanged();
+    }
+
+    private void ResetAndShowAll()
+    {
+        _showCritical = true;
+        _showWarning = true;
+        _showOk = true;
+        _showUnknown = true;
+        _searchText = string.Empty;
+
+        OnPropertyChanged(nameof(ShowCritical));
+        OnPropertyChanged(nameof(ShowWarning));
+        OnPropertyChanged(nameof(ShowOk));
+        OnPropertyChanged(nameof(ShowUnknown));
+        OnPropertyChanged(nameof(SearchText));
         OnFilterChanged();
     }
 

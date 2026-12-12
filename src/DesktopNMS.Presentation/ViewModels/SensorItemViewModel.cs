@@ -246,12 +246,15 @@ public sealed class SensorItemViewModel : ObservableObject
             OnPropertyChanged(nameof(SeverityText));
             OnPropertyChanged(nameof(IsNoDataReading));
             OnPropertyChanged(nameof(ValueText));
+            OnPropertyChanged(nameof(ValueAccessibleName));
             OnPropertyChanged(nameof(ValueTooltip));
             OnPropertyChanged(nameof(HealthyRangeText));
+            OnPropertyChanged(nameof(HealthyRangeAccessibleName));
         }
         else if (previousRange != _healthyRangeText)
         {
             OnPropertyChanged(nameof(HealthyRangeText));
+            OnPropertyChanged(nameof(HealthyRangeAccessibleName));
         }
 
         if (previousTooltip != _healthyRangeTooltip)
@@ -284,18 +287,37 @@ public sealed class SensorItemViewModel : ObservableObject
         var highWarning = Merge(_sensor.LimitHighWarn, appBounds?.HighWarning, overrideWithApp);
         var highCritical = Merge(_sensor.LimitHigh, appBounds?.HighCritical, overrideWithApp);
 
-        var healthyLow = lowWarning ?? lowCritical;
-        var healthyHigh = highWarning ?? highCritical;
+        // Intersect warning and critical non-alerting bounds so a stricter
+        // critical limit (e.g. sensor LimitHigh = 50 with app HighWarning = 60)
+        // remains authoritative rather than advertising a critical value as healthy.
+        var healthyLow = (lowWarning, lowCritical) switch
+        {
+            ({ } w, { } c) => Math.Max(w, c),
+            ({ } w, null) => w,
+            (null, { } c) => c,
+            _ => (double?)null,
+        };
+        var healthyHigh = (highWarning, highCritical) switch
+        {
+            ({ } w, { } c) => Math.Min(w, c),
+            ({ } w, null) => w,
+            (null, { } c) => c,
+            _ => (double?)null,
+        };
+
+        var hasEmptyBand = healthyLow is { } loBound && healthyHigh is { } hiBound && loBound >= hiBound;
 
         static string FormatNum(double v) => v.ToString("0.###", CultureInfo.InvariantCulture);
 
-        _healthyRangeText = (healthyLow, healthyHigh) switch
-        {
-            ({ } lo, { } hi) => $"{FormatNum(lo)} to {FormatNum(hi)}{effectiveUnit}",
-            ({ } lo, null) => $"> {FormatNum(lo)}{effectiveUnit}",
-            (null, { } hi) => $"< {FormatNum(hi)}{effectiveUnit}",
-            _ => "–",
-        };
+        _healthyRangeText = hasEmptyBand
+            ? "–"
+            : (healthyLow, healthyHigh) switch
+            {
+                ({ } lo, { } hi) => $"{FormatNum(lo)} to {FormatNum(hi)}{effectiveUnit}",
+                ({ } lo, null) => $"> {FormatNum(lo)}{effectiveUnit}",
+                (null, { } hi) => $"< {FormatNum(hi)}{effectiveUnit}",
+                _ => "–",
+            };
 
         if (healthyLow is null && healthyHigh is null)
         {
@@ -305,7 +327,7 @@ public sealed class SensorItemViewModel : ObservableObject
 
         var parts = new System.Collections.Generic.List<string>(4)
         {
-            $"Healthy: {_healthyRangeText}",
+            hasEmptyBand ? "Healthy: none (overlapping limits)" : $"Healthy: {_healthyRangeText}",
         };
 
         var warnParts = new System.Collections.Generic.List<string>(2);
