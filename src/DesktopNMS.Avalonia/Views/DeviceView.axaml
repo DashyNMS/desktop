@@ -142,17 +142,17 @@
             <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
         </Style>
         <!-- A card's heading - "ACTIVE ALERTS" - and the note at its right - "2 open". -->
+        <!-- 12 px at full colour: the floor for text (#687). -->
         <Style Selector="TextBlock.cardTitle">
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Margin" Value="0,0,0,12" />
         </Style>
         <Style Selector="TextBlock.cardNote">
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="12" />
             <Setter Property="HorizontalAlignment" Value="Right" />
-            <Setter Property="Opacity" Value="0.75" />
         </Style>
         <!-- A label beside its value: the Device card's rows. -->
         <Style Selector="TextBlock.key">

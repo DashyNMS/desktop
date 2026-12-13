@@ -46,6 +46,14 @@ public static class Converters
         _ => UnknownBrush,
     });
 
+    /// <summary>
+    /// True when the severity is the one named in the parameter ("Critical",
+    /// "Warning", "Ok") - for style classes, whose brushes follow the theme
+    /// where <see cref="SeverityToBrush"/>'s fixed ones can't (#687).
+    /// </summary>
+    public static readonly IValueConverter SeverityIs = new FuncValueConverter<AlertSeverity?, string?, bool>(
+        (severity, name) => severity is { } s && string.Equals(s.ToString(), name, StringComparison.OrdinalIgnoreCase));
+
     private static readonly Color DarkOnLightColor = Color.Parse("#FF11141A");
     private static readonly IBrush DarkOnLightBrush = new ImmutableSolidColorBrush(DarkOnLightColor);
 

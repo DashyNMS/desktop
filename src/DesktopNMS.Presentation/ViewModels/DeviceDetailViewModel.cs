@@ -2264,6 +2264,17 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     public AlertSeverity UptimeTileSeverity => IsDown ? AlertSeverity.Critical : AlertSeverity.Ok;
 
+    /// <summary>The tile's spoken name: "Down 13h 4m, since 29 Nov 12:03, open the graphs".</summary>
+    public string UptimeTileName => $"{UptimeTileValue}, {UptimeTileLabel}, open the graphs";
+
+    /// <summary>"Active alert" for one, "Active alerts" otherwise - the fourth tile's label.</summary>
+    public string ActiveAlertsTileWord => ActiveAlerts.Count == 1 ? "Active alert" : "Active alerts";
+
+    public string ActiveAlertsTileLabel => $"{ActiveAlerts.Count} {ActiveAlertsTileWord.ToLowerInvariant()}";
+
+    /// <summary>A critical alert is open: the alerts card takes the critical edge.</summary>
+    public bool HasActiveCritical => ActiveCriticalCount > 0;
+
     /// <summary>LibreNMS's outage times are UTC unless stated; shown in local time.</summary>
     private static DateTime ToLocal(DateTime time) => time.Kind == DateTimeKind.Local ? time : DateTime.SpecifyKind(time, DateTimeKind.Utc).ToLocalTime();
 
@@ -2273,6 +2284,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(UptimeTileValue));
         OnPropertyChanged(nameof(UptimeTileLabel));
         OnPropertyChanged(nameof(UptimeTileSeverity));
+        OnPropertyChanged(nameof(UptimeTileName));
     }
 
     // ------------------------------------------------------- overview cards
@@ -2916,18 +2928,24 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         try
         {
             var result = await Actions.AcknowledgeGroupAsync(item.GroupKey, "Acknowledged from DashyNMS", untilClear: true).ConfigureAwait(true);
-            if (!result.Succeeded)
+            if (result.Succeeded)
+            {
+                // Hidden now; the next poll replaces the row with its acknowledged state.
+                item.MarkAcknowledged();
+            }
+            else
             {
                 _windows.ShowError("Acknowledge failed", result.Summary);
+                item.IsUpdating = false;
             }
         }
         catch (LibreNmsApiException ex)
         {
             _windows.ShowError("Acknowledge failed", ex.ToUserMessage());
+            item.IsUpdating = false;
         }
         finally
         {
-            item.IsUpdating = false;
             _alertMonitor.RequestRefresh();
         }
     }
@@ -2956,6 +2974,9 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowNoActiveAlertsMessage));
         OnPropertyChanged(nameof(ActiveCriticalCount));
         OnPropertyChanged(nameof(ActiveWarningCount));
+        OnPropertyChanged(nameof(HasActiveCritical));
+        OnPropertyChanged(nameof(ActiveAlertsTileWord));
+        OnPropertyChanged(nameof(ActiveAlertsTileLabel));
         OnPropertyChanged(nameof(ActiveAlertSummaryText));
         OnPropertyChanged(nameof(AlertsTileSeverity));
     }
@@ -5698,8 +5719,22 @@ public sealed class ActiveAlertItemViewModel : ObservableObject
     /// <summary>Acknowledges the rule's faults until they clear - the Overview's inline action (#687).</summary>
     public RelayCommand AcknowledgeCommand { get; }
 
+    private bool _acknowledged;
+
     /// <summary>Something here is still active, so there's something to acknowledge.</summary>
-    public bool CanAcknowledge => _group.Faults.Any(f => f.State == AlertState.Active);
+    public bool CanAcknowledge => !_acknowledged && _group.Faults.Any(f => f.State == AlertState.Active);
+
+    /// <summary>"Acknowledging…" while the request is on its way, so it can't look like nothing happened.</summary>
+    public string AcknowledgeLabel => _isUpdating ? "Acknowledging…" : "Acknowledge";
+
+    /// <summary>Acknowledged here: the button goes at once, ahead of the poll that brings the new state.</summary>
+    public void MarkAcknowledged()
+    {
+        _acknowledged = true;
+        IsUpdating = false;
+        OnPropertyChanged(nameof(CanAcknowledge));
+        AcknowledgeCommand.RaiseCanExecuteChanged();
+    }
 
     public bool IsUpdating
     {
@@ -5708,6 +5743,7 @@ public sealed class ActiveAlertItemViewModel : ObservableObject
         {
             if (SetProperty(ref _isUpdating, value))
             {
+                OnPropertyChanged(nameof(AcknowledgeLabel));
                 AcknowledgeCommand.RaiseCanExecuteChanged();
             }
         }

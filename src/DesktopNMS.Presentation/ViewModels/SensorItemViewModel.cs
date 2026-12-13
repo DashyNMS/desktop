@@ -48,7 +48,9 @@ public sealed class SensorItemViewModel : ObservableObject
     /// its reading - "Fan speed · 3240 RPM" - so a short name like "Fan 1"
     /// still says what it is.
     /// </summary>
-    public string OverviewDetailText => $"{ClassDisplayText} · {ValueText}";
+    public string OverviewDetailText => ValueText.EndsWith(ClassDisplayText, StringComparison.OrdinalIgnoreCase)
+        ? ValueText // "-3.3 dBm" rather than "dBm · -3.3 dBm"
+        : $"{ClassDisplayText} · {ValueText}";
 
     public bool IsNotOk => Severity is AlertSeverity.Critical or AlertSeverity.Warning;
 

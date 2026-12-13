@@ -34,6 +34,23 @@
         <Style Selector="Button.statTile:pointerover /template/ Border#Root">
             <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
         </Style>
+        <Style Selector="Button.statTile:focus-visible /template/ Border#Root">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <!-- Each tile's figure in its severity's tag colour, which follows the theme and meets AA in both (#687). -->
+        <Style Selector="TextBlock.statValue.critical">
+            <Setter Property="Foreground" Value="{DynamicResource CriticalTagForegroundBrush}" />
+        </Style>
+        <Style Selector="TextBlock.statValue.warning">
+            <Setter Property="Foreground" Value="{DynamicResource WarningTagForegroundBrush}" />
+        </Style>
+        <Style Selector="TextBlock.statValue.ok">
+            <Setter Property="Foreground" Value="{DynamicResource OkTagForegroundBrush}" />
+        </Style>
+        <!-- Critical alerts open: the alerts card takes the critical edge, as the mockup's does. -->
+        <Style Selector="Border.card.alerting">
+            <Setter Property="BorderBrush" Value="{DynamicResource CriticalBrush}" />
+        </Style>
         <Style Selector="TextBlock.statValue">
             <Setter Property="FontSize" Value="22" />
             <Setter Property="FontWeight" Value="Bold" />
@@ -42,10 +59,7 @@
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
             <Setter Property="FontSize" Value="12" />
         </Style>
-        <!-- A down device's down time is the headline: the tile turns critical (#687). -->
-        <Style Selector="TextBlock.statValue.down">
-            <Setter Property="Foreground" Value="{DynamicResource CriticalTagForegroundBrush}" />
-        </Style>
+
     </UserControl.Styles>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -54,30 +68,43 @@
             <!-- ==================== Stat tiles ==================== -->
             <!-- UniformGrid lays out its visible children only, so a hidden Ports tile leaves no gap. -->
             <UniformGrid Rows="1">
-                <Button Classes="statTile" BorderBrush="{Binding AvailabilityTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" Command="{Binding ShowPingGraphCommand}" ToolTip.Tip="Availability over the last 30 days" Margin="0,0,7,0">
+                <Button Classes="statTile" BorderBrush="{Binding AvailabilityTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" Command="{Binding ShowPingGraphCommand}" ToolTip.Tip="Availability over the last 30 days" Margin="0,0,7,0"
+                        AutomationProperties.Name="{Binding Availability30DayText, StringFormat='Availability over 30 days {0}, open the ping graph'}">
                     <StackPanel>
-                        <TextBlock Classes="statValue" Text="{Binding Availability30DayText}" Foreground="{Binding AvailabilityTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" />
+                        <TextBlock Classes="statValue" Text="{Binding Availability30DayText}"
+                                   Classes.critical="{Binding AvailabilityTileSeverity, Converter={x:Static views:Converters.SeverityIs}, ConverterParameter=Critical}"
+                                   Classes.warning="{Binding AvailabilityTileSeverity, Converter={x:Static views:Converters.SeverityIs}, ConverterParameter=Warning}"
+                                   Classes.ok="{Binding AvailabilityTileSeverity, Converter={x:Static views:Converters.SeverityIs}, ConverterParameter=Ok}" />
                         <TextBlock Classes="statLabel" Text="Availability · 30 days" />
                     </StackPanel>
                 </Button>
                 <!-- Uptime, or for a down device how long it's been down and since when (#687). -->
                 <Button Classes="statTile" BorderBrush="{Binding UptimeTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" Command="{Binding SelectGraphsCommand}" Margin="7,0"
-                        ToolTip.Tip="{Binding UptimeTileLabel}">
+                        ToolTip.Tip="Open the graphs" AutomationProperties.Name="{Binding UptimeTileName}">
                     <StackPanel>
-                        <TextBlock Classes="statValue" Classes.down="{Binding IsDown}" Text="{Binding UptimeTileValue}" TextTrimming="CharacterEllipsis" />
-                        <TextBlock Classes="statLabel" Text="{Binding UptimeTileLabel}" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Classes="statValue" Classes.critical="{Binding IsDown}" Text="{Binding UptimeTileValue}" TextTrimming="CharacterEllipsis" />
+                        <!-- Wraps to a second line rather than hide "last uptime" at 1280 px. -->
+                        <TextBlock Classes="statLabel" Text="{Binding UptimeTileLabel}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Button>
-                <Button Classes="statTile" BorderBrush="{Binding PortsTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" Command="{Binding SelectPortsCommand}" Margin="7,0" IsVisible="{Binding ShowPortsNav}">
+                <Button Classes="statTile" BorderBrush="{Binding PortsTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" Command="{Binding SelectPortsCommand}" Margin="7,0" IsVisible="{Binding ShowPortsNav}"
+                        AutomationProperties.Name="{Binding PortsUpText, StringFormat='{}{0} ports up, open ports'}">
                     <StackPanel>
-                        <TextBlock Classes="statValue" Text="{Binding PortsUpText}" Foreground="{Binding PortsTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" />
+                        <TextBlock Classes="statValue" Text="{Binding PortsUpText}"
+                                   Classes.critical="{Binding PortsTileSeverity, Converter={x:Static views:Converters.SeverityIs}, ConverterParameter=Critical}"
+                                   Classes.warning="{Binding PortsTileSeverity, Converter={x:Static views:Converters.SeverityIs}, ConverterParameter=Warning}"
+                                   Classes.ok="{Binding PortsTileSeverity, Converter={x:Static views:Converters.SeverityIs}, ConverterParameter=Ok}" />
                         <TextBlock Classes="statLabel" Text="Ports up" />
                     </StackPanel>
                 </Button>
-                <Button Classes="statTile" BorderBrush="{Binding AlertsTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" Command="{Binding SelectAlertsCommand}" Margin="7,0,0,0">
+                <Button Classes="statTile" BorderBrush="{Binding AlertsTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" Command="{Binding SelectAlertsCommand}" Margin="7,0,0,0"
+                        AutomationProperties.Name="{Binding ActiveAlertsTileLabel, StringFormat='{}{0}, open alerts'}">
                     <StackPanel>
-                        <TextBlock Classes="statValue" Text="{Binding ActiveAlerts.Count}" Foreground="{Binding AlertsTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" />
-                        <TextBlock Classes="statLabel" Text="Active alerts" />
+                        <TextBlock Classes="statValue" Text="{Binding ActiveAlerts.Count}"
+                                   Classes.critical="{Binding AlertsTileSeverity, Converter={x:Static views:Converters.SeverityIs}, ConverterParameter=Critical}"
+                                   Classes.warning="{Binding AlertsTileSeverity, Converter={x:Static views:Converters.SeverityIs}, ConverterParameter=Warning}"
+                                   Classes.ok="{Binding AlertsTileSeverity, Converter={x:Static views:Converters.SeverityIs}, ConverterParameter=Ok}" />
+                        <TextBlock Classes="statLabel" Text="{Binding ActiveAlertsTileWord}" />
                     </StackPanel>
                 </Button>
             </UniformGrid>
@@ -85,11 +112,15 @@
             <dd:OverviewPanel Margin="0,14,0,0">
                 <!-- First (#687): for a device with trouble, its alerts are the headline. A card rather than
                      a button, so each row's Acknowledge works on its own; View history opens the Alerts section. -->
-                <Border Classes="card" Margin="0" VerticalAlignment="Top">
+                <Border Classes="card" Classes.alerting="{Binding HasActiveCritical}" Margin="0" VerticalAlignment="Top">
                     <StackPanel>
                         <Panel>
                             <TextBlock Text="ACTIVE ALERTS" Classes="cardTitle" />
-                            <TextBlock Text="{Binding ActiveAlerts.Count, StringFormat='{}{0} open'}" Classes="cardNote" />
+                            <TextBlock Text="0 open" Classes="cardNote" IsVisible="{Binding !HasActiveAlerts}" />
+                            <Border Classes="stateTag" Classes.down="{Binding HasActiveCritical}" Classes.warn="{Binding !HasActiveCritical}"
+                                    HorizontalAlignment="Right" VerticalAlignment="Top" IsVisible="{Binding HasActiveAlerts}">
+                                <TextBlock Text="{Binding ActiveAlerts.Count, StringFormat='{}{0} open'}" />
+                            </Border>
                         </Panel>
                         <TextBlock Text="No active alerts." Classes="subtle" IsVisible="{Binding !HasActiveAlerts}" />
                         <ItemsControl ItemsSource="{Binding ActiveAlerts}">
@@ -107,7 +138,7 @@
                                                 <Button Classes="primary" Padding="10,4" Margin="0,6,0,0" HorizontalAlignment="Left" Command="{Binding AcknowledgeCommand}"
                                                         IsVisible="{Binding CanAcknowledge}" AutomationProperties.Name="{Binding AcknowledgeName}"
                                                         ToolTip.Tip="Acknowledge until it clears" views:PermissionGate.Requires="AcknowledgeAlerts">
-                                                    <TextBlock Text="Acknowledge" />
+                                                    <TextBlock Text="{Binding AcknowledgeLabel}" />
                                                 </Button>
                                             </StackPanel>
                                         </Grid>
@@ -115,7 +146,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                        <Button Classes="link" Margin="0,8,0,0" HorizontalAlignment="Left" Command="{Binding SelectAlertsCommand}">
+                        <Button Classes="link" Margin="0,6,0,0" MinHeight="24" VerticalContentAlignment="Center" HorizontalAlignment="Left" Command="{Binding SelectAlertsCommand}">
                             <TextBlock Text="View alert history" />
                         </Button>
                     </StackPanel>

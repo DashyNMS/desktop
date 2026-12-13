@@ -37,6 +37,22 @@ public sealed class DeviceOverviewCardsTests
 
         item.IsUpdating = true;
         Assert.False(item.AcknowledgeCommand.CanExecute(null)); // not twice while the first is on its way
+        Assert.Equal("Acknowledging…", item.AcknowledgeLabel);
+
+        item.MarkAcknowledged();
+        Assert.False(item.CanAcknowledge); // hidden at once, ahead of the next poll
+        Assert.False(item.AcknowledgeCommand.CanExecute(null));
+        Assert.Equal("Acknowledge", item.AcknowledgeLabel);
+    }
+
+    [Fact]
+    public void A_reading_that_already_names_its_unit_is_not_repeated()
+    {
+        var sensor = new Sensor { SensorId = 8, DeviceId = 12, SensorClass = "dbm", Description = "Rx power", Current = -3.3 };
+        var item = new SensorItemViewModel(sensor, "core-sw-01", null, new Thresholds(AlertSeverity.Ok), " dBm");
+
+        Assert.DoesNotContain("·", item.OverviewDetailText);
+        Assert.False(item.IsNotOk);
     }
 
     [Fact]
