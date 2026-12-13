@@ -1,7 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" xmlns:vm="using:DesktopNMS.ViewModels" xmlns:views="using:DesktopNMS.Views" x:Class="DesktopNMS.Views.DeviceDetail.OverviewSection" x:DataType="vm:DeviceDetailViewModel" xmlns:dd="using:DesktopNMS.Views.DeviceDetail">
 
-    <!-- Overview: stat tiles, then cards fitted into the available columns.
-         Busiest ports spans two columns; hidden cards leave no reserved space.
+    <!-- Overview: stat tiles, then cards fitted into the available columns -
+         active alerts first, then the device, its sensors, ping and neighbours
+         (#687). Busiest ports spans two columns; hidden cards leave no reserved space.
          A card that opens a section does so
          when clicked. -->
     <UserControl.Styles>
@@ -33,14 +34,32 @@
         <Style Selector="Button.statTile:pointerover /template/ Border#Root">
             <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
         </Style>
+        <Style Selector="Button.statTile:focus-visible /template/ Border#Root">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <!-- Each tile's figure in its severity's tag colour, which follows the theme and meets AA in both (#687). -->
+        <Style Selector="TextBlock.statValue.critical">
+            <Setter Property="Foreground" Value="{DynamicResource CriticalTagForegroundBrush}" />
+        </Style>
+        <Style Selector="TextBlock.statValue.warning">
+            <Setter Property="Foreground" Value="{DynamicResource WarningTagForegroundBrush}" />
+        </Style>
+        <Style Selector="TextBlock.statValue.ok">
+            <Setter Property="Foreground" Value="{DynamicResource OkTagForegroundBrush}" />
+        </Style>
+        <!-- Critical alerts open: the alerts card takes the critical edge, as the mockup's does. -->
+        <Style Selector="Border.card.alerting">
+            <Setter Property="BorderBrush" Value="{DynamicResource CriticalBrush}" />
+        </Style>
         <Style Selector="TextBlock.statValue">
             <Setter Property="FontSize" Value="22" />
             <Setter Property="FontWeight" Value="Bold" />
         </Style>
         <Style Selector="TextBlock.statLabel">
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Setter Property="FontSize" Value="11.5" />
+            <Setter Property="FontSize" Value="12" />
         </Style>
+
     </UserControl.Styles>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto">
@@ -49,33 +68,89 @@
             <!-- ==================== Stat tiles ==================== -->
             <!-- UniformGrid lays out its visible children only, so a hidden Ports tile leaves no gap. -->
             <UniformGrid Rows="1">
-                <Button Classes="statTile" BorderBrush="{Binding AvailabilityTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" Command="{Binding ShowPingGraphCommand}" ToolTip.Tip="Availability over the last 30 days" Margin="0,0,7,0">
+                <Button Classes="statTile" BorderBrush="{Binding AvailabilityTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" Command="{Binding ShowPingGraphCommand}" ToolTip.Tip="Availability over the last 30 days" Margin="0,0,7,0"
+                        AutomationProperties.Name="{Binding Availability30DayText, StringFormat='Availability over 30 days {0}, open the ping graph'}">
                     <StackPanel>
-                        <TextBlock Classes="statValue" Text="{Binding Availability30DayText}" Foreground="{Binding AvailabilityTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" />
+                        <TextBlock Classes="statValue" Text="{Binding Availability30DayText}"
+                                   Classes.critical="{Binding AvailabilityTileSeverity, Converter={x:Static views:Converters.SeverityIs}, ConverterParameter=Critical}"
+                                   Classes.warning="{Binding AvailabilityTileSeverity, Converter={x:Static views:Converters.SeverityIs}, ConverterParameter=Warning}"
+                                   Classes.ok="{Binding AvailabilityTileSeverity, Converter={x:Static views:Converters.SeverityIs}, ConverterParameter=Ok}" />
                         <TextBlock Classes="statLabel" Text="Availability · 30 days" />
                     </StackPanel>
                 </Button>
-                <Button Classes="statTile" BorderBrush="{DynamicResource AccentBrush}" Command="{Binding SelectGraphsCommand}" Margin="7,0">
+                <!-- Uptime, or for a down device how long it's been down and since when (#687). -->
+                <Button Classes="statTile" BorderBrush="{Binding UptimeTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" Command="{Binding SelectGraphsCommand}" Margin="7,0"
+                        ToolTip.Tip="Open the graphs" AutomationProperties.Name="{Binding UptimeTileName}">
                     <StackPanel>
-                        <TextBlock Classes="statValue" Text="{Binding UptimeText}" />
-                        <TextBlock Classes="statLabel" Text="Uptime" />
+                        <TextBlock Classes="statValue" Classes.critical="{Binding IsDown}" Text="{Binding UptimeTileValue}" TextTrimming="CharacterEllipsis" />
+                        <!-- Wraps to a second line rather than hide "last uptime" at 1280 px. -->
+                        <TextBlock Classes="statLabel" Text="{Binding UptimeTileLabel}" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </Button>
-                <Button Classes="statTile" BorderBrush="{Binding PortsTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" Command="{Binding SelectPortsCommand}" Margin="7,0" IsVisible="{Binding ShowPortsNav}">
+                <Button Classes="statTile" BorderBrush="{Binding PortsTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" Command="{Binding SelectPortsCommand}" Margin="7,0" IsVisible="{Binding ShowPortsNav}"
+                        AutomationProperties.Name="{Binding PortsUpText, StringFormat='{}{0} ports up, open ports'}">
                     <StackPanel>
-                        <TextBlock Classes="statValue" Text="{Binding PortsUpText}" Foreground="{Binding PortsTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" />
+                        <TextBlock Classes="statValue" Text="{Binding PortsUpText}"
+                                   Classes.critical="{Binding PortsTileSeverity, Converter={x:Static views:Converters.SeverityIs}, ConverterParameter=Critical}"
+                                   Classes.warning="{Binding PortsTileSeverity, Converter={x:Static views:Converters.SeverityIs}, ConverterParameter=Warning}"
+                                   Classes.ok="{Binding PortsTileSeverity, Converter={x:Static views:Converters.SeverityIs}, ConverterParameter=Ok}" />
                         <TextBlock Classes="statLabel" Text="Ports up" />
                     </StackPanel>
                 </Button>
-                <Button Classes="statTile" BorderBrush="{Binding AlertsTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" Command="{Binding SelectAlertsCommand}" Margin="7,0,0,0">
+                <Button Classes="statTile" BorderBrush="{Binding AlertsTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" Command="{Binding SelectAlertsCommand}" Margin="7,0,0,0"
+                        AutomationProperties.Name="{Binding ActiveAlertsTileLabel, StringFormat='{}{0}, open alerts'}">
                     <StackPanel>
-                        <TextBlock Classes="statValue" Text="{Binding ActiveAlerts.Count}" Foreground="{Binding AlertsTileSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" />
-                        <TextBlock Classes="statLabel" Text="Active alerts" />
+                        <TextBlock Classes="statValue" Text="{Binding ActiveAlerts.Count}"
+                                   Classes.critical="{Binding AlertsTileSeverity, Converter={x:Static views:Converters.SeverityIs}, ConverterParameter=Critical}"
+                                   Classes.warning="{Binding AlertsTileSeverity, Converter={x:Static views:Converters.SeverityIs}, ConverterParameter=Warning}"
+                                   Classes.ok="{Binding AlertsTileSeverity, Converter={x:Static views:Converters.SeverityIs}, ConverterParameter=Ok}" />
+                        <TextBlock Classes="statLabel" Text="{Binding ActiveAlertsTileWord}" />
                     </StackPanel>
                 </Button>
             </UniformGrid>
 
             <dd:OverviewPanel Margin="0,14,0,0">
+                <!-- First (#687): for a device with trouble, its alerts are the headline. A card rather than
+                     a button, so each row's Acknowledge works on its own; View history opens the Alerts section. -->
+                <Border Classes="card" Classes.alerting="{Binding HasActiveCritical}" Margin="0" VerticalAlignment="Top">
+                    <StackPanel>
+                        <Panel>
+                            <TextBlock Text="ACTIVE ALERTS" Classes="cardTitle" />
+                            <TextBlock Text="0 open" Classes="cardNote" IsVisible="{Binding !HasActiveAlerts}" />
+                            <Border Classes="stateTag" Classes.down="{Binding HasActiveCritical}" Classes.warn="{Binding !HasActiveCritical}"
+                                    HorizontalAlignment="Right" VerticalAlignment="Top" IsVisible="{Binding HasActiveAlerts}">
+                                <TextBlock Text="{Binding ActiveAlerts.Count, StringFormat='{}{0} open'}" />
+                            </Border>
+                        </Panel>
+                        <TextBlock Text="No active alerts." Classes="subtle" IsVisible="{Binding !HasActiveAlerts}" />
+                        <ItemsControl ItemsSource="{Binding ActiveAlerts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ActiveAlertItemViewModel">
+                                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
+                                        <!-- The rule gets the width; Acknowledge sits under it, so a narrow column doesn't cut the name. -->
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+                                            <Border Classes="stateTag" Classes.down="{Binding IsCritical}" Classes.warn="{Binding IsWarning}" VerticalAlignment="Top" Margin="0,1,0,0">
+                                                <TextBlock Text="{Binding SeverityText}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Spacing="2">
+                                                <TextBlock Text="{Binding RuleName}" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RuleName}" />
+                                                <TextBlock Text="{Binding DetailText}" Classes="subtle" />
+                                                <Button Classes="primary" Padding="10,4" Margin="0,6,0,0" HorizontalAlignment="Left" Command="{Binding AcknowledgeCommand}"
+                                                        IsVisible="{Binding CanAcknowledge}" AutomationProperties.Name="{Binding AcknowledgeName}"
+                                                        ToolTip.Tip="Acknowledge until it clears" views:PermissionGate.Requires="AcknowledgeAlerts">
+                                                    <TextBlock Text="{Binding AcknowledgeLabel}" />
+                                                </Button>
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <Button Classes="link" Margin="0,6,0,0" MinHeight="24" VerticalContentAlignment="Center" HorizontalAlignment="Left" Command="{Binding SelectAlertsCommand}">
+                            <TextBlock Text="View alert history" />
+                        </Button>
+                    </StackPanel>
+                </Border>
                 <Border Classes="card" Margin="0" VerticalAlignment="Top">
                     <StackPanel>
                         <TextBlock Text="DEVICE" Classes="cardTitle" />
@@ -157,29 +232,34 @@
                         </DockPanel>
                     </StackPanel>
                 </Border>
-                <Button Classes="cardButton" Command="{Binding SelectPortsCommand}" Margin="0" IsVisible="{Binding HasOverviewPorts}" dd:OverviewPanel.ColumnSpan="2">
-                <StackPanel>
-                    <Panel>
-                        <TextBlock Text="BUSIEST PORTS" Classes="cardTitle" />
-                        <TextBlock Text="in / out" Classes="cardNote" />
-                    </Panel>
-                    <ItemsControl ItemsSource="{Binding OverviewPorts}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:PortItemViewModel">
-                                <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,7">
-                                    <Grid ColumnDefinitions="18,150,*,100,100">
-                                        <Ellipse Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Center" Fill="{Binding StatusSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" />
-                                        <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="2" Text="{Binding SecondaryName}" Classes="subtle" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="3" Text="{Binding InRateText}" HorizontalAlignment="Right" Classes="subtle" />
-                                        <TextBlock Grid.Column="4" Text="{Binding OutRateText}" HorizontalAlignment="Right" Classes="subtle" />
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </StackPanel>
-            </Button>
+                <Button Classes="cardButton" Command="{Binding SelectSensorsCommand}" Margin="0" IsVisible="{Binding HasSensors}">
+                            <StackPanel>
+                                <Panel>
+                                    <TextBlock Text="SENSORS" Classes="cardTitle" />
+                                    <TextBlock Text="{Binding SensorsCardNote}" Classes="cardNote" />
+                                </Panel>
+                                <!-- Each sensor by its full name over what it measures and reads (#687); worst first, a tag on any not OK. -->
+                                <ItemsControl ItemsSource="{Binding OverviewSensors}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:SensorItemViewModel">
+                                            <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,7">
+                                                <!-- The gap is the tag's own margin, so an OK sensor's name starts at the edge. -->
+                                                <Grid ColumnDefinitions="Auto,*">
+                                                    <Border Classes="stateTag" Classes.down="{Binding IsCritical}" Classes.warn="{Binding IsWarning}" VerticalAlignment="Center"
+                                                            Margin="0,0,10,0" IsVisible="{Binding IsNotOk}">
+                                                        <TextBlock Text="{Binding SeverityText}" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1">
+                                                        <TextBlock Text="{Binding Description}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Description}" />
+                                                        <TextBlock Text="{Binding OverviewDetailText}" Classes="subtle" TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Button>
                 <Button Classes="cardButton" Command="{Binding ShowPingGraphCommand}" Margin="0" IsVisible="{Binding OverviewGraph.Svg, Converter={x:Static ObjectConverters.IsNotNull}}">
                             <Grid RowDefinitions="Auto,*">
                                 <TextBlock Text="PING RESPONSE" Classes="cardTitle" />
@@ -187,6 +267,35 @@
                                 <Image Grid.Row="1" Source="{Binding OverviewGraph.Svg, Converter={x:Static views:Converters.SvgToImage}}" Stretch="Uniform" MaxHeight="170" IsHitTestVisible="False" />
                             </Grid>
                         </Button>
+                <Border Classes="card" Margin="0" IsVisible="{Binding HasNeighbours}">
+                            <StackPanel>
+                                <Panel>
+                                    <TextBlock Text="CONNECTED TO" Classes="cardTitle" />
+                                    <TextBlock Text="{Binding NeighboursSummaryText}" Classes="cardNote" />
+                                </Panel>
+                                <ItemsControl ItemsSource="{Binding ConnectedTo}" Margin="-4,-6,-4,0">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:DeviceNeighbourItemViewModel">
+                                            <Button Classes="cardRow connectionRow" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding SourceText}" ToolTip.ShowOnDisabled="True">
+                                                <DockPanel>
+                                                    <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Margin="0,5,10,0" VerticalAlignment="Top" Fill="{Binding StateSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" />
+                                                    <StackPanel>
+                                                        <DockPanel>
+                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding ConnectionText}" Classes="subtle" FontSize="11.5" Margin="10,0,0,0" />
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                        </DockPanel>
+                                                        <TextBlock Text="{Binding Description}" Classes="subtle" FontSize="11.5" TextTrimming="CharacterEllipsis" />
+                                                    </StackPanel>
+                                                </DockPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <Button Classes="link" Margin="0,6,0,0" HorizontalAlignment="Left" Command="{Binding SelectNeighboursCommand}" IsVisible="{Binding HasMoreNeighbours}">
+                                    <TextBlock Text="{Binding MoreNeighboursText}" FontSize="12" />
+                                </Button>
+                            </StackPanel>
+                        </Border>
                 <Border Classes="card" Margin="0" IsVisible="{Binding HasAvailability}">
                             <StackPanel>
                                 <TextBlock Text="AVAILABILITY" Classes="cardTitle" />
@@ -241,26 +350,6 @@
                                 </ItemsControl>
                             </StackPanel>
                         </Border>
-                <Button Classes="cardButton" Command="{Binding SelectAlertsCommand}" Margin="0">
-                            <StackPanel>
-                                <Panel>
-                                    <TextBlock Text="ACTIVE ALERTS" Classes="cardTitle" />
-                                    <TextBlock Text="{Binding ActiveAlerts.Count, StringFormat='{}{0} open'}" Classes="cardNote" />
-                                </Panel>
-                                <TextBlock Text="No active alerts." Classes="subtle" IsVisible="{Binding !HasActiveAlerts}" />
-                                <ItemsControl ItemsSource="{Binding ActiveAlerts}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:ActiveAlertItemViewModel">
-                                            <DockPanel Margin="0,0,0,9">
-                                                <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Margin="0,0,10,0" VerticalAlignment="Center" Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding AgeText}" Classes="subtle" FontSize="11.5" Margin="10,0,0,0" />
-                                                <TextBlock Text="{Binding RuleName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                            </DockPanel>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </Button>
                 <Button Classes="cardButton" Command="{Binding SelectResourcesCommand}" Margin="0" IsVisible="{Binding HasOverviewResources}">
                             <StackPanel>
                                 <TextBlock Text="RESOURCES" Classes="cardTitle" />
@@ -279,56 +368,29 @@
                                 </ItemsControl>
                             </StackPanel>
                         </Button>
-                <Button Classes="cardButton" Command="{Binding SelectSensorsCommand}" Margin="0" IsVisible="{Binding HasSensors}">
-                            <StackPanel>
-                                <Panel>
-                                    <TextBlock Text="SENSORS" Classes="cardTitle" />
-                                    <TextBlock Text="{Binding SensorsCardNote}" Classes="cardNote" />
-                                </Panel>
-                                <ItemsControl ItemsSource="{Binding OverviewSensors}">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:SensorItemViewModel">
-                                            <StackPanel Margin="0,0,0,11">
-                                                <DockPanel>
-                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding ValueText}" Margin="10,0,0,0" Foreground="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
-                                                    <TextBlock Text="{Binding Description}" TextTrimming="CharacterEllipsis" />
-                                                </DockPanel>
-                                                <ProgressBar Classes="usage" Value="{Binding LimitPercent}" Foreground="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" IsVisible="{Binding HasLimitFraction}" />
-                                            </StackPanel>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </Button>
-                <Border Classes="card" Margin="0" IsVisible="{Binding HasNeighbours}">
-                            <StackPanel>
-                                <Panel>
-                                    <TextBlock Text="CONNECTED TO" Classes="cardTitle" />
-                                    <TextBlock Text="{Binding NeighboursSummaryText}" Classes="cardNote" />
-                                </Panel>
-                                <ItemsControl ItemsSource="{Binding ConnectedTo}" Margin="-4,-6,-4,0">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="vm:DeviceNeighbourItemViewModel">
-                                            <Button Classes="cardRow connectionRow" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding SourceText}" ToolTip.ShowOnDisabled="True">
-                                                <DockPanel>
-                                                    <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Margin="0,5,10,0" VerticalAlignment="Top" Fill="{Binding StateSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" />
-                                                    <StackPanel>
-                                                        <DockPanel>
-                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding ConnectionText}" Classes="subtle" FontSize="11.5" Margin="10,0,0,0" />
-                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                        </DockPanel>
-                                                        <TextBlock Text="{Binding Description}" Classes="subtle" FontSize="11.5" TextTrimming="CharacterEllipsis" />
-                                                    </StackPanel>
-                                                </DockPanel>
-                                            </Button>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <Button Classes="link" Margin="0,6,0,0" HorizontalAlignment="Left" Command="{Binding SelectNeighboursCommand}" IsVisible="{Binding HasMoreNeighbours}">
-                                    <TextBlock Text="{Binding MoreNeighboursText}" FontSize="12" />
-                                </Button>
-                            </StackPanel>
-                        </Border>
+                <Button Classes="cardButton" Command="{Binding SelectPortsCommand}" Margin="0" IsVisible="{Binding HasOverviewPorts}" dd:OverviewPanel.ColumnSpan="2">
+                <StackPanel>
+                    <Panel>
+                        <TextBlock Text="BUSIEST PORTS" Classes="cardTitle" />
+                        <TextBlock Text="in / out" Classes="cardNote" />
+                    </Panel>
+                    <ItemsControl ItemsSource="{Binding OverviewPorts}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PortItemViewModel">
+                                <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,7">
+                                    <Grid ColumnDefinitions="18,150,*,100,100">
+                                        <Ellipse Width="8" Height="8" HorizontalAlignment="Left" VerticalAlignment="Center" Fill="{Binding StatusSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="2" Text="{Binding SecondaryName}" Classes="subtle" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Grid.Column="3" Text="{Binding InRateText}" HorizontalAlignment="Right" Classes="subtle" />
+                                        <TextBlock Grid.Column="4" Text="{Binding OutRateText}" HorizontalAlignment="Right" Classes="subtle" />
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Button>
             </dd:OverviewPanel>
 
             <!-- ==================== Busiest ports ==================== -->

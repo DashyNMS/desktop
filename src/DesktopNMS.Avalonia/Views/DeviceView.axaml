@@ -120,8 +120,13 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Top" />
         </Style>
+        <!-- Hover lifts the card a shade; the accent ring is kept for keyboard focus, so a card
+             never looks focused just because the pointer is over it (#687). -->
         <Style Selector="Button.cardButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        </Style>
+        <Style Selector="Button.cardButton:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
         </Style>
         <!-- A borderless row inside a card that opens something. -->
@@ -137,17 +142,17 @@
             <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
         </Style>
         <!-- A card's heading - "ACTIVE ALERTS" - and the note at its right - "2 open". -->
+        <!-- 12 px at full colour: the floor for text (#687). -->
         <Style Selector="TextBlock.cardTitle">
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="12" />
             <Setter Property="FontWeight" Value="SemiBold" />
             <Setter Property="Margin" Value="0,0,0,12" />
         </Style>
         <Style Selector="TextBlock.cardNote">
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="12" />
             <Setter Property="HorizontalAlignment" Value="Right" />
-            <Setter Property="Opacity" Value="0.75" />
         </Style>
         <!-- A label beside its value: the Device card's rows. -->
         <Style Selector="TextBlock.key">

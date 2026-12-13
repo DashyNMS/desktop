@@ -43,6 +43,17 @@ public sealed class SensorItemViewModel : ObservableObject
 
     public string Description => string.IsNullOrWhiteSpace(_sensor.Description) ? "-" : _sensor.Description!;
 
+    /// <summary>
+    /// The Overview's line under a sensor's name (#687): what it measures and
+    /// its reading - "Fan speed · 3240 RPM" - so a short name like "Fan 1"
+    /// still says what it is.
+    /// </summary>
+    public string OverviewDetailText => ValueText.EndsWith(ClassDisplayText, StringComparison.OrdinalIgnoreCase)
+        ? ValueText // "-3.3 dBm" rather than "dBm · -3.3 dBm"
+        : $"{ClassDisplayText} · {ValueText}";
+
+    public bool IsNotOk => Severity is AlertSeverity.Critical or AlertSeverity.Warning;
+
     /// <summary>The sensor class, translated to plain English where a translation is known - e.g. "fanspeed" reads as "Fan speed".</summary>
     public string ClassDisplayText => SensorClassDisplay.Resolve(_sensor.SensorClass);
 

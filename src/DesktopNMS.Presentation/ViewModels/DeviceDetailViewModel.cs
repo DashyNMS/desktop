@@ -2219,6 +2219,74 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     public string UptimeText => _device is { State: DeviceState.Up } d ? FormatUptime(d.Uptime) : "-";
 
+    // ------------------------------------------------------- down time (#687)
+
+    /// <summary>When the outage still open began, from LibreNMS's outage log; null if up or not known.</summary>
+    private DateTime? _downSince;
+
+    /// <summary>Down, and not just in maintenance: the second tile then says for how long.</summary>
+    public bool IsDown => State == DeviceState.Down;
+
+    /// <summary>
+    /// The second tile's figure: the uptime, or for a down device how long
+    /// it has been down - "Down 13h 4m" - since that's the headline (#687).
+    /// </summary>
+    public string UptimeTileValue => !IsDown
+        ? UptimeText
+        : _downSince is { } since
+            ? $"Down {DurationFormat.Format(DateTime.Now - ToLocal(since))}"
+            : "Down";
+
+    /// <summary>The second tile's label: "Uptime", or "Since 29 Nov 12:03 · last uptime 41d 2h".</summary>
+    public string UptimeTileLabel
+    {
+        get
+        {
+            if (!IsDown)
+            {
+                return "Uptime";
+            }
+
+            var parts = new List<string>
+            {
+                _downSince is { } since
+                    ? $"Since {ToLocal(since).ToString("d MMM HH:mm", CultureInfo.CurrentCulture)}"
+                    : "Start not known yet",
+            };
+            if (_device?.Uptime is > 0 and var uptime)
+            {
+                parts.Add($"last uptime {FormatUptime(uptime)}");
+            }
+
+            return string.Join(" · ", parts);
+        }
+    }
+
+    public AlertSeverity UptimeTileSeverity => IsDown ? AlertSeverity.Critical : AlertSeverity.Ok;
+
+    /// <summary>The tile's spoken name: "Down 13h 4m, since 29 Nov 12:03, open the graphs".</summary>
+    public string UptimeTileName => $"{UptimeTileValue}, {UptimeTileLabel}, open the graphs";
+
+    /// <summary>"Active alert" for one, "Active alerts" otherwise - the fourth tile's label.</summary>
+    public string ActiveAlertsTileWord => ActiveAlerts.Count == 1 ? "Active alert" : "Active alerts";
+
+    public string ActiveAlertsTileLabel => $"{ActiveAlerts.Count} {ActiveAlertsTileWord.ToLowerInvariant()}";
+
+    /// <summary>A critical alert is open: the alerts card takes the critical edge.</summary>
+    public bool HasActiveCritical => ActiveCriticalCount > 0;
+
+    /// <summary>LibreNMS's outage times are UTC unless stated; shown in local time.</summary>
+    private static DateTime ToLocal(DateTime time) => time.Kind == DateTimeKind.Local ? time : DateTime.SpecifyKind(time, DateTimeKind.Utc).ToLocalTime();
+
+    private void RaiseUptimeTile()
+    {
+        OnPropertyChanged(nameof(IsDown));
+        OnPropertyChanged(nameof(UptimeTileValue));
+        OnPropertyChanged(nameof(UptimeTileLabel));
+        OnPropertyChanged(nameof(UptimeTileSeverity));
+        OnPropertyChanged(nameof(UptimeTileName));
+    }
+
     // ------------------------------------------------------- overview cards
 
     /// <summary>The header tile's icon, by device type (Segoe Fluent glyph).</summary>
@@ -2843,13 +2911,52 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         }
     });
 
+    private AlertActions? _alertActions;
+
+    private AlertActions Actions => _alertActions ??= new AlertActions(_client.Alerts, _client.Rules);
+
+    /// <summary>
+    /// The Overview's inline Acknowledge (#687): the whole device/rule group,
+    /// until it clears, as the Alerts tab's Acknowledge does - then a fresh
+    /// poll, so the card and tile catch up.
+    /// </summary>
+    private void AcknowledgeAlert(ActiveAlertItemViewModel item) => _ = AcknowledgeAlertAsync(item);
+
+    private async Task AcknowledgeAlertAsync(ActiveAlertItemViewModel item)
+    {
+        item.IsUpdating = true;
+        try
+        {
+            var result = await Actions.AcknowledgeGroupAsync(item.GroupKey, "Acknowledged from DashyNMS", untilClear: true).ConfigureAwait(true);
+            if (result.Succeeded)
+            {
+                // Hidden now; the next poll replaces the row with its acknowledged state.
+                item.MarkAcknowledged();
+            }
+            else
+            {
+                _windows.ShowError("Acknowledge failed", result.Summary);
+                item.IsUpdating = false;
+            }
+        }
+        catch (LibreNmsApiException ex)
+        {
+            _windows.ShowError("Acknowledge failed", ex.ToUserMessage());
+            item.IsUpdating = false;
+        }
+        finally
+        {
+            _alertMonitor.RequestRefresh();
+        }
+    }
+
     private void ApplyActiveAlerts(IReadOnlyList<Alert> fleet)
     {
         var serverTimestampsAreUtc = _settings.Current.ServerTimestampsAreUtc;
 
         // One row per rule firing on this device (#353), worst first - Core's own order.
         var mine = AlertGrouping.ByDeviceAndRule(fleet.Where(a => a.DeviceId == _deviceId && a.State is AlertState.Active or AlertState.Acknowledged))
-            .Select(g => new ActiveAlertItemViewModel(g, serverTimestampsAreUtc))
+            .Select(g => new ActiveAlertItemViewModel(g, serverTimestampsAreUtc, AcknowledgeAlert))
             .ToList();
 
         using (ActiveAlerts.BeginBatch())
@@ -2867,6 +2974,9 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowNoActiveAlertsMessage));
         OnPropertyChanged(nameof(ActiveCriticalCount));
         OnPropertyChanged(nameof(ActiveWarningCount));
+        OnPropertyChanged(nameof(HasActiveCritical));
+        OnPropertyChanged(nameof(ActiveAlertsTileWord));
+        OnPropertyChanged(nameof(ActiveAlertsTileLabel));
         OnPropertyChanged(nameof(ActiveAlertSummaryText));
         OnPropertyChanged(nameof(AlertsTileSeverity));
     }
@@ -3921,6 +4031,12 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             _availability30Day = PercentFor(2_592_000);
             _availability1Year = PercentFor(31_536_000);
 
+            // The outage still open, if any: when this spell of down time began (#687).
+            _downSince = outagesTask.Result
+                .Where(o => o.GoingDown is not null && o.UpAgain is null)
+                .Select(o => o.GoingDown)
+                .Max();
+
             using (Outages.BeginBatch())
             {
                 Outages.Clear();
@@ -3949,6 +4065,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(AvailabilityTileSeverity));
             OnPropertyChanged(nameof(Availability1YearText));
             OnPropertyChanged(nameof(HasOutages));
+            RaiseUptimeTile();
         }
         catch (OperationCanceledException)
         {
@@ -4809,6 +4926,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(TypeGlyph));
         OnPropertyChanged(nameof(HeroSubtitle));
         OnPropertyChanged(nameof(UptimeText));
+        RaiseUptimeTile();
         OnPropertyChanged(nameof(HasLoaded));
         OnPropertyChanged(nameof(IsLoadingDevice));
         OnPropertyChanged(nameof(SysDescr));
@@ -5582,17 +5700,63 @@ public sealed class ArpItemViewModel : ObservableObject
 }
 
 /// <summary>One row in a device's currently active alerts, shown on the Overview tab.</summary>
-public sealed class ActiveAlertItemViewModel
+public sealed class ActiveAlertItemViewModel : ObservableObject
 {
     private readonly AlertGroup _group;
     private readonly bool _serverTimestampsAreUtc;
+    private bool _isUpdating;
 
     /// <summary>One rule firing on this device - every fault LibreNMS 26.10 keeps for it (#353).</summary>
-    public ActiveAlertItemViewModel(AlertGroup group, bool serverTimestampsAreUtc)
+    public ActiveAlertItemViewModel(AlertGroup group, bool serverTimestampsAreUtc, Action<ActiveAlertItemViewModel>? onAcknowledge = null)
     {
         _group = group;
         _serverTimestampsAreUtc = serverTimestampsAreUtc;
+        AcknowledgeCommand = new RelayCommand(() => onAcknowledge?.Invoke(this), () => onAcknowledge is not null && CanAcknowledge && !_isUpdating);
     }
+
+    public AlertGroupKey GroupKey => _group.Key;
+
+    /// <summary>Acknowledges the rule's faults until they clear - the Overview's inline action (#687).</summary>
+    public RelayCommand AcknowledgeCommand { get; }
+
+    private bool _acknowledged;
+
+    /// <summary>Something here is still active, so there's something to acknowledge.</summary>
+    public bool CanAcknowledge => !_acknowledged && _group.Faults.Any(f => f.State == AlertState.Active);
+
+    /// <summary>"Acknowledging…" while the request is on its way, so it can't look like nothing happened.</summary>
+    public string AcknowledgeLabel => _isUpdating ? "Acknowledging…" : "Acknowledge";
+
+    /// <summary>Acknowledged here: the button goes at once, ahead of the poll that brings the new state.</summary>
+    public void MarkAcknowledged()
+    {
+        _acknowledged = true;
+        IsUpdating = false;
+        OnPropertyChanged(nameof(CanAcknowledge));
+        AcknowledgeCommand.RaiseCanExecuteChanged();
+    }
+
+    public bool IsUpdating
+    {
+        get => _isUpdating;
+        set
+        {
+            if (SetProperty(ref _isUpdating, value))
+            {
+                OnPropertyChanged(nameof(AcknowledgeLabel));
+                AcknowledgeCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool IsCritical => Severity == AlertSeverity.Critical;
+
+    public bool IsWarning => Severity == AlertSeverity.Warning;
+
+    /// <summary>The card's second line: "Active · 12h 59m" or "Acknowledged · 3d 2h".</summary>
+    public string DetailText => $"{StateText} · {AgeText}";
+
+    public string AcknowledgeName => $"Acknowledge {RuleName}";
 
     /// <summary>"Processor usage · 8 faults" for a group, "Port down · Gi1/0/24" for one fault about something, else the rule.</summary>
     public string RuleName => !_group.IsSingle
