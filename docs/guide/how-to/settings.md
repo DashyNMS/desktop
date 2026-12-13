@@ -25,7 +25,7 @@ A shorter interval asks LibreNMS for data more often. It does not make LibreNMS 
 
 ## Choose your appearance and opening tab
 
-- In **Settings → Theme**, choose **Dark**, **Light** or **Match the system**, adjust the accent colour, and toggle **Show device logos**.
+- In **Settings → Theme**, choose **Dark**, **Light** or **Match the system**, pick an accent swatch or custom hex colour (primary button fills darken automatically so white text stays WCAG AA readable, with a live contrast readout), and toggle **Show device logos**.
 - In **Settings → Window and start-up**, choose **Tab to show at startup**, **Default log** and **Default map**.
 - In **Settings → Devices**, choose whether a device's Ports view shows a table or cards, how many recently viewed devices to remember, whether pinning is enabled, and how Network Search formats MAC addresses. See [ports as a table or cards](devices.md#see-ports-as-a-table-or-cards).
 - On supported systems, choose whether to start at sign-in and whether closing the window leaves DashyNMS running in the tray.
