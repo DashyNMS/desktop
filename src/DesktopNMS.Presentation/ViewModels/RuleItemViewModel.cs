@@ -38,8 +38,21 @@ public sealed class RuleItemViewModel : ObservableObject
     public string TemplateName
     {
         get => _templateName;
-        set => SetProperty(ref _templateName, value);
+        set
+        {
+            if (SetProperty(ref _templateName, value))
+            {
+                OnPropertyChanged(nameof(TemplateShortName));
+            }
+        }
     }
+
+    /// <summary>
+    /// The Template column's text (#682): "Default" for LibreNMS's Default
+    /// Alert Template, which most rules use, so the column stays narrow; any
+    /// other template by its full name.
+    /// </summary>
+    public string TemplateShortName => _templateName == RulesViewModel.DefaultTemplateName ? "Default" : _templateName;
 
     public AlertRule Rule => _rule;
 
@@ -71,6 +84,21 @@ public sealed class RuleItemViewModel : ObservableObject
 
     public string ConditionToolTip => _rule.Extra?.OverrideQuery == true ? "Override SQL - runs exactly as written" : ConditionText;
 
+    /// <summary>The condition in words (#682), one line under the rule's name; the SQL stays behind View query.</summary>
+    public string ConditionSummary => RuleConditionSummary.Describe(_rule);
+
+    /// <summary>Is the summary for custom SQL, whose query is the only real description?</summary>
+    public bool IsOverrideQuery => _rule.Extra?.OverrideQuery == true;
+
+    /// <summary>Accessible name for the row's View query button.</summary>
+    public string ViewQueryName => $"View query for {Name}";
+
+    public bool IsCritical => Severity == AlertSeverity.Critical;
+
+    public bool IsWarning => Severity == AlertSeverity.Warning;
+
+    public bool IsOk => Severity == AlertSeverity.Ok;
+
     /// <summary>
     /// The connected server's LibreNMS version, when known, so a rule is only
     /// flagged for columns that server has actually removed. Unknown flags any
@@ -87,10 +115,18 @@ public sealed class RuleItemViewModel : ObservableObject
 
     public bool IsDisabled => _rule.Disabled;
 
-    public string StatusToolTip => IsDisabled ? "Disabled - click to enable" : "Enabled - click to disable";
+    /// <summary>The Status column's tag: whether LibreNMS evaluates the rule at all.</summary>
+    public string StatusText => IsDisabled ? "Off" : "On";
 
-    /// <summary>State-aware accessible name for the row enable/disable button (#666).</summary>
-    public string ToggleStatusName => IsDisabled ? $"Enable {Name}" : $"Disable {Name}";
+    /// <summary>The More menu's enable or disable item, worded as what it does (#682).</summary>
+    public string ToggleStatusLabel => IsDisabled ? "Enable rule" : "Disable rule";
+
+    /// <summary>Accessible names for the row's labelled-by-icon actions (#666, #682).</summary>
+    public string EditName => $"Edit {Name}";
+
+    public string DuplicateName => $"Duplicate {Name}";
+
+    public string MoreActionsName => $"More actions for {Name}";
 
     public string? Notes => _rule.Notes;
 
@@ -184,6 +220,7 @@ public sealed class RuleItemViewModel : ObservableObject
         || SeverityText.Contains(term, StringComparison.OrdinalIgnoreCase)
         || TargetSummary.Contains(term, StringComparison.OrdinalIgnoreCase)
         || ConditionText.Contains(term, StringComparison.OrdinalIgnoreCase)
+        || ConditionSummary.Contains(term, StringComparison.OrdinalIgnoreCase)
         || TemplateName.Contains(term, StringComparison.OrdinalIgnoreCase)
         || (Notes?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false);
 }

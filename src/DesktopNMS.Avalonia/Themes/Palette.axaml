@@ -264,6 +264,8 @@
     <x:Double x:Key="DialogWidthSmall">420</x:Double>
     <x:Double x:Key="DialogWidthMedium">560</x:Double>
     <x:Double x:Key="DialogWidthLarge">760</x:Double>
+    <!-- Side-by-side editors only (#682): fits a 1280 px screen with room to spare. -->
+    <x:Double x:Key="DialogWidthExtraLarge">1080</x:Double>
     <x:Double x:Key="SettingsContentMaxWidth">760</x:Double>
     <x:Double x:Key="TableRowHeight">40</x:Double>
     <x:Double x:Key="TableRowHeightCompact">36</x:Double>

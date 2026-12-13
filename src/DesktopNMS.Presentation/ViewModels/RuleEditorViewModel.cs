@@ -809,13 +809,21 @@ public sealed class RuleEditorViewModel : ObservableObject, IUnsavedChanges
                 int? maxEntities = null;
                 if (!string.IsNullOrWhiteSpace(MaxEntitiesText))
                 {
-                    if (!int.TryParse(MaxEntitiesText.Trim(), out var limit) || limit < 1)
+                    if (int.TryParse(MaxEntitiesText.Trim(), out var limit) && limit >= 1)
+                    {
+                        maxEntities = limit;
+                    }
+                    else if (NotifyPerEntity)
                     {
                         ErrorMessage = "Max entities must be a whole number of 1 or more, or blank to use the server's default.";
                         return;
                     }
-
-                    maxEntities = limit;
+                    else
+                    {
+                        // Max entities is hidden while per-entity is off (#682), so a value
+                        // left invalid there can't block Save: the stored one is kept.
+                        maxEntities = _originalRule?.MaxEntities;
+                    }
                 }
 
                 request.SetPerEntity(_originalRule, NotifyPerEntity, maxEntities);

@@ -23,8 +23,8 @@ namespace DesktopNMS.Avalonia.Tests;
 /// </summary>
 public sealed class DialogConsistencyTests
 {
-    /// <summary>The 420 / 560 / 760 px scale; 452 is the small width plus the chrome-less dialogs' shadow margin.</summary>
-    private static readonly double[] ScaleWidths = [420, 452, 560, 760];
+    /// <summary>The 420 / 560 / 760 / 1080 px scale; 452 is the small width plus the chrome-less dialogs' shadow margin.</summary>
+    private static readonly double[] ScaleWidths = [420, 452, 560, 760, 1080];
 
     public static TheoryData<Type> Dialogs() => new()
     {
@@ -101,7 +101,7 @@ public sealed class DialogConsistencyTests
         {
             var classes = ((string?)root.Attribute("Classes") ?? string.Empty).Split(' ');
             Assert.True(classes.Contains("dialog"), $"{name} doesn't use the shared dialog style.");
-            Assert.True(classes.Intersect(["sm", "md", "lg"]).Any() || name == "BulkAddDevicesWindow",
+            Assert.True(classes.Intersect(["sm", "md", "lg", "xl"]).Any() || name == "BulkAddDevicesWindow",
                 $"{name} has no width from the dialog scale.");
             Assert.Null(root.Attribute("CanMinimize"));
             Assert.Null(root.Attribute("CanMaximize"));

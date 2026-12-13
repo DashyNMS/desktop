@@ -105,5 +105,7 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/PortGraphsPanel.axaml" Link="Views/DeviceDetail/PortGraphsPanel.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/NeighboursView.axaml.cs" Link="Views/NeighboursView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/NeighboursView.axaml" Link="Views/NeighboursView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/RulesView.axaml.cs" Link="Views/RulesView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/RulesView.axaml" Link="Views/RulesView.axaml" />
   </ItemGroup>
 </Project>
