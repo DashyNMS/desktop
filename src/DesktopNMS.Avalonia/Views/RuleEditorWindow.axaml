@@ -164,10 +164,10 @@
                         <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="12" Margin="0,0,0,10" IsVisible="{Binding IsImportOpen}">
                             <StackPanel>
                                 <TextBlock Text="Copy the conditions from another rule" Classes="subtle" Margin="0,0,0,4" />
-                                <ComboBox ItemsSource="{Binding ImportableRules}" SelectedItem="{Binding SelectedImportRule}" HorizontalAlignment="Stretch" Margin="0,0,0,12" />
+                                <ComboBox ItemsSource="{Binding ImportableRules}" SelectedItem="{Binding SelectedImportRule}" AutomationProperties.Name="Rule to copy conditions from" HorizontalAlignment="Stretch" Margin="0,0,0,12" />
 
                                 <TextBlock Text="Or paste a SQL WHERE clause (a full SELECT from the rule list works too) or an old-format rule" Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,4" />
-                                <TextBox Text="{Binding ImportText}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" VerticalContentAlignment="Top"
+                                <TextBox Text="{Binding ImportText}" AutomationProperties.Name="SQL or old-format rule to import" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" VerticalContentAlignment="Top"
                                          FontFamily="{DynamicResource MonoFont}" FontSize="12" Margin="0,0,0,8" />
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <Button Content="Import as SQL" Command="{Binding ImportSqlCommand}" Padding="8,3" />
@@ -222,12 +222,14 @@
                         <StackPanel IsVisible="{Binding SupportsPerEntity}" Margin="0,4,0,8">
                             <CheckBox Content="Notify per entity" IsChecked="{Binding NotifyPerEntity}"
                                       ToolTip.Tip="One alert per matching port, sensor or core, rather than one per device." Margin="0,0,0,6" />
-                            <DockPanel Margin="24,0,0,6" IsVisible="{Binding NotifyPerEntity}">
-                                <TextBlock Text="Max entities" VerticalAlignment="Center" Margin="0,0,10,0" />
-                                <TextBlock DockPanel.Dock="Right" Text="Blank uses the server's default" Classes="subtle" VerticalAlignment="Center" Margin="10,0,0,0" />
-                                <TextBox Width="80" Text="{Binding MaxEntitiesText}" AutomationProperties.Name="Max entities" HorizontalAlignment="Left"
-                                         ToolTip.Tip="Leave blank to use the server's default (20, unless changed in LibreNMS)." />
-                            </DockPanel>
+                            <StackPanel Margin="24,0,0,6" Spacing="4" IsVisible="{Binding NotifyPerEntity}">
+                                <StackPanel Orientation="Horizontal" Spacing="10">
+                                    <TextBlock Text="Max entities" VerticalAlignment="Center" />
+                                    <TextBox Width="80" Text="{Binding MaxEntitiesText}" AutomationProperties.Name="Max entities"
+                                             ToolTip.Tip="Leave blank to use the server's default (20, unless changed in LibreNMS)." />
+                                </StackPanel>
+                                <TextBlock Text="Blank uses the server's default" Classes="subtle" TextWrapping="Wrap" />
+                            </StackPanel>
                             <TextBlock Text="{Binding PerEntityExplanation}" Classes="subtle" TextWrapping="Wrap" />
                         </StackPanel>
 
@@ -240,10 +242,16 @@
                         <TextBlock Text="APPLIES TO" Classes="section" Margin="0,6,0,6" />
                         <TextBox Classes="search" PlaceholderText="Search devices, groups and locations" AutomationProperties.Name="Search devices, groups and locations" Text="{Binding MatchPicker.SearchText, Delay=200}" Margin="0,0,0,6" />
                         <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,4" MaxHeight="200">
-                            <ListBox Classes="checkList" ItemsSource="{Binding MatchPicker.View}">
+                            <ListBox Classes="checkList" ItemsSource="{Binding MatchPicker.View}" AutomationProperties.Name="Applies to">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate x:DataType="vm:NamedPickerItemViewModel">
-                                            <CheckBox IsChecked="{Binding IsChecked}" Margin="0,2" AutomationProperties.Name="{Binding Name}">
+                                            <CheckBox IsChecked="{Binding IsChecked}" Margin="0,2">
+                                                <AutomationProperties.Name>
+                                                    <MultiBinding StringFormat="{}{0}: {1}">
+                                                        <Binding Path="Kind" />
+                                                        <Binding Path="Name" />
+                                                    </MultiBinding>
+                                                </AutomationProperties.Name>
                                                 <StackPanel Orientation="Horizontal">
                                                     <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="3" Padding="5,1" Margin="0,0,8,0" VerticalAlignment="Center">
                                                         <TextBlock Text="{Binding Kind}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -268,7 +276,7 @@
                     <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,10"
                                Text="With this on, LibreNMS runs the query below exactly as written instead of the SQL it derives from the conditions on the Main tab. It's pre-filled with the SQL the rule currently runs. Every query must select from the devices table and include devices.device_id = ? so it can be evaluated per device." />
                     <TextBlock Text="QUERY" Classes="section" Margin="0,0,0,6" />
-                    <TextBox Text="{Binding AdvQuery}" IsEnabled="{Binding OverrideQuery}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="220"
+                    <TextBox Text="{Binding AdvQuery}" AutomationProperties.Name="Query" IsEnabled="{Binding OverrideQuery}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="220"
                              VerticalContentAlignment="Top" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
                 </StackPanel>
             </Panel>

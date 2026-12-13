@@ -19,6 +19,9 @@
         <!-- View query stays out of the way until a row is pointed at, selected or tabbed to. -->
         <Style Selector="Button.viewQuery">
             <Setter Property="FontSize" Value="12" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Padding" Value="4,0" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
             <Setter Property="Opacity" Value="0" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -26,16 +29,25 @@
             <Setter Property="Opacity" Value="1" />
         </Style>
 
-        <!-- Off is an outline, so it still reads on a hovered or selected row's tint. -->
+        <!-- Off is outlined in the secondary text colour, so it still reads on a hovered or selected row's tint. -->
         <Style Selector="Border.stateTag.off">
             <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource TextSecondaryBrush}" />
             <Setter Property="BorderThickness" Value="1" />
         </Style>
 
         <!-- A firing count reads as a number, not a link, until pointed at. -->
         <Style Selector="Button.firing">
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="MinWidth" Value="28" />
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Padding" Value="4,0" />
+            <Setter Property="HorizontalContentAlignment" Value="Right" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.firing:focus-visible TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+            <Setter Property="TextDecorations" Value="Underline" />
         </Style>
         <Style Selector="Button.firing:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
@@ -85,7 +97,7 @@
                 <!-- The Alerts tab's chips and shift-click, counting every rule of each severity. -->
                 <WrapPanel VerticalAlignment="Center">
                     <ToggleButton Classes="statusFilter severity" Tag="{x:Static models:AlertSeverity.Critical}" IsChecked="{Binding ShowCritical}"
-                                  AutomationProperties.Name="Critical rules" ToolTip.Tip="Show/hide critical rules (shift-click to show only critical)" Margin="0,0,6,0">
+                                  AutomationProperties.Name="{Binding CriticalCount, StringFormat='{}{0} critical rules'}" ToolTip.Tip="Show/hide critical rules (shift-click to show only critical)" Margin="0,0,6,0">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <Ellipse Width="8" Height="8" Fill="{DynamicResource CriticalBrush}" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding CriticalCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -93,7 +105,7 @@
                         </StackPanel>
                     </ToggleButton>
                     <ToggleButton Classes="statusFilter severity" Tag="{x:Static models:AlertSeverity.Warning}" IsChecked="{Binding ShowWarning}"
-                                  AutomationProperties.Name="Warning rules" ToolTip.Tip="Show/hide warning rules (shift-click to show only warning)" Margin="0,0,6,0">
+                                  AutomationProperties.Name="{Binding WarningCount, StringFormat='{}{0} warning rules'}" ToolTip.Tip="Show/hide warning rules (shift-click to show only warning)" Margin="0,0,6,0">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <Ellipse Width="8" Height="8" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding WarningCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -101,7 +113,7 @@
                         </StackPanel>
                     </ToggleButton>
                     <ToggleButton Classes="statusFilter severity" Tag="{x:Static models:AlertSeverity.Ok}" IsChecked="{Binding ShowOk}"
-                                  AutomationProperties.Name="Ok rules" ToolTip.Tip="Show/hide ok rules (shift-click to show only ok)" Margin="0,0,6,0">
+                                  AutomationProperties.Name="{Binding OkCount, StringFormat='{}{0} ok rules'}" ToolTip.Tip="Show/hide ok rules (shift-click to show only ok)" Margin="0,0,6,0">
                         <StackPanel Orientation="Horizontal" Spacing="6">
                             <Ellipse Width="8" Height="8" Fill="{DynamicResource OkBrush}" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding OkCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -228,9 +240,9 @@
                         </DataGridTemplateColumn.HeaderTemplate>
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:RuleItemViewModel">
-                                <!-- 42 on the right: the header's padding plus the slot it keeps for its sort arrow,
+                                <!-- 38 on the right, with the button's own 4: the header's padding plus the slot it keeps for its sort arrow,
                                      so each count sits under the end of "Firing". -->
-                                <Panel Margin="10,0,42,0" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                <Panel Margin="10,0,38,0" HorizontalAlignment="Right" VerticalAlignment="Center">
                                     <Button Classes="link firing" Command="{Binding ShowAlertsCommand}" ToolTip.Tip="{Binding ActiveAlertsToolTip}"
                                             AutomationProperties.Name="{Binding ActiveAlertsToolTip}" IsVisible="{Binding HasActiveAlerts}">
                                         <TextBlock Text="{Binding ActiveAlertCount}" FontFamily="{DynamicResource MonoFont}" FontSize="13" FontWeight="SemiBold" />

@@ -47,8 +47,10 @@
         <Setter Property="FontSize" Value="12" />
     </Style>
 
+    <!-- Error and warning text use the tag foregrounds, which meet AA on page and
+         surface backgrounds in both themes; the plain status colours don't (#682). -->
     <Style Selector="TextBlock.error">
-        <Setter Property="Foreground" Value="{DynamicResource CriticalBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource CriticalTagForegroundBrush}" />
     </Style>
 
     <Style Selector="TextBlock.section">
@@ -388,7 +390,7 @@
     </Style>
 
     <Style Selector="TextBlock.warning">
-        <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource WarningTagForegroundBrush}" />
     </Style>
     <Style Selector="TextBlock.ok">
         <Setter Property="Foreground" Value="{DynamicResource OkBrush}" />
