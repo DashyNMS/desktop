@@ -21,8 +21,9 @@ Search filters the entries the view has loaded. If you cannot find an older even
 
 1. [Connect Graylog](integrations.md#connect-graylog) if you have not set it up.
 2. Choose **Graylog** under **Logs**, or open a device's **Graylog** view.
-3. Adjust the time range, severity and search controls for your investigation.
-4. Check the device match if messages appear in the network view but not under the device.
+3. Adjust the time range, severity, stream and search controls in the toolbar. On the fleet **Graylog** view, switch between **Live** and **Paused** (and choose an update interval beside it) to refresh the newest messages automatically.
+4. Page through results with **Newer** and **Older** in the footer bar (up to 1,000 pages deep). Pick a bounded time range when you want a total message count; **All time** hides the total.
+5. Check the device match if messages appear in the network view but not under the device.
 
 Graylog uses its own server, credentials and stored messages. A working LibreNMS connection does not establish a Graylog connection.
 

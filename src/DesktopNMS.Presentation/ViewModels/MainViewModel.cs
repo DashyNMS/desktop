@@ -1467,8 +1467,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     // --------------------------------------------------------- shell status bar
 
-    /// <summary>Shown on monitoring and data tabs; hidden on Intelligence, Help, Network Search and Event/Alert logs (which carry their own sticky footer bar).</summary>
-    public bool ShowShellStatusBar => SelectedTab is not (MainTab.Intelligence or MainTab.Help or MainTab.NetworkSearch or MainTab.LogsEvents or MainTab.LogsAlerts);
+    /// <summary>Shown on monitoring and data tabs; hidden on Intelligence, Help, Network Search and Logs views (which carry their own sticky footer bar).</summary>
+    public bool ShowShellStatusBar => SelectedTab is not (MainTab.Intelligence or MainTab.Help or MainTab.NetworkSearch or MainTab.LogsEvents or MainTab.LogsAlerts or MainTab.LogsGraylog);
 
     /// <summary>Whether the active tab is currently refreshing from LibreNMS.</summary>
     public bool StatusBarIsBusy => SelectedTab switch

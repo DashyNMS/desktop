@@ -14,14 +14,14 @@
             <views:FleetLogsView Name="FleetView" DataContext="{Binding Fleet}" />
         </Panel>
 
-        <Panel Margin="24,18" IsVisible="{Binding IsGraylogSelected}">
+        <Panel IsVisible="{Binding IsGraylogSelected}">
             <!-- On a wrapper: on the view itself it would bind against the view's own DataContext. -->
             <Panel IsVisible="{Binding Graylog.IsConfigured}">
                 <views:GraylogMessagesView Name="GraylogView" DataContext="{Binding Graylog}" />
             </Panel>
 
             <!-- Not set up: say where to do it rather than showing an empty table. -->
-            <Border HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Padding="24,20" CornerRadius="8"
+            <Border Margin="24,18" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Padding="24,20" CornerRadius="8"
                     Background="{DynamicResource SurfaceAltBrush}" IsVisible="{Binding !Graylog.IsConfigured}">
                 <StackPanel>
                     <TextBlock Text="Graylog isn't set up" Classes="heading" />

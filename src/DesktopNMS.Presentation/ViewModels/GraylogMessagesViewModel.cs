@@ -83,6 +83,9 @@ public sealed record GraylogIntervalOption(int Seconds, string Label)
 /// </summary>
 public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
 {
+    /// <summary>Upper bound on cursor depth so live-stream paging never displays million-page counts (#678).</summary>
+    public const int MaxPageNumber = 1000;
+
     private const string NewestFirst = "timestamp:desc";
 
     /// <summary>Longest query sent - Graylog's search is a GET, and servers and proxies commonly cap a request line at 8 KB; the query roughly doubles once URL-encoded.</summary>
@@ -185,8 +188,8 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
         SelectedMessageFields = Array.Empty<GraylogFieldViewModel>();
 
         RefreshCommand = new AsyncRelayCommand(() => LoadAsync(silent: false), () => !IsLoading);
-        PreviousPageCommand = new AsyncRelayCommand(() => GoToPageAsync(Page - 1), () => !IsLoading && Page > 1);
-        NextPageCommand = new AsyncRelayCommand(() => GoToPageAsync(Page + 1), () => !IsLoading && Page < PageCount);
+        NewerPageCommand = new AsyncRelayCommand(() => GoToPageAsync(Page - 1), () => !IsLoading && Page > 1);
+        OlderPageCommand = new AsyncRelayCommand(() => GoToPageAsync(Page + 1), () => !IsLoading && CanGoOlder);
         ClearFiltersCommand = new RelayCommand(ClearFilters);
         FilterToDeviceCommand = new RelayCommand(p => FilterToDevice(p as GraylogMessageItemViewModel), p => IsFleet && (p as GraylogMessageItemViewModel)?.DeviceId is not null);
         OpenDeviceCommand = new RelayCommand(p => OpenDevice(p as GraylogMessageItemViewModel), p => _windows is not null && (p as GraylogMessageItemViewModel)?.DeviceId is not null);
@@ -258,9 +261,11 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
 
     public AsyncRelayCommand RefreshCommand { get; }
 
-    public AsyncRelayCommand PreviousPageCommand { get; }
+    /// <summary>Moves toward newer messages in the live stream (#678).</summary>
+    public AsyncRelayCommand NewerPageCommand { get; }
 
-    public AsyncRelayCommand NextPageCommand { get; }
+    /// <summary>Moves toward older messages, capped at <see cref="MaxPageNumber"/> (#678).</summary>
+    public AsyncRelayCommand OlderPageCommand { get; }
 
     public RelayCommand ClearFiltersCommand { get; }
 
@@ -277,6 +282,7 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
         {
             if (value is not null && SetProperty(ref _selectedStream, value))
             {
+                OnPropertyChanged(nameof(HasActiveFilters));
                 ReloadFromFirstPage();
             }
         }
@@ -289,6 +295,7 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
         {
             if (value is not null && SetProperty(ref _selectedDevice, value))
             {
+                OnPropertyChanged(nameof(HasActiveFilters));
                 ReloadFromFirstPage();
             }
         }
@@ -301,6 +308,7 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
         {
             if (value is not null && SetProperty(ref _selectedLevel, value))
             {
+                OnPropertyChanged(nameof(HasActiveFilters));
                 ReloadFromFirstPage();
             }
         }
@@ -313,6 +321,10 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
         {
             if (value is not null && SetProperty(ref _selectedRange, value))
             {
+                OnPropertyChanged(nameof(HasTimeFilter));
+                OnPropertyChanged(nameof(HasActiveFilters));
+                OnPropertyChanged(nameof(SubtitleText));
+                OnPropertyChanged(nameof(PageSummaryText));
                 ReloadFromFirstPage();
             }
         }
@@ -338,6 +350,7 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _searchText, value))
             {
+                OnPropertyChanged(nameof(HasActiveFilters));
                 ReloadFromFirstPage();
             }
         }
@@ -357,6 +370,10 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
             _settings.Current.Graylog.LogsAutoUpdate = value;
             _settings.Save();
             OnPropertyChanged();
+            OnPropertyChanged(nameof(IsPaused));
+            OnPropertyChanged(nameof(IsActivelyLive));
+            OnPropertyChanged(nameof(IsLivePausedOnOlder));
+            OnPropertyChanged(nameof(AutoUpdateIntervalAccessibleName));
             UpdateAutoUpdateTimer();
 
             // Turning it back on catches up straight away rather than after
@@ -366,6 +383,19 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
                 _ = LoadAsync(silent: true);
             }
         }
+    }
+
+    /// <summary>True when Live auto-update is actively polling the newest messages (page 1) (#678).</summary>
+    public bool IsActivelyLive => AutoUpdate && Page == 1;
+
+    /// <summary>True when Live auto-update is enabled, but temporarily held while viewing older messages (#678).</summary>
+    public bool IsLivePausedOnOlder => AutoUpdate && Page > 1;
+
+    /// <summary>Inverse of <see cref="AutoUpdate"/> for the Live / Paused segmented control (#678).</summary>
+    public bool IsPaused
+    {
+        get => !AutoUpdate;
+        set => AutoUpdate = !value;
     }
 
     public GraylogIntervalOption SelectedAutoUpdateInterval
@@ -382,6 +412,8 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
             _settings.Current.Graylog.LogsAutoUpdateSeconds = value.Seconds;
             _settings.Save();
             OnPropertyChanged();
+            OnPropertyChanged(nameof(AutoUpdateIntervalShortText));
+            OnPropertyChanged(nameof(AutoUpdateIntervalAccessibleName));
 
             if (_autoUpdateTimer is not null)
             {
@@ -389,6 +421,59 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
             }
         }
     }
+
+    /// <summary>Compact cadence label beside the Live / Paused control (e.g. "every 30 s") so the interval never clips (#678).</summary>
+    public string AutoUpdateIntervalShortText => FormatShortInterval(SelectedAutoUpdateInterval.Seconds);
+
+    /// <summary>Screen-reader name for the cadence picker button.</summary>
+    public string AutoUpdateIntervalAccessibleName => $"Auto-update interval, {SelectedAutoUpdateInterval.Label}";
+
+    private static string FormatShortInterval(int seconds) => seconds switch
+    {
+        < 60 => $"every {seconds} s",
+        60 => "every 1 min",
+        _ => $"every {seconds / 60} min",
+    };
+
+    /// <summary>True when a bounded time window is selected; when false ("All time"), totals are hidden (#678).</summary>
+    public bool HasTimeFilter => SelectedRange.Seconds > 0;
+
+    /// <summary>True when any search text or filter differs from its default.</summary>
+    public bool HasActiveFilters =>
+        !string.IsNullOrWhiteSpace(SearchText)
+        || SelectedStream.Id is not null
+        || (IsFleet && SelectedDevice.DeviceId is not null)
+        || SelectedRange != RangeOptions[0]
+        || (IsFleet
+            ? SelectedLevel.Level is not null
+            : SelectedLevel.Level != GraylogLevelOption.For(_settings.Current.Graylog.DeviceLogLevel).Level);
+
+    /// <summary>Page header subtitle: hides total when no time filter is set (#678).</summary>
+    public string SubtitleText
+    {
+        get
+        {
+            if (!_hasLoaded)
+            {
+                return "Newest first";
+            }
+
+            if (!HasTimeFilter)
+            {
+                return "All time · newest first";
+            }
+
+            var count = FormatCompactCount(TotalResults);
+            var noun = TotalResults == 1 ? "message" : "messages";
+            return $"{count} {noun} · newest first";
+        }
+    }
+
+    private static string FormatCompactCount(long count) => count switch
+    {
+        >= 1_000_000 => string.Create(CultureInfo.CurrentCulture, $"{count / 1_000_000.0:0.#} million"),
+        _ => string.Create(CultureInfo.CurrentCulture, $"{count:N0}"),
+    };
 
     /// <summary>"Updated 14:32:05", or why the last automatic update failed (the messages already shown are kept).</summary>
     public string LastUpdatedText
@@ -406,7 +491,7 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
             }
 
             var text = "Updated " + updated.ToLocalTime().ToString("T", CultureInfo.CurrentCulture);
-            return IsFleet && AutoUpdate && Page > 1 ? text + " - auto-update resumes on page 1" : text;
+            return IsFleet && AutoUpdate && Page > 1 ? text + " · live updates resume on newest" : text;
         }
     }
 
@@ -436,9 +521,16 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
         }
     }
 
-    public int PageCount => TotalResults <= 0 ? 1 : (int)Math.Min(int.MaxValue, (TotalResults + SelectedPageSize - 1) / SelectedPageSize);
+    public int PageCount => TotalResults <= 0 ? 1 : (int)Math.Min(MaxPageNumber, (TotalResults + SelectedPageSize - 1) / SelectedPageSize);
 
-    /// <summary>"1-50 of 1,234 messages", or nothing before the first load.</summary>
+    private bool CanGoOlder => Messages.Count > 0 && Page < MaxPageNumber && TotalResults > (long)Page * SelectedPageSize;
+
+    /// <summary>Tooltip for the Older button, explaining why paging stops at <see cref="MaxPageNumber"/>.</summary>
+    public string OlderPageToolTip => Page >= MaxPageNumber
+        ? "Narrow the time range or filters to search further back"
+        : "Show older messages";
+
+    /// <summary>"Showing newest 50", or a bounded range with total when a time filter is active (#678).</summary>
     public string PageSummaryText
     {
         get
@@ -448,15 +540,35 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
                 return string.Empty;
             }
 
-            if (TotalResults == 0)
+            if (Messages.Count == 0)
             {
                 return "No messages";
             }
 
+            if (Page == 1)
+            {
+                if (!HasTimeFilter)
+                {
+                    return string.Create(CultureInfo.CurrentCulture, $"Showing newest {Messages.Count:N0}");
+                }
+
+                if (TotalResults > Messages.Count)
+                {
+                    return string.Create(CultureInfo.CurrentCulture, $"Showing newest {Messages.Count:N0} of {TotalResults:N0}");
+                }
+
+                var noun = Messages.Count == 1 ? "message" : "messages";
+                return string.Create(CultureInfo.CurrentCulture, $"Showing {Messages.Count:N0} {noun}");
+            }
+
             var first = ((long)(Page - 1) * SelectedPageSize) + 1;
             var last = first + Messages.Count - 1;
-            var noun = TotalResults == 1 ? "message" : "messages";
-            return string.Create(CultureInfo.CurrentCulture, $"{first:N0}-{last:N0} of {TotalResults:N0} {noun}");
+            var range = HasTimeFilter
+                ? string.Create(CultureInfo.CurrentCulture, $"Showing {first:N0}–{last:N0} of {TotalResults:N0}")
+                : string.Create(CultureInfo.CurrentCulture, $"Showing {first:N0}–{last:N0}");
+            return Page >= MaxPageNumber
+                ? range + " · narrow filters to go further back"
+                : range;
         }
     }
 
@@ -779,7 +891,12 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
         _dispatcher.InvokeAsync(() =>
         {
             OnPropertyChanged(nameof(AutoUpdate));
+            OnPropertyChanged(nameof(IsPaused));
+            OnPropertyChanged(nameof(IsActivelyLive));
+            OnPropertyChanged(nameof(IsLivePausedOnOlder));
             OnPropertyChanged(nameof(SelectedAutoUpdateInterval));
+            OnPropertyChanged(nameof(AutoUpdateIntervalShortText));
+            OnPropertyChanged(nameof(AutoUpdateIntervalAccessibleName));
             UpdateAutoUpdateTimer();
 
             var key = MatchingKey(_settings.Current.Graylog);
@@ -847,7 +964,7 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
 
     private Task GoToPageAsync(int page)
     {
-        if (page < 1 || page > PageCount)
+        if (page < 1 || page > MaxPageNumber || page > PageCount)
         {
             return Task.CompletedTask;
         }
@@ -1158,10 +1275,14 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
     private void RaisePagingChanged()
     {
         OnPropertyChanged(nameof(PageCount));
+        OnPropertyChanged(nameof(IsActivelyLive));
+        OnPropertyChanged(nameof(IsLivePausedOnOlder));
+        OnPropertyChanged(nameof(SubtitleText));
         OnPropertyChanged(nameof(PageSummaryText));
+        OnPropertyChanged(nameof(OlderPageToolTip));
         OnPropertyChanged(nameof(LastUpdatedText));
-        PreviousPageCommand.RaiseCanExecuteChanged();
-        NextPageCommand.RaiseCanExecuteChanged();
+        NewerPageCommand.RaiseCanExecuteChanged();
+        OlderPageCommand.RaiseCanExecuteChanged();
     }
 }
 
@@ -1208,6 +1329,24 @@ public sealed class GraylogMessageItemViewModel
         7 => "Debug",
         _ => "Info",
     };
+
+    /// <summary>Compact syslog level label for the semantic tag pill so it never clips (#678).</summary>
+    public string LevelTagText => Level switch
+    {
+        0 => "Emerg",
+        1 => "Alert",
+        2 => "Crit",
+        3 => "Err",
+        4 => "Warn",
+        5 => "Notice",
+        6 => "Info",
+        7 => "Debug",
+        _ => "Info",
+    };
+
+    public bool IsCriticalLevel => Level is >= 0 and <= 3;
+
+    public bool IsWarningLevel => Level == 4;
 
     public string LevelText { get; }
 
