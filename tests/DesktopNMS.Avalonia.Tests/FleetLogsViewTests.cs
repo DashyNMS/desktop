@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation;
@@ -223,6 +224,122 @@ public sealed class FleetLogsViewTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(1072, 800, "Dark")]
+    [InlineData(1712, 1080, "Dark")]
+    [InlineData(1072, 800, "Light")]
+    [InlineData(1712, 1080, "Light")]
+    public void Alert_log_shows_unclipped_time_middle_elided_device_state_tags_and_expandable_raw_detail(
+        double contentWidth, double height, string themeName)
+    {
+        var fixture = new Fixture();
+        fixture.ViewModel.ShowingAlertLog = true;
+        fixture.ViewModel.Activate();
+
+        var view = new FleetLogsView { DataContext = fixture.ViewModel };
+        var variant = themeName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
+        var window = HostWithTheme(view, contentWidth, height, variant);
+        window.Show();
+        window.UpdateLayout();
+        try
+        {
+            var alertsGrid = Assert.IsType<DataGrid>(view.FindControl<DataGrid>("AlertsGrid"));
+            Assert.True(alertsGrid.IsVisible);
+
+            // 1. Time column: >= 170 px, no trimming, >= 12 px.
+            var timeCol = Assert.IsType<DataGridTemplateColumn>(alertsGrid.Columns[0]);
+            Assert.Equal("Time", timeCol.Header);
+            Assert.True(timeCol.MinWidth >= 170, $"Expected Alert Time MinWidth >= 170, got {timeCol.MinWidth}.");
+            Assert.True(timeCol.ActualWidth >= 170, $"Expected Alert Time ActualWidth >= 170 at {contentWidth}px, got {timeCol.ActualWidth}.");
+
+            // 2. Device column: MiddleEllipsisTextBlock with full-name tooltip.
+            var deviceCol = Assert.IsType<DataGridTemplateColumn>(alertsGrid.Columns[1]);
+            Assert.Equal("Device", deviceCol.Header);
+            var firstAlert = fixture.ViewModel.Alerts[0];
+            var deviceCell = Assert.IsType<MiddleEllipsisTextBlock>(deviceCol.CellTemplate!.Build(firstAlert));
+            deviceCell.DataContext = firstAlert;
+            Assert.Equal(firstAlert.DeviceName, deviceCell.FullText);
+            Assert.Equal(firstAlert.DeviceName, ToolTip.GetTip(deviceCell));
+
+            // 2b. Rule column: carries combined rule + severity accessible name.
+            var ruleCol = Assert.IsType<DataGridTemplateColumn>(alertsGrid.Columns[2]);
+            var ruleCell = Assert.IsType<Grid>(ruleCol.CellTemplate!.Build(firstAlert));
+            ruleCell.DataContext = firstAlert;
+            Assert.Equal("Processor usage (Warning)", AutomationProperties.GetName(ruleCell));
+
+            // 3. State column: semantic stateTag pills ("down" for Alerted, "up" for Recovered).
+            var stateCol = Assert.IsType<DataGridTemplateColumn>(alertsGrid.Columns[3]);
+            Assert.Equal("State", stateCol.Header);
+            var alertedTag = Assert.IsType<Border>(stateCol.CellTemplate!.Build(fixture.ViewModel.Alerts[0]));
+            alertedTag.DataContext = fixture.ViewModel.Alerts[0];
+            Assert.Contains("stateTag", alertedTag.Classes);
+            Assert.Contains("down", alertedTag.Classes);
+
+            var recoveredTag = Assert.IsType<Border>(stateCol.CellTemplate!.Build(fixture.ViewModel.Alerts[1]));
+            recoveredTag.DataContext = fixture.ViewModel.Alerts[1];
+            Assert.Contains("stateTag", recoveredTag.Classes);
+            Assert.Contains("up", recoveredTag.Classes);
+
+            // 4. Detail column: concise key-value summary without raw OIDs/processor_id, and named expand toggle.
+            Assert.Contains("processor_usage = 96", firstAlert.DetailText);
+            Assert.DoesNotContain("processor_oid", firstAlert.DetailText);
+            Assert.DoesNotContain("processor_id", firstAlert.DetailText);
+            Assert.DoesNotContain("processor_index", firstAlert.DetailText);
+
+            var detailCol = Assert.IsType<DataGridTemplateColumn>(alertsGrid.Columns[4]);
+            Assert.Equal("Detail", detailCol.Header);
+            var detailCell = Assert.IsType<Grid>(detailCol.CellTemplate!.Build(firstAlert));
+            detailCell.DataContext = firstAlert;
+            Assert.Equal(new GridLength(22), detailCell.ColumnDefinitions[0].Width);
+            var expandButton = Assert.IsType<Button>(detailCell.Children[0]);
+            Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetName(expandButton)));
+            Assert.Contains("Show raw detail", AutomationProperties.GetName(expandButton));
+            Assert.False(firstAlert.IsExpanded);
+
+            firstAlert.ToggleExpandedCommand.Execute(null);
+            Assert.True(firstAlert.IsExpanded);
+            Assert.Contains("Hide raw detail", firstAlert.ExpandAccessibleName);
+
+            // RowDetailsTemplate builds the inline raw-detail card with >= 12 px typography.
+            Assert.NotNull(alertsGrid.RowDetailsTemplate);
+            var detailsCard = Assert.IsType<Border>(alertsGrid.RowDetailsTemplate!.Build(firstAlert));
+            detailsCard.DataContext = firstAlert;
+            foreach (var tb in detailsCard.GetVisualDescendants().OfType<TextBlock>())
+            {
+                if (!string.IsNullOrWhiteSpace(tb.Text))
+                {
+                    Assert.True(tb.FontSize >= 12,
+                        $"RowDetails TextBlock '{tb.Text}' has FontSize {tb.FontSize} < 12.");
+                }
+            }
+
+            // 5. Every interactive control in Alert log mode has an accessible name and >= 12 px text floor.
+            foreach (var button in view.GetVisualDescendants().OfType<Button>())
+            {
+                if (button.TemplatedParent is not null)
+                {
+                    continue;
+                }
+
+                Assert.False(string.IsNullOrWhiteSpace(AutomationProperties.GetName(button)),
+                    $"Unnamed Button (Name='{button.Name}') in Alert log view.");
+            }
+
+            foreach (var tb in view.GetVisualDescendants().OfType<TextBlock>())
+            {
+                if (!string.IsNullOrWhiteSpace(tb.Text))
+                {
+                    Assert.True(tb.FontSize >= 12,
+                        $"TextBlock '{tb.Text}' has FontSize {tb.FontSize} < 12.");
+                }
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     private sealed class Fixture
     {
         public FleetLogsViewModel ViewModel { get; }
@@ -242,17 +359,55 @@ public sealed class FleetLogsViewTests
                 })
                 .ToList();
 
+            const string alertDetailsJson = """
+                {
+                  "rule": [
+                    {
+                      "processor_id": 42,
+                      "processor_oid": ".1.3.6.1.2.1.25.3.3.1.2.196608",
+                      "processor_index": "196608",
+                      "processor_descr": "Intel Xeon package 0",
+                      "processor_usage": 96
+                    }
+                  ]
+                }
+                """;
+            var alertEntries = new[]
+            {
+                MakeAlertEntry(1001, 7, (int)AlertState.Active, "2026-11-30T11:23:04", "access-switch-building-north-floor-03.campus.example.net", alertDetailsJson),
+                MakeAlertEntry(1002, 7, (int)AlertState.Recovered, "2026-11-30T11:28:19", "access-switch-building-north-floor-03.campus.example.net", alertDetailsJson),
+            };
+
             var logs = Proxy<ILogsApi>((method, _) => method.Name switch
             {
                 nameof(ILogsApi.ListEventLogAsync) => Task.FromResult<IReadOnlyList<EventLogEntry>>(entries),
-                nameof(ILogsApi.ListAlertLogAsync) => Task.FromResult<IReadOnlyList<AlertLogEntry>>(Array.Empty<AlertLogEntry>()),
+                nameof(ILogsApi.ListAlertLogAsync) => Task.FromResult<IReadOnlyList<AlertLogEntry>>(alertEntries),
                 _ => throw new NotSupportedException(method.Name),
             });
-            var rules = Proxy<IAlertRulesApi>((_, _) => Task.FromResult<IReadOnlyList<AlertRule>>(Array.Empty<AlertRule>()));
+            var rules = Proxy<IAlertRulesApi>((_, _) => Task.FromResult<IReadOnlyList<AlertRule>>(new[]
+            {
+                JsonSerializer.Deserialize<AlertRule>("""{"id":7,"name":"Processor usage","severity":"warning"}""")!,
+            }));
             var client = Proxy<ILibreNmsClient>((method, _) => method.Name == "get_Logs" ? logs : rules);
             var cache = Proxy<IDeviceCache>((_, _) => null);
             var settings = Proxy<ISettingsStore>((_, _) => new AppSettings());
             ViewModel = new(client, cache, settings, null!, NullLogger.Instance);
+        }
+
+        private static AlertLogEntry MakeAlertEntry(int id, int ruleId, int stateCode, string timeLogged, string sysName, string detailsJson)
+        {
+            var json = $$"""
+                {
+                  "id": {{id}},
+                  "rule_id": {{ruleId}},
+                  "device_id": 1,
+                  "state": {{stateCode}},
+                  "time_logged": "{{timeLogged}}",
+                  "sysName": "{{sysName}}",
+                  "details": {{detailsJson}}
+                }
+                """;
+            return JsonSerializer.Deserialize<AlertLogEntry>(json)!;
         }
     }
 

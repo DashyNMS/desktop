@@ -1,16 +1,19 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:alerting="using:DesktopNMS.Core.Alerting"
              xmlns:views="using:DesktopNMS.Views"
              xmlns:fi="using:FluentIcons.Avalonia"
              x:Class="DesktopNMS.Views.FleetLogsView"
              x:DataType="vm:FleetLogsViewModel">
 
-    <!-- The Logs tab's Event log and Alert log (#287, #676): page header with
-         labelled Export and Refresh actions, segmented Live / Paused auto-update
-         control with cadence picker, labelled filter bar with active-filter
-         chips and count, non-clipping monospace Time column, and a sticky footer
-         with Load older and freshness. -->
+    <!-- The Logs tab's Event log and Alert log (#287, #676, #677): page header
+         with labelled Export and Refresh actions, segmented Live / Paused
+         auto-update control with cadence picker, labelled filter bar with
+         active-filter chips and count, non-clipping monospace Time column,
+         middle-truncated device names, semantic state tags, key-value alert
+         details with inline raw expansion, and a sticky footer with Load older
+         and freshness. -->
     <UserControl.Styles>
         <Style Selector="Button#IntervalButton.paused">
             <Setter Property="Opacity" Value="0.55" />
@@ -18,7 +21,28 @@
         <Style Selector="Button#IntervalButton.paused:pointerover">
             <Setter Property="Opacity" Value="1" />
         </Style>
+        <!-- A fault's triggering column value stands out in LinkBrush, matching AlertsView. -->
+        <Style Selector="SelectableTextBlock.faultValue.trigger">
+            <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
     </UserControl.Styles>
+
+    <UserControl.Resources>
+        <!-- One raw name/value row inside an expanded alert log entry (#677). -->
+        <DataTemplate x:Key="AlertLogRawField" x:DataType="alerting:AlertFaultField">
+            <Grid Margin="0,2" ColumnDefinitions="220,*" ColumnSpacing="12">
+                <TextBlock Text="{Binding Name}" Classes="subtle"
+                           FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                           ToolTip.Tip="{Binding Name}" />
+                <SelectableTextBlock Grid.Column="1" Text="{Binding Value}"
+                                     FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                     TextWrapping="Wrap" VerticalAlignment="Center"
+                                     Classes="faultValue" Classes.trigger="{Binding IsTrigger}" />
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
 
     <Grid RowDefinitions="Auto,Auto,*,Auto">
 
@@ -30,7 +54,7 @@
                     <TextBlock Text="Alert log" Classes="pageTitle" IsVisible="{Binding ShowingAlertLog}" />
                     <TextBlock Text="Latest events from every device" Classes="subtle" Margin="0,2,0,0"
                                IsVisible="{Binding ShowingEventLog}" />
-                    <TextBlock Text="Alert rule transitions from every device" Classes="subtle" Margin="0,2,0,0"
+                    <TextBlock Text="History of every alert raised or recovered" Classes="subtle" Margin="0,2,0,0"
                                IsVisible="{Binding ShowingAlertLog}" />
                 </StackPanel>
 
@@ -127,7 +151,7 @@
 
                     <!-- Search and filter dropdowns; wrap cleanly on narrow windows. -->
                     <WrapPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center" Orientation="Horizontal">
-                        <TextBox Name="SearchBox" Classes="search" PlaceholderText="Search messages"
+                        <TextBox Name="SearchBox" Classes="search" PlaceholderText="{Binding SearchPlaceholder}"
                                  Text="{Binding SearchText, Delay=300}"
                                  AutomationProperties.Name="Search logs"
                                  ToolTip.Tip="Searches the device, message, rule and detail"
@@ -314,7 +338,8 @@
             </DataGrid>
 
             <DataGrid Name="AlertsGrid" ItemsSource="{Binding Alerts}" SelectedItem="{Binding SelectedAlert}"
-                      SelectionMode="Single" IsVisible="{Binding ShowingAlertLog}">
+                      SelectionMode="Single" RowDetailsVisibilityMode="Collapsed"
+                      IsVisible="{Binding ShowingAlertLog}">
                 <DataGrid.Columns>
                     <DataGridTemplateColumn Header="Time" SortMemberPath="Local" MinWidth="170" Width="175">
                         <DataGridTemplateColumn.CellTemplate>
@@ -328,21 +353,106 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Device" Binding="{Binding DeviceName}" Width="170" />
-                    <DataGridTemplateColumn Header="Rule" Width="220" SortMemberPath="RuleName">
+                    <!-- Middle-ellipsis with full-name tooltip so long FQDNs keep their suffix (#677). -->
+                    <DataGridTemplateColumn Header="Device" SortMemberPath="DeviceName" MinWidth="140" Width="180">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:FleetAlertRow">
-                                <StackPanel Orientation="Horizontal" Spacing="7" Margin="8,0">
-                                    <Ellipse Width="9" Height="9" VerticalAlignment="Center"
-                                             Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
-                                    <TextBlock Text="{Binding RuleName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SeverityText}" />
-                                </StackPanel>
+                                <views:MiddleEllipsisTextBlock FullText="{Binding DeviceName}"
+                                                               VerticalAlignment="Center"
+                                                               Margin="10,0"
+                                                               ToolTip.Tip="{Binding DeviceName}" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="State" Binding="{Binding StateText}" SortMemberPath="State" Width="110" />
-                    <DataGridTextColumn Header="Detail" Binding="{Binding DetailText}" Width="*" />
+                    <DataGridTemplateColumn Header="Rule" SortMemberPath="RuleName" MinWidth="160" Width="220">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:FleetAlertRow">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="7" Margin="10,0" VerticalAlignment="Center"
+                                      AutomationProperties.Name="{Binding RuleTooltip}"
+                                      ToolTip.Tip="{Binding RuleTooltip}">
+                                    <Ellipse Width="9" Height="9" VerticalAlignment="Center"
+                                             Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
+                                    <TextBlock Grid.Column="1" Text="{Binding RuleName}" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" />
+                                </Grid>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="State" SortMemberPath="State" MinWidth="105" Width="120">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:FleetAlertRow">
+                                <Border Classes="stateTag"
+                                        Classes.down="{Binding IsAlertedState}"
+                                        Classes.up="{Binding IsRecoveredState}"
+                                        Classes.warn="{Binding IsAcknowledgedState}"
+                                        Margin="10,0">
+                                    <TextBlock Text="{Binding StateText}" TextTrimming="CharacterEllipsis" />
+                                </Border>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Detail" SortMemberPath="DetailText" MinWidth="220" Width="*">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:FleetAlertRow">
+                                <!-- Fixed 22 px chevron column keeps Detail text aligned across rows with and without detail (#677). -->
+                                <Grid ColumnDefinitions="22,*" ColumnSpacing="6" Margin="10,0" VerticalAlignment="Center">
+                                    <Button Classes="icon" Width="22" Height="22"
+                                            Command="{Binding ToggleExpandedCommand}"
+                                            IsVisible="{Binding HasDetail}"
+                                            ToolTip.Tip="{Binding ExpandToolTip}"
+                                            AutomationProperties.Name="{Binding ExpandAccessibleName}">
+                                        <Panel>
+                                            <fi:SymbolIcon Symbol="ChevronRight" FontSize="12" IsVisible="{Binding !IsExpanded}" />
+                                            <fi:SymbolIcon Symbol="ChevronDown" FontSize="12" IsVisible="{Binding IsExpanded}" />
+                                        </Panel>
+                                    </Button>
+                                    <TextBlock Grid.Column="1"
+                                               Text="{Binding DetailDisplayText}"
+                                               Classes="subtle"
+                                               FontFamily="{DynamicResource MonoFont}"
+                                               FontSize="12"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center"
+                                               ToolTip.Tip="{Binding DetailTooltip}" />
+                                </Grid>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                 </DataGrid.Columns>
+
+                <!-- Expanded raw fault detail: every matched entity and raw column (including OIDs/indexes) (#677). -->
+                <DataGrid.RowDetailsTemplate>
+                    <DataTemplate x:DataType="vm:FleetAlertRow">
+                        <Border Background="{DynamicResource SurfaceAltBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Margin="20,4,20,10"
+                                Padding="14,10">
+                            <StackPanel Spacing="8">
+                                <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                                    <TextBlock Text="RAW DETAIL" Classes="section" Margin="0" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Classes="subtle" VerticalAlignment="Center"
+                                               Text="Rule condition unavailable — showing all recorded fields"
+                                               IsVisible="{Binding ShowUnknownConditionNote}" />
+                                </Grid>
+
+                                <ItemsControl ItemsSource="{Binding Faults}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="alerting:AlertFault">
+                                            <StackPanel Spacing="4" Margin="0,2,0,4">
+                                                <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12"
+                                                           TextWrapping="Wrap" />
+                                                <ItemsControl ItemsSource="{Binding Fields}"
+                                                              ItemTemplate="{StaticResource AlertLogRawField}" />
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </DataGrid.RowDetailsTemplate>
             </DataGrid>
 
             <views:LoadingOverlay Text="Loading…" IsVisible="{Binding ShowInitialLoading}" />
