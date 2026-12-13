@@ -559,6 +559,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         var copy = source.Clone();
         copy.Window = new();
         copy.Filter = new();
+        copy.Dashboards = new();
+        copy.DefaultDashboardId = null;
         copy.DashboardWidgets = new();
         copy.RecentlyViewedDevices = new();
         copy.PinnedDevices = new();
@@ -3176,14 +3178,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
             return;
         }
 
-        // Keep the window placement, filter chips, dashboard layout,
+        // Keep the window placement, filter chips, dashboards (#93),
         // recently-viewed list and pinned devices the running app has, rather
         // than the copies taken when this dialog opened - a device viewed or
         // pinned while Settings was open would otherwise be silently
         // discarded on save.
         _draft.Window = _store.Current.Window;
         _draft.Filter = _store.Current.Filter;
-        _draft.DashboardWidgets = _store.Current.DashboardWidgets;
+        _draft.Dashboards = _store.Current.Dashboards;
+        _draft.DefaultDashboardId = _store.Current.DefaultDashboardId;
         _draft.RecentlyViewedDevices = _store.Current.RecentlyViewedDevices;
         _draft.PinnedDevices = _store.Current.PinnedDevices;
         _draft.CollapsedDeviceNavGroups = _store.Current.CollapsedDeviceNavGroups;

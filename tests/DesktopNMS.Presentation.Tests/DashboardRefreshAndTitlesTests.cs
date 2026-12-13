@@ -50,12 +50,7 @@ public sealed class DashboardRefreshAndTitlesTests
         var activity = Proxy<IAppActivity>((method, _) => method.Name == "get_IsInBackground" ? false : null);
         var cache = Proxy<IDeviceCache>((method, _) => method.Name == "get_All" ? Array.Empty<Device>() : null);
         var windows = Proxy<IWindowService>((_, _) => null);
-        var layout = Proxy<IDashboardLayoutService>((method, _) => method.Name switch
-        {
-            "get_Widgets" => widgets,
-            "Snapshot" => widgets.Select(w => w.Clone()).ToList(),
-            _ => null,
-        });
+        var layout = new DashboardLayoutService(store);
         var fleetPorts = Proxy<IFleetPorts>((_, _) => null);
         var graylog = Proxy<IGraylogApi>((method, _) => method.Name == "get_IsConfigured" ? false : null);
         var unimus = Proxy<IUnimusApi>((method, _) => method.Name == "get_IsConfigured" ? false : null);
