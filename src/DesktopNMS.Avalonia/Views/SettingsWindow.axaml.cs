@@ -5,6 +5,7 @@ using Avalonia.VisualTree;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using DesktopNMS.Core.Api;
+using DesktopNMS.Infrastructure;
 using DesktopNMS.ViewModels;
 
 namespace DesktopNMS.Views;
@@ -56,8 +57,42 @@ public partial class SettingsWindow : Window
             {
                 SmileAndWave.Dismiss();
                 e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.F && (e.KeyModifiers == KeyModifiers.Control || e.KeyModifiers == KeyModifiers.Meta))
+            {
+                SettingsSearchBox.Focus();
+                SettingsSearchBox.SelectAll();
+                e.Handled = true;
+                return;
+            }
+
+            if (e.Key == Key.Escape)
+            {
+                if (viewModel.IsSearching)
+                {
+                    viewModel.SearchQuery = string.Empty;
+                    e.Handled = true;
+                }
+                else if (!viewModel.IntelligenceProviders.IsAdding)
+                {
+                    e.Handled = true;
+                    Close();
+                }
             }
         }, RoutingStrategies.Tunnel);
+
+        SettingsSearchBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                viewModel.JumpToFirstSearchResult();
+                e.Handled = true;
+            }
+        };
+
+        UnsavedChangesGuard.Attach(this, viewModel, () => false);
 
         // A pasted "Bearer …" token goes in as just the token (#261).
         ServerTokenBox.TextChanged += (_, _) =>
@@ -78,8 +113,6 @@ public partial class SettingsWindow : Window
     }
 
     private void OnApplied(object? sender, EventArgs e) => Saved = true;
-
-    private void OnCancel(object? sender, RoutedEventArgs e) => Close();
 
     /// <summary>Three shift-clicks on the About logo, close together.</summary>
     private void OnAboutLogoPressed(object? sender, PointerPressedEventArgs e)

@@ -88,10 +88,35 @@ public sealed class PersistenceOption
     public override string ToString() => Label;
 }
 
+/// <summary>One indexed settings page for the Settings sidebar search (#680).</summary>
+public sealed record SettingsSearchEntry(SettingsSection Section, string Title, string Category, string Keywords)
+{
+    public bool Matches(string term)
+    {
+        var words = term.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0)
+        {
+            return false;
+        }
+
+        foreach (var word in words)
+        {
+            if (!Title.Contains(word, StringComparison.OrdinalIgnoreCase)
+                && !Category.Contains(word, StringComparison.OrdinalIgnoreCase)
+                && !Keywords.Contains(word, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}
+
 /// <summary>
 /// Settings dialog. Edits a copy so Cancel really cancels.
 /// </summary>
-public sealed partial class SettingsViewModel : ObservableObject
+public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChanges
 {
     private readonly ISettingsStore _store;
     private readonly ICustomMapStore _customMaps;
@@ -108,9 +133,15 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly IGraylogApi _graylog;
     private readonly IGraylogPasswordProtector _graylogPasswords;
     private readonly AppSettings _draft;
+    private AppSettings _savedBaseline;
     private readonly bool _demoMode;
 
     private SettingsSection _selectedSection = SettingsSection.Polling;
+    private string _searchQuery = string.Empty;
+    private bool _isReplacingServerToken;
+    private string _serverTokenInput = string.Empty;
+    private int _unsavedChangeCount;
+    private bool _suppressDirtyRefresh;
     private bool _isCheckingForUpdates;
     private string _updateStatusText = "Checking for updates...";
     private GitHubRelease? _latestRelease;
@@ -176,9 +207,26 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         // The registry is the source of truth for auto-start, not the settings file.
         _draft.StartWithWindows = startup.IsEnabled;
+        _savedBaseline = _draft.Clone();
 
-        SaveCommand = new AsyncRelayCommand(p => SaveAsync(close: p as string != "apply"), _ => !IsTestingConnection && !IsSyncingDefinitions);
+        SaveCommand = new AsyncRelayCommand(p => SaveAsync(close: false), _ => HasUnsavedChanges && !IsTestingConnection && !IsSyncingDefinitions);
+        RevertCommand = new RelayCommand(RevertChanges, () => HasUnsavedChanges && !IsTestingConnection && !IsSyncingDefinitions);
         CancelCommand = new RelayCommand(() => RequestClose?.Invoke(this, false));
+        StartReplaceServerTokenCommand = new RelayCommand(() => IsReplacingServerToken = true);
+        CancelReplaceServerTokenCommand = new RelayCommand(() =>
+        {
+            ServerTokenInput = string.Empty;
+            IsReplacingServerToken = false;
+        });
+        ClearSearchCommand = new RelayCommand(() => SearchQuery = string.Empty);
+        JumpToSearchResultCommand = new RelayCommand(p =>
+        {
+            if (p is SettingsSearchEntry entry)
+            {
+                JumpToSection(entry.Section);
+            }
+        });
+        SearchResults = new System.Collections.ObjectModel.ObservableCollection<SettingsSearchEntry>();
         PreviewCriticalCommand = new RelayCommand(() => _notifications.ShowPreview(AlertSeverity.Critical));
         PreviewWarningCommand = new RelayCommand(() => _notifications.ShowPreview(AlertSeverity.Warning));
 
@@ -231,6 +279,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         ClearGraylogPasswordCommand = new RelayCommand(ClearGraylogPassword, () => HasStoredGraylogPassword || !string.IsNullOrEmpty(GraylogPasswordInput));
 
         _ = CheckForUpdatesAsync(notifyIfNewer: false);
+        PropertyChanged += OnTrackingPropertyChanged;
     }
 
     public event EventHandler<bool>? RequestClose;
@@ -239,6 +288,273 @@ public sealed partial class SettingsViewModel : ObservableObject
     public event EventHandler? Applied;
 
     public AsyncRelayCommand SaveCommand { get; }
+
+    /// <summary>Discards all unsaved edits and restores the last saved settings (#680).</summary>
+    public RelayCommand RevertCommand { get; }
+
+    public RelayCommand StartReplaceServerTokenCommand { get; }
+
+    public RelayCommand CancelReplaceServerTokenCommand { get; }
+
+    public RelayCommand ClearSearchCommand { get; }
+
+    public RelayCommand JumpToSearchResultCommand { get; }
+
+    /// <summary>Number of top-level settings fields currently differing from the saved state (#680).</summary>
+    public int UnsavedChangeCount
+    {
+        get => _unsavedChangeCount;
+        private set
+        {
+            if (SetProperty(ref _unsavedChangeCount, value))
+            {
+                OnPropertyChanged(nameof(HasUnsavedChanges));
+                OnPropertyChanged(nameof(UnsavedChangesText));
+                SaveCommand.RaiseCanExecuteChanged();
+                RevertCommand.RaiseCanExecuteChanged();
+            }
+        }
+    }
+
+    public bool HasUnsavedChanges => _unsavedChangeCount > 0;
+
+    bool IUnsavedChanges.IsSaving => IsTestingConnection || IsSyncingDefinitions;
+
+    string IUnsavedChanges.UnsavedChangesSubject => "settings";
+
+    public string UnsavedChangesText => _unsavedChangeCount switch
+    {
+        0 => "All changes saved",
+        1 => "1 unsaved change",
+        _ => $"{_unsavedChangeCount} unsaved changes",
+    };
+
+    /// <summary>Search query for filtering and jumping across all 18 settings pages (#680).</summary>
+    public string SearchQuery
+    {
+        get => _searchQuery;
+        set
+        {
+            if (SetProperty(ref _searchQuery, value ?? string.Empty))
+            {
+                OnPropertyChanged(nameof(IsSearching));
+                RebuildSearchResults();
+            }
+        }
+    }
+
+    public bool IsSearching => !string.IsNullOrWhiteSpace(_searchQuery);
+
+    public System.Collections.ObjectModel.ObservableCollection<SettingsSearchEntry> SearchResults { get; }
+
+    public bool HasNoSearchResults => IsSearching && SearchResults.Count == 0;
+
+    /// <summary>Jumps to the first matching settings search result (Enter in the search box).</summary>
+    public bool JumpToFirstSearchResult()
+    {
+        if (SearchResults.Count == 0)
+        {
+            return false;
+        }
+
+        JumpToSection(SearchResults[0].Section);
+        return true;
+    }
+
+    private void JumpToSection(SettingsSection section)
+    {
+        SelectedSection = section;
+        if (section == SettingsSection.About)
+        {
+            _ = RefreshComponentVersionsAsync();
+        }
+    }
+
+    private void RebuildSearchResults()
+    {
+        SearchResults.Clear();
+        var term = _searchQuery.Trim();
+        if (term.Length > 0)
+        {
+            foreach (var entry in SettingsSearchIndex)
+            {
+                if (entry.Section == SettingsSection.SensorDefinitions && !HasSensorDefinitions)
+                {
+                    continue;
+                }
+
+                if (entry.Matches(term))
+                {
+                    SearchResults.Add(entry);
+                }
+            }
+        }
+
+        OnPropertyChanged(nameof(HasNoSearchResults));
+    }
+
+    private static readonly IReadOnlyList<SettingsSearchEntry> SettingsSearchIndex = new SettingsSearchEntry[]
+    {
+        new(SettingsSection.Polling, "Polling", "Connection", "refresh interval timeout recovered alerts utc certificate self-signed"),
+        new(SettingsSection.Server, "Server", "Connection", "server address url backup failover api token replace qr code mobile sign in"),
+        new(SettingsSection.AlertDisplay, "Alert display", "Alerts & health", "alert count badge acknowledged device name hostname sysname faults bulk confirm"),
+        new(SettingsSection.HealthThresholds, "Health thresholds", "Alerts & health", "sensor limits dbm optical signal temperature voltage warning critical"),
+        new(SettingsSection.Notifications, "Notifications", "Alerts & health", "toast desktop sound critical warning recovery rules persistent"),
+        new(SettingsSection.Appearance, "Theme", "Appearance", "dark light system accent colour color hex rgb device logos"),
+        new(SettingsSection.Window, "Window and start-up", "Appearance", "startup tab default log default map tray minimise minimize sign-in"),
+        new(SettingsSection.Devices, "Devices", "Appearance", "ports layout table cards recent pinned mac address format"),
+        new(SettingsSection.Maps, "Maps", "Appearance", "map tiles url geographical custom"),
+        new(SettingsSection.Graylog, "Graylog", "Integrations", "graylog server url password stream level timezone match address"),
+        new(SettingsSection.Integrations, "Unimus", "Integrations", "unimus url token backup config"),
+        new(SettingsSection.Intelligence, "Intelligence", "Integrations", "ai assistant chat model personality single chat"),
+        new(SettingsSection.IntelligenceProviders, "Providers", "Integrations", "chatgpt codex claude agent executable models"),
+        new(SettingsSection.SensorDefinitions, "Sensor definitions", "Integrations", "repository catalogue sync state readings"),
+        new(SettingsSection.About, "About", "Application", "version component what's new release notes licences"),
+        new(SettingsSection.ServerInformation, "Server information", "Application", "librenms version php database commit branch"),
+        new(SettingsSection.Updates, "Updates", "Application", "update channel stable nightly edge automatic download"),
+        new(SettingsSection.Diagnostics, "Diagnostics", "Application", "log folder bug report crash reports usage metrics privacy sentry"),
+    };
+
+    private static readonly HashSet<string> NonSettingProperties = new(StringComparer.Ordinal)
+    {
+        nameof(SelectedSection),
+        nameof(IsPollingSectionSelected),
+        nameof(IsServerSectionSelected),
+        nameof(IsAlertDisplaySectionSelected),
+        nameof(IsHealthThresholdsSectionSelected),
+        nameof(IsNotificationsSectionSelected),
+        nameof(IsAppearanceSectionSelected),
+        nameof(IsWindowSectionSelected),
+        nameof(IsDevicesSectionSelected),
+        nameof(IsMapsSectionSelected),
+        nameof(IsGraylogSectionSelected),
+        nameof(IsIntegrationsSectionSelected),
+        nameof(IsIntelligenceSectionSelected),
+        nameof(IsIntelligenceProvidersSectionSelected),
+        nameof(IsSensorDefinitionsSectionSelected),
+        nameof(IsAboutSectionSelected),
+        nameof(IsServerInformationSectionSelected),
+        nameof(IsUpdatesSectionSelected),
+        nameof(IsDiagnosticsSectionSelected),
+        nameof(SearchQuery),
+        nameof(IsSearching),
+        nameof(HasNoSearchResults),
+        nameof(UnsavedChangeCount),
+        nameof(HasUnsavedChanges),
+        nameof(UnsavedChangesText),
+        nameof(IsTestingConnection),
+        nameof(ConnectionError),
+        nameof(HasConnectionError),
+        nameof(IsReplacingServerToken),
+        nameof(ShowServerTokenInput),
+        nameof(ShowSavedServerTokenState),
+        nameof(IsCheckingForUpdates),
+        nameof(UpdateStatusText),
+        nameof(IsNewerVersionAvailable),
+        nameof(IsRefreshingServerInfo),
+        nameof(ServerInfoStatusText),
+        nameof(IsTestingUnimusConnection),
+        nameof(UnimusTestStatusText),
+        nameof(UnimusTestSucceeded),
+        nameof(IsTestingGraylogConnection),
+        nameof(GraylogTestStatusText),
+        nameof(GraylogTestSucceeded),
+    };
+
+    private void OnTrackingPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (_suppressDirtyRefresh || (e.PropertyName is not null && NonSettingProperties.Contains(e.PropertyName)))
+        {
+            return;
+        }
+
+        RefreshDirtyState();
+    }
+
+    private void RefreshDirtyState()
+    {
+        var changes = CountChangedSettings(_savedBaseline, _draft);
+        if (!string.IsNullOrWhiteSpace(_serverTokenInput)) changes++;
+        if (!string.IsNullOrWhiteSpace(_unimusTokenInput)) changes++;
+        if (!string.IsNullOrWhiteSpace(_graylogPasswordInput)) changes++;
+        UnsavedChangeCount = changes;
+    }
+
+    private static int CountChangedSettings(AppSettings baseline, AppSettings draft)
+    {
+        var a = NormalizeForDiff(baseline);
+        var b = NormalizeForDiff(draft);
+        var nodeA = System.Text.Json.JsonSerializer.SerializeToNode(a);
+        var nodeB = System.Text.Json.JsonSerializer.SerializeToNode(b);
+        return CountJsonLeafDifferences(nodeA, nodeB);
+    }
+
+    private static int CountJsonLeafDifferences(System.Text.Json.Nodes.JsonNode? a, System.Text.Json.Nodes.JsonNode? b)
+    {
+        if (a is System.Text.Json.Nodes.JsonObject objA && b is System.Text.Json.Nodes.JsonObject objB)
+        {
+            var keys = new HashSet<string>(objA.Select(kv => kv.Key), StringComparer.Ordinal);
+            foreach (var kv in objB) keys.Add(kv.Key);
+            var total = 0;
+            foreach (var key in keys)
+            {
+                objA.TryGetPropertyValue(key, out var va);
+                objB.TryGetPropertyValue(key, out var vb);
+                total += CountJsonLeafDifferences(va, vb);
+            }
+
+            return total;
+        }
+
+        return string.Equals(a?.ToJsonString(), b?.ToJsonString(), StringComparison.Ordinal) ? 0 : 1;
+    }
+
+    private static AppSettings NormalizeForDiff(AppSettings source)
+    {
+        var copy = source.Clone();
+        copy.Window = new();
+        copy.Filter = new();
+        copy.DashboardWidgets = new();
+        copy.RecentlyViewedDevices = new();
+        copy.PinnedDevices = new();
+        copy.CollapsedDeviceNavGroups = new();
+        return copy;
+    }
+
+    private void RevertChanges()
+    {
+        _suppressDirtyRefresh = true;
+        try
+        {
+            var restored = _savedBaseline.Clone();
+            var json = System.Text.Json.JsonSerializer.Serialize(restored);
+            var copy = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json) ?? _savedBaseline.Clone();
+            CopyDraftFrom(copy);
+            _serverTokenInput = string.Empty;
+            _isReplacingServerToken = false;
+            _unimusTokenInput = string.Empty;
+            _graylogPasswordInput = string.Empty;
+            ConnectionError = null;
+        }
+        finally
+        {
+            _suppressDirtyRefresh = false;
+        }
+
+        OnPropertyChanged(string.Empty);
+        RefreshDirtyState();
+    }
+
+    private void CopyDraftFrom(AppSettings source)
+    {
+        foreach (var prop in typeof(AppSettings).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+        {
+            if (prop.CanRead && prop.CanWrite)
+            {
+                prop.SetValue(_draft, prop.GetValue(source));
+            }
+        }
+    }
 
     public bool IsCrashReportingAvailable { get; }
 
@@ -613,8 +929,45 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
+    /// <summary>True when a saved or session API token is currently in use (#680).</summary>
+    public bool HasSavedServerToken => _session.IsConnected || _store.Current.RememberToken;
+
+    public string ServerTokenStatusBadge => _store.Current.RememberToken ? "Saved" : "In use";
+
+    public string ServerTokenStatusText => _store.Current.RememberToken
+        ? "API token is saved and in use."
+        : "API token is in use for this session.";
+
+    /// <summary>True when the user clicked Replace to enter a new API token (#680).</summary>
+    public bool IsReplacingServerToken
+    {
+        get => _isReplacingServerToken;
+        set
+        {
+            if (SetProperty(ref _isReplacingServerToken, value))
+            {
+                OnPropertyChanged(nameof(ShowSavedServerTokenState));
+                OnPropertyChanged(nameof(ShowServerTokenInput));
+            }
+        }
+    }
+
+    public bool ShowSavedServerTokenState => HasSavedServerToken && !IsReplacingServerToken;
+
+    public bool ShowServerTokenInput => !HasSavedServerToken || IsReplacingServerToken;
+
     /// <summary>A new API token, from the PasswordBox - blank keeps the one in use.</summary>
-    public string ServerTokenInput { get; set; } = string.Empty;
+    public string ServerTokenInput
+    {
+        get => _serverTokenInput;
+        set
+        {
+            if (SetProperty(ref _serverTokenInput, value ?? string.Empty))
+            {
+                ConnectionError = null;
+            }
+        }
+    }
 
     /// <summary>Why the connection couldn't be saved - neither the server address nor the backup answered, say.</summary>
     public string? ConnectionError
@@ -642,6 +995,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             if (SetProperty(ref _isTestingConnection, value))
             {
                 SaveCommand.RaiseCanExecuteChanged();
+                RevertCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -1607,6 +1961,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>The dialog has closed - stop listening for the update download and the model list.</summary>
     public void Detach()
     {
+        PropertyChanged -= OnTrackingPropertyChanged;
         DetachSensorDefinitions();
         DetachComponentVersions();
         MobileSignIn.Detach();
@@ -2735,7 +3090,24 @@ public sealed partial class SettingsViewModel : ObservableObject
         // The dialog stays editable after Apply. Never let later, unsaved
         // edits mutate the running app's settings through shared references.
         _store.Replace(_draft.Clone());
-        ServerTokenInput = string.Empty;
+        _savedBaseline = _draft.Clone();
+        _suppressDirtyRefresh = true;
+        try
+        {
+            ServerTokenInput = string.Empty;
+            IsReplacingServerToken = false;
+            _unimusTokenInput = string.Empty;
+            _graylogPasswordInput = string.Empty;
+        }
+        finally
+        {
+            _suppressDirtyRefresh = false;
+        }
+
+        OnPropertyChanged(nameof(HasSavedServerToken));
+        OnPropertyChanged(nameof(ShowSavedServerTokenState));
+        OnPropertyChanged(nameof(ShowServerTokenInput));
+        RefreshDirtyState();
         if (close) RequestClose?.Invoke(this, true);
         else Applied?.Invoke(this, EventArgs.Empty);
     }

@@ -1,13 +1,13 @@
 # Change your connection and desktop settings
 
-Open Settings from the gear button. Choose **Apply** to apply changes while keeping Settings open, or **Apply & Save** when you are finished. Press **F1** for help with the section you have open.
+Open Settings from the gear button. Use the search box (`Ctrl+F`) at the top of the sidebar to jump straight to any settings page. Changes are tracked in the footer bar (**1 unsaved change**); choose **Save** to apply and store them, or **Revert** to discard them. Press **F1** for help with the section you have open.
 
 ## Change the server address or token
 
 1. Open **Settings → Server**.
 2. Enter the server address. Keep any path prefix your LibreNMS installation requires.
-3. Paste a replacement API token if needed. Leave the field blank to keep the current token.
-4. Apply and save. DashyNMS checks the connection before saving the change.
+3. To change your API token, choose **Replace** beside the saved token banner and paste the new token.
+4. Choose **Save**. DashyNMS checks the connection before saving the change.
 
 For a new sign-in, follow [Getting started](../getting-started.md). Signing out removes local settings and saved credentials, so it is not the first step for a temporary connection problem.
 
@@ -37,7 +37,7 @@ See [platform differences](../reference/platform-differences.md) for the behavio
 1. Open **Settings → Updates**.
 2. Under **Update preferences**, choose an **Update channel**. DashyNMS checks it straight away.
 3. Choose whether to leave **Download updates automatically** on. With it off, DashyNMS still checks and notifies you, and you can download and install an update when you choose.
-4. Choose **Apply** to keep your choices.
+4. Choose **Save** to keep your choices.
 
 | Channel | What you're offered |
 | --- | --- |
@@ -50,7 +50,7 @@ Your settings stay as they are when you switch. Moving from Nightly or Edge to S
 ## Sign in DashyNMS Mobile
 
 1. Open **Settings → Server**.
-2. Choose **Show** under **Sign in DashyNMS Mobile**.
+2. Choose **Show QR code** under **Sign in DashyNMS Mobile**.
 3. Scan the code with your phone's camera and confirm on the phone.
 4. Choose **Hide now** when finished. The code also hides after a minute or when you leave the page.
 

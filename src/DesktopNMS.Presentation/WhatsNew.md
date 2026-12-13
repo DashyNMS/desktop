@@ -1,6 +1,7 @@
 # 2.1.0
 
 ## Improved
+- **Simpler Settings with search, 760 px layout and one Save bar.** Settings now has a sidebar search box, caps controls at 760 px, replaces Apply / Apply & Save with a single Save and Revert bar showing unsaved changes, and shows saved API token state with Replace. {settings}
 - **Faster-feeling Neighbours with reconciled counts and MAC copy.** Neighbours now loads with a table skeleton, reconciles header and view counts, clamps multi-line descriptions to equal-height expandable rows, labels New view, and adds one-click MAC copying. {link}
 - **Cleaner Graylog with Newer/Older paging and level tags.** Graylog now pages with Newer/Older controls, hides unbounded totals without a time filter, keeps monospace timestamps unclipped with semantic level tags, and moves Live/Paused controls into the toolbar. {logs}
 - **Scannable Alert log with state tags and expandable detail.** Alert log now shows unclipped timestamps, middle-truncated device names, semantic state pills, and key-value details that expand inline for raw OIDs and fields. {logs}
