@@ -5,48 +5,112 @@
         x:Class="DesktopNMS.Views.AlertTemplateEditorWindow"
         x:DataType="vm:AlertTemplateEditorViewModel"
         Title="{Binding Title}"
-        Classes="dialog lg resizable"
-        Height="820" MinWidth="480" MinHeight="480"
+        Classes="dialog xl resizable"
+        Height="720" MinWidth="900" MinHeight="540"
         Icon="/Assets/app.ico">
 
     <!-- Add or edit an alert template (#23, from the WPF app's editor): its
-         name, titles, the Blade template and the rules it's attached to. -->
+         name, titles, the Blade template and the rules it's attached to, with
+         the variables to insert and a preview beside the template (#683). -->
+    <Window.Styles>
+        <!-- A variable to insert: its Blade text over what it means. -->
+        <Style Selector="Button.variable">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+            <Setter Property="Padding" Value="8,5" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Left" />
+        </Style>
+        <Style Selector="Button.variable:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+    </Window.Styles>
+
     <Grid RowDefinitions="Auto,*,Auto,Auto">
         <Border Grid.Row="0" Classes="dialogHeader">
             <TextBlock Text="{Binding Title}" Classes="heading" />
         </Border>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-            <StackPanel Margin="24,18,34,18">
+        <!-- The template and its settings on the left; what to put in it and how it reads on the right. -->
+        <Grid Grid.Row="1" Margin="24,18,24,18" ColumnDefinitions="3*,32,2*">
+            <Grid Grid.Column="0" RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
                 <TextBlock Text="NAME" Classes="section" Margin="0,0,0,6" />
-                <TextBox Name="NameBox" Text="{Binding Name}" AutomationProperties.Name="Name" Margin="0,0,0,14" />
+                <TextBox Grid.Row="1" Name="NameBox" Text="{Binding Name}" AutomationProperties.Name="Name" Margin="0,0,0,14" />
 
-                <TextBlock Text="TITLE (OPTIONAL)" Classes="section" Margin="0,0,0,6" />
-                <TextBox Text="{Binding TemplateTitle}" AutomationProperties.Name="Title" Margin="0,0,0,14" />
+                <Grid Grid.Row="2" ColumnDefinitions="*,12,*" Margin="0,0,0,14">
+                    <StackPanel>
+                        <TextBlock Text="TITLE (OPTIONAL)" Classes="section" Margin="0,0,0,6" />
+                        <TextBox Text="{Binding TemplateTitle}" AutomationProperties.Name="Title" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="RECOVERY TITLE (OPTIONAL)" Classes="section" Margin="0,0,0,6" />
+                        <TextBox Text="{Binding TitleRec}" AutomationProperties.Name="Recovery title" />
+                    </StackPanel>
+                </Grid>
 
-                <TextBlock Text="RECOVERY TITLE (OPTIONAL)" Classes="section" Margin="0,0,0,6" />
-                <TextBox Text="{Binding TitleRec}" AutomationProperties.Name="Recovery title" Margin="0,0,0,14" />
+                <DockPanel Grid.Row="3" Margin="0,0,0,14">
+                    <TextBlock DockPanel.Dock="Top" Text="TEMPLATE" Classes="section" Margin="0,0,0,6" />
+                    <!-- AcceptsTab: Blade templates are indented, so Tab inserts rather than moving on. -->
+                    <TextBox Name="TemplateBox" Text="{Binding Template}" AutomationProperties.Name="Template" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap"
+                             FontFamily="{DynamicResource MonoFont}" FontSize="12" MinHeight="160" VerticalContentAlignment="Top" />
+                </DockPanel>
 
-                <TextBlock Text="TEMPLATE" Classes="section" Margin="0,0,0,6" />
-                <!-- AcceptsTab: Blade templates are indented, so Tab inserts rather than moving on. -->
-                <TextBox Text="{Binding Template}" AutomationProperties.Name="Template" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap"
-                         FontFamily="{DynamicResource MonoFont}" FontSize="12" Height="380" VerticalContentAlignment="Top" Margin="0,0,0,14" />
+                <TextBlock Grid.Row="4" Text="ATTACHED RULES" Classes="section" Margin="0,0,0,6" />
+                <StackPanel Grid.Row="5">
+                    <TextBox Classes="search" PlaceholderText="Search rules" AutomationProperties.Name="Search rules" Text="{Binding RulesPicker.SearchText, Delay=200}" Margin="0,0,0,6" />
+                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,4" MaxHeight="140">
+                        <ListBox Classes="checkList" ItemsSource="{Binding RulesPicker.View}" AutomationProperties.Name="Attached rules">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:NamedPickerItemViewModel">
+                                    <CheckBox IsChecked="{Binding IsChecked}" Margin="0,2" AutomationProperties.Name="{Binding Name}">
+                                        <TextBlock Text="{Binding Name}" />
+                                    </CheckBox>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </Border>
+                </StackPanel>
+            </Grid>
 
-                <TextBlock Text="ATTACHED RULES" Classes="section" Margin="0,0,0,6" />
-                <TextBox Classes="search" PlaceholderText="Search rules" Text="{Binding RulesPicker.SearchText, Delay=200}" Margin="0,0,0,6" />
-                <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,4" MaxHeight="160">
-                    <ListBox Classes="checkList" ItemsSource="{Binding RulesPicker.View}">
-                        <ListBox.ItemTemplate>
-                            <DataTemplate x:DataType="vm:NamedPickerItemViewModel">
-                                <CheckBox IsChecked="{Binding IsChecked}" Margin="0,2">
-                                    <TextBlock Text="{Binding Name}" />
-                                </CheckBox>
-                            </DataTemplate>
-                        </ListBox.ItemTemplate>
-                    </ListBox>
+            <Rectangle Grid.Column="1" Width="1" Fill="{DynamicResource BorderBrush}" HorizontalAlignment="Center" />
+
+            <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto,Auto,Auto">
+                <!-- Click a variable to put it at the caret, braces and all. -->
+                <TextBlock Text="INSERT A VARIABLE" Classes="section" Margin="0,0,0,6" />
+                <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="4" Margin="0,0,0,14">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <ItemsControl Name="VariableList" ItemsSource="{Binding Variables}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:AlertTemplateVariable">
+                                    <Button Classes="variable" Click="OnInsertVariable" ToolTip.Tip="{Binding Insertion}"
+                                            AutomationProperties.Name="{Binding Description, StringFormat='Insert {0}'}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Token}" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
+                                            <TextBlock Text="{Binding Description}" Classes="subtle" />
+                                        </StackPanel>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
                 </Border>
-            </StackPanel>
-        </ScrollViewer>
+
+                <TextBlock Grid.Row="2" Text="PREVIEW" Classes="section" Margin="0,0,0,6" />
+                <Border Grid.Row="3" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="5" Padding="12,10" Height="200">
+                    <Panel>
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <SelectableTextBlock Text="{Binding Preview}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextWrapping="Wrap"
+                                                 AutomationProperties.Name="Preview" />
+                        </ScrollViewer>
+                        <TextBlock Text="Write a template to see it with sample values." Classes="subtle" TextWrapping="Wrap" IsVisible="{Binding !HasPreview}" />
+                    </Panel>
+                </Border>
+                <!-- The preview fills in samples; it doesn't run Blade, so say what it leaves out. -->
+                <TextBlock Grid.Row="4" Text="Sample values only. LibreNMS runs @if and @foreach lines when it sends the alert." Classes="subtle"
+                           TextWrapping="Wrap" Margin="0,6,0,0" />
+            </Grid>
+        </Grid>
 
         <Border Grid.Row="2" Classes="errorNotice" Margin="24,0,24,14" IsVisible="{Binding HasError}">
             <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />

@@ -14,6 +14,19 @@ Alert rules belong to LibreNMS and affect everyone using the server. Use local [
 
 Your LibreNMS permissions determine which create, edit and delete actions are available. To edit alert templates or see which rules use a template, open **Templates** under **Alerts** in the sidebar.
 
+## Review and edit alert templates
+
+Templates decide what an alert's notification says.
+
+1. Open **Templates** under **Alerts** in the sidebar. Every template is listed on the left with how many rules use it. Search by name, title, body or rule.
+2. Choose a template to see its titles, its body as written and its **Attached rules**, most severe first. Type in **Filter rules** to find a rule by name or severity.
+3. Choose **Edit** to change it, or **New template** in the page header to add one.
+4. In the editor, write the body on the left. To add a value such as the hostname or rule name, put the caret where it belongs and choose it under **Insert a variable**.
+5. Check **Preview**, which shows the template with sample values. LibreNMS runs `@if` and `@foreach` lines only when it sends an alert, so the preview leaves them out.
+6. Tick the rules that should use the template under **Attached rules**, then choose **Save**.
+
+Rules that no other template claims use the **Default Alert Template**.
+
 ## Create or adapt a rule
 
 1. Choose **New rule** in the page header, or the copy button (**Duplicate rule**) on a suitable existing rule.

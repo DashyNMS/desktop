@@ -7,81 +7,190 @@
              x:DataType="vm:TemplatesViewModel">
 
     <!-- The Templates tab (#250, from the WPF app's TemplatesView): the alert
-         templates and the rules each drives. -->
+         templates in a list, and the selected one's preview and the rules it
+         drives beside it (#683), so a template with many rules never pushes
+         the others off screen. -->
+    <UserControl.Styles>
+        <!-- A template in the list: two lines, the selected one tinted with bold text (no side bar: #669). -->
+        <Style Selector="ListBox.templates ListBoxItem">
+            <Setter Property="Padding" Value="12,7" />
+            <Setter Property="Margin" Value="0,0,0,2" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="MinHeight" Value="44" />
+        </Style>
+        <Style Selector="ListBox.templates ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+        </Style>
+        <Style Selector="ListBox.templates ListBoxItem:selected TextBlock.templateName">
+            <Setter Property="FontWeight" Value="Bold" />
+        </Style>
+        <Style Selector="ListBox.templates ListBoxItem:selected TextBlock.subtle">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+
+        <!-- The detail pane's cards: a header strip over their content. -->
+        <Style Selector="Border.detailCard">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+        </Style>
+        <Style Selector="Border.detailCardHeader">
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="0,0,0,1" />
+            <Setter Property="Padding" Value="14,10" />
+            <Setter Property="MinHeight" Value="44" />
+        </Style>
+    </UserControl.Styles>
+
     <Grid RowDefinitions="Auto,Auto,*">
-        <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="18,12">
-            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBox Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search templates"
-                             AutomationProperties.Name="Search templates"
-                             Text="{Binding Filtered.SearchText, Delay=200}" ToolTip.Tip="Filter by name or title" Margin="0,0,8,0" />
-                    <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search"
-                            AutomationProperties.Name="Clear search"
-                            IsVisible="{Binding Filtered.SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                        <fi:SymbolIcon Symbol="Dismiss" />
-                    </Button>
+
+        <!-- ======================== Page header ======================== -->
+        <!-- As on Alerts, Rules and Neighbours: title, count, Export and the one primary action. -->
+        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,14,20,12">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Alert templates" Classes="pageTitle" />
+                    <TextBlock Name="SummaryText" Text="{Binding SummaryText}" Classes="subtle" Margin="0,2,0,0" />
                 </StackPanel>
 
-                <Rectangle Grid.Column="2" Classes="toolbarSeparator" Margin="14,4" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Name="ExportButton" Padding="10,6" ToolTip.Tip="Export the templates shown" AutomationProperties.Name="Export templates">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Share" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Export" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem Header="Copy as CSV" Command="{Binding Csv.CopyCommand}" />
+                                <MenuItem Header="Save as CSV…" Command="{Binding Csv.SaveCommand}" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
 
-                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                    <views:CsvExportButton Export="{Binding Csv}" Margin="0,0,8,0" />
-                    <Button Classes="icon" Command="{Binding AddTemplateCommand}" ToolTip.Tip="Add alert template"
-                            AutomationProperties.Name="Add alert template" views:PermissionGate.Requires="ChangeTemplates">
-                        <fi:SymbolIcon Symbol="Add" />
+                    <Button Name="NewTemplateButton" Classes="primary" Padding="12,6" Command="{Binding AddTemplateCommand}"
+                            AutomationProperties.Name="New template" ToolTip.Tip="Create an alert template" views:PermissionGate.Requires="ChangeTemplates">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Add" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="New template" VerticalAlignment="Center" />
+                        </StackPanel>
                     </Button>
                 </StackPanel>
             </Grid>
         </Border>
 
-        <Border Grid.Row="1" Background="#33DA3633" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="18,10" IsVisible="{Binding HasError}">
+        <!-- ======================== Error banner ======================== -->
+        <Border Grid.Row="1" Background="#33DA3633" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="20,10" IsVisible="{Binding HasError}">
             <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
         </Border>
 
-        <Panel Grid.Row="2">
-            <DataGrid Name="TemplatesGrid" ItemsSource="{Binding Filtered.View}" IsVisible="{Binding LoadState.HasVisibleItems}">
-                <DataGrid.Columns>
-                    <DataGridTemplateColumn Header="Name" Width="*" SortMemberPath="Name">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:AlertTemplateItemViewModel">
-                                <TextBlock Text="{Binding Name}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
+        <!-- ======================== List and detail ======================== -->
+        <Grid Grid.Row="2" ColumnDefinitions="300,*">
 
-                    <DataGridTemplateColumn Header="Title" Width="*" SortMemberPath="Title">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:AlertTemplateItemViewModel">
-                                <TextBlock Text="{Binding Title}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
+            <!-- The templates: every one on screen, a line for its rule count. -->
+            <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
+                <Grid RowDefinitions="Auto,*">
+                    <Grid Margin="12,12,12,8" ColumnDefinitions="*,Auto">
+                        <TextBox Name="SearchBox" Classes="search" PlaceholderText="Search templates"
+                                 AutomationProperties.Name="Search templates"
+                                 Text="{Binding Filtered.SearchText, Delay=200}" ToolTip.Tip="Filter by name, title, body or attached rule" />
+                        <Button Grid.Column="1" Classes="icon" Width="28" Height="28" Margin="4,0,0,0" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search"
+                                AutomationProperties.Name="Clear search"
+                                IsVisible="{Binding Filtered.SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                            <fi:SymbolIcon Symbol="Dismiss" FontSize="13" />
+                        </Button>
+                    </Grid>
 
-                    <!-- The rules this template drives, by name; sorting uses the count. -->
-                    <DataGridTemplateColumn Header="Attached rules" Width="2*" SortMemberPath="RuleCount">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:AlertTemplateItemViewModel">
-                                <TextBlock Text="{Binding AttachedRuleNames}" Margin="10,6" VerticalAlignment="Center" TextWrapping="Wrap" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
+                    <Panel Grid.Row="1">
+                        <ListBox Name="TemplatesList" Classes="templates" Background="Transparent" Padding="8,0,8,8"
+                                 ItemsSource="{Binding Filtered.View}" SelectedItem="{Binding SelectedTemplate}"
+                                 AutomationProperties.Name="Alert templates" IsVisible="{Binding LoadState.HasVisibleItems}">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:AlertTemplateItemViewModel">
+                                    <StackPanel AutomationProperties.Name="{Binding Name}">
+                                        <TextBlock Classes="templateName" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                                        <TextBlock Text="{Binding RuleCountText}" Classes="subtle" Margin="0,1,0,0" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
 
-                    <DataGridTemplateColumn Header="" Width="56" CanUserSort="False">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:AlertTemplateItemViewModel">
-                                <Button Classes="icon" Width="28" Height="28" Margin="6,0" Command="{Binding EditCommand}" ToolTip.Tip="Edit this template"
-                                        AutomationProperties.Name="{Binding Name, StringFormat='Edit {0}'}">
-                                    <fi:SymbolIcon Symbol="Edit" FontSize="14" />
-                                </Button>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-                </DataGrid.Columns>
-            </DataGrid>
+                        <views:LoadingOverlay Text="Loading templates…" IsVisible="{Binding LoadState.IsLoading}" />
+                        <views:EmptyState Icon="TextBulletList" Title="No alert templates yet" Hint="Use New template to create one." IsVisible="{Binding LoadState.IsEmpty}" />
+                        <views:EmptyState Icon="Filter" Title="No templates match" Hint="Clear the search to see them all." IsVisible="{Binding LoadState.IsNoMatches}" />
+                    </Panel>
+                </Grid>
+            </Border>
 
-            <views:LoadingOverlay Text="Loading templates…" IsVisible="{Binding LoadState.IsLoading}" />
-            <views:EmptyState Icon="TextBulletList" Title="No alert templates yet" Hint="Use + to create one." IsVisible="{Binding LoadState.IsEmpty}" />
-            <views:EmptyState Icon="Filter" Title="No templates match" Hint="Clear the search to see them all." IsVisible="{Binding LoadState.IsNoMatches}" />
-        </Panel>
+            <!-- The selected template: its titles, its body as written, and the rules it drives. -->
+            <Grid Grid.Column="1" Name="DetailPane" Margin="24,18,24,20" RowDefinitions="Auto,Auto,Auto,*"
+                  DataContext="{Binding SelectedTemplate}" x:DataType="vm:AlertTemplateItemViewModel"
+                  IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
+                <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+                    <TextBlock Text="{Binding Name}" Classes="heading" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <Button Grid.Column="1" Name="EditButton" Padding="10,6" Command="{Binding EditCommand}" Margin="12,0,0,0"
+                            AutomationProperties.Name="{Binding EditName}" ToolTip.Tip="Edit this template" views:PermissionGate.Requires="ChangeTemplates">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Edit" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Edit" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </Grid>
+
+                <!-- The titles, when set: what was the old, mostly blank, Title column. -->
+                <StackPanel Grid.Row="1" Spacing="2" Margin="0,0,0,10" IsVisible="{Binding HasTitles}">
+                    <TextBlock Classes="subtle" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasTitle}" ToolTip.Tip="{Binding Title}">
+                        <Run Text="Title:" /> <Run Text="{Binding Title}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </TextBlock>
+                    <TextBlock Classes="subtle" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasRecoveryTitle}" ToolTip.Tip="{Binding RecoveryTitle}">
+                        <Run Text="Recovery title:" /> <Run Text="{Binding RecoveryTitle}" Foreground="{DynamicResource TextPrimaryBrush}" />
+                    </TextBlock>
+                </StackPanel>
+
+                <Border Grid.Row="2" Classes="detailCard" Margin="0,6,0,14">
+                    <StackPanel>
+                        <Border Classes="detailCardHeader">
+                            <TextBlock Text="Template" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        </Border>
+                        <ScrollViewer MaxHeight="220" Padding="14,10" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                            <SelectableTextBlock Text="{Binding Body}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextWrapping="Wrap"
+                                                 Foreground="{DynamicResource TextSecondaryBrush}" AutomationProperties.Name="Template body" />
+                        </ScrollViewer>
+                    </StackPanel>
+                </Border>
+
+                <!-- Top-aligned: hugs a short list, and scrolls once a long one reaches the bottom. -->
+                <Border Grid.Row="3" Classes="detailCard" VerticalAlignment="Top">
+                    <Grid RowDefinitions="Auto,*">
+                        <Border Classes="detailCardHeader">
+                            <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                                <TextBlock Text="Attached rules" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Grid.Column="1" Text="{Binding RuleCount}" Classes="subtle" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                <TextBox Grid.Column="3" Classes="search" Width="220" PlaceholderText="Filter rules" Text="{Binding RuleFilter, Delay=150}"
+                                         AutomationProperties.Name="Filter attached rules" IsVisible="{Binding HasRules}" />
+                            </Grid>
+                        </Border>
+
+                        <Panel Grid.Row="1">
+                            <ListBox Background="Transparent" Padding="6,4" ItemsSource="{Binding FilteredRules}" AutomationProperties.Name="Attached rules"
+                                     IsVisible="{Binding HasRules}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:AttachedRuleItem">
+                                        <StackPanel Orientation="Horizontal" Spacing="10">
+                                            <Border Classes="stateTag" Classes.down="{Binding IsCritical}" Classes.warn="{Binding IsWarning}" Classes.up="{Binding IsOk}" MinWidth="72">
+                                                <TextBlock Text="{Binding SeverityText}" HorizontalAlignment="Center" />
+                                            </Border>
+                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Text="No rules use this template. Attach rules from Edit." Classes="subtle" Margin="14,12" IsVisible="{Binding !HasRules}" />
+                            <TextBlock Text="No attached rules match the filter." Classes="subtle" Margin="14,12" IsVisible="{Binding HasNoMatchingRules}" />
+                        </Panel>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
     </Grid>
 </UserControl>

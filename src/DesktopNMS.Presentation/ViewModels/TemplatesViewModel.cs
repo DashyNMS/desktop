@@ -3,6 +3,7 @@ using System.Collections.ObjectModel;
 using System.Linq;
 using System.Threading.Tasks;
 using DesktopNMS.Core.Api;
+using DesktopNMS.Core.Models;
 using DesktopNMS.Infrastructure;
 using DesktopNMS.Services;
 using Microsoft.Extensions.Logging;
@@ -11,7 +12,8 @@ namespace DesktopNMS.ViewModels;
 
 /// <summary>
 /// View model behind the Templates tab (issue #23): list/create/edit alert
-/// templates. No delete here - LibreNMS's API has no delete route for
+/// templates, one selected at a time with its preview and attached rules
+/// beside the list (#683). No delete here - LibreNMS's API has no delete route for
 /// templates (confirmed live), so the row context menu only ever offers Edit.
 /// </summary>
 public sealed class TemplatesViewModel : ObservableObject
@@ -24,6 +26,7 @@ public sealed class TemplatesViewModel : ObservableObject
     private bool _hasLoadedOnce;
     private bool _isBusy;
     private string? _errorMessage;
+    private AlertTemplateItemViewModel? _selectedTemplate;
 
     /// <summary>LibreNMS's built-in template, matched by name the same way its own web UI does.</summary>
     private const string DefaultTemplateName = "Default Alert Template";
@@ -55,6 +58,24 @@ public sealed class TemplatesViewModel : ObservableObject
     }
 
     public BatchObservableCollection<AlertTemplateItemViewModel> Templates { get; }
+
+    /// <summary>The template whose preview and attached rules show beside the list (#683).</summary>
+    public AlertTemplateItemViewModel? SelectedTemplate
+    {
+        get => _selectedTemplate;
+        set
+        {
+            if (SetProperty(ref _selectedTemplate, value))
+            {
+                OnPropertyChanged(nameof(HasSelection));
+            }
+        }
+    }
+
+    public bool HasSelection => _selectedTemplate is not null;
+
+    /// <summary>The page header's summary: "4 templates".</summary>
+    public string SummaryText => Templates.Count == 1 ? "1 template" : $"{Templates.Count} templates";
 
     /// <summary>Search box (issue #28's pattern applied here too) - see <see cref="FilteredListViewModel"/>'s own doc comment for why this is a separate class rather than an FilteredView property declared directly here.</summary>
     public FilteredListViewModel Filtered { get; }
@@ -121,9 +142,9 @@ public sealed class TemplatesViewModel : ObservableObject
             var rulesTask = _client.Rules.ListAsync();
             await Task.WhenAll(templatesTask, rulesTask).ConfigureAwait(true);
 
-            var ruleNames = rulesTask.Result
+            var rules = rulesTask.Result
                 .GroupBy(r => r.Id)
-                .ToDictionary(g => g.Key, g => g.First().Name ?? $"Rule {g.Key}");
+                .ToDictionary(g => g.Key, g => new AttachedRuleItem(g.First().Name ?? $"Rule {g.Key}", g.First().Severity));
 
             // The default template's alert_rules comes back empty from the
             // API: LibreNMS doesn't store its mappings, it derives them as
@@ -131,21 +152,30 @@ public sealed class TemplatesViewModel : ObservableObject
             // print-alert-templates.php). Same derivation here.
             var mappedRuleIds = templatesTask.Result.SelectMany(t => t.AlertRules).ToHashSet();
 
+            var selectedId = SelectedTemplate?.Id;
             using (Templates.BeginBatch())
             {
                 Templates.Clear();
                 foreach (var template in templatesTask.Result.OrderBy(t => t.Name, StringComparer.OrdinalIgnoreCase))
                 {
                     var attached = string.Equals(template.Name, DefaultTemplateName, StringComparison.Ordinal)
-                        ? ruleNames.Where(r => !mappedRuleIds.Contains(r.Key)).Select(r => r.Value).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList()
-                        // Names in the order LibreNMS lists the ids; an id with no
-                        // matching rule (deleted since) still shows, as "Rule 123",
-                        // rather than silently vanishing from the count.
-                        : template.AlertRules.Select(id => ruleNames.GetValueOrDefault(id, $"Rule {id}")).ToList();
+                        ? rules.Where(r => !mappedRuleIds.Contains(r.Key)).Select(r => r.Value)
+                        // An id with no matching rule (deleted since) still shows,
+                        // as "Rule 123", rather than silently vanishing from the count.
+                        : template.AlertRules.Select(id => rules.GetValueOrDefault(id, new AttachedRuleItem($"Rule {id}", AlertSeverity.Unknown)));
 
-                    Templates.Add(new AlertTemplateItemViewModel(template, attached, EditTemplate));
+                    // Most severe first, then by name, so what pages someone leads (#683).
+                    var ordered = attached
+                        .OrderBy(r => r.Severity switch { AlertSeverity.Critical => 0, AlertSeverity.Warning => 1, AlertSeverity.Ok => 2, _ => 3 })
+                        .ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+
+                    Templates.Add(new AlertTemplateItemViewModel(template, ordered, EditTemplate));
                 }
             }
+
+            // Keep the same template open across a reload, else open the first.
+            SelectedTemplate = Templates.FirstOrDefault(t => t.Id == selectedId) ?? Templates.FirstOrDefault();
         }
         catch (LibreNmsApiException ex)
         {
@@ -156,6 +186,7 @@ public sealed class TemplatesViewModel : ObservableObject
         {
             IsBusy = false;
             LoadState.CompleteLoad(Templates.Count, Filtered.VisibleCount);
+            OnPropertyChanged(nameof(SummaryText));
         }
     }
 

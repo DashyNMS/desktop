@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
 using DesktopNMS.Core.Api;
@@ -93,9 +94,19 @@ public sealed class AlertTemplateEditorViewModel : ObservableObject, IUnsavedCha
             if (SetProperty(ref _template, value))
             {
                 SaveCommand.RaiseCanExecuteChanged();
+                OnPropertyChanged(nameof(Preview));
+                OnPropertyChanged(nameof(HasPreview));
             }
         }
     }
+
+    /// <summary>The variables the editor offers to insert at the caret (#683).</summary>
+    public IReadOnlyList<AlertTemplateVariable> Variables => AlertTemplatePreview.Variables;
+
+    /// <summary>The template with sample values in place of its variables - see <see cref="AlertTemplatePreview"/>.</summary>
+    public string Preview => AlertTemplatePreview.Render(Template);
+
+    public bool HasPreview => !string.IsNullOrWhiteSpace(Template);
 
     /// <summary>Named to avoid clashing with the dialog's own <see cref="Title"/> (the window/heading text).</summary>
     public string? TemplateTitle
