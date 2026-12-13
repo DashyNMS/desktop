@@ -88,6 +88,42 @@ public sealed class PersistenceOption
     public override string ToString() => Label;
 }
 
+/// <summary>One clickable accent swatch in Settings → Theme (#681).</summary>
+public sealed class AccentSwatchViewModel : ObservableObject
+{
+    private bool _isSelected;
+
+    public AccentSwatchViewModel(AccentSwatchOption option)
+    {
+        Name = option.Name;
+        Hex = option.Hex;
+        ButtonFillHex = AccentContrast.EnsureButtonFillHex(option.Hex);
+        // Darken the checkmark glyph when white against the raw swatch is below WCAG AA (#681).
+        CheckmarkForegroundHex = AccentContrast.ContrastRatioWithWhite(option.Hex) >= AccentContrast.MinimumAaContrast
+            ? "#FFFFFF"
+            : "#11141A";
+        ToolTipText = string.Equals(Hex, ButtonFillHex, StringComparison.OrdinalIgnoreCase)
+            ? $"{Name} ({Hex})"
+            : $"{Name} ({Hex} · button fill {ButtonFillHex})";
+    }
+
+    public string Name { get; }
+
+    public string Hex { get; }
+
+    public string ButtonFillHex { get; }
+
+    public string CheckmarkForegroundHex { get; }
+
+    public string ToolTipText { get; }
+
+    public bool IsSelected
+    {
+        get => _isSelected;
+        set => SetProperty(ref _isSelected, value);
+    }
+}
+
 /// <summary>One indexed settings page for the Settings sidebar search (#680).</summary>
 public sealed record SettingsSearchEntry(SettingsSection Section, string Title, string Category, string Keywords)
 {
@@ -227,6 +263,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
             }
         });
         SearchResults = new System.Collections.ObjectModel.ObservableCollection<SettingsSearchEntry>();
+        AccentSwatches = AccentContrast.Swatches.Select(o => new AccentSwatchViewModel(o)).ToList();
+        SelectAccentSwatchCommand = new RelayCommand(p =>
+        {
+            if (p is AccentSwatchViewModel swatch)
+            {
+                AccentColorHex = swatch.Hex;
+            }
+        });
+        UpdateSelectedSwatch();
         PreviewCriticalCommand = new RelayCommand(() => _notifications.ShowPreview(AlertSeverity.Critical));
         PreviewWarningCommand = new RelayCommand(() => _notifications.ShowPreview(AlertSeverity.Warning));
 
@@ -542,6 +587,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         }
 
         OnPropertyChanged(string.Empty);
+        UpdateSelectedSwatch();
         RefreshDirtyState();
     }
 
@@ -850,8 +896,37 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     /// <summary>A live swatch for the settings dialog itself - the rest of the app only repaints once Save applies the draft.</summary>
     public string AccentPreviewColour => CurrentAccentColor.ToHex();
 
+    /// <summary>Curated preset accent swatches (#681).</summary>
+    public IReadOnlyList<AccentSwatchViewModel> AccentSwatches { get; }
+
+    public RelayCommand SelectAccentSwatchCommand { get; }
+
+    /// <summary>AA-compliant button fill derived from the chosen accent so white text always meets >= 4.5:1 (#681).</summary>
+    public string AccentButtonFillHex => AccentContrast.EnsureButtonFillHex(AccentPreviewColour);
+
+    public double AccentButtonContrastRatio => AccentContrast.ContrastRatioWithWhite(AccentButtonFillHex);
+
+    public bool AccentWasDarkened => !string.Equals(AccentPreviewColour, AccentButtonFillHex, StringComparison.OrdinalIgnoreCase);
+
+    public string AccentContrastBadgeText => AccentButtonContrastRatio >= AccentContrast.MinimumAaaContrast
+        ? string.Create(CultureInfo.InvariantCulture, $"{AccentButtonContrastRatio:0.0}:1 AAA")
+        : string.Create(CultureInfo.InvariantCulture, $"{AccentButtonContrastRatio:0.0}:1 AA");
+
+    public string AccentContrastNote => AccentWasDarkened
+        ? $"Button fills automatically darken to {AccentButtonFillHex} so white button text stays readable ({AccentContrastBadgeText})."
+        : $"White button text reads cleanly at {AccentContrastBadgeText}.";
+
     private RgbColour CurrentAccentColor =>
         RgbColour.TryParse(_draft.AccentColor, out var color) ? color : RgbColour.DefaultAccent;
+
+    private void UpdateSelectedSwatch()
+    {
+        var current = AccentPreviewColour;
+        foreach (var swatch in AccentSwatches)
+        {
+            swatch.IsSelected = string.Equals(swatch.Hex, current, StringComparison.OrdinalIgnoreCase);
+        }
+    }
 
     private void SetDraftAccentColor(RgbColour color)
     {
@@ -862,6 +937,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         }
 
         _draft.AccentColor = hex;
+        UpdateSelectedSwatch();
         OnPropertyChanged(nameof(AccentColorHex));
         OnPropertyChanged(nameof(AccentRed));
         OnPropertyChanged(nameof(AccentGreen));
@@ -870,6 +946,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         OnPropertyChanged(nameof(AccentGreenText));
         OnPropertyChanged(nameof(AccentBlueText));
         OnPropertyChanged(nameof(AccentPreviewColour));
+        OnPropertyChanged(nameof(AccentButtonFillHex));
+        OnPropertyChanged(nameof(AccentButtonContrastRatio));
+        OnPropertyChanged(nameof(AccentWasDarkened));
+        OnPropertyChanged(nameof(AccentContrastBadgeText));
+        OnPropertyChanged(nameof(AccentContrastNote));
     }
 
     // ----------------------------------------------------------------- server
@@ -2223,6 +2304,26 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         }
     }
 
+    /// <summary>Summary band shown on the collapsed dBm sensors expander header (#681).</summary>
+    public string DbmThresholdSummary => string.Create(
+        CultureInfo.CurrentCulture,
+        $"Warn ≤ {DbmWarningThreshold:0.##} · Crit ≤ {DbmCriticalThreshold:0.##} dBm");
+
+    /// <summary>Summary band shown on the collapsed Signal sensors expander header (#681).</summary>
+    public string SignalThresholdSummary => string.Create(
+        CultureInfo.CurrentCulture,
+        $"Warn ≤ {SignalWarningThreshold:0.##} · Crit ≤ {SignalCriticalThreshold:0.##}");
+
+    /// <summary>Summary band shown on the collapsed Temperature sensors expander header (#681).</summary>
+    public string TemperatureThresholdSummary => string.Create(
+        CultureInfo.CurrentCulture,
+        $"Healthy {TemperatureLowWarning:0.##}–{TemperatureHighWarning:0.##} °C · Crit < {TemperatureLowCritical:0.##} / > {TemperatureHighCritical:0.##} °C");
+
+    /// <summary>Summary band shown on the collapsed Fan speed sensors expander header (#681).</summary>
+    public string FanSpeedThresholdSummary => string.Create(
+        CultureInfo.CurrentCulture,
+        $"Healthy {FanSpeedLowWarning:0.##}–{FanSpeedHighWarning:0.##} · Crit < {FanSpeedLowCritical:0.##} / > {FanSpeedHighCritical:0.##} RPM");
+
     public double DbmWarningThreshold
     {
         get => _draft.DbmThresholds.WarningThreshold;
@@ -2235,6 +2336,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
 
             _draft.DbmThresholds.WarningThreshold = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(DbmThresholdSummary));
         }
     }
 
@@ -2250,6 +2352,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
 
             _draft.DbmThresholds.CriticalThreshold = value;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(DbmThresholdSummary));
         }
     }
 
@@ -2364,6 +2467,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
 
         setter(value);
         OnPropertyChanged(propertyName);
+        OnPropertyChanged(nameof(SignalThresholdSummary));
+        OnPropertyChanged(nameof(TemperatureThresholdSummary));
+        OnPropertyChanged(nameof(FanSpeedThresholdSummary));
     }
 
     // -------------------------------------------------------------- devices
