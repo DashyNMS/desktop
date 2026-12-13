@@ -113,6 +113,60 @@ public sealed class GroupsViewModel : ObservableObject
 
     public int DynamicCount => Groups.Count(g => g.TypeText == "Dynamic");
 
+    /// <summary>The page header's summary: "18 groups · 4 static, 14 dynamic" (#685).</summary>
+    public string SummaryText => $"{(Groups.Count == 1 ? "1 group" : $"{Groups.Count} groups")} · {StaticCount} static, {DynamicCount} dynamic";
+
+    // The All / Static / Dynamic chips (#685): one of three, like radio buttons,
+    // over the two type filters - so a chip is a filter, not just a count.
+
+    /// <summary>Both types showing - the All chip.</summary>
+    public bool IsAllTypes
+    {
+        get => _showStatic && _showDynamic;
+        set
+        {
+            if (value)
+            {
+                SetTypes(showStatic: true, showDynamic: true);
+            }
+        }
+    }
+
+    /// <summary>Only static groups showing - the Static chip.</summary>
+    public bool IsStaticOnly
+    {
+        get => _showStatic && !_showDynamic;
+        set
+        {
+            if (value)
+            {
+                SetTypes(showStatic: true, showDynamic: false);
+            }
+        }
+    }
+
+    /// <summary>Only dynamic groups showing - the Dynamic chip.</summary>
+    public bool IsDynamicOnly
+    {
+        get => !_showStatic && _showDynamic;
+        set
+        {
+            if (value)
+            {
+                SetTypes(showStatic: false, showDynamic: true);
+            }
+        }
+    }
+
+    private void SetTypes(bool showStatic, bool showDynamic)
+    {
+        _showStatic = showStatic;
+        _showDynamic = showDynamic;
+        OnPropertyChanged(nameof(ShowStatic));
+        OnPropertyChanged(nameof(ShowDynamic));
+        OnFilterChanged();
+    }
+
     /// <summary>Drives whether the Clear button does anything - broader than just search text, same reasoning as DeviceListViewModel's own property of this name.</summary>
     public bool HasAnyFilterApplied => !string.IsNullOrEmpty(SearchText) || !ShowStatic || !ShowDynamic;
 
@@ -181,6 +235,7 @@ public sealed class GroupsViewModel : ObservableObject
             OnPropertyChanged(nameof(HasGroups));
             OnPropertyChanged(nameof(StaticCount));
             OnPropertyChanged(nameof(DynamicCount));
+            OnPropertyChanged(nameof(SummaryText));
 
             // A second pass, not part of the row above: one GetMemberDeviceIdsAsync
             // call per group (bounded concurrency), so the initial list render
@@ -247,7 +302,8 @@ public sealed class GroupsViewModel : ObservableObject
             ? $"Delete the group \"{item.Name}\" from LibreNMS? Its devices stay in LibreNMS; only the group and its member list go. {Confirmations.CannotBeUndone}"
             : $"Delete the group \"{item.Name}\" from LibreNMS? Its devices stay in LibreNMS; only the group goes. {Confirmations.CannotBeUndone} Its rules can only be recreated in LibreNMS's own web UI, not in DashyNMS.";
 
-        if (!_windows.Confirm("Delete group", message, "Delete group", destructive: true))
+        // Typed, as deleting a device is: the name is what's checked, so the right group goes (#685).
+        if (!_windows.ConfirmTyped("Delete group", message, "Delete group", item.Name, "Type the group's name to confirm"))
         {
             return;
         }
@@ -343,19 +399,11 @@ public sealed class GroupsViewModel : ObservableObject
         OnFilterChanged();
     }
 
-    /// <summary>Shift-click on a type badge: show only that type, hiding the other.</summary>
-    public void IsolateType(bool isStatic)
-    {
-        _showStatic = isStatic;
-        _showDynamic = !isStatic;
-
-        OnPropertyChanged(nameof(ShowStatic));
-        OnPropertyChanged(nameof(ShowDynamic));
-        OnFilterChanged();
-    }
-
     private void OnFilterChanged()
     {
+        OnPropertyChanged(nameof(IsAllTypes));
+        OnPropertyChanged(nameof(IsStaticOnly));
+        OnPropertyChanged(nameof(IsDynamicOnly));
         GroupsView.Refresh();
         OnPropertyChanged(nameof(HasAnyFilterApplied));
         LoadState.UpdateVisibleCount(GroupsView.Count);
