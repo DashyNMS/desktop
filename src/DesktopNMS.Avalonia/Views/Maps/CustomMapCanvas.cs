@@ -72,6 +72,9 @@ public sealed class CustomMapCanvas : Control
     private Point _lastScreen;
     private bool _moved;
     private DragKind _drag;
+
+    /// <summary>A node, link midpoint or the legend is being dragged - so Ctrl+S waits for it to land (#684).</summary>
+    public bool IsDragging => _drag is DragKind.Node or DragKind.Midpoint or DragKind.Legend;
     private CustomMapNode? _dragNode;
     private CustomMapEdge? _dragEdge;
     private Vector _grabOffset;

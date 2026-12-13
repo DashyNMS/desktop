@@ -25,9 +25,18 @@ Use **Settings → Window and start-up → Default map** to choose which map ope
 ## Build or import a custom map
 
 1. Open **Maps** and choose **Custom Maps**.
-2. Create a new map or import a LibreNMS `.map` file.
-3. Choose **Edit**, then add nodes and links, set a background (plain, image or geographical) and arrange the layout.
-4. Choose **Save** to keep your changes. Custom maps are saved locally on your computer.
+2. Start a map. With no map open, choose **Create map** for a blank canvas, **Choose group** to lay out a device group's devices for you, or **Import…** to open a LibreNMS `.map` file. The **+** beside **Custom maps** also starts a blank map.
+3. A new map isn't saved until you choose **Save**. Until then its title says "not saved yet", and **Cancel** discards it without leaving anything behind.
+4. To change a saved map, choose **Edit**. Add nodes and links, then arrange the layout. Name the map, then set its canvas, link and legend options under **Canvas**, **Links** and **Legend**.
+5. Choose **Save** to keep your changes. Custom maps are saved locally on your computer.
+
+While editing, you can use the keyboard:
+
+- **V**, **N** and **L** choose **Select**, **Add node** and **Add link**, and **Ctrl+S** saves.
+- With the map focused, **Tab** and **Shift+Tab** move between nodes. Past the last node, Tab moves on to the rest of the page.
+- Arrow keys move the selected node, and **Shift** with an arrow key moves it one pixel.
+- **Enter** places a node in the middle of the map with **Add node**, or links to the selected node with **Add link**.
+- **Delete** removes the selection, and **Esc** returns to **Select**.
 
 ## Check readings across the network
 

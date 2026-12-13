@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Media;
@@ -44,6 +45,7 @@ public partial class ColourField : UserControl
         if (change.Property == LabelProperty)
         {
             LabelText.Text = change.GetNewValue<string>();
+            AutomationProperties.SetName(Input, $"{LabelText.Text} colour");
         }
         else if (change.Property == ValueProperty)
         {
