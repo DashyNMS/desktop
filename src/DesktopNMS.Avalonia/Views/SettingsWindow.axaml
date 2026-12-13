@@ -62,50 +62,106 @@
             <Setter Property="MinWidth" Value="0" />
             <Setter Property="Padding" Value="0" />
         </Style>
+        <!-- Sidebar category headings: 12 px minimum and AA contrast (#680). -->
+        <Style Selector="TextBlock.settingsGroupHeader">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="LetterSpacing" Value="0.4" />
+        </Style>
     </Window.Styles>
 
-    <!-- Settings: a page per section, applied together to the running app. -->
+    <!-- Settings: a page per section, bounded to 760 px content width, with search and one Save/Revert model (#680). -->
     <Grid RowDefinitions="*,Auto">
-        <Grid Grid.Row="0" ColumnDefinitions="190,*">
+        <Grid Grid.Row="0" ColumnDefinitions="220,*">
 
             <!-- ======================== Sidebar ======================== -->
             <Border Grid.Column="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel Margin="10,16">
-                        <TextBlock Text="CONNECTION" Classes="section" Margin="14,0,0,6" />
-                        <Button Content="Polling" Classes="settingsNav" Classes.selected="{Binding IsPollingSectionSelected}" Command="{Binding SelectPollingSectionCommand}" />
-                        <Button Content="Server" Classes="settingsNav" Classes.selected="{Binding IsServerSectionSelected}" Command="{Binding SelectServerSectionCommand}" />
+                <Grid RowDefinitions="Auto,*">
+                    <!-- Settings search (#680). -->
+                    <Border Grid.Row="0" Padding="10,12,10,8" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
+                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                            <TextBox Name="SettingsSearchBox" Classes="search" PlaceholderText="Search settings"
+                                     Text="{Binding SearchQuery}"
+                                     AutomationProperties.Name="Search settings"
+                                     ToolTip.Tip="Search across all settings pages (Ctrl+F)" />
+                            <Button Name="ClearSearchButton" Grid.Column="1" Classes="icon" Width="28" Height="28"
+                                    Command="{Binding ClearSearchCommand}"
+                                    IsVisible="{Binding IsSearching}"
+                                    AutomationProperties.Name="Clear settings search"
+                                    ToolTip.Tip="Clear settings search">
+                                <fi:SymbolIcon Symbol="Dismiss" FontSize="12" />
+                            </Button>
+                        </Grid>
+                    </Border>
 
-                        <TextBlock Text="ALERTS &amp; HEALTH" Classes="section" Margin="14,16,0,6" />
-                        <Button Content="Alert display" Classes="settingsNav" Classes.selected="{Binding IsAlertDisplaySectionSelected}" Command="{Binding SelectAlertDisplaySectionCommand}" />
-                        <Button Content="Health thresholds" Classes="settingsNav" Classes.selected="{Binding IsHealthThresholdsSectionSelected}" Command="{Binding SelectHealthThresholdsSectionCommand}" />
-                        <Button Content="Notifications" Classes="settingsNav" Classes.selected="{Binding IsNotificationsSectionSelected}" Command="{Binding SelectNotificationsSectionCommand}" />
+                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                        <Panel Margin="10,12">
+                            <!-- Search results with instant jump (#680). -->
+                            <StackPanel Name="SearchResultsPanel" IsVisible="{Binding IsSearching}" Spacing="2">
+                                <TextBlock Text="MATCHING PAGES" Classes="settingsGroupHeader" Margin="10,0,0,6" />
+                                <ItemsControl ItemsSource="{Binding SearchResults}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:SettingsSearchEntry">
+                                            <Button Classes="settingsNav"
+                                                    Command="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).JumpToSearchResultCommand}"
+                                                    CommandParameter="{Binding}"
+                                                    AutomationProperties.Name="{Binding Title}">
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="{Binding Title}" FontSize="13" />
+                                                    <TextBlock Text="{Binding Category}" Classes="subtle" FontSize="12" />
+                                                </StackPanel>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="No matching settings." Classes="subtle" Margin="10,6,10,0"
+                                           TextWrapping="Wrap" IsVisible="{Binding HasNoSearchResults}" />
+                            </StackPanel>
 
-                        <TextBlock Text="APPEARANCE" Classes="section" Margin="14,16,0,6" />
-                        <Button Content="Theme" Classes="settingsNav" Classes.selected="{Binding IsAppearanceSectionSelected}" Command="{Binding SelectAppearanceSectionCommand}" />
-                        <Button Content="Window and start-up" Classes="settingsNav" Classes.selected="{Binding IsWindowSectionSelected}" Command="{Binding SelectWindowSectionCommand}" />
-                        <Button Content="Devices" Classes="settingsNav" Classes.selected="{Binding IsDevicesSectionSelected}" Command="{Binding SelectDevicesSectionCommand}" />
-                        <Button Content="Maps" Classes="settingsNav" Classes.selected="{Binding IsMapsSectionSelected}" Command="{Binding SelectMapsSectionCommand}" />
+                            <!-- Full category navigation list. -->
+                            <StackPanel Name="SettingsNavPanel" IsVisible="{Binding !IsSearching}">
+                                <TextBlock Text="CONNECTION" Classes="settingsGroupHeader" Margin="14,0,0,6" />
+                                <Button Content="Polling" Classes="settingsNav" Classes.selected="{Binding IsPollingSectionSelected}" Command="{Binding SelectPollingSectionCommand}" />
+                                <Button Content="Server" Classes="settingsNav" Classes.selected="{Binding IsServerSectionSelected}" Command="{Binding SelectServerSectionCommand}" />
 
-                        <TextBlock Text="INTEGRATIONS" Classes="section" Margin="14,16,0,6" />
-                        <Button Content="Graylog" Classes="settingsNav" Classes.selected="{Binding IsGraylogSectionSelected}" Command="{Binding SelectGraylogSectionCommand}" />
-                        <Button Content="Unimus" Classes="settingsNav" Classes.selected="{Binding IsIntegrationsSectionSelected}" Command="{Binding SelectIntegrationsSectionCommand}" />
-                        <Button Content="Intelligence" Classes="settingsNav" Classes.selected="{Binding IsIntelligenceSectionSelected}" Command="{Binding SelectIntelligenceSectionCommand}" />
-                        <Button Content="Providers" Classes="settingsNav" Classes.selected="{Binding IsIntelligenceProvidersSectionSelected}" Command="{Binding SelectIntelligenceProvidersSectionCommand}" />
-                        <Button Content="Sensor definitions" Classes="settingsNav" Classes.selected="{Binding IsSensorDefinitionsSectionSelected}" Command="{Binding SelectSensorDefinitionsSectionCommand}" IsVisible="{Binding HasSensorDefinitions}" />
+                                <TextBlock Text="ALERTS &amp; HEALTH" Classes="settingsGroupHeader" Margin="14,16,0,6" />
+                                <Button Content="Alert display" Classes="settingsNav" Classes.selected="{Binding IsAlertDisplaySectionSelected}" Command="{Binding SelectAlertDisplaySectionCommand}" />
+                                <Button Content="Health thresholds" Classes="settingsNav" Classes.selected="{Binding IsHealthThresholdsSectionSelected}" Command="{Binding SelectHealthThresholdsSectionCommand}" />
+                                <Button Content="Notifications" Classes="settingsNav" Classes.selected="{Binding IsNotificationsSectionSelected}" Command="{Binding SelectNotificationsSectionCommand}" />
 
-                        <TextBlock Text="APPLICATION" Classes="section" Margin="14,16,0,6" />
-                        <Button Content="About" Classes="settingsNav" Classes.selected="{Binding IsAboutSectionSelected}" Command="{Binding SelectAboutSectionCommand}" />
-                        <Button Content="Server information" Classes="settingsNav" Classes.selected="{Binding IsServerInformationSectionSelected}" Command="{Binding SelectServerInformationSectionCommand}" />
-                        <Button Content="Updates" Classes="settingsNav" Classes.selected="{Binding IsUpdatesSectionSelected}" Command="{Binding SelectUpdatesSectionCommand}" />
-                        <Button Content="Diagnostics" Classes="settingsNav" Classes.selected="{Binding IsDiagnosticsSectionSelected}" Command="{Binding SelectDiagnosticsSectionCommand}" />
-                    </StackPanel>
-                </ScrollViewer>
+                                <TextBlock Text="APPEARANCE" Classes="settingsGroupHeader" Margin="14,16,0,6" />
+                                <Button Content="Theme" Classes="settingsNav" Classes.selected="{Binding IsAppearanceSectionSelected}" Command="{Binding SelectAppearanceSectionCommand}" />
+                                <Button Content="Window and start-up" Classes="settingsNav" Classes.selected="{Binding IsWindowSectionSelected}" Command="{Binding SelectWindowSectionCommand}" />
+                                <Button Content="Devices" Classes="settingsNav" Classes.selected="{Binding IsDevicesSectionSelected}" Command="{Binding SelectDevicesSectionCommand}" />
+                                <Button Content="Maps" Classes="settingsNav" Classes.selected="{Binding IsMapsSectionSelected}" Command="{Binding SelectMapsSectionCommand}" />
+
+                                <TextBlock Text="INTEGRATIONS" Classes="settingsGroupHeader" Margin="14,16,0,6" />
+                                <Button Content="Graylog" Classes="settingsNav" Classes.selected="{Binding IsGraylogSectionSelected}" Command="{Binding SelectGraylogSectionCommand}" />
+                                <Button Content="Unimus" Classes="settingsNav" Classes.selected="{Binding IsIntegrationsSectionSelected}" Command="{Binding SelectIntegrationsSectionCommand}" />
+                                <Button Content="Intelligence" Classes="settingsNav" Classes.selected="{Binding IsIntelligenceSectionSelected}" Command="{Binding SelectIntelligenceSectionCommand}" />
+                                <Button Content="Providers" Classes="settingsNav" Classes.selected="{Binding IsIntelligenceProvidersSectionSelected}" Command="{Binding SelectIntelligenceProvidersSectionCommand}" />
+                                <Button Content="Sensor definitions" Classes="settingsNav" Classes.selected="{Binding IsSensorDefinitionsSectionSelected}" Command="{Binding SelectSensorDefinitionsSectionCommand}" IsVisible="{Binding HasSensorDefinitions}" />
+
+                                <TextBlock Text="APPLICATION" Classes="settingsGroupHeader" Margin="14,16,0,6" />
+                                <Button Content="About" Classes="settingsNav" Classes.selected="{Binding IsAboutSectionSelected}" Command="{Binding SelectAboutSectionCommand}" />
+                                <Button Content="Server information" Classes="settingsNav" Classes.selected="{Binding IsServerInformationSectionSelected}" Command="{Binding SelectServerInformationSectionCommand}" />
+                                <Button Content="Updates" Classes="settingsNav" Classes.selected="{Binding IsUpdatesSectionSelected}" Command="{Binding SelectUpdatesSectionCommand}" />
+                                <Button Content="Diagnostics" Classes="settingsNav" Classes.selected="{Binding IsDiagnosticsSectionSelected}" Command="{Binding SelectDiagnosticsSectionCommand}" />
+                            </StackPanel>
+                        </Panel>
+                    </ScrollViewer>
+                </Grid>
             </Border>
 
-            <!-- ======================== Content ======================== -->
+            <!-- ======================== Content (capped at 760 px, left-aligned beside sidebar, #680) ======================== -->
             <ScrollViewer x:Name="SettingsContent" Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="28,24">
-                <Panel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MaxWidth="760" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <Panel Name="SettingsContentHost" Grid.Column="0">
                     <StackPanel IsVisible="{Binding IsSensorDefinitionsSectionSelected}">
                         <TextBlock Text="Sensor definitions" Classes="heading" Margin="0,0,0,14" />
                         <TextBlock Text="Give state readings names and colours using independently updated definitions." Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,16" />
@@ -584,8 +640,32 @@
                                 <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0"
                                            Text="Optional. Another address for the same LibreNMS server, as a URL like the server address - https://192.0.2.20/ or http://nms-backup:8080/. Used if the server address stops answering twice in a row, until you switch back. If only the host differs, HTTPS still checks the certificate against the server's own name." />
                                 <TextBlock Text="API token" Classes="section" Margin="0,14,0,6" />
-                                <TextBox x:Name="ServerTokenBox" PasswordChar="•" Text="{Binding ServerTokenInput}" AutomationProperties.Name="API token" />
-                                <TextBlock Text="Leave blank to keep the token in use." Classes="subtle" Margin="0,4,0,0" />
+                                <!-- Saved token state with explicit Replace action (#680). -->
+                                <Border Name="SavedTokenBanner" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                        BorderThickness="1" CornerRadius="6" Padding="12,8"
+                                        IsVisible="{Binding ShowSavedServerTokenState}">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                        <Border Classes="stateTag up" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding ServerTokenStatusBadge}" />
+                                        </Border>
+                                        <TextBlock Grid.Column="1" Text="{Binding ServerTokenStatusText}" Classes="subtle" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                        <Button Name="ReplaceTokenButton" Grid.Column="2" Content="Replace" Padding="10,5"
+                                                Command="{Binding StartReplaceServerTokenCommand}"
+                                                AutomationProperties.Name="Replace API token" />
+                                    </Grid>
+                                </Border>
+                                <StackPanel IsVisible="{Binding ShowServerTokenInput}" Spacing="6">
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                        <TextBox x:Name="ServerTokenBox" PasswordChar="•" Text="{Binding ServerTokenInput}"
+                                                 PlaceholderText="Paste a new LibreNMS API token"
+                                                 AutomationProperties.Name="API token" />
+                                        <Button Grid.Column="1" Content="Keep existing" Padding="10,6"
+                                                Command="{Binding CancelReplaceServerTokenCommand}"
+                                                IsVisible="{Binding HasSavedServerToken}"
+                                                AutomationProperties.Name="Keep existing API token" />
+                                    </Grid>
+                                    <TextBlock Text="The new token is verified against the server when you save." Classes="subtle" TextWrapping="Wrap" />
+                                </StackPanel>
                                 <CheckBox Content="Allow an untrusted or self-signed certificate" IsChecked="{Binding ServerAllowUntrustedCertificate}" Margin="0,14,0,0" />
                                 <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,12,0,0"
                                            Text="Changes here are checked when you save: the server address first, then the backup address if it doesn't answer. Nothing is saved until one of them does." />
@@ -605,13 +685,16 @@
                                            Text="The phone will share this computer's API token, so revoking it in LibreNMS signs out both. Creating a separate token for the phone, and entering that on it, is better. The code holds the token: treat it like a password, and don't show it where others can see or photograph it." />
                                 <Grid ColumnDefinitions="Auto,*" Margin="0,14,0,0" IsVisible="{Binding IsAvailable}">
                                     <Panel Width="220" Height="220" ClipToBounds="True">
-                                        <views:QrCodeView Code="{Binding StandIn}" IsVisible="{Binding IsHidden}">
-                                            <views:QrCodeView.Effect>
-                                                <BlurEffect Radius="16" />
-                                            </views:QrCodeView.Effect>
-                                        </views:QrCodeView>
-                                        <Button Content="Show" Classes="primary" Command="{Binding ShowCommand}" IsVisible="{Binding IsHidden}"
-                                                HorizontalAlignment="Center" VerticalAlignment="Center" AutomationProperties.Name="Show the sign-in QR code" />
+                                        <Border Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
+                                                BorderThickness="1" CornerRadius="8" Padding="16"
+                                                IsVisible="{Binding IsHidden}">
+                                            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10">
+                                                <fi:SymbolIcon Symbol="QrCode" FontSize="32" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                                                <TextBlock Text="Hidden to protect your API token" Classes="subtle" TextWrapping="Wrap" TextAlignment="Center" />
+                                                <Button Content="Show QR code" Command="{Binding ShowCommand}"
+                                                        HorizontalAlignment="Center" AutomationProperties.Name="Show the sign-in QR code" />
+                                            </StackPanel>
+                                        </Border>
                                         <views:QrCodeView Code="{Binding Code}" IsVisible="{Binding IsShown}" AutomationProperties.Name="Sign-in QR code" />
                                     </Panel>
                                     <StackPanel Grid.Column="1" Margin="16,0,0,0" VerticalAlignment="Center">
@@ -823,7 +906,7 @@
                                          MaxLength="{Binding IntelligencePersonalityLimit}"
                                          PlaceholderText="For example: Be direct and brief. Lead with what's broken, skip pleasantries."
                                          AutomationProperties.Name="Custom personality" />
-                                <TextBlock Classes="subtle" FontSize="11" HorizontalAlignment="Right" Margin="0,4,0,0" Text="{Binding IntelligencePersonalityCount}" />
+                                <TextBlock Classes="subtle" FontSize="12" HorizontalAlignment="Right" Margin="0,4,0,0" Text="{Binding IntelligencePersonalityCount}" />
                                 <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0"
                                            Text="It's sent with each question to the provider answering it, and saved with your settings on this computer, not in chats." />
                             </StackPanel>
@@ -881,7 +964,7 @@
                                                                 <TextBlock TextTrimming="CharacterEllipsis">
                                                                     <Run Text="{Binding Name, Mode=OneWay}" FontWeight="SemiBold" />
                                                                 </TextBlock>
-                                                                <TextBlock Text="{Binding VersionText}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                <TextBlock Text="{Binding VersionText}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
                                                                            IsVisible="{Binding VersionText, Converter={x:Static ObjectConverters.IsNotNull}}" TextTrimming="CharacterEllipsis" />
                                                                 <TextBlock Text="{Binding StatusLine}" FontSize="12" TextWrapping="Wrap" Classes="subtle" Classes.ok="{Binding IsReady}" />
                                                             </StackPanel>
@@ -915,7 +998,7 @@
                                         <DataTemplate x:DataType="vm:IntelligenceProviderEntryViewModel">
                                 <StackPanel Margin="16,12,16,14" IsVisible="{Binding IsSelected}">
                                     <DockPanel Margin="0,0,0,10">
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding VersionText}" FontFamily="Cascadia Mono, Consolas, Menlo, monospace" FontSize="11"
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding VersionText}" FontFamily="Cascadia Mono, Consolas, Menlo, monospace" FontSize="12"
                                                    Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
                                         <intel:ProviderIcon DockPanel.Dock="Left" Provider="{Binding IconId}" Size="18" Margin="0,0,8,0" VerticalAlignment="Center" />
                                         <TextBlock Text="{Binding Name}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
@@ -973,7 +1056,7 @@
                                         <TextBlock Text="Executable" FontWeight="SemiBold" Margin="0,14,0,4" />
                                         <DockPanel>
                                             <Button DockPanel.Dock="Right" Content="Browse…" Margin="8,0,0,0" Command="{Binding Agent.BrowseCommand, FallbackValue={x:Null}}" />
-                                            <TextBox Text="{Binding Agent.ExecutablePath, FallbackValue=''}" Watermark="Found automatically" AutomationProperties.Name="Executable" />
+                                            <TextBox Text="{Binding Agent.ExecutablePath, FallbackValue=''}" PlaceholderText="Found automatically" AutomationProperties.Name="Executable" />
                                         </DockPanel>
                                     </StackPanel>
 
@@ -1161,20 +1244,27 @@
                             </StackPanel>
                         </Border>
                     </StackPanel>
-                </Panel>
+                    </Panel>
+                </Grid>
             </ScrollViewer>
         </Grid>
 
-        <!-- Secondary action on the left; Cancel then the primary on the right (#670).
-             Help for the open section stays on F1 rather than a footer link, so Apply
-             is the footer's only secondary action and reads as one. -->
-        <Border Grid.Row="1" Classes="dialogFooter">
+        <!-- One save model: unsaved status on the left, Revert then primary Save on the right (#680). -->
+        <Border Name="SettingsFooter" Grid.Row="1" Classes="dialogFooter">
             <Grid ColumnDefinitions="Auto,*,Auto">
-                <Button Content="Apply" Command="{Binding SaveCommand}" CommandParameter="apply"
-                        ToolTip.Tip="Use these settings now and keep this window open" />
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                             Fill="{DynamicResource WarningBrush}" IsVisible="{Binding HasUnsavedChanges}" />
+                    <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                             Fill="{DynamicResource OkBrush}" IsVisible="{Binding !HasUnsavedChanges}" />
+                    <TextBlock Name="UnsavedStatusText" Text="{Binding UnsavedChangesText}" Classes="subtle" VerticalAlignment="Center"
+                               AutomationProperties.LiveSetting="Polite" />
+                </StackPanel>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
-                    <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
-                    <Button Content="Apply &amp; Save" Command="{Binding SaveCommand}" Classes="primary" IsDefault="True" />
+                    <Button Name="RevertButton" Content="Revert" Command="{Binding RevertCommand}"
+                            ToolTip.Tip="Discard unsaved changes and restore the last saved settings" />
+                    <Button Name="SaveButton" Content="Save" Command="{Binding SaveCommand}" Classes="primary" IsDefault="True"
+                            ToolTip.Tip="Save and apply your changes" />
                 </StackPanel>
             </Grid>
         </Border>
@@ -1198,16 +1288,16 @@
                                         <intel:ProviderIcon Provider="{Binding IconId}" Size="16" VerticalAlignment="Top" Margin="0,2,10,0" />
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <TextBlock Text="{Binding AddNote}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" IsVisible="{Binding CanAdd}" />
+                                            <TextBlock Text="{Binding AddNote}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" IsVisible="{Binding CanAdd}" />
                                         </StackPanel>
                                         <!-- What choosing the card does: add it, open its install page, or nothing once it's added. -->
                                         <Border Grid.Column="2" VerticalAlignment="Center" Margin="8,0,0,0" CornerRadius="10" Padding="8,2"
                                                 Background="{DynamicResource AccentSubtleBrush}" Classes.added="{Binding IsListed}" Classes="actionTag">
                                             <StackPanel Orientation="Horizontal" Spacing="4">
-                                                <fi:SymbolIcon Symbol="Add" FontSize="11" IsVisible="{Binding ShowAdd}" Foreground="{DynamicResource AccentBrush}" />
-                                                <fi:SymbolIcon Symbol="Open" FontSize="11" IsVisible="{Binding ShowInstall}" Foreground="{DynamicResource AccentBrush}" />
-                                                <fi:SymbolIcon Symbol="Checkmark" FontSize="11" IsVisible="{Binding IsListed}" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                <TextBlock Text="{Binding ActionText}" FontSize="11" FontWeight="SemiBold" Classes="actionText" />
+                                                <fi:SymbolIcon Symbol="Add" FontSize="12" IsVisible="{Binding ShowAdd}" Foreground="{DynamicResource AccentBrush}" />
+                                                <fi:SymbolIcon Symbol="Open" FontSize="12" IsVisible="{Binding ShowInstall}" Foreground="{DynamicResource AccentBrush}" />
+                                                <fi:SymbolIcon Symbol="Checkmark" FontSize="12" IsVisible="{Binding IsListed}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <TextBlock Text="{Binding ActionText}" FontSize="12" FontWeight="SemiBold" Classes="actionText" />
                                             </StackPanel>
                                         </Border>
                                     </Grid>
