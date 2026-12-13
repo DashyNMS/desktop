@@ -143,6 +143,44 @@ public sealed class DashboardViewTests
     }
 
     [AvaloniaFact]
+    public void Dashboard_title_switches_dashboards_and_renames_in_place()
+    {
+        using var harness = CreateDashboard(DemoWidgets());
+        var view = new DashboardView { DataContext = harness.ViewModel };
+        var window = HostWithTheme(view, 1440, 900);
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+
+            var switcher = view.FindControl<Button>("DashboardSwitcherButton")!;
+            var nameBox = view.FindControl<TextBox>("DashboardNameBox")!;
+            var more = view.FindControl<Button>("DashboardMoreButton")!;
+            Assert.Equal("Dashboard, switch dashboard", AutomationProperties.GetName(switcher));
+            Assert.Equal("More for Dashboard", AutomationProperties.GetName(more));
+            Assert.False(nameBox.IsEffectivelyVisible);
+
+            harness.ViewModel.NewDashboardCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(nameBox.IsEffectivelyVisible);
+            Assert.False(switcher.IsVisible);
+
+            harness.ViewModel.FinishRenamingDashboard(keep: true);
+            Dispatcher.UIThread.RunJobs();
+
+            var title = switcher.GetVisualDescendants().OfType<TextBlock>().First(tb => tb.Classes.Contains("pageTitle"));
+            Assert.Equal("Dashboard 2", title.Text);
+            Assert.True(view.FindControl<EmptyState>("EmptyDashboardState")!.IsEffectivelyVisible);
+            Assert.Equal(2, harness.ViewModel.DashboardChoices.Count);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void DashboardView_every_interactive_control_has_an_accessible_name()
     {
         using var harness = CreateDashboard(DemoWidgets());
@@ -423,12 +461,7 @@ public sealed class DashboardViewTests
             _ => null,
         });
         var windows = Proxy<IWindowService>((_, _) => null);
-        var layout = Proxy<IDashboardLayoutService>((method, _) => method.Name switch
-        {
-            "get_Widgets" => widgets,
-            "Snapshot" => widgets.Select(w => w.Clone()).ToList(),
-            _ => null,
-        });
+        var layout = new DashboardLayoutService(store);
         var fleetPorts = Proxy<IFleetPorts>((method, _) => method.Name == "GetAsync" ? Task.FromResult<IReadOnlyList<Port>>(Array.Empty<Port>()) : null);
         var graylog = Proxy<IGraylogApi>((method, _) => method.Name == "get_IsConfigured" ? false : null);
         var unimus = Proxy<IUnimusApi>((method, _) => method.Name == "get_IsConfigured" ? false : null);

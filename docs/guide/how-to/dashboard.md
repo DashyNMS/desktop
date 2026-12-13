@@ -18,6 +18,27 @@ Use **Undo** while editing to reverse a change, or **Cancel** to abandon the edi
 
 A useful first layout pairs **Alert totals** and **Device status** near the top with **Active alerts** and a traffic graph underneath. Leave room for the event log so you can compare an alert with recent changes.
 
+## Keep several dashboards
+
+Keep separate layouts for different jobs, such as a wall-screen overview and a working view for one team.
+
+1. Choose the dashboard's name in the page header to open the switcher.
+2. Choose **New dashboard**, type a name, and press **Enter**.
+3. Choose **Add widgets** on the empty dashboard to start filling it.
+
+Choose any dashboard in the switcher to show it. The one marked **Opens at start** appears when DashyNMS starts. Switching isn't available while you're editing, so choose **Done** or **Cancel** first.
+
+The **⋯** menu beside **Edit dashboard** acts on the dashboard you're looking at:
+
+- **Rename** (**F2**) changes its name in the header.
+- **Duplicate** copies it with every widget and opens the copy with its name ready to type, so you can try a variation.
+- **Open at start** makes it the dashboard DashyNMS opens with.
+- **Move up** and **Move down** change its place in the switcher.
+- **Export…** saves it as a `.dashboard` file. The file holds only the layout and widget settings, never your server address or credentials.
+- **Delete…** removes it after you confirm. You can't delete your only dashboard. If it's the one that opens at start, the confirmation says which dashboard will open instead.
+
+To use a dashboard someone has shared, open the switcher, choose **Import dashboard…** and pick the `.dashboard` file. A Sensors or Graph widget from another LibreNMS server may need to be set up again, because sensors and devices are identified by that server's own numbers.
+
 ## Keep a sensor in view
 
 1. Open **Health** so DashyNMS has loaded the available sensors.

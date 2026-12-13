@@ -1,5 +1,8 @@
 # 2.1.0
 
+## New
+- **Several dashboards.** Keep a dashboard for each job and switch between them from the title, or export one to share. {grid}
+
 ## Improved
 - **See how long a device has been down.** A down device's Overview leads with its down time and alerts, ready to acknowledge in place. {device}
 - **Spot locations with missing or stacked pins.** Locations flags any without coordinates or sharing them, so map pins land where they should. {map}

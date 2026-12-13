@@ -402,6 +402,14 @@ public partial class DashboardView : UserControl
             return;
         }
 
+        // Outside edit mode F2 renames the dashboard itself (#93), as its ⋯ menu says.
+        if (ViewModel is { IsEditMode: false } browsing && e.Key == Key.F2 && e.Source is not TextBox)
+        {
+            browsing.RenameDashboardCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
         if (ViewModel is not { IsEditMode: true } viewModel || e.Source is TextBox)
         {
             return;
@@ -499,4 +507,54 @@ public partial class DashboardView : UserControl
             widget.IsRenaming = false;
         }
     }
+
+    // ------------------------------------------------------------ dashboards (#93)
+
+    /// <summary>
+    /// A switcher row runs its command; this closes the flyout behind it.
+    /// Posted, because Click comes before the command, and hiding the flyout
+    /// at once takes away the DataContext New and Import bind their commands to.
+    /// </summary>
+    private void OnDashboardMenuItemClick(object? sender, RoutedEventArgs e)
+        => Dispatcher.UIThread.Post(() => DashboardSwitcherButton.Flyout?.Hide());
+
+    /// <summary>
+    /// Up and Down step through the switcher's rows, as they would in a menu -
+    /// so flipping between dashboards from the keyboard doesn't mean tabbing
+    /// past every one. Wraps at either end.
+    /// </summary>
+    private void OnSwitcherKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (sender is not Control panel || e.Key is not (Key.Up or Key.Down))
+        {
+            return;
+        }
+
+        var rows = panel.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible && b.IsEffectivelyEnabled).ToList();
+        if (rows.Count == 0)
+        {
+            return;
+        }
+
+        var current = rows.FindIndex(b => b.IsFocused);
+        var next = current < 0 ? 0 : (current + (e.Key == Key.Down ? 1 : rows.Count - 1)) % rows.Count;
+        rows[next].Focus(NavigationMethod.Directional);
+        rows[next].BringIntoView();
+        e.Handled = true;
+    }
+
+    /// <summary>Enter keeps the new name, Esc the old one; either way renaming ends and focus goes back to the title.</summary>
+    private void OnDashboardNameKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (ViewModel is not { } viewModel || e.Key is not (Key.Enter or Key.Escape))
+        {
+            return;
+        }
+
+        viewModel.FinishRenamingDashboard(keep: e.Key == Key.Enter);
+        e.Handled = true;
+        Dispatcher.UIThread.Post(() => DashboardSwitcherButton.Focus(), DispatcherPriority.Input);
+    }
+
+    private void OnDashboardNameLostFocus(object? sender, RoutedEventArgs e) => ViewModel?.FinishRenamingDashboard(keep: true);
 }

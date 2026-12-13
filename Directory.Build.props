@@ -25,7 +25,7 @@
     <DashyNMSSentryDsn Condition="'$(DashyNMSSentryDsn)' == ''">$(DASHYNMS_SENTRY_DSN)</DashyNMSSentryDsn>
     <!-- DashyNMS/core, from GitHub Packages (see nuget.config): an exact
          nightly or edge package between Core releases, and a release to ship. -->
-    <DashyNMSCoreVersion>2.0.0</DashyNMSCoreVersion>
+    <DashyNMSCoreVersion>2.1.0-edge.19</DashyNMSCoreVersion>
     <!-- The DashyNMS/mcp commit whose server the installers bundle: main at the
          2.1.0 bump (DashyNMS/mcp#213), with patched System.Text.Json and the
          licence evidence its 11.0.1 packages need. -->

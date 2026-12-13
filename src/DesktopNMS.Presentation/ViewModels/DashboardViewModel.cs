@@ -33,7 +33,7 @@ namespace DesktopNMS.ViewModels;
 /// others trigger a fetch of their own - having any combination open never
 /// costs more than one poll of each kind of data.
 /// </summary>
-public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetActions
+public sealed partial class DashboardViewModel : ObservableObject, IDisposable, IWidgetActions
 {
     private readonly ScreenLoadTiming _screenLoad;
     private readonly FeatureMetrics _featureMetrics;
@@ -182,6 +182,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
 
         SyncWidgets();
         _current = _layout.Snapshot();
+        InitialiseDashboards();
 
         _settings.Changed += OnSettingsChanged;
         _layout.Changed += OnLayoutChanged;
@@ -198,8 +199,12 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
     /// <summary>The empty Dashboard's welcome card (#233).</summary>
     public WelcomeViewModel Welcome { get; }
 
-    /// <summary>Signed in, no widgets yet, and not turned off with "Don't show again".</summary>
-    public bool ShowWelcome => _session.IsConnected && Widgets.Count == 0 && !_settings.Current.WelcomeDismissed;
+    /// <summary>
+    /// Signed in, no widgets yet, and not turned off with "Don't show again".
+    /// Only while there's a single dashboard: a second, empty one is someone
+    /// who already knows the app, so it gets the plain empty state (#93).
+    /// </summary>
+    public bool ShowWelcome => _session.IsConnected && Widgets.Count == 0 && !_settings.Current.WelcomeDismissed && _layout.Dashboards.Count == 1;
 
     /// <summary>"Add widget": the picker (#204), then the chosen widget is added, scrolled to and briefly highlighted.</summary>
     public RelayCommand AddWidgetCommand { get; }
@@ -749,7 +754,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
         }
     }
 
-    private void ApplyPollResult(SensorPollResult result)
+    internal void ApplyPollResult(SensorPollResult result)
     {
         try { ApplyPollResultCore(result); }
         catch { _screenLoad.Complete(MetricOutcome.Failed); throw; }
@@ -762,7 +767,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
         OnPropertyChanged(nameof(NextRefreshText));
 
         // A refused sensor resource completed too; other widgets still have
-        // useful data. Record it before the no-widgets/no-sensors returns.
+        // useful data.
         if (result.Succeeded || result.IsPermissionDenied) RecordRefresh(result.CompletedAt);
 
         if (!result.Succeeded)
@@ -779,41 +784,30 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
         ErrorMessage = null;
         _lastSensorReadingsAt = result.ObservedAt ?? result.CompletedAt;
 
-        if (Widgets.Count == 0)
-        {
-            _hasLoadedOnce = true;
-            StatusMessage = "No widgets yet.";
-            return;
-        }
-
-        // Alerts/AlertsGauge widgets need no data from here - they listen to
-        // the app-wide AlertMonitor directly.
-        var sensorWidgets = Widgets.OfType<SensorWidgetViewModel>().ToList();
-        if (sensorWidgets.Count == 0)
-        {
-            _hasLoadedOnce = true;
-            StatusMessage = "Up to date.";
-            return;
-        }
-
         // Only classes the app understands thresholds for - see SensorCategoryRegistry.
-        var supported = result.Sensors.Where(s => SensorCategoryRegistry.Resolve(s.SensorClass) is not null).ToList();
+        _lastFleet = result.Sensors.Where(sensor => SensorCategoryRegistry.Resolve(sensor.SensorClass) is not null).ToList();
+        _lastDeviceNameFor = deviceId => _devices.Get(deviceId)?.BestName ?? $"device {deviceId}";
 
         var connection = _session.Connection;
         var settings = _settings.Current;
-        string DeviceNameFor(int deviceId) => _devices.Get(deviceId)?.BestName ?? $"device {deviceId}";
-
-        foreach (var widget in sensorWidgets)
+        foreach (var widget in Widgets.OfType<SensorWidgetViewModel>())
         {
-            widget.ApplyFleet(supported, DeviceNameFor, connection, settings);
+            widget.ApplyFleet(_lastFleet, _lastDeviceNameFor, connection, settings);
         }
 
-        _lastFleet = supported;
-        _lastDeviceNameFor = DeviceNameFor;
         _hasLoadedOnce = true;
 
+        DescribeWidgets();
+    }
+
+    /// <summary>The status bar's line for the widgets shown now - after a poll, and when another dashboard is shown (#93).</summary>
+    private void DescribeWidgets()
+    {
+        var sensorWidgets = Widgets.OfType<SensorWidgetViewModel>().ToList();
         var shown = sensorWidgets.Sum(w => w.Sensors.Count);
-        StatusMessage = $"{shown} {(shown == 1 ? "sensor" : "sensors")} across {sensorWidgets.Count} {(sensorWidgets.Count == 1 ? "widget" : "widgets")}.";
+        StatusMessage = Widgets.Count == 0 ? "No widgets yet."
+            : sensorWidgets.Count == 0 ? "Up to date."
+            : $"{shown} {(shown == 1 ? "sensor" : "sensors")} across {sensorWidgets.Count} {(sensorWidgets.Count == 1 ? "widget" : "widgets")}.";
     }
 
     private void OnSettingsChanged(object? sender, AppSettings settings)
@@ -840,6 +834,12 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
 
     private void OnLayoutChanged(object? sender, EventArgs e)
     {
+        if (_layout.Current.Id != _shownDashboardId)
+        {
+            ShowedAnotherDashboard();
+            return;
+        }
+
         RecordChange();
         var previousIds = Widgets.Select(w => w.Id).ToHashSet();
         SyncWidgets();
@@ -1079,6 +1079,7 @@ public sealed class DashboardViewModel : ObservableObject, IDisposable, IWidgetA
         Welcome.Dispose();
         _settings.Changed -= OnSettingsChanged;
         _layout.Changed -= OnLayoutChanged;
+        _layout.DashboardsChanged -= OnDashboardsChanged;
         _session.StateChanged -= OnSessionStateChanged;
         _sensorMonitor.PollStarted -= OnPollStarted;
         _sensorMonitor.Polled -= OnPolled;
