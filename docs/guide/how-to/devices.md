@@ -56,7 +56,7 @@ Use [Health](maps-and-health.md#check-readings-across-the-network) when you need
 
 ## Follow the connection to another device
 
-Open the device's **Neighbours** section to see the links LibreNMS knows about, or open **Neighbours** in the main sidebar for a network-wide list. Selecting a neighbouring device opens it in the same window; use the breadcrumbs or **Alt+Left** and **Alt+Right** to move back and forward. Switch to the network map for a wider view. Missing neighbours usually need checking in LibreNMS discovery and the devices' neighbour protocols.
+Open the device's **Neighbours** section to see the links LibreNMS knows about, or open **Neighbours** in the main sidebar for a network-wide list. Use **New view** to save a filtered neighbourhood view, expand a row's description chevron to read multi-line vendor banners in full, or copy a neighbour's MAC address directly from the table. Selecting a neighbouring device opens it in the same window; use the breadcrumbs or **Alt+Left** and **Alt+Right** to move back and forward. Switch to the network map for a wider view. Missing neighbours usually need checking in LibreNMS discovery and the devices' neighbour protocols.
 
 ## Open the device in another tool
 

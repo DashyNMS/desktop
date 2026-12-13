@@ -242,6 +242,35 @@ public sealed class NeighboursViewModel : ObservableObject, IDisposable
 
     public bool HasOther => OtherCount > 0;
 
+    /// <summary>True once the first neighbour snapshot has arrived; hides 0 up / 0 down counts while loading (#679).</summary>
+    public bool HasLoadedSnapshot => _snapshot is not null;
+
+    /// <summary>Distinct neighbours represented by the current rows (may be fewer than <see cref="Items"/> when a neighbour has multiple live links).</summary>
+    public int UniqueNeighbourCount => Items.Select(i => Neighbours.IdentityKey(i.Neighbour)).Distinct(StringComparer.Ordinal).Count();
+
+    /// <summary>Reconciled page header summary stating what is counted, or loading status before the first snapshot (#679).</summary>
+    public string SubtitleText
+    {
+        get
+        {
+            if (_snapshot is null)
+            {
+                return HasError ? "Couldn't load neighbours" : "Loading LLDP and CDP neighbours…";
+            }
+
+            var rowCount = Items.Count;
+            var uniqueCount = UniqueNeighbourCount;
+            var lead = uniqueCount != rowCount
+                ? string.Create(CultureInfo.CurrentCulture, $"{rowCount:N0} links ({uniqueCount:N0} {(uniqueCount == 1 ? "neighbour" : "neighbours")})")
+                : string.Create(CultureInfo.CurrentCulture, $"{rowCount:N0} {(rowCount == 1 ? "neighbour" : "neighbours")}");
+
+            var summary = string.Create(CultureInfo.CurrentCulture, $"{lead} · {UpCount:N0} up · {DownCount:N0} down");
+            return HasOther
+                ? string.Create(CultureInfo.CurrentCulture, $"{summary} · {OtherCount:N0} other")
+                : summary;
+        }
+    }
+
     public bool IsBusy
     {
         get => _isBusy;
@@ -262,6 +291,7 @@ public sealed class NeighboursViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _errorMessage, value))
             {
                 OnPropertyChanged(nameof(HasError));
+                OnPropertyChanged(nameof(SubtitleText));
             }
         }
     }
@@ -431,33 +461,20 @@ public sealed class NeighboursViewModel : ObservableObject, IDisposable
     private void RebuildItems()
     {
         var selectedKey = _selected?.Key;
+        var expandedKeys = Items.Where(i => i.IsDescriptionExpanded).Select(i => i.Key).ToHashSet(StringComparer.Ordinal);
 
         using (Items.BeginBatch())
         {
             Items.Clear();
             if (_snapshot is { } snapshot)
             {
-                // Every neighbour with "All" picked (#221); a neighbourhood's
-                // rules narrow it down.
-                var neighbours = _selectedView is { } view
-                    ? snapshot.For(view, id => _devices.Get(id)?.BestName)
-                    : snapshot.Neighbours;
-
-                var rows = neighbours
-                    .Select(n => new NeighbourItemViewModel(
-                        n,
-                        snapshot.PortOf(n),
-                        _devices.Get(n.SwitchDeviceId),
-                        n.RemoteDeviceId is { } id ? _devices.Get(id) : null,
-                        snapshot.IpOf(n)));
-
-                // One neighbour seen on several ports shows only its live
-                // link(s) - not the one on a switch that's gone offline. Down
-                // ones first, as on mobile - what needs a look comes to the top.
-                foreach (var row in Neighbours.PreferLiveLinks(rows, r => r.Neighbour, r => r.IsLinkUp, r => !r.IsSwitchDown)
-                             .OrderBy(r => r.State == NeighbourState.Down ? 0 : r.State == NeighbourState.Up ? 1 : 2)
-                             .ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase))
+                foreach (var row in BuildRows(snapshot, _selectedView))
                 {
+                    if (expandedKeys.Contains(row.Key))
+                    {
+                        row.IsDescriptionExpanded = true;
+                    }
+
                     Items.Add(row);
                 }
             }
@@ -468,10 +485,13 @@ public sealed class NeighboursViewModel : ObservableObject, IDisposable
             LoadState.CompleteLoad(Items.Count, ItemsView.Count);
         }
 
+        OnPropertyChanged(nameof(HasLoadedSnapshot));
         OnPropertyChanged(nameof(UpCount));
         OnPropertyChanged(nameof(DownCount));
         OnPropertyChanged(nameof(OtherCount));
         OnPropertyChanged(nameof(HasOther));
+        OnPropertyChanged(nameof(UniqueNeighbourCount));
+        OnPropertyChanged(nameof(SubtitleText));
 
         if (_pendingSelection is null && selectedKey is not null)
         {
@@ -479,6 +499,27 @@ public sealed class NeighboursViewModel : ObservableObject, IDisposable
         }
 
         ApplyPendingSelection();
+    }
+
+    private IEnumerable<NeighbourItemViewModel> BuildRows(NeighbourSnapshot snapshot, NeighbourViewDefinition? view)
+    {
+        var neighbours = view is not null
+            ? snapshot.For(view, id => _devices.Get(id)?.BestName)
+            : snapshot.Neighbours;
+
+        var rows = neighbours.Select(n => new NeighbourItemViewModel(
+            n,
+            snapshot.PortOf(n),
+            _devices.Get(n.SwitchDeviceId),
+            n.RemoteDeviceId is { } id ? _devices.Get(id) : null,
+            snapshot.IpOf(n)));
+
+        // One neighbour seen on several ports shows only its live
+        // link(s) - not the one on a switch that's gone offline. Down
+        // ones first, as on mobile - what needs a look comes to the top.
+        return Neighbours.PreferLiveLinks(rows, r => r.Neighbour, r => r.IsLinkUp, r => !r.IsSwitchDown)
+            .OrderBy(r => r.State == NeighbourState.Down ? 0 : r.State == NeighbourState.Up ? 1 : 2)
+            .ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase);
     }
 
     private void ApplyPendingSelection()
@@ -575,23 +616,23 @@ public sealed class NeighboursViewModel : ObservableObject, IDisposable
         _settings.Save();
     }
 
-    /// <summary>The chip row: All, then each neighbourhood with how many neighbours it holds, once they're in.</summary>
+    /// <summary>The chip row: All, then each neighbourhood with its exact row count so chips and Up/Down/Other totals always reconcile (#679).</summary>
     private void RebuildNeighbourhoods()
     {
         var snapshot = _snapshot;
-        int? CountOf(IEnumerable<Neighbour> neighbours) => snapshot is null
+        int? CountOf(NeighbourViewDefinition? view) => snapshot is null
             ? null
-            : neighbours.Select(Neighbours.IdentityKey).Distinct(StringComparer.Ordinal).Count();
+            : BuildRows(snapshot, view).Count();
 
         Neighbourhoods.Clear();
-        Neighbourhoods.Add(new NeighbourhoodChipViewModel(null, "All", CountOf(snapshot?.Neighbours ?? Array.Empty<Neighbour>()), _selectedView is null, isFirst: true, isLast: true));
+        Neighbourhoods.Add(new NeighbourhoodChipViewModel(null, "All", CountOf(null), _selectedView is null, isFirst: true, isLast: true));
         for (var i = 0; i < Views.Count; i++)
         {
             var view = Views[i];
             Neighbourhoods.Add(new NeighbourhoodChipViewModel(
                 view,
                 view.Name,
-                snapshot is null ? null : CountOf(snapshot.For(view, id => _devices.Get(id)?.BestName)),
+                CountOf(view),
                 _selectedView?.Id == view.Id,
                 isFirst: i == 0,
                 isLast: i == Views.Count - 1));

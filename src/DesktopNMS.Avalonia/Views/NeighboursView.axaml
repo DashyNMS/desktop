@@ -8,19 +8,46 @@
              x:Class="DesktopNMS.Views.NeighboursView"
              x:DataType="vm:NeighboursViewModel">
 
-    <!-- The Neighbours tab (#55, #221, #250) - see NeighboursViewModel. Every
-         neighbour the switches see over LLDP/CDP, narrowed by a neighbourhood
-         chip, search and the state counts, with the selected neighbour's port
-         graphs underneath. -->
-    <Grid RowDefinitions="Auto,Auto,*,Auto">
+    <!-- The Neighbours tab (#55, #221, #250, #679) - see NeighboursViewModel.
+         Page header with reconciled link/neighbour counts and a labelled
+         New view action, toolbar with state filters (hidden until loaded),
+         neighbourhood chips and search, final-size table skeleton during
+         initial load, equal-height single-line descriptions with inline
+         expansion, non-clipping Errors and MAC columns with one-click MAC
+         copy, and the selected neighbour's port graphs underneath. -->
+    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
 
-        <!-- One row (#221): the state counts (shift-click shows only that one),
-             the neighbourhood chips, then search and + on the right. -->
-        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="18,12">
-            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+        <!-- ======================== Page header ======================== -->
+        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Neighbours" Classes="pageTitle" />
+                    <TextBlock Name="SubtitleText" Text="{Binding SubtitleText}" Classes="subtle" Margin="0,2,0,0" />
+                </StackPanel>
+
+                <Button Name="NewViewButton" Grid.Column="1" Classes="primary" Padding="12,6" VerticalAlignment="Center"
+                        Command="{Binding NewViewCommand}"
+                        AutomationProperties.Name="New view"
+                        ToolTip.Tip="Create a filtered neighbourhood view">
+                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <fi:SymbolIcon Symbol="Add" FontSize="14" VerticalAlignment="Center" />
+                        <TextBlock Text="New view" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- ======================== Toolbar ======================== -->
+        <Border Grid.Row="1" Background="{DynamicResource BackgroundBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                Padding="20,0,20,12">
+            <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                <!-- State count filters: hidden until the first snapshot arrives so 0 up / 0 down never flashes (#679). -->
+                <StackPanel Name="StateCountsPanel" Orientation="Horizontal" VerticalAlignment="Center"
+                            IsVisible="{Binding HasLoadedSnapshot}">
                     <ToggleButton Classes="countBadge state" Tag="{x:Static vm:NeighbourState.Up}" IsChecked="{Binding ShowUp}"
-                                  ToolTip.Tip="Show/hide those that are up (shift-click to show only these)" Margin="0,0,10,0">
+                                  AutomationProperties.Name="Filter up links"
+                                  ToolTip.Tip="Show/hide links that are up (shift-click to show only these)" Margin="0,0,8,0">
                         <StackPanel Orientation="Horizontal">
                             <Ellipse Width="9" Height="9" Fill="{DynamicResource OkBrush}" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding UpCount}" FontWeight="SemiBold" Margin="8,0,5,0" />
@@ -28,14 +55,17 @@
                         </StackPanel>
                     </ToggleButton>
                     <ToggleButton Classes="countBadge state" Tag="{x:Static vm:NeighbourState.Down}" IsChecked="{Binding ShowDown}"
-                                  ToolTip.Tip="Show/hide those that are down - the device itself, its switch port, or the switch (shift-click to show only these)" Margin="0,0,10,0">
+                                  AutomationProperties.Name="Filter down links"
+                                  ToolTip.Tip="Show/hide links that are down - the device itself, its switch port, or the switch (shift-click to show only these)" Margin="0,0,8,0">
                         <StackPanel Orientation="Horizontal">
                             <Ellipse Width="9" Height="9" Fill="{DynamicResource CriticalBrush}" VerticalAlignment="Center" />
                             <TextBlock Text="{Binding DownCount}" FontWeight="SemiBold" Margin="8,0,5,0" />
                             <TextBlock Text="down" Classes="subtle" VerticalAlignment="Center" />
                         </StackPanel>
                     </ToggleButton>
-                    <ToggleButton Classes="countBadge state" Tag="{x:Static vm:NeighbourState.Other}" IsChecked="{Binding ShowOther}" Margin="0,0,10,0" IsVisible="{Binding HasOther}"
+                    <ToggleButton Classes="countBadge state" Tag="{x:Static vm:NeighbourState.Other}" IsChecked="{Binding ShowOther}" Margin="0,0,8,0"
+                                  IsVisible="{Binding HasOther}"
+                                  AutomationProperties.Name="Filter other links"
                                   ToolTip.Tip="Show/hide shut-down ports, disabled or in-maintenance devices, and ones LibreNMS no longer sees (shift-click to show only these)">
                         <StackPanel Orientation="Horizontal">
                             <Ellipse Width="9" Height="9" Fill="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
@@ -45,10 +75,10 @@
                     </ToggleButton>
                 </StackPanel>
 
-                <Rectangle Grid.Column="1" Classes="toolbarSeparator" Margin="4,6,14,6" />
+                <Rectangle Grid.Column="1" Classes="toolbarSeparator" Margin="4,6,14,6"
+                           IsVisible="{Binding HasLoadedSnapshot}" />
 
-                <!-- Neighbourhoods: All, then each one with its count. Right-click
-                     one to edit, delete, move it or show it on the network map. -->
+                <!-- Neighbourhoods: All, then each one with its reconciled row count. Right-click to edit, delete, move or show on map. -->
                 <ItemsControl Grid.Column="2" ItemsSource="{Binding Neighbourhoods}" VerticalAlignment="Center">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -62,122 +92,302 @@
                                     ContextRequested="OnChipContextRequested">
                                 <StackPanel Orientation="Horizontal" Spacing="6">
                                     <TextBlock Text="{Binding Name}" />
-                                    <TextBlock Text="{Binding CountText}" Opacity="0.7" />
+                                    <TextBlock Text="{Binding CountText}" Opacity="0.7"
+                                               IsVisible="{Binding CountText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                 </StackPanel>
                             </Button>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <!-- Clear, then search, then + - the same corner as every other tab. -->
-                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0" Spacing="4">
                     <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and filters"
-                            AutomationProperties.Name="Clear search and filters" Margin="0,0,4,0" IsVisible="{Binding HasAnyFilterApplied}">
+                            AutomationProperties.Name="Clear search and filters" IsVisible="{Binding HasAnyFilterApplied}">
                         <fi:SymbolIcon Symbol="Dismiss" />
                     </Button>
-                    <TextBox Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search" Text="{Binding SearchText, Delay=200}"
+                    <TextBox Name="SearchBox" Width="230" Classes="search" PlaceholderText="Search neighbours" Text="{Binding SearchText, Delay=200}"
                              AutomationProperties.Name="Search neighbours"
                              ToolTip.Tip="Filter by name, description, IP, switch, port or MAC" />
                 </StackPanel>
-
-                <Rectangle Grid.Column="4" Classes="toolbarSeparator" Margin="14,4" />
-
-                <Button Grid.Column="5" Classes="icon" Command="{Binding NewViewCommand}" ToolTip.Tip="New neighbourhood"
-                        AutomationProperties.Name="New neighbourhood" VerticalAlignment="Center">
-                    <fi:SymbolIcon Symbol="Add" />
-                </Button>
             </Grid>
         </Border>
 
         <!-- ======================== Error banner ======================== -->
-        <Border Grid.Row="1" Background="#33DA3633" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="18,10" IsVisible="{Binding HasError}">
+        <Border Grid.Row="2" Background="#33DA3633" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="20,10" IsVisible="{Binding HasError}">
             <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
         </Border>
 
         <!-- ======================== Neighbours ======================== -->
         <!-- Right-click a column header to show or hide columns - the extra port details start hidden. -->
-        <Panel Grid.Row="2">
-            <DataGrid infra:GridLayoutMemory.Key="Neighbours.View" Name="NeighboursGrid" ItemsSource="{Binding ItemsView}" SelectedItem="{Binding SelectedItem}" SelectionMode="Single"
+        <Panel Grid.Row="3">
+            <DataGrid infra:GridLayoutMemory.Key="Neighbours.View" Name="NeighboursGrid" ItemsSource="{Binding ItemsView}"
+                      SelectedItem="{Binding SelectedItem}" SelectionMode="Single" RowDetailsVisibilityMode="Collapsed"
                       IsVisible="{Binding LoadState.HasVisibleItems}">
                 <DataGrid.Columns>
-                    <DataGridTemplateColumn Header="State" Width="120" SortMemberPath="State">
+                    <DataGridTemplateColumn Header="State" MinWidth="105" Width="115" SortMemberPath="State">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:NeighbourItemViewModel">
-                                <StackPanel Orientation="Horizontal" Spacing="7" Margin="10,0">
-                                    <Ellipse Width="9" Height="9" VerticalAlignment="Center" Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
-                                    <TextBlock Text="{Binding StateText}" VerticalAlignment="Center" />
-                                </StackPanel>
+                                <Border Classes="stateTag"
+                                        Classes.up="{Binding IsUpState}"
+                                        Classes.down="{Binding IsDownState}"
+                                        Margin="10,0"
+                                        ToolTip.Tip="{Binding StateText}">
+                                    <TextBlock Text="{Binding StateText}" TextTrimming="CharacterEllipsis" />
+                                </Border>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
-                    <DataGridTemplateColumn Header="Name" Width="*" MinWidth="160" SortMemberPath="Name">
+                    <DataGridTemplateColumn Header="Name" Width="*" MinWidth="150" SortMemberPath="Name">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:NeighbourItemViewModel">
                                 <!-- A LibreNMS device of its own links to it. -->
                                 <Panel Margin="10,0" VerticalAlignment="Center" ToolTip.Tip="{Binding ToolTip}">
                                     <Button Classes="link" HorizontalAlignment="Left" IsVisible="{Binding IsMonitored}"
                                             Command="{Binding $parent[UserControl].((vm:NeighboursViewModel)DataContext).OpenDeviceCommand}" CommandParameter="{Binding}">
-                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Name}" MaxLines="1" TextTrimming="CharacterEllipsis" />
                                     </Button>
-                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsMonitored}" />
+                                    <TextBlock Text="{Binding Name}" MaxLines="1" TextTrimming="CharacterEllipsis" IsVisible="{Binding !IsMonitored}" />
                                 </Panel>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
-                    <DataGridTemplateColumn Header="Description" Width="*" MinWidth="150" SortMemberPath="DescriptionText">
+                    <!-- Single-line description with inline expand chevron for multi-line vendor banners (#679). -->
+                    <DataGridTemplateColumn Header="Description" Width="*" MinWidth="180" SortMemberPath="DescriptionText">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:NeighbourItemViewModel">
-                                <TextBlock Text="{Binding DescriptionText}" ToolTip.Tip="{Binding DescriptionText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" />
+                                <Grid ColumnDefinitions="24,*" ColumnSpacing="4" Margin="10,0" VerticalAlignment="Center">
+                                    <Button Classes="icon" Width="24" Height="24"
+                                            Command="{Binding ToggleDescriptionExpandedCommand}"
+                                            IsVisible="{Binding HasExpandableDescription}"
+                                            ToolTip.Tip="{Binding DescriptionExpandToolTip}"
+                                            AutomationProperties.Name="{Binding DescriptionExpandAccessibleName}">
+                                        <Panel>
+                                            <fi:SymbolIcon Symbol="ChevronRight" FontSize="12" IsVisible="{Binding !IsDescriptionExpanded}" />
+                                            <fi:SymbolIcon Symbol="ChevronDown" FontSize="12" IsVisible="{Binding IsDescriptionExpanded}" />
+                                        </Panel>
+                                    </Button>
+                                    <TextBlock Grid.Column="1" Text="{Binding DescriptionText}"
+                                               ToolTip.Tip="{Binding FullDescriptionText}"
+                                               MaxLines="1" TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center" />
+                                </Grid>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
-                    <DataGridTextColumn Header="IP address" Width="136" MinWidth="136" Binding="{ReflectionBinding IpText}" SortMemberPath="IpText" />
+                    <DataGridTemplateColumn Header="IP address" Width="140" MinWidth="136" SortMemberPath="IpText">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:NeighbourItemViewModel">
+                                <TextBlock Text="{Binding IpText}" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                           MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0"
+                                           ToolTip.Tip="{Binding IpText}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
 
-                    <DataGridTemplateColumn Header="Switch" Width="*" MinWidth="140" SortMemberPath="SwitchName">
+                    <DataGridTemplateColumn Header="Switch" Width="155" MinWidth="135" SortMemberPath="SwitchName">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:NeighbourItemViewModel">
                                 <Button Classes="link" Margin="10,0" HorizontalAlignment="Left" VerticalAlignment="Center" ToolTip.Tip="Open this switch's Device Details"
                                         Command="{Binding $parent[UserControl].((vm:NeighboursViewModel)DataContext).OpenSwitchCommand}" CommandParameter="{Binding}">
-                                    <TextBlock Text="{Binding SwitchName}" TextTrimming="CharacterEllipsis" />
+                                    <TextBlock Text="{Binding SwitchName}" MaxLines="1" TextTrimming="CharacterEllipsis" />
                                 </Button>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
-                    <DataGridTextColumn Header="Port" Width="100" Binding="{ReflectionBinding PortText}" SortMemberPath="PortText" />
-                    <DataGridTextColumn Header="Port description" Width="140" Binding="{ReflectionBinding PortDescriptionText}" SortMemberPath="PortDescriptionText" IsVisible="False" />
-                    <DataGridTextColumn Header="In" Width="106" MinWidth="106" Binding="{ReflectionBinding InText}" SortMemberPath="InBps" />
-                    <DataGridTextColumn Header="Out" Width="106" MinWidth="106" Binding="{ReflectionBinding OutText}" SortMemberPath="OutBps" />
-                    <DataGridTemplateColumn Header="Errors" Width="92" MinWidth="92" SortMemberPath="ErrorsPerSecond">
+                    <DataGridTemplateColumn Header="Port" Width="96" MinWidth="85" SortMemberPath="PortText">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:NeighbourItemViewModel">
-                                <TextBlock Text="{Binding ErrorsText}" ToolTip.Tip="{Binding ErrorsToolTip}" VerticalAlignment="Center" Margin="10,0" />
+                                <TextBlock Text="{Binding PortText}" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                           MaxLines="1" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0"
+                                           ToolTip.Tip="{Binding PortText}" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Utilisation" Width="90" Binding="{ReflectionBinding UtilisationText}" SortMemberPath="UtilisationPercent" IsVisible="False" />
-                    <DataGridTextColumn Header="Packets in" Width="95" Binding="{ReflectionBinding PacketsInText}" SortMemberPath="PacketsInPerSecond" IsVisible="False" />
-                    <DataGridTextColumn Header="Packets out" Width="95" Binding="{ReflectionBinding PacketsOutText}" SortMemberPath="PacketsOutPerSecond" IsVisible="False" />
-                    <DataGridTextColumn Header="Speed" Width="80" Binding="{ReflectionBinding SpeedText}" SortMemberPath="SpeedText" IsVisible="False" />
-                    <DataGridTextColumn Header="Duplex" Width="70" Binding="{ReflectionBinding DuplexText}" SortMemberPath="DuplexText" IsVisible="False" />
-                    <DataGridTextColumn Header="VLAN" Width="60" Binding="{ReflectionBinding VlanText}" SortMemberPath="VlanText" IsVisible="False" />
-                    <DataGridTextColumn Header="MTU" Width="60" Binding="{ReflectionBinding MtuText}" SortMemberPath="MtuText" IsVisible="False" />
-                    <DataGridTextColumn Header="Last change" Width="100" Binding="{ReflectionBinding LastChangeText}" SortMemberPath="SecondsSinceChange" IsVisible="False" />
-                    <DataGridTextColumn Header="MAC" Width="140" Binding="{ReflectionBinding MacText}" SortMemberPath="MacText" />
-                    <DataGridTextColumn Header="Announced port" Width="140" Binding="{ReflectionBinding AnnouncedPortText}" SortMemberPath="AnnouncedPortText" IsVisible="False" />
-                    <DataGridTextColumn Header="Protocol" Width="70" Binding="{ReflectionBinding ProtocolText}" SortMemberPath="ProtocolText" IsVisible="False" />
+                    <DataGridTextColumn Header="Port description" Width="140" MinWidth="120" Binding="{ReflectionBinding PortDescriptionText}" SortMemberPath="PortDescriptionText" IsVisible="False" />
+                    <DataGridTextColumn Header="In" Width="104" MinWidth="96" Binding="{ReflectionBinding InText}" SortMemberPath="InBps" />
+                    <DataGridTextColumn Header="Out" Width="104" MinWidth="96" Binding="{ReflectionBinding OutText}" SortMemberPath="OutBps" />
+                    <DataGridTemplateColumn Header="Errors" Width="92" MinWidth="88" SortMemberPath="ErrorsPerSecond">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:NeighbourItemViewModel">
+                                <TextBlock Text="{Binding ErrorsText}" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                           ToolTip.Tip="{Binding ErrorsToolTip}" VerticalAlignment="Center" Margin="10,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Utilisation" Width="96" MinWidth="90" Binding="{ReflectionBinding UtilisationText}" SortMemberPath="UtilisationPercent" IsVisible="False" />
+                    <DataGridTextColumn Header="Packets in" Width="100" MinWidth="95" Binding="{ReflectionBinding PacketsInText}" SortMemberPath="PacketsInPerSecond" IsVisible="False" />
+                    <DataGridTextColumn Header="Packets out" Width="105" MinWidth="100" Binding="{ReflectionBinding PacketsOutText}" SortMemberPath="PacketsOutPerSecond" IsVisible="False" />
+                    <DataGridTextColumn Header="Speed" Width="84" MinWidth="80" Binding="{ReflectionBinding SpeedText}" SortMemberPath="SpeedText" IsVisible="False" />
+                    <DataGridTextColumn Header="Duplex" Width="76" MinWidth="72" Binding="{ReflectionBinding DuplexText}" SortMemberPath="DuplexText" IsVisible="False" />
+                    <DataGridTextColumn Header="VLAN" Width="68" MinWidth="64" Binding="{ReflectionBinding VlanText}" SortMemberPath="VlanText" IsVisible="False" />
+                    <DataGridTextColumn Header="MTU" Width="68" MinWidth="64" Binding="{ReflectionBinding MtuText}" SortMemberPath="MtuText" IsVisible="False" />
+                    <DataGridTextColumn Header="Last change" Width="108" MinWidth="104" Binding="{ReflectionBinding LastChangeText}" SortMemberPath="SecondsSinceChange" IsVisible="False" />
+
+                    <!-- Non-clipping monospace MAC address with one-click copy button (#679). -->
+                    <DataGridTemplateColumn Header="MAC" Width="188" MinWidth="182" SortMemberPath="MacText">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:NeighbourItemViewModel">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4" Margin="10,0" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding MacText}" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                               TextTrimming="None" VerticalAlignment="Center" ToolTip.Tip="{Binding MacText}" />
+                                    <Button Grid.Column="1" Classes="icon" Width="24" Height="24"
+                                            IsVisible="{Binding HasMac}"
+                                            Click="OnCopyMacClick"
+                                            ToolTip.Tip="{Binding CopyMacToolTip}"
+                                            AutomationProperties.Name="{Binding CopyMacAccessibleName}">
+                                        <Panel>
+                                            <fi:SymbolIcon Symbol="Copy" FontSize="12" IsVisible="{Binding !IsMacCopied}" />
+                                            <fi:SymbolIcon Symbol="Checkmark" FontSize="12" Foreground="{DynamicResource OkBrush}" IsVisible="{Binding IsMacCopied}" />
+                                        </Panel>
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <DataGridTextColumn Header="Announced port" Width="140" MinWidth="130" Binding="{ReflectionBinding AnnouncedPortText}" SortMemberPath="AnnouncedPortText" IsVisible="False" />
+                    <DataGridTextColumn Header="Protocol" Width="80" MinWidth="76" Binding="{ReflectionBinding ProtocolText}" SortMemberPath="ProtocolText" IsVisible="False" />
                 </DataGrid.Columns>
+
+                <!-- Expanded multi-line vendor description drawer (#679). -->
+                <DataGrid.RowDetailsTemplate>
+                    <DataTemplate x:DataType="vm:NeighbourItemViewModel">
+                        <Border Background="{DynamicResource SurfaceAltBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Margin="20,4,20,10"
+                                Padding="14,10">
+                            <StackPanel Spacing="6">
+                                <TextBlock Text="FULL DESCRIPTION" Classes="section" Margin="0" />
+                                <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto">
+                                    <SelectableTextBlock Text="{Binding FullDescriptionText}"
+                                                         FontFamily="{DynamicResource MonoFont}"
+                                                         FontSize="12"
+                                                         TextWrapping="Wrap" />
+                                </ScrollViewer>
+                            </StackPanel>
+                        </Border>
+                    </DataTemplate>
+                </DataGrid.RowDetailsTemplate>
             </DataGrid>
 
-            <views:LoadingOverlay Text="Loading neighbours…" IsVisible="{Binding LoadState.IsLoading}" />
+            <!-- Final-size table skeleton shown during initial neighbour discovery load (#679, S-09). -->
+            <Border Name="SkeletonView" Background="{DynamicResource BackgroundBrush}"
+                    IsVisible="{Binding LoadState.IsLoading}"
+                    AutomationProperties.Name="Loading neighbours">
+                <StackPanel>
+                    <Border Background="{DynamicResource DataGridColumnHeaderBackgroundBrush}"
+                            BorderBrush="{DynamicResource DataGridGridLinesBrush}" BorderThickness="0,0,0,1" Height="34">
+                        <Grid ColumnDefinitions="115,*,*,140,155,96,104,104,92,188">
+                            <TextBlock Grid.Column="0" Text="State" Classes="subtle" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" />
+                            <TextBlock Grid.Column="1" Text="Name" Classes="subtle" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" />
+                            <TextBlock Grid.Column="2" Text="Description" Classes="subtle" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" />
+                            <TextBlock Grid.Column="3" Text="IP address" Classes="subtle" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" />
+                            <TextBlock Grid.Column="4" Text="Switch" Classes="subtle" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" />
+                            <TextBlock Grid.Column="5" Text="Port" Classes="subtle" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" />
+                            <TextBlock Grid.Column="6" Text="In" Classes="subtle" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" />
+                            <TextBlock Grid.Column="7" Text="Out" Classes="subtle" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" />
+                            <TextBlock Grid.Column="8" Text="Errors" Classes="subtle" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" />
+                            <TextBlock Grid.Column="9" Text="MAC" Classes="subtle" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" Margin="12,0" />
+                        </Grid>
+                    </Border>
+                    <Border BorderBrush="{DynamicResource DataGridGridLinesBrush}" BorderThickness="0,0,0,1" Height="40">
+                        <Grid ColumnDefinitions="115,*,*,140,155,96,104,104,92,188">
+                            <Border Grid.Column="0" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="10" Height="20" Width="56" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="1" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="136" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="2" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="144" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="3" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="96" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="4" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="112" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="5" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="54" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="6" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="64" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="7" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="60" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="8" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="32" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="9" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="122" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                        </Grid>
+                    </Border>
+                    <Border BorderBrush="{DynamicResource DataGridGridLinesBrush}" BorderThickness="0,0,0,1" Height="40">
+                        <Grid ColumnDefinitions="115,*,*,140,155,96,104,104,92,188">
+                            <Border Grid.Column="0" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="10" Height="20" Width="46" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="1" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="118" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="2" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="128" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="3" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="104" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="4" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="98" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="5" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="62" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="6" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="58" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="7" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="66" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="8" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="28" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="9" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="122" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                        </Grid>
+                    </Border>
+                    <Border BorderBrush="{DynamicResource DataGridGridLinesBrush}" BorderThickness="0,0,0,1" Height="40">
+                        <Grid ColumnDefinitions="115,*,*,140,155,96,104,104,92,188">
+                            <Border Grid.Column="0" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="10" Height="20" Width="48" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="1" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="148" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="2" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="152" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="3" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="88" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="4" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="118" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="5" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="48" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="6" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="70" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="7" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="54" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="8" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="36" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="9" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="122" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                        </Grid>
+                    </Border>
+                    <Border BorderBrush="{DynamicResource DataGridGridLinesBrush}" BorderThickness="0,0,0,1" Height="40">
+                        <Grid ColumnDefinitions="115,*,*,140,155,96,104,104,92,188">
+                            <Border Grid.Column="0" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="10" Height="20" Width="52" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="1" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="124" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="2" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="136" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="3" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="100" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="4" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="106" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="5" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="58" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="6" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="62" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="7" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="64" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="8" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="30" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="9" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="122" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                        </Grid>
+                    </Border>
+                    <Border BorderBrush="{DynamicResource DataGridGridLinesBrush}" BorderThickness="0,0,0,1" Height="40">
+                        <Grid ColumnDefinitions="115,*,*,140,155,96,104,104,92,188">
+                            <Border Grid.Column="0" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="10" Height="20" Width="46" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="1" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="140" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="2" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="120" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="3" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="92" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="4" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="114" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="5" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="52" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="6" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="66" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="7" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="56" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="8" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="32" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="9" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="122" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                        </Grid>
+                    </Border>
+                    <Border BorderBrush="{DynamicResource DataGridGridLinesBrush}" BorderThickness="0,0,0,1" Height="40">
+                        <Grid ColumnDefinitions="115,*,*,140,155,96,104,104,92,188">
+                            <Border Grid.Column="0" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="10" Height="20" Width="56" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="1" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="110" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="2" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="148" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="3" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="98" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="4" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="102" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="5" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="56" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="6" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="60" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="7" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="62" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="8" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="28" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                            <Border Grid.Column="9" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="4" Height="12" Width="122" HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0" />
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Border>
+
             <views:EmptyState Icon="Link" Title="No neighbours here" Hint="Nothing your switches see matches this neighbourhood's rules." IsVisible="{Binding LoadState.IsEmpty}" />
             <views:EmptyState Icon="Search" Title="Nothing matches" Hint="Nothing matches your search or filters." IsVisible="{Binding LoadState.IsNoMatches}" />
         </Panel>
 
         <!-- ======================== The selected neighbour's port graphs ======================== -->
-        <dd:PortGraphsPanel Grid.Row="3" DataContext="{Binding PortGraphs}" />
+        <dd:PortGraphsPanel Grid.Row="4" DataContext="{Binding PortGraphs}" />
     </Grid>
 </UserControl>

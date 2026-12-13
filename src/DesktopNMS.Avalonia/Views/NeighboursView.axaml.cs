@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
@@ -5,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
 using Avalonia.VisualTree;
+using DesktopNMS.Infrastructure;
 using DesktopNMS.ViewModels;
 
 namespace DesktopNMS.Views;
@@ -19,6 +22,57 @@ public partial class NeighboursView : UserControl
         // Tunnelling, so a shift-click on a state count is seen before it toggles,
         // and a right-click on a column header before the grid takes it.
         AddHandler(PointerPressedEvent, OnPreviewPointerPressed, RoutingStrategies.Tunnel);
+
+        NeighboursGrid.LoadingRow += OnLoadingNeighbourRow;
+        NeighboursGrid.UnloadingRow += OnUnloadingNeighbourRow;
+    }
+
+    private void OnLoadingNeighbourRow(object? sender, DataGridRowEventArgs e)
+    {
+        if (e.Row.DataContext is NeighbourItemViewModel row)
+        {
+            e.Row.AreDetailsVisible = row.IsDescriptionExpanded;
+            row.PropertyChanged -= OnNeighbourRowPropertyChanged;
+            row.PropertyChanged += OnNeighbourRowPropertyChanged;
+        }
+    }
+
+    private void OnUnloadingNeighbourRow(object? sender, DataGridRowEventArgs e)
+    {
+        if (e.Row.DataContext is NeighbourItemViewModel row)
+        {
+            row.PropertyChanged -= OnNeighbourRowPropertyChanged;
+        }
+    }
+
+    private void OnNeighbourRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(NeighbourItemViewModel.IsDescriptionExpanded) || sender is not NeighbourItemViewModel row)
+        {
+            return;
+        }
+
+        var gridRow = NeighboursGrid.GetVisualDescendants()
+            .OfType<DataGridRow>()
+            .FirstOrDefault(r => ReferenceEquals(r.DataContext, row));
+        if (gridRow is not null)
+        {
+            gridRow.AreDetailsVisible = row.IsDescriptionExpanded;
+        }
+    }
+
+    private async void OnCopyMacClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: NeighbourItemViewModel { HasMac: true } row })
+        {
+            e.Handled = true;
+            if (UiPlatform.Clipboard.SetText(row.MacText))
+            {
+                row.IsMacCopied = true;
+                await System.Threading.Tasks.Task.Delay(1500);
+                row.IsMacCopied = false;
+            }
+        }
     }
 
     /// <summary>Puts the caret in the search box (Ctrl+F).</summary>

@@ -1,6 +1,7 @@
 # 2.1.0
 
 ## Improved
+- **Faster-feeling Neighbours with reconciled counts and MAC copy.** Neighbours now loads with a table skeleton, reconciles header and view counts, clamps multi-line descriptions to equal-height expandable rows, labels New view, and adds one-click MAC copying. {link}
 - **Cleaner Graylog with Newer/Older paging and level tags.** Graylog now pages with Newer/Older controls, hides unbounded totals without a time filter, keeps monospace timestamps unclipped with semantic level tags, and moves Live/Paused controls into the toolbar. {logs}
 - **Scannable Alert log with state tags and expandable detail.** Alert log now shows unclipped timestamps, middle-truncated device names, semantic state pills, and key-value details that expand inline for raw OIDs and fields. {logs}
 - **Clearer Event log with Live/Paused toggle and filter chips.** Event log timestamps now stay unclipped in monospace, auto-updating is visible as a Live/Paused control with its interval, active filters show as removable chips, and Load older sits in a sticky footer. {logs}
