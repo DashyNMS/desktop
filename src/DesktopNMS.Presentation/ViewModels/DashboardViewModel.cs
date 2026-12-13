@@ -754,7 +754,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         }
     }
 
-    private void ApplyPollResult(SensorPollResult result)
+    internal void ApplyPollResult(SensorPollResult result)
     {
         try { ApplyPollResultCore(result); }
         catch { _screenLoad.Complete(MetricOutcome.Failed); throw; }
@@ -767,7 +767,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         OnPropertyChanged(nameof(NextRefreshText));
 
         // A refused sensor resource completed too; other widgets still have
-        // useful data. Record it before the no-widgets/no-sensors returns.
+        // useful data.
         if (result.Succeeded || result.IsPermissionDenied) RecordRefresh(result.CompletedAt);
 
         if (!result.Succeeded)
@@ -784,37 +784,17 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         ErrorMessage = null;
         _lastSensorReadingsAt = result.ObservedAt ?? result.CompletedAt;
 
-        if (Widgets.Count == 0)
-        {
-            _hasLoadedOnce = true;
-            StatusMessage = "No widgets yet.";
-            return;
-        }
-
-        // Alerts/AlertsGauge widgets need no data from here - they listen to
-        // the app-wide AlertMonitor directly.
-        var sensorWidgets = Widgets.OfType<SensorWidgetViewModel>().ToList();
-        if (sensorWidgets.Count == 0)
-        {
-            _hasLoadedOnce = true;
-            StatusMessage = "Up to date.";
-            return;
-        }
-
         // Only classes the app understands thresholds for - see SensorCategoryRegistry.
-        var supported = result.Sensors.Where(s => SensorCategoryRegistry.Resolve(s.SensorClass) is not null).ToList();
+        _lastFleet = result.Sensors.Where(sensor => SensorCategoryRegistry.Resolve(sensor.SensorClass) is not null).ToList();
+        _lastDeviceNameFor = deviceId => _devices.Get(deviceId)?.BestName ?? $"device {deviceId}";
 
         var connection = _session.Connection;
         var settings = _settings.Current;
-        string DeviceNameFor(int deviceId) => _devices.Get(deviceId)?.BestName ?? $"device {deviceId}";
-
-        foreach (var widget in sensorWidgets)
+        foreach (var widget in Widgets.OfType<SensorWidgetViewModel>())
         {
-            widget.ApplyFleet(supported, DeviceNameFor, connection, settings);
+            widget.ApplyFleet(_lastFleet, _lastDeviceNameFor, connection, settings);
         }
 
-        _lastFleet = supported;
-        _lastDeviceNameFor = DeviceNameFor;
         _hasLoadedOnce = true;
 
         DescribeWidgets();

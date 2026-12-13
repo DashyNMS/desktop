@@ -21,6 +21,26 @@ namespace DesktopNMS.Presentation.Tests;
 /// </summary>
 public sealed class DashboardSwitcherTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Switching_shows_readings_received_while_no_sensor_widget_was_visible(bool showAlerts)
+    {
+        using var harness = new Harness();
+        var sensor = new Sensor { SensorId = 7, DeviceId = 1, SensorClass = "temperature", Current = 24.5 };
+        var original = harness.Layout.Current.Id;
+        var widget = harness.Layout.AddWidget(DashboardWidgetTypes.Sensors, "Temperatures");
+        harness.Layout.AddSensor(widget.Id, sensor, "Switch");
+        harness.Vm.ShowDashboard(harness.Layout.CreateDashboard("Other").Id);
+        if (showAlerts) harness.Layout.AddWidget(DashboardWidgetTypes.Alerts, "Active alerts");
+
+        harness.Vm.ApplyPollResult(new SensorPollResult { Succeeded = true, CompletedAt = DateTimeOffset.Now, Sensors = [sensor] });
+        harness.Vm.ShowDashboard(original);
+
+        var temperatures = Assert.IsType<SensorWidgetViewModel>(Assert.Single(harness.Vm.Widgets));
+        Assert.Equal(sensor.SensorId, Assert.Single(temperatures.Sensors).SensorId);
+    }
+
     [Fact]
     public void Showing_another_dashboard_swaps_the_widgets_and_starts_Undo_again()
     {
