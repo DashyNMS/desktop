@@ -86,7 +86,7 @@
 
         <!-- ======================== Locations ======================== -->
         <Panel Grid.Row="3">
-            <DataGrid Name="LocationsGrid" Classes="locations" RowHeight="44" infra:GridLayoutMemory.Key="Locations" ItemsSource="{Binding LocationsView}" IsVisible="{Binding LoadState.HasVisibleItems}">
+            <DataGrid Name="LocationsGrid" AutomationProperties.Name="Locations" Classes="locations" RowHeight="44" infra:GridLayoutMemory.Key="Locations" ItemsSource="{Binding LocationsView}" IsVisible="{Binding LoadState.HasVisibleItems}">
                 <DataGrid.Columns>
                     <DataGridTemplateColumn Header="Name" Width="*" MinWidth="160" SortMemberPath="Name">
                         <DataGridTemplateColumn.CellTemplate>
@@ -104,14 +104,14 @@
                     <DataGridTemplateColumn Header="Latitude" Width="120" MinWidth="120" SortMemberPath="Location.Latitude" HeaderTemplate="{StaticResource RightHeader}">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
-                                <TextBlock Text="{Binding LatitudeText}" FontFamily="{DynamicResource MonoFont}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,42,0" />
+                                <TextBlock Text="{Binding LatitudeText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,42,0" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                     <DataGridTemplateColumn Header="Longitude" Width="130" MinWidth="130" SortMemberPath="Location.Longitude" HeaderTemplate="{StaticResource RightHeader}">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
-                                <TextBlock Text="{Binding LongitudeText}" FontFamily="{DynamicResource MonoFont}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,42,0" />
+                                <TextBlock Text="{Binding LongitudeText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,42,0" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
@@ -122,13 +122,12 @@
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
                                 <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,0" VerticalAlignment="Center">
-                                    <Border Classes="stateTag" Classes.up="{Binding IsLocked}" Classes.warn="{Binding !HasCoordinates}"
-                                            ToolTip.Tip="{Binding CoordinatesToolTip}" AutomationProperties.HelpText="{Binding CoordinatesToolTip}">
-                                        <TextBlock Text="{Binding CoordinatesStatus}" />
+                                    <!-- The explanation on the text, which a screen reader reads; a Border has no peer of its own. -->
+                                    <Border Classes="stateTag" Classes.up="{Binding IsLocked}" Classes.warn="{Binding !HasCoordinates}" ToolTip.Tip="{Binding CoordinatesToolTip}">
+                                        <TextBlock Text="{Binding CoordinatesStatus}" AutomationProperties.HelpText="{Binding CoordinatesToolTip}" />
                                     </Border>
-                                    <Border Classes="stateTag warn" IsVisible="{Binding SharesCoordinates}"
-                                            ToolTip.Tip="{Binding SharedToolTip}" AutomationProperties.HelpText="{Binding SharedToolTip}">
-                                        <TextBlock Text="Shared" />
+                                    <Border Classes="stateTag warn" IsVisible="{Binding SharesCoordinates}" ToolTip.Tip="{Binding SharedToolTip}">
+                                        <TextBlock Text="Shared" AutomationProperties.HelpText="{Binding SharedToolTip}" />
                                     </Border>
                                 </StackPanel>
                             </DataTemplate>
@@ -138,7 +137,7 @@
                     <DataGridTemplateColumn Header="Devices" Width="104" MinWidth="104" SortMemberPath="MemberCount" HeaderTemplate="{StaticResource RightHeader}">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
-                                <TextBlock Text="{Binding MemberCountText}" FontFamily="{DynamicResource MonoFont}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,42,0" />
+                                <TextBlock Text="{Binding MemberCountText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,42,0" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>

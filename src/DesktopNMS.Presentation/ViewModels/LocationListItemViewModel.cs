@@ -29,9 +29,10 @@ public sealed class LocationListItemViewModel : ObservableObject
 
     public string Name => Location.Name;
 
-    public string LatitudeText => Location.Latitude?.ToString("0.####", CultureInfo.InvariantCulture) ?? "-";
+    // Always four places (#686), so the decimal points line up down the column.
+    public string LatitudeText => Location.Latitude?.ToString("0.0000", CultureInfo.InvariantCulture) ?? "-";
 
-    public string LongitudeText => Location.Longitude?.ToString("0.####", CultureInfo.InvariantCulture) ?? "-";
+    public string LongitudeText => Location.Longitude?.ToString("0.0000", CultureInfo.InvariantCulture) ?? "-";
 
     public string FixedCoordinatesText => Location.FixedCoordinates ? "Yes" : "No";
 

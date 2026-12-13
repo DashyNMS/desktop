@@ -192,7 +192,12 @@ public sealed class LocationsViewModel : ObservableObject
             }
 
             OnPropertyChanged(nameof(HasLocations));
+
+            // After the batch has already filtered the list: re-filter, or the
+            // Missing or shared view would miss every shared location (#686).
             MarkSharedCoordinates();
+            LocationsView.Refresh();
+            LoadState.UpdateVisibleCount(LocationsView.Count);
 
             // A second pass, not part of the row above: one Devices.ListAsync
             // call, matched client-side against each location's name - there
