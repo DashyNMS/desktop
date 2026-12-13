@@ -120,8 +120,13 @@
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
             <Setter Property="VerticalContentAlignment" Value="Top" />
         </Style>
+        <!-- Hover lifts the card a shade; the accent ring is kept for keyboard focus, so a card
+             never looks focused just because the pointer is over it (#687). -->
         <Style Selector="Button.cardButton:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        </Style>
+        <Style Selector="Button.cardButton:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
         </Style>
         <!-- A borderless row inside a card that opens something. -->

@@ -15,6 +15,8 @@ Pinned devices appear at the top of the list and can appear in a [dashboard widg
 
 If your LibreNMS account has permission to add devices, use **Add device** in the page header to add one device (optional settings such as port, transport, location, poller group and force-add sit under **Advanced**), or **Bulk add…** beside it to add several devices at once. **Add several…** in the corner of the Add device dialog switches to bulk add too. In **Bulk add devices**, set shared SNMP or ping options on the left, then either **Paste a list** of hostnames or IP addresses or choose **Import a CSV** (**Save template…** exports a sample file). Only the `hostname` column is required; filled CSV cells override the shared settings. If any entries fail, fix them and choose **Retry failed**.
 
+A device's **Overview** opens with four tiles: availability, uptime, ports up and active alerts. For a device that's down, the uptime tile shows how long it's been down and since when, plus its last uptime. **Active alerts** comes first among the cards. Choose **Acknowledge** on an alert to acknowledge it until it clears, or **View alert history** for the rest. **Sensors** lists the readings worth a look first, worst first. Each sensor shows its full name over what it measures and its reading, and a tag marks any that aren't OK.
+
 Device Details shows each device's logo from LibreNMS in its header by default. You can turn this off under **Settings → Theme → Show device logos**.
 
 ## Check a busy or failing interface
