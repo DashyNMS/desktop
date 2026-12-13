@@ -2,80 +2,230 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DesktopNMS.ViewModels"
              xmlns:views="using:DesktopNMS.Views"
+             xmlns:fi="using:FluentIcons.Avalonia"
              x:Class="DesktopNMS.Views.GraylogMessagesView"
              x:DataType="vm:GraylogMessagesViewModel">
 
-    <!-- Graylog messages (#114), shared by Device Details' Graylog section
-         and the Logs tab (see GraylogMessagesViewModel): LibreNMS's filters
-         over a paged table with its columns, newest first, plus a details
-         pane with every field of the selected message. The Logs tab also
-         gets a device filter, auto-update and row actions (IsFleet). -->
+    <!-- Graylog messages (#114, #678), shared by Device Details' Graylog section
+         and the Logs tab (see GraylogMessagesViewModel): page header with
+         labelled Export and Refresh actions, consolidated toolbar with
+         Live / Paused segmented auto-update control, cadence picker and
+         labelled filters, non-clipping monospace Time column, semantic Level
+         tags, message details pane, and a sticky Newer / Older cursor footer. -->
     <UserControl.Styles>
         <Style Selector="TextBlock.updated.failed">
             <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
         </Style>
+        <Style Selector="Button#IntervalButton.paused">
+            <Setter Property="Opacity" Value="0.55" />
+        </Style>
+        <Style Selector="Button#IntervalButton.paused:pointerover">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
     </UserControl.Styles>
 
     <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
-        <!-- ==================== Header ==================== -->
-        <Grid Margin="0,0,0,10" ColumnDefinitions="Auto,*,Auto,Auto,Auto">
-            <TextBlock Text="Graylog" Classes="heading" VerticalAlignment="Center" />
 
-            <TextBlock Grid.Column="1" Text="{Binding LastUpdatedText}" Classes="subtle updated" Classes.failed="{Binding HasUpdateError}"
-                       VerticalAlignment="Center" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" Margin="16,0,12,0" />
+        <!-- ======================== Page header ======================== -->
+        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Graylog" Classes="pageTitle" />
+                    <TextBlock Name="SubtitleText" Text="{Binding SubtitleText}" Classes="subtle" Margin="0,2,0,0" />
+                </StackPanel>
 
-            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="0,0,12,0" IsVisible="{Binding IsFleet}">
-                <CheckBox IsChecked="{Binding AutoUpdate}" VerticalAlignment="Center"
-                          ToolTip.Tip="Fetch the newest messages on a timer while this tab is showing. Only the first page updates, so an older page you're reading never shifts.">
-                    <TextBlock Text="Auto-update" />
-                </CheckBox>
-                <ComboBox ItemsSource="{Binding AutoUpdateIntervalOptions}" SelectedItem="{Binding SelectedAutoUpdateInterval}"
-                          DisplayMemberBinding="{ReflectionBinding Label}" IsEnabled="{Binding AutoUpdate}" Width="175"
-                          AutomationProperties.Name="Graylog auto-update interval" />
-            </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Name="ExportButton" Padding="10,6" VerticalAlignment="Center"
+                            AutomationProperties.Name="Export Graylog messages"
+                            ToolTip.Tip="Export the current page of Graylog messages as CSV">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Share" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Export" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem Header="Copy as CSV" Command="{Binding Csv.CopyCommand}" />
+                                <MenuItem Header="Save as CSV…" Command="{Binding Csv.SaveCommand}" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
 
-            <views:CsvExportButton Grid.Column="3" Export="{Binding Csv}" Margin="0,0,8,0" ScopeHint="Export the current page of Graylog messages" />
+                    <Button Name="RefreshButton" Padding="10,6" VerticalAlignment="Center"
+                            Command="{Binding RefreshCommand}"
+                            AutomationProperties.Name="Refresh Graylog messages"
+                            ToolTip.Tip="Refresh now (F5)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="ArrowClockwise" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Refresh" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
 
-            <Button Grid.Column="4" Command="{Binding RefreshCommand}" Padding="10,7"><TextBlock Text="Refresh" /></Button>
-        </Grid>
+        <!-- ==================== Toolbar & filters ==================== -->
+        <Border Grid.Row="1" Background="{DynamicResource BackgroundBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                Padding="20,0,20,12">
+            <WrapPanel Orientation="Horizontal" Margin="0,0,0,-6">
+                <!-- Segmented Live / Paused auto-update toggle + cadence picker (fleet tab only, #678). -->
+                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" Margin="0,0,12,6"
+                            IsVisible="{Binding IsFleet}">
+                    <Border Classes="segmentedTrack">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <RadioButton Name="LiveRadio" GroupName="GraylogLiveMode" Classes="segmentedOption"
+                                         IsChecked="{Binding AutoUpdate}"
+                                         AutomationProperties.Name="Live auto-update"
+                                         ToolTip.Tip="Fetch the newest messages automatically on the chosen interval. Only the newest messages update, so older messages you're reading never shift.">
+                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                    <fi:SymbolIcon Symbol="Play" FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock Text="Live" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
+                            <RadioButton Name="PausedRadio" GroupName="GraylogLiveMode" Classes="segmentedOption"
+                                         IsChecked="{Binding IsPaused}"
+                                         AutomationProperties.Name="Pause auto-update"
+                                         ToolTip.Tip="Pause automatic Graylog updates">
+                                <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
+                                    <fi:SymbolIcon Symbol="Pause" FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock Text="Paused" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </RadioButton>
+                        </StackPanel>
+                    </Border>
 
-        <!-- ==================== Filters ==================== -->
-        <WrapPanel Grid.Row="1" Margin="0,0,0,10">
-            <TextBox Name="SearchBox" Classes="search" PlaceholderText="Search messages" Text="{Binding SearchText, Delay=500}"
-                     AutomationProperties.Name="Search Graylog messages"
-                     ToolTip.Tip="Searches the message text" Width="240" Margin="0,0,8,6" />
-            <ComboBox ItemsSource="{Binding DeviceOptions}" SelectedItem="{Binding SelectedDevice}" DisplayMemberBinding="{ReflectionBinding Label}"
-                      IsTextSearchEnabled="True" ToolTip.Tip="Device - type to find one" Width="200" Margin="0,0,8,6" IsVisible="{Binding IsFleet}" />
-            <ComboBox ItemsSource="{Binding Streams}" SelectedItem="{Binding SelectedStream}" DisplayMemberBinding="{ReflectionBinding Label}"
-                      ToolTip.Tip="Stream" Width="190" Margin="0,0,8,6" />
-            <ComboBox ItemsSource="{Binding LevelOptions}" SelectedItem="{Binding SelectedLevel}" DisplayMemberBinding="{ReflectionBinding Label}"
-                      ToolTip.Tip="Show this level and everything more severe" Width="150" Margin="0,0,8,6" />
-            <ComboBox ItemsSource="{Binding RangeOptions}" SelectedItem="{Binding SelectedRange}" DisplayMemberBinding="{ReflectionBinding Label}"
-                      ToolTip.Tip="How far back to search" Width="140" Margin="0,0,8,6" />
-            <Button Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear filters (Ctrl+L)" Padding="10,5" Margin="0,0,0,6">
-                <TextBlock Text="Clear filters" />
-            </Button>
-        </WrapPanel>
+                    <Button Name="IntervalButton" Height="28" Padding="8,0" VerticalAlignment="Center"
+                            Background="Transparent" BorderBrush="Transparent"
+                            Classes.paused="{Binding IsPaused}"
+                            AutomationProperties.Name="{Binding AutoUpdateIntervalAccessibleName}"
+                            ToolTip.Tip="Choose how often Graylog refreshes while Live">
+                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding AutoUpdateIntervalShortText}" Classes="subtle" VerticalAlignment="Center" />
+                            <fi:SymbolIcon Symbol="ChevronDown" FontSize="12" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedLeft">
+                                <StackPanel MinWidth="170" Spacing="2" Margin="2">
+                                    <TextBlock Text="REFRESH INTERVAL" Classes="flyoutHeader" />
+                                    <ItemsControl ItemsSource="{Binding AutoUpdateIntervalOptions}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:GraylogIntervalOption">
+                                                <Button Classes="flyoutItem"
+                                                        Click="OnIntervalOptionClick"
+                                                        AutomationProperties.Name="{Binding Label}">
+                                                    <TextBlock Text="{Binding Label}" FontSize="13" />
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
 
-        <!-- ==================== Messages ==================== -->
+                <TextBox Name="SearchBox" Classes="search" PlaceholderText="Search messages" Text="{Binding SearchText, Delay=500}"
+                         AutomationProperties.Name="Search Graylog messages"
+                         ToolTip.Tip="Searches the message text" Width="210" Margin="0,0,8,6" />
+                <ComboBox Name="DeviceFilterBox" ItemsSource="{Binding DeviceOptions}" SelectedItem="{Binding SelectedDevice}"
+                          DisplayMemberBinding="{ReflectionBinding Label}" IsTextSearchEnabled="True"
+                          AutomationProperties.Name="Filter by device"
+                          ToolTip.Tip="Device - type to find one" Width="165" Margin="0,0,8,6" IsVisible="{Binding IsFleet}" />
+                <ComboBox Name="StreamFilterBox" ItemsSource="{Binding Streams}" SelectedItem="{Binding SelectedStream}"
+                          DisplayMemberBinding="{ReflectionBinding Label}"
+                          AutomationProperties.Name="Filter by stream"
+                          ToolTip.Tip="Stream" Width="155" Margin="0,0,8,6" />
+                <ComboBox Name="LevelFilterBox" ItemsSource="{Binding LevelOptions}" SelectedItem="{Binding SelectedLevel}"
+                          DisplayMemberBinding="{ReflectionBinding Label}"
+                          AutomationProperties.Name="Filter by severity level"
+                          ToolTip.Tip="Show this level and everything more severe" Width="140" Margin="0,0,8,6" />
+                <ComboBox Name="RangeFilterBox" ItemsSource="{Binding RangeOptions}" SelectedItem="{Binding SelectedRange}"
+                          DisplayMemberBinding="{ReflectionBinding Label}"
+                          AutomationProperties.Name="Filter by time range"
+                          ToolTip.Tip="How far back to search" Width="135" Margin="0,0,8,6" />
+                <Button Name="ClearFiltersButton" Command="{Binding ClearFiltersCommand}"
+                        IsEnabled="{Binding HasActiveFilters}"
+                        AutomationProperties.Name="Clear filters"
+                        ToolTip.Tip="Clear filters (Ctrl+L)" Padding="10,6" Margin="0,0,0,6">
+                    <TextBlock Text="Clear filters" />
+                </Button>
+            </WrapPanel>
+        </Border>
+
+        <!-- ======================== Messages ======================== -->
         <Panel Grid.Row="2" MinHeight="120">
             <DataGrid Name="MessagesGrid" ItemsSource="{Binding Messages}" SelectedItem="{Binding SelectedMessage}"
                       CanUserSortColumns="False" SelectionMode="Single">
                 <DataGrid.Columns>
-                    <DataGridTemplateColumn Width="26">
+                    <DataGridTemplateColumn Header="Time" MinWidth="175" Width="180">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:GraylogMessageItemViewModel">
-                                <Ellipse Width="9" Height="9" HorizontalAlignment="Center" VerticalAlignment="Center" ToolTip.Tip="{Binding LevelText}"
-                                         Fill="{Binding Severity, Converter={x:Static views:Converters.GraylogSeverityToBrush}}" />
+                                <TextBlock Text="{Binding TimestampText}"
+                                           FontFamily="{DynamicResource MonoFont}"
+                                           FontSize="12"
+                                           TextTrimming="None"
+                                           VerticalAlignment="Center"
+                                           Margin="10,0" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Origin" Width="120" Binding="{Binding OriginText}" x:DataType="vm:GraylogMessageItemViewModel" />
-                    <DataGridTextColumn Header="Timestamp" Width="160" Binding="{Binding TimestampText}" x:DataType="vm:GraylogMessageItemViewModel" />
-                    <DataGridTextColumn Header="Level" Width="120" Binding="{Binding LevelText}" x:DataType="vm:GraylogMessageItemViewModel" />
-                    <DataGridTextColumn Header="Source" Width="130" Binding="{Binding SourceText}" x:DataType="vm:GraylogMessageItemViewModel" />
-                    <DataGridTextColumn Header="Message" Width="*" MinWidth="200" Binding="{Binding MessageText}" x:DataType="vm:GraylogMessageItemViewModel" />
-                    <DataGridTextColumn Header="Facility" Width="150" Binding="{Binding FacilityText}" x:DataType="vm:GraylogMessageItemViewModel" />
+                    <DataGridTemplateColumn Header="Level" MinWidth="90" Width="96">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:GraylogMessageItemViewModel">
+                                <Border Classes="stateTag"
+                                        Classes.down="{Binding IsCriticalLevel}"
+                                        Classes.warn="{Binding IsWarningLevel}"
+                                        Margin="10,0"
+                                        ToolTip.Tip="{Binding LevelText}"
+                                        AutomationProperties.Name="{Binding LevelText}">
+                                    <TextBlock Text="{Binding LevelTagText}" />
+                                </Border>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Source" MinWidth="140" Width="165">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:GraylogMessageItemViewModel">
+                                <views:MiddleEllipsisTextBlock FullText="{Binding SourceText}"
+                                                               VerticalAlignment="Center"
+                                                               Margin="10,0"
+                                                               ToolTip.Tip="{Binding SourceText}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Message" MinWidth="220" Width="*">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:GraylogMessageItemViewModel">
+                                <TextBlock Text="{Binding MessageText}"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           Margin="10,0"
+                                           ToolTip.Tip="{Binding MessageText}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Origin" MinWidth="115" Width="130">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:GraylogMessageItemViewModel">
+                                <views:MiddleEllipsisTextBlock FullText="{Binding OriginText}"
+                                                               VerticalAlignment="Center"
+                                                               Margin="10,0"
+                                                               ToolTip.Tip="{Binding OriginText}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Facility" MinWidth="110" Width="125">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:GraylogMessageItemViewModel">
+                                <TextBlock Text="{Binding FacilityText}"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"
+                                           Margin="10,0"
+                                           ToolTip.Tip="{Binding FacilityText}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                 </DataGrid.Columns>
                 <DataGrid.ContextMenu>
                     <ContextMenu>
@@ -99,41 +249,94 @@
             </Border>
         </Panel>
 
-        <!-- ==================== Paging ==================== -->
-        <Grid Grid.Row="3" Margin="0,10,0,0" ColumnDefinitions="*,Auto,Auto,Auto,Auto,Auto">
-            <TextBlock Text="{Binding PageSummaryText}" Classes="subtle" VerticalAlignment="Center" />
-            <ComboBox Grid.Column="1" ItemsSource="{Binding PageSizeOptions}" SelectedItem="{Binding SelectedPageSize}" Width="76" VerticalAlignment="Center" />
-            <TextBlock Grid.Column="2" Text="per page" Classes="subtle" VerticalAlignment="Center" Margin="6,0,16,0" />
-            <Button Grid.Column="3" Command="{Binding PreviousPageCommand}" Padding="10,5"><TextBlock Text="Previous" /></Button>
-            <TextBlock Grid.Column="4" Classes="subtle" VerticalAlignment="Center" Margin="10,0">
-                <Run Text="Page" />
-                <Run Text="{Binding Page, Mode=OneWay}" />
-                <Run Text="of" />
-                <Run Text="{Binding PageCount, Mode=OneWay}" />
-            </TextBlock>
-            <Button Grid.Column="5" Command="{Binding NextPageCommand}" Padding="10,5"><TextBlock Text="Next" /></Button>
-        </Grid>
-
         <!-- ==================== Selected message ==================== -->
-        <Border Grid.Row="4" Margin="0,12,0,0" Padding="14,12" CornerRadius="6"
-                Background="{DynamicResource SurfaceAltBrush}" IsVisible="{Binding HasSelectedMessage}">
+        <Border Grid.Row="3" Padding="20,12"
+                Background="{DynamicResource SurfaceAltBrush}"
+                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
+                IsVisible="{Binding HasSelectedMessage}">
             <Grid ColumnDefinitions="*,16,*">
                 <StackPanel>
                     <TextBlock Text="Message" Classes="section" Margin="0,0,0,6" />
                     <TextBox Text="{Binding SelectedMessage.FullText, Mode=OneWay}" IsReadOnly="True" TextWrapping="Wrap"
                              AutomationProperties.Name="Selected message text"
-                             FontFamily="{DynamicResource MonoFont}" ScrollViewer.VerticalScrollBarVisibility="Auto" Height="170" VerticalContentAlignment="Top" />
+                             FontFamily="{DynamicResource MonoFont}" ScrollViewer.VerticalScrollBarVisibility="Auto" Height="130" VerticalContentAlignment="Top" />
                 </StackPanel>
 
                 <StackPanel Grid.Column="2">
                     <TextBlock Text="All fields" Classes="section" Margin="0,0,0,6" />
-                    <DataGrid ItemsSource="{Binding SelectedMessageFields}" HeadersVisibility="None" Height="170"
+                    <DataGrid ItemsSource="{Binding SelectedMessageFields}" HeadersVisibility="None" Height="130"
                               SelectionMode="Extended" ToolTip.Tip="Select rows and press Ctrl+C to copy">
                         <DataGrid.Columns>
                             <DataGridTextColumn Width="160" Binding="{Binding Name}" x:DataType="vm:GraylogFieldViewModel" />
                             <DataGridTextColumn Width="*" Binding="{Binding Value}" x:DataType="vm:GraylogFieldViewModel" />
                         </DataGrid.Columns>
                     </DataGrid>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ==================== Sticky pager footer ==================== -->
+        <Border Name="StickyFooter" Grid.Row="4"
+                Background="{DynamicResource SurfaceBrush}"
+                BorderBrush="{DynamicResource BorderBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="20,6"
+                MinHeight="38">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Name="PageSummaryText" Text="{Binding PageSummaryText}" Classes="subtle" VerticalAlignment="Center" />
+
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding IsFleet}">
+                        <TextBlock Text="·" Classes="subtle" VerticalAlignment="Center"
+                                   IsVisible="{Binding PageSummaryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                        <StackPanel Name="FooterLiveBadge" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                                    IsVisible="{Binding IsActivelyLive}">
+                            <Ellipse Width="7" Height="7" Fill="{DynamicResource OkBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Live" Classes="subtle" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <StackPanel Name="FooterLiveHeldBadge" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                                    IsVisible="{Binding IsLivePausedOnOlder}">
+                            <Ellipse Width="7" Height="7" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Live on newest" Classes="subtle" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <StackPanel Name="FooterPausedBadge" Orientation="Horizontal" Spacing="5" VerticalAlignment="Center"
+                                    IsVisible="{Binding IsPaused}">
+                            <Ellipse Width="7" Height="7" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Paused" FontSize="12" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource WarningTagForegroundBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </StackPanel>
+
+                    <TextBlock Text="·" Classes="subtle" VerticalAlignment="Center"
+                               IsVisible="{Binding LastUpdatedText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                    <TextBlock Name="LastUpdatedText" Text="{Binding LastUpdatedText}"
+                               Classes="subtle updated" Classes.failed="{Binding HasUpdateError}"
+                               VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="420" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="Per page" Classes="subtle" VerticalAlignment="Center" />
+                    <ComboBox Name="PageSizeBox" ItemsSource="{Binding PageSizeOptions}" SelectedItem="{Binding SelectedPageSize}"
+                              Width="72" VerticalAlignment="Center"
+                              AutomationProperties.Name="Messages per page" />
+                    <Button Name="NewerButton" Command="{Binding NewerPageCommand}" Padding="10,5"
+                            AutomationProperties.Name="Newer messages"
+                            ToolTip.ShowOnDisabled="True"
+                            ToolTip.Tip="Show newer messages">
+                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <fi:SymbolIcon Symbol="ChevronLeft" FontSize="12" VerticalAlignment="Center" />
+                            <TextBlock Text="Newer" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Name="OlderButton" Command="{Binding OlderPageCommand}" Padding="10,5"
+                            AutomationProperties.Name="Older messages"
+                            ToolTip.ShowOnDisabled="True"
+                            ToolTip.Tip="{Binding OlderPageToolTip}">
+                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                            <TextBlock Text="Older" VerticalAlignment="Center" />
+                            <fi:SymbolIcon Symbol="ChevronRight" FontSize="12" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
             </Grid>
         </Border>

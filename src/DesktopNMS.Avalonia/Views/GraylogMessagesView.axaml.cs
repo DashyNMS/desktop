@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using DesktopNMS.ViewModels;
 
@@ -45,6 +46,16 @@ public partial class GraylogMessagesView : UserControl
         {
             viewModel.OpenDeviceCommand.Execute(item);
             e.Handled = true;
+        }
+    }
+
+    private void OnIntervalOptionClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { DataContext: GraylogIntervalOption option }
+            && DataContext is GraylogMessagesViewModel viewModel)
+        {
+            viewModel.SelectedAutoUpdateInterval = option;
+            IntervalButton.Flyout?.Hide();
         }
     }
 }
