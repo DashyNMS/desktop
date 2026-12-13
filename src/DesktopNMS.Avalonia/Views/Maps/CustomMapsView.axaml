@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DesktopNMS.ViewModels"
              xmlns:cm="using:DesktopNMS.Core.CustomMaps"
+             xmlns:models="using:DesktopNMS.Core.Models"
              xmlns:maps="using:DesktopNMS.Views.Maps"
              xmlns:fi="using:FluentIcons.Avalonia"
              x:Class="DesktopNMS.Views.Maps.CustomMapsView"
@@ -13,11 +14,38 @@
          details (viewing) on the right. -->
     <UserControl.Styles>
         <Style Selector="TextBlock.field">
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="12" />
             <Setter Property="Margin" Value="0,10,0,3" />
             <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
+        <!-- A starter card on the empty page (#684): what it makes, and the button that makes it. -->
+        <Style Selector="Border.starter">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="16" />
+            <Setter Property="Width" Value="210" />
+            <Setter Property="MinHeight" Value="150" />
+        </Style>
+
+        <!-- A group to map, in the From a group flyout. -->
+        <Style Selector="Button.groupChoice">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="6" />
+        </Style>
+        <Style Selector="Button.groupChoice:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+
+        <!-- Map settings sections (#684): grouped and folded, so the panel isn't twenty fields at once. -->
+        <Style Selector="Expander.settingsGroup">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="Margin" Value="0,12,0,0" />
+        </Style>
+
         <Style Selector="ListBox#MapList ListBoxItem.heading">
             <Setter Property="IsHitTestVisible" Value="False" />
             <Setter Property="Focusable" Value="False" />
@@ -139,74 +167,80 @@
                 <TextBlock Text="Select a node or link to edit it instead." Classes="subtle" Margin="0,2,0,0" />
 
                 <TextBlock Text="Name" Classes="field" />
-                <TextBox Text="{Binding Name, Delay=400}" />
+                <TextBox Text="{Binding Name, Delay=400}" AutomationProperties.Name="Map name" />
 
                 <TextBlock Text="Menu group (maps in the same group are listed together)" Classes="field" />
-                <TextBox Text="{Binding MenuGroup, Delay=400}" />
+                <TextBox Text="{Binding MenuGroup, Delay=400}" AutomationProperties.Name="Menu group" />
 
-                <Grid ColumnDefinitions="*,10,*">
+                <Expander Classes="settingsGroup" Header="Canvas">
                     <StackPanel>
-                        <TextBlock Text="Width" Classes="field" />
-                        <TextBox Text="{Binding Width}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="2">
-                        <TextBlock Text="Height" Classes="field" />
-                        <TextBox Text="{Binding Height}" />
-                    </StackPanel>
-                </Grid>
+                        <Grid ColumnDefinitions="*,10,*">
+                            <StackPanel>
+                                <TextBlock Text="Width" Classes="field" />
+                                <TextBox Text="{Binding Width}" AutomationProperties.Name="Width" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Height" Classes="field" />
+                                <TextBox Text="{Binding Height}" AutomationProperties.Name="Height" />
+                            </StackPanel>
+                        </Grid>
 
-                <Grid ColumnDefinitions="*,10,*">
-                    <StackPanel>
                         <TextBlock Text="Snap grid (0 = off)" Classes="field" />
-                        <TextBox Text="{Binding NodeAlign}" />
+                        <TextBox Text="{Binding NodeAlign}" AutomationProperties.Name="Snap grid" />
+
+                        <TextBlock Text="Background" Classes="field" />
+                        <ComboBox ItemsSource="{x:Static vm:CustomMapSettingsEditor.BackgroundTypes}" SelectedItem="{Binding BackgroundType}" DisplayMemberBinding="{ReflectionBinding Label}"
+                                  HorizontalAlignment="Stretch" AutomationProperties.Name="Background" />
+
+                        <maps:ColourField Label="Colour" Value="{Binding BackgroundColour}" Margin="0,8,0,0" IsVisible="{Binding IsColourBackground}" />
+
+                        <Button Padding="10,5" Margin="0,8,0,0" HorizontalAlignment="Left" IsVisible="{Binding IsImageBackground}"
+                                Command="{Binding $parent[UserControl].((vm:CustomMapsViewModel)DataContext).ChooseBackgroundImageCommand}">
+                            <TextBlock Text="Choose background image…" />
+                        </Button>
+
+                        <Grid ColumnDefinitions="*,8,*,8,60" IsVisible="{Binding IsMapBackground}">
+                            <StackPanel>
+                                <TextBlock Text="Latitude" Classes="field" />
+                                <TextBox Text="{Binding Latitude}" AutomationProperties.Name="Latitude" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Longitude" Classes="field" />
+                                <TextBox Text="{Binding Longitude}" AutomationProperties.Name="Longitude" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="4">
+                                <TextBlock Text="Zoom" Classes="field" />
+                                <TextBox Text="{Binding Zoom}" AutomationProperties.Name="Zoom" />
+                            </StackPanel>
+                        </Grid>
                     </StackPanel>
-                    <StackPanel Grid.Column="2">
+                </Expander>
+
+                <Expander Classes="settingsGroup" Header="Links">
+                    <StackPanel>
                         <TextBlock Text="Link midpoint gap" Classes="field" />
-                        <TextBox Text="{Binding EdgeSeparation}" />
+                        <TextBox Text="{Binding EdgeSeparation}" AutomationProperties.Name="Link midpoint gap" />
+                        <CheckBox IsChecked="{Binding ReverseArrows}" Margin="0,10,0,0"><TextBlock Text="Reverse arrows (point out from the middle)" TextWrapping="Wrap" /></CheckBox>
                     </StackPanel>
-                </Grid>
+                </Expander>
 
-                <CheckBox IsChecked="{Binding ReverseArrows}" Margin="0,10,0,0"><TextBlock Text="Reverse arrows (point out from the middle)" /></CheckBox>
-
-                <TextBlock Text="Background" Classes="field" />
-                <ComboBox ItemsSource="{x:Static vm:CustomMapSettingsEditor.BackgroundTypes}" SelectedItem="{Binding BackgroundType}" DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" />
-
-                <maps:ColourField Label="Colour" Value="{Binding BackgroundColour}" Margin="0,8,0,0" IsVisible="{Binding IsColourBackground}" />
-
-                <Button Padding="10,5" Margin="0,8,0,0" HorizontalAlignment="Left" IsVisible="{Binding IsImageBackground}"
-                        Command="{Binding $parent[UserControl].((vm:CustomMapsViewModel)DataContext).ChooseBackgroundImageCommand}">
-                    <TextBlock Text="Choose background image…" />
-                </Button>
-
-                <Grid ColumnDefinitions="*,8,*,8,60" IsVisible="{Binding IsMapBackground}">
+                <Expander Classes="settingsGroup" Header="Legend">
                     <StackPanel>
-                        <TextBlock Text="Latitude" Classes="field" />
-                        <TextBox Text="{Binding Latitude}" />
+                        <CheckBox IsChecked="{Binding ShowLegend}"><TextBlock Text="Show the link utilisation legend (drag it to move)" TextWrapping="Wrap" /></CheckBox>
+                        <Grid ColumnDefinitions="*,10,*" Margin="0,4,0,0">
+                            <StackPanel>
+                                <TextBlock Text="Steps" Classes="field" />
+                                <TextBox Text="{Binding LegendSteps}" AutomationProperties.Name="Legend steps" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Font size" Classes="field" />
+                                <TextBox Text="{Binding LegendFontSize}" AutomationProperties.Name="Legend font size" />
+                            </StackPanel>
+                        </Grid>
+                        <CheckBox IsChecked="{Binding LegendHideInvalid}" Margin="0,8,0,0"><TextBlock Text="Hide the Unknown row" /></CheckBox>
+                        <CheckBox IsChecked="{Binding LegendHideOverspeed}" Margin="0,6,0,0"><TextBlock Text="Scale to 100% (hide overspeed)" /></CheckBox>
                     </StackPanel>
-                    <StackPanel Grid.Column="2">
-                        <TextBlock Text="Longitude" Classes="field" />
-                        <TextBox Text="{Binding Longitude}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="4">
-                        <TextBlock Text="Zoom" Classes="field" />
-                        <TextBox Text="{Binding Zoom}" />
-                    </StackPanel>
-                </Grid>
-
-                <TextBlock Text="Legend" Classes="field" />
-                <CheckBox IsChecked="{Binding ShowLegend}"><TextBlock Text="Show the link utilisation legend (drag it to move)" TextWrapping="Wrap" /></CheckBox>
-                <Grid ColumnDefinitions="*,10,*" Margin="0,4,0,0">
-                    <StackPanel>
-                        <TextBlock Text="Steps" Classes="field" />
-                        <TextBox Text="{Binding LegendSteps}" />
-                    </StackPanel>
-                    <StackPanel Grid.Column="2">
-                        <TextBlock Text="Font size" Classes="field" />
-                        <TextBox Text="{Binding LegendFontSize}" />
-                    </StackPanel>
-                </Grid>
-                <CheckBox IsChecked="{Binding LegendHideInvalid}" Margin="0,8,0,0"><TextBlock Text="Hide the Unknown row" /></CheckBox>
-                <CheckBox IsChecked="{Binding LegendHideOverspeed}" Margin="0,6,0,0"><TextBlock Text="Scale to 100% (hide overspeed)" /></CheckBox>
+                </Expander>
             </StackPanel>
         </DataTemplate>
     </UserControl.DataTemplates>
@@ -237,7 +271,7 @@
                         <DataTemplate DataType="cm:CustomMapSummary">
                             <StackPanel Margin="4,1">
                                 <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                <TextBlock Classes="subtle" FontSize="11">
+                                <TextBlock Classes="subtle">
                                     <Run Text="{Binding NodeCount, Mode=OneWay}" /><Run Text=" nodes" />
                                 </TextBlock>
                             </StackPanel>
@@ -245,7 +279,7 @@
                     </ListBox.DataTemplates>
                 </ListBox>
 
-                <TextBlock Grid.Row="1" Text="No custom maps yet. Use + to create one, or import a .map file." Classes="subtle" TextWrapping="Wrap" Margin="14,10"
+                <TextBlock Grid.Row="1" Text="No maps yet" Classes="subtle" Margin="14,4"
                            IsVisible="{Binding !HasMaps}" />
             </Grid>
         </Border>
@@ -253,8 +287,10 @@
         <!-- ======================== The map ======================== -->
         <Grid Grid.Column="1" RowDefinitions="Auto,*">
             <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,10" IsVisible="{Binding HasMap}">
-                <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
-                    <TextBlock Text="{Binding TitleText}" Classes="heading" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <!-- Editing puts its tools on a row of their own, wrapping, so Save and Cancel stay
+                     on screen beside the properties panel at 1280 px (#684). -->
+                <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto">
+                    <TextBlock Text="{Binding TitleText}" Classes="heading" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding TitleText}" />
 
                     <!-- Viewing -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsViewing}">
@@ -269,33 +305,96 @@
                     </StackPanel>
 
                     <!-- Editing -->
-                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsEditing}">
-                        <Button Classes="chip" Classes.selected="{Binding IsSelectTool}" Command="{Binding SelectToolCommand}" CommandParameter="Select"><TextBlock Text="Select" /></Button>
-                        <Button Classes="chip" Classes.selected="{Binding IsAddNodeTool}" Command="{Binding SelectToolCommand}" CommandParameter="AddNode"><TextBlock Text="Add node" /></Button>
-                        <Button Classes="chip" Classes.selected="{Binding IsAddLinkTool}" Command="{Binding SelectToolCommand}" CommandParameter="AddLink" Margin="0,0,6,0"><TextBlock Text="Add link" /></Button>
+                    <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,8,0,0" ItemSpacing="6" LineSpacing="6" IsVisible="{Binding IsEditing}">
+                        <!-- Each tool has a key (#684); the view handles them while focus isn't in a text box. -->
+                        <Button Classes="chip" Classes.selected="{Binding IsSelectTool}" Command="{Binding SelectToolCommand}" CommandParameter="Select"
+                                ToolTip.Tip="Select and drag (V)" AutomationProperties.Name="Select tool"><TextBlock Text="Select" /></Button>
+                        <Button Classes="chip" Classes.selected="{Binding IsAddNodeTool}" Command="{Binding SelectToolCommand}" CommandParameter="AddNode"
+                                ToolTip.Tip="Add a node (N)" AutomationProperties.Name="Add node tool"><TextBlock Text="Add node" /></Button>
+                        <Button Classes="chip" Classes.selected="{Binding IsAddLinkTool}" Command="{Binding SelectToolCommand}" CommandParameter="AddLink" Margin="0,0,6,0"
+                                ToolTip.Tip="Add a link between two nodes (L)" AutomationProperties.Name="Add link tool"><TextBlock Text="Add link" /></Button>
                         <Button Command="{Binding DeleteSelectionCommand}" Padding="10,6" ToolTip.Tip="Delete the selected node or link (Del)"><TextBlock Text="Delete" /></Button>
                         <Button Command="{Binding RecentreLinksCommand}" Padding="10,6" Margin="0,0,10,0" ToolTip.Tip="Straighten every link - put its midpoint back halfway between its nodes">
                             <TextBlock Text="Recentre links" />
                         </Button>
-                        <Button Classes="primary" Command="{Binding SaveMapCommand}" Padding="14,6"><TextBlock Text="Save" /></Button>
+                        <Button Classes="primary" Command="{Binding SaveMapCommand}" Padding="14,6" ToolTip.Tip="Save the map (Ctrl+S)"><TextBlock Text="Save" /></Button>
                         <Button Command="{Binding CancelEditCommand}" Padding="10,6"><TextBlock Text="Cancel" /></Button>
-                    </StackPanel>
+                    </WrapPanel>
 
-                    <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding ToolHint}" Classes="subtle" Margin="0,6,0,0" IsVisible="{Binding IsEditing}" />
+                    <TextBlock Grid.Row="2" Grid.ColumnSpan="2" Text="{Binding ToolHint}" Classes="subtle" TextWrapping="Wrap" Margin="0,6,0,0" IsVisible="{Binding IsEditing}" />
                 </Grid>
             </Border>
 
-            <maps:CustomMapCanvas Grid.Row="1" Name="MapCanvas" Map="{Binding Map}" Visuals="{Binding Visuals}" IsEditing="{Binding IsEditing}"
+            <maps:CustomMapCanvas Grid.Row="1" Name="MapCanvas" AutomationProperties.Name="Map canvas"
+                                  AutomationProperties.HelpText="Tab moves between nodes, arrow keys move the selected node, Enter places or links with the chosen tool." Map="{Binding Map}" Visuals="{Binding Visuals}" IsEditing="{Binding IsEditing}"
                                   SelectedNodeId="{Binding SelectedNodeId, Mode=OneWay}" SelectedEdgeId="{Binding SelectedEdgeId, Mode=OneWay}"
                                   RenderVersion="{Binding RenderVersion}" Tiles="{Binding Tiles}" TileTemplate="{Binding TileTemplate}"
                                   JiggleEnabled="{Binding JigglePhysics}" IsVisible="{Binding HasMap}" />
 
-            <StackPanel Grid.RowSpan="2" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Spacing="8" IsVisible="{Binding !HasMap}">
-                <fi:SymbolIcon Symbol="Map" FontSize="40" HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6" />
-                <TextBlock Text="Custom maps" Classes="heading" HorizontalAlignment="Center" />
-                <TextBlock Classes="subtle" TextWrapping="Wrap" TextAlignment="Center"
-                           Text="Draw your own diagrams of devices and links, like LibreNMS's Custom Maps - with live device status and link traffic. Pick a map on the left, create one with +, or import a .map file." />
-            </StackPanel>
+            <!-- Nothing open: the page header and three ways to start (#684). None of them saves
+                 anything until the new map's first Save. -->
+            <Grid Grid.RowSpan="2" RowDefinitions="Auto,*" IsVisible="{Binding !HasMap}">
+                <StackPanel Margin="20,14,20,10">
+                    <TextBlock Text="Custom maps" Classes="pageTitle" />
+                    <TextBlock Text="Draw diagrams of devices and links with live status" Classes="subtle" Margin="0,2,0,0" />
+                </StackPanel>
+
+                <WrapPanel Grid.Row="1" Name="StarterCards" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20" ItemSpacing="16" LineSpacing="16">
+                    <Border Classes="starter">
+                        <!-- Title, line, space, button: every card's button on the same baseline. -->
+                        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="6">
+                            <TextBlock Text="Blank canvas" FontWeight="SemiBold" />
+                            <TextBlock Text="Place devices and links yourself" Classes="subtle" TextWrapping="Wrap" Grid.Row="1" />
+                            <Button Name="CreateMapButton" Classes="primary" Command="{Binding NewMapCommand}" Padding="12,6" Margin="0,10,0,0" Grid.Row="3"
+                                    AutomationProperties.Name="Create a blank map"><TextBlock Text="Create map" /></Button>
+                        </Grid>
+                    </Border>
+
+                    <Border Classes="starter">
+                        <!-- Title, line, space, button: every card's button on the same baseline. -->
+                        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="6">
+                            <TextBlock Text="From a group" FontWeight="SemiBold" />
+                            <TextBlock Text="Lay out a device group's devices for you" Classes="subtle" TextWrapping="Wrap" Grid.Row="1" />
+                            <Button Name="ChooseGroupButton" Padding="12,6" Margin="0,10,0,0" Grid.Row="3" AutomationProperties.Name="Choose a device group">
+                                <TextBlock Text="Choose group" />
+                                <Button.Flyout>
+                                    <Flyout Placement="BottomEdgeAlignedLeft" Opening="OnGroupsFlyoutOpening">
+                                        <StackPanel Width="260" Spacing="6">
+                                            <TextBlock Text="{Binding GroupsMessage}" Classes="subtle" TextWrapping="Wrap"
+                                                       IsVisible="{Binding GroupsMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                            <ScrollViewer MaxHeight="280" VerticalScrollBarVisibility="Auto">
+                                                <ItemsControl ItemsSource="{Binding Groups}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate x:DataType="models:DeviceGroup">
+                                                            <!-- The popup sits outside this view's tree, so the click handler runs the command. -->
+                                                            <Button Classes="groupChoice" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,6"
+                                                                    Click="OnGroupChosen"
+                                                                    AutomationProperties.Name="{Binding Name, StringFormat='Map the {0} group'}">
+                                                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                            </Button>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </ScrollViewer>
+                                        </StackPanel>
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </Grid>
+                    </Border>
+
+                    <Border Classes="starter">
+                        <!-- Title, line, space, button: every card's button on the same baseline. -->
+                        <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="6">
+                            <TextBlock Text="Import" FontWeight="SemiBold" />
+                            <TextBlock Text="Open a .map file" Classes="subtle" TextWrapping="Wrap" Grid.Row="1" />
+                            <Button Command="{Binding ImportMapCommand}" Padding="12,6" Margin="0,10,0,0" Grid.Row="3" AutomationProperties.Name="Import a map file">
+                                <TextBlock Text="Import…" />
+                            </Button>
+                        </Grid>
+                    </Border>
+                </WrapPanel>
+            </Grid>
         </Grid>
 
         <!-- ======================== Properties (editing) ======================== -->

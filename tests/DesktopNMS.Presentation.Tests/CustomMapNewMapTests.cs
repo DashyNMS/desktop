@@ -1,0 +1,152 @@
+using System.Reflection;
+using DesktopNMS.Core.Api;
+using DesktopNMS.Core.Configuration;
+using DesktopNMS.Core.CustomMaps;
+using DesktopNMS.Core.Models;
+using DesktopNMS.Core.Services;
+using DesktopNMS.Services;
+using DesktopNMS.ViewModels;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace DesktopNMS.Presentation.Tests;
+
+/// <summary>
+/// #684: a new custom map lives only in memory until its first Save, so
+/// Cancel - or opening another map - leaves nothing behind; and one can be
+/// started from a device group.
+/// </summary>
+public sealed class CustomMapNewMapTests : IDisposable
+{
+    private readonly string _folder = Path.Combine(Path.GetTempPath(), "dashynms-maps-" + Guid.NewGuid().ToString("N"));
+
+    public void Dispose()
+    {
+        if (Directory.Exists(_folder))
+        {
+            Directory.Delete(_folder, recursive: true);
+        }
+    }
+
+    private (CustomMapsViewModel Maps, CustomMapStore Store, AlertMonitor Alerts, DeviceMonitor Devices) Create(ILibreNmsClient? client = null)
+    {
+        var settings = new AppSettings();
+        var settingsStore = Proxy<ISettingsStore>((method, _) => method.Name == "get_Current" ? settings : null);
+        var session = Proxy<ISessionService>((method, _) => method.Name == "get_IsConnected" ? false : null);
+        var activity = Proxy<IAppActivity>((method, _) => method.Name == "get_IsInBackground" ? false : null);
+        var cache = Proxy<IDeviceCache>((method, _) => method.Name == "get_All" ? Array.Empty<Device>() : null);
+        var notifications = Proxy<INotificationStateStore>((_, _) => null);
+        client ??= Proxy<ILibreNmsClient>((_, _) => null);
+
+        var store = new CustomMapStore(_folder, NullLogger<CustomMapStore>.Instance);
+        var alerts = new AlertMonitor(client, session, settingsStore, notifications, cache, NullLogger<AlertMonitor>.Instance);
+        var devices = new DeviceMonitor(client, session, settingsStore, cache, alerts, activity, NullLogger<DeviceMonitor>.Instance);
+        var maps = new CustomMapsViewModel(store, devices, client, Proxy<IMapTiles>((_, _) => null), session, settingsStore,
+            Proxy<IWindowService>((method, _) => method.Name == nameof(IWindowService.Confirm) ? true : null), NullLogger<CustomMapsViewModel>.Instance);
+        return (maps, store, alerts, devices);
+    }
+
+    [Fact]
+    public void A_new_map_is_not_saved_until_save()
+    {
+        var (maps, store, alerts, devices) = Create();
+        using (alerts) using (devices) using (maps)
+        {
+            maps.NewMapCommand.Execute(null);
+
+            Assert.True(maps.IsEditing);
+            Assert.True(maps.IsUnsaved);
+            Assert.Empty(store.List());
+            Assert.False(maps.HasMaps);
+
+            maps.SaveMapCommand.Execute(null);
+
+            var saved = Assert.Single(store.List());
+            Assert.Equal("New map", saved.Name);
+            Assert.False(maps.IsUnsaved);
+            Assert.Equal(saved.Id, maps.SelectedSummary?.Id);
+        }
+    }
+
+    [Fact]
+    public void Cancel_on_a_never_saved_map_leaves_nothing_behind()
+    {
+        var (maps, store, alerts, devices) = Create();
+        using (alerts) using (devices) using (maps)
+        {
+            maps.NewMapCommand.Execute(null);
+            maps.CancelEditCommand.Execute(null);
+
+            Assert.Empty(store.List());
+            Assert.False(maps.HasMap);
+            Assert.False(maps.IsEditing);
+            Assert.False(maps.IsUnsaved);
+        }
+    }
+
+    [Fact]
+    public void A_map_from_a_group_lays_out_one_node_per_member_and_is_not_saved()
+    {
+        var groups = Proxy<IDeviceGroupsApi>((method, _) => method.Name switch
+        {
+            nameof(IDeviceGroupsApi.GetMemberDeviceIdsAsync) => Task.FromResult<IReadOnlyList<int>>([3, 1, 2, 4]),
+            _ => null,
+        });
+        var client = Proxy<ILibreNmsClient>((method, _) => method.Name == "get_DeviceGroups" ? groups : null);
+
+        var (maps, store, alerts, devices) = Create(client);
+        using (alerts) using (devices) using (maps)
+        {
+            maps.NewMapFromGroupCommand.Execute(new DeviceGroup { Id = 7, Name = "Core switches" });
+
+            Assert.True(maps.IsUnsaved);
+            Assert.True(maps.IsDirty); // there's something to lose, so Cancel asks
+            Assert.Equal("Core switches", maps.Map!.Name);
+            Assert.Equal([1, 2, 3, 4], maps.Map.Nodes.Select(n => n.DeviceId!.Value).Order());
+
+            // A 2 x 2 grid: two distinct columns and rows.
+            Assert.Equal(2, maps.Map.Nodes.Select(n => n.X).Distinct().Count());
+            Assert.Equal(2, maps.Map.Nodes.Select(n => n.Y).Distinct().Count());
+            Assert.Empty(store.List());
+        }
+    }
+
+    [Fact]
+    public void The_keyboard_steps_through_nodes_and_lets_tab_leave_at_the_end()
+    {
+        var (maps, _, alerts, devices) = Create();
+        using (alerts) using (devices) using (maps)
+        {
+            maps.NewMapCommand.Execute(null);
+            maps.Tool = CustomMapTool.AddNode;
+            maps.ActivateFromKeyboard();
+            maps.Tool = CustomMapTool.AddNode;
+            maps.ActivateFromKeyboard();
+            Assert.Equal(2, maps.Map!.Nodes.Count);
+
+            maps.Escape(); // clear the selection
+            Assert.True(maps.SelectNextNode(backwards: false));
+            Assert.Equal(maps.Map.Nodes[0].Id, maps.SelectedNodeId);
+            Assert.True(maps.SelectNextNode(backwards: false));
+            Assert.False(maps.SelectNextNode(backwards: false)); // past the end: Tab moves on
+
+            var x = maps.Map.Nodes[1].X;
+            maps.NudgeSelection(1, 0, fine: true);
+            Assert.Equal(x + 1, maps.Map.Nodes[1].X);
+        }
+    }
+
+    private static T Proxy<T>(Func<MethodInfo, object?[]?, object?> handler) where T : class
+    {
+        var proxy = DispatchProxy.Create<T, Stub>();
+        ((Stub)(object)proxy).Handler = handler;
+        return proxy;
+    }
+
+    public class Stub : DispatchProxy
+    {
+        public Func<MethodInfo, object?[]?, object?> Handler = null!;
+
+        protected override object? Invoke(MethodInfo? method, object?[]? args) => Handler(method!, args);
+    }
+}

@@ -1,11 +1,14 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using DesktopNMS.Core.CustomMaps;
+using DesktopNMS.Core.Models;
 using DesktopNMS.ViewModels;
 
 namespace DesktopNMS.Views.Maps;
@@ -52,6 +55,9 @@ public partial class CustomMapsView : UserControl
         MapCanvas.EdgeClicked += (_, id) => _viewModel?.OnEdgeClicked(id);
         MapCanvas.Moved += (_, _) => _viewModel?.OnMoved();
         MapCanvas.KeyDown += OnCanvasKeyDown;
+
+        // Tool keys and Ctrl+S anywhere on the page, but never while typing (#684).
+        AddHandler(KeyDownEvent, OnPageKeyDown, RoutingStrategies.Tunnel);
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -123,13 +129,97 @@ public partial class CustomMapsView : UserControl
 
     private void OnFitClick(object? sender, RoutedEventArgs e) => MapCanvas.FitToView();
 
-    /// <summary>Delete removes the selected node or link while editing - only while the map itself has focus, so it never eats Delete in a text box.</summary>
+    /// <summary>
+    /// The map's keyboard path (#684), only while the map itself has focus so
+    /// it never eats keys in a text box: Delete removes the selection; Tab and
+    /// Shift+Tab step through the nodes and, past either end, leave the map;
+    /// Enter acts as a click with the current tool; arrows nudge the selected
+    /// node (Shift for a pixel); Esc returns to Select, then clears the selection.
+    /// </summary>
     private void OnCanvasKeyDown(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Delete && _viewModel?.DeleteSelectionCommand.CanExecute(null) == true)
+        if (_viewModel is null)
         {
-            _viewModel.DeleteSelectionCommand.Execute(null);
+            return;
+        }
+
+        var shift = e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        switch (e.Key)
+        {
+            case Key.Delete when _viewModel.DeleteSelectionCommand.CanExecute(null):
+                _viewModel.DeleteSelectionCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case Key.Tab:
+                e.Handled = _viewModel.SelectNextNode(backwards: shift);
+                break;
+            case Key.Enter:
+                _viewModel.ActivateFromKeyboard();
+                e.Handled = true;
+                break;
+            case Key.Escape when _viewModel.IsEditing:
+                _viewModel.Escape();
+                e.Handled = true;
+                break;
+            case Key.Left or Key.Right or Key.Up or Key.Down when _viewModel.IsEditing && _viewModel.SelectedNodeId is not null:
+                var (dx, dy) = e.Key switch { Key.Left => (-1, 0), Key.Right => (1, 0), Key.Up => (0, -1), _ => (0, 1) };
+                _viewModel.NudgeSelection(dx, dy, fine: shift);
+                e.Handled = true;
+                break;
+        }
+    }
+
+    /// <summary>V, N and L pick the editing tools, and Ctrl+S saves - unless focus is in a text box, where they're just typing.</summary>
+    private void OnPageKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (_viewModel is not { IsEditing: true } || e.Source is TextBox || (e.Source as Visual)?.FindAncestorOfType<TextBox>() is not null)
+        {
+            return;
+        }
+
+        if (e.Key == Key.S && e.KeyModifiers == KeyModifiers.Control)
+        {
+            _viewModel.SaveMapCommand.Execute(null);
             e.Handled = true;
+            return;
+        }
+
+        if (e.KeyModifiers != KeyModifiers.None)
+        {
+            return;
+        }
+
+        CustomMapTool? tool = e.Key switch
+        {
+            Key.V => CustomMapTool.Select,
+            Key.N => CustomMapTool.AddNode,
+            Key.L => CustomMapTool.AddLink,
+            _ => null,
+        };
+
+        if (tool is { } picked)
+        {
+            _viewModel.Tool = picked;
+            e.Handled = true;
+        }
+    }
+
+    /// <summary>The From a group starter fetches the groups the first time it opens.</summary>
+    private void OnGroupsFlyoutOpening(object? sender, EventArgs e) => _viewModel?.LoadGroupsCommand.Execute(null);
+
+    /// <summary>
+    /// A group picked from the From a group list: closes the list and starts
+    /// the map. Run from here because the flyout's popup is outside this
+    /// view's tree, where a binding to the page's view model can't reach.
+    /// </summary>
+    private void OnGroupChosen(object? sender, RoutedEventArgs e)
+    {
+        // Read the group before closing: the popup's content loses its data as it closes.
+        var group = (sender as Control)?.DataContext as DeviceGroup;
+        ChooseGroupButton.Flyout?.Hide();
+        if (group is not null && _viewModel?.NewMapFromGroupCommand.CanExecute(group) == true)
+        {
+            _viewModel.NewMapFromGroupCommand.Execute(group);
         }
     }
 }
