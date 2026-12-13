@@ -21,6 +21,7 @@ public partial class FleetLogsView : UserControl
         AlertsGrid.DoubleTapped += OnRowDoubleTapped;
         AlertsGrid.LoadingRow += OnLoadingAlertRow;
         AlertsGrid.UnloadingRow += OnUnloadingAlertRow;
+        AlertsGrid.AddHandler(KeyDownEvent, OnAlertsGridPreviewKeyDown, RoutingStrategies.Tunnel);
         AlertsGrid.KeyDown += OnAlertsGridKeyDown;
     }
 
@@ -81,10 +82,15 @@ public partial class FleetLogsView : UserControl
         }
     }
 
-    /// <summary>Keyboard path to expand/collapse the selected alert row's raw detail (Right/Left/Space) (#677).</summary>
-    private void OnAlertsGridKeyDown(object? sender, KeyEventArgs e)
+    /// <summary>
+    /// Tunnel handler for Right/Left arrow expansion so DataGrid cell navigation does not
+    /// swallow them first; ignores events inside the expanded drawer so caret movement works (#677).
+    /// </summary>
+    private void OnAlertsGridPreviewKeyDown(object? sender, KeyEventArgs e)
     {
-        if (DataContext is not FleetLogsViewModel { SelectedAlert: { HasDetail: true } selected })
+        if (e.Key is not (Key.Right or Key.Left)
+            || DataContext is not FleetLogsViewModel { SelectedAlert: { HasDetail: true } selected }
+            || (e.Source as Visual)?.FindAncestorOfType<DataGridDetailsPresenter>(includeSelf: true) is not null)
         {
             return;
         }
@@ -99,7 +105,14 @@ public partial class FleetLogsView : UserControl
             selected.IsExpanded = false;
             e.Handled = true;
         }
-        else if (e.Key == Key.Space)
+    }
+
+    /// <summary>Bubble handler for Space to toggle the selected alert row's raw detail (#677).</summary>
+    private void OnAlertsGridKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Space
+            && DataContext is FleetLogsViewModel { SelectedAlert: { HasDetail: true } selected }
+            && (e.Source as Visual)?.FindAncestorOfType<DataGridDetailsPresenter>(includeSelf: true) is null)
         {
             selected.IsExpanded = !selected.IsExpanded;
             e.Handled = true;

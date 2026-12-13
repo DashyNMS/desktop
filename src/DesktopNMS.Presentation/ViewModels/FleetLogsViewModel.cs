@@ -317,7 +317,10 @@ public sealed class FleetAlertRow : ObservableObject
                 .Where(f => !IsNoisyRawField(f))
                 .Take(2)
                 .ToList();
-            return cleanTriggers.Count > 0 ? cleanTriggers : fault.PrimaryFields.Take(2).ToList();
+            if (cleanTriggers.Count > 0)
+            {
+                return cleanTriggers;
+            }
         }
 
         var candidates = fault.Fields
@@ -1090,8 +1093,8 @@ public sealed class FleetLogsViewModel : ObservableObject
             }
             catch (LibreNmsApiException ex) when (!token.IsCancellationRequested)
             {
+                // Leave failed lookups uncached so a later refresh can retry once the server recovers.
                 _logger.LogDebug(ex, "Could not read condition fields for alert rule {RuleId}", ruleId);
-                _ruleConditionFields[ruleId] = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             }
         }
     }
