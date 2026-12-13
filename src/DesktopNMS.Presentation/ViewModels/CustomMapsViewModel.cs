@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Threading.Tasks;
 using DesktopNMS.Core.Api;
 using DesktopNMS.Core.Configuration;
@@ -81,6 +82,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
     /// <summary>A new map that only exists here until its first Save (#684) - Cancel drops it.</summary>
     private bool _isUnsaved;
     private bool _isLoadingGroups;
+    private bool _isStartingFromGroup;
     private CustomMapTool _tool;
     private string? _pendingLinkNodeId;
     private string? _selectedNodeId;
@@ -115,7 +117,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         MapsView = new FilteredView(Maps);
 
         NewMapCommand = new RelayCommand(NewMap);
-        NewMapFromGroupCommand = new RelayCommand(p => _ = NewMapFromGroupAsync(p as DeviceGroup), p => p is DeviceGroup && !_isLoadingGroups);
+        NewMapFromGroupCommand = new RelayCommand(p => _ = NewMapFromGroupAsync(p as DeviceGroup), p => p is DeviceGroup && !_isLoadingGroups && !_isStartingFromGroup);
         LoadGroupsCommand = new RelayCommand(() => _ = LoadGroupsAsync());
         ImportMapCommand = new RelayCommand(ImportMap);
         ExportMapCommand = new RelayCommand(ExportMap, () => _map is not null);
@@ -126,7 +128,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         CancelEditCommand = new RelayCommand(CancelEditing, () => _isEditing);
         SelectToolCommand = new RelayCommand(p => Tool = p is CustomMapTool t ? t : Enum.TryParse<CustomMapTool>(p as string, out var parsed) ? parsed : CustomMapTool.Select);
         DeleteSelectionCommand = new RelayCommand(DeleteSelection, () => _isEditing && (_selectedNodeId is not null || _selectedEdgeId is not null));
-        RecentreLinksCommand = new RelayCommand(RecentreLinks, () => _isEditing);
+        RecentreLinksCommand = new RelayCommand(RecentreLinks, () => _isEditing && _map?.Edges.Count > 0);
         UseAsNodeDefaultCommand = new RelayCommand(UseAsNodeDefault);
         UseAsLinkDefaultCommand = new RelayCommand(UseAsLinkDefault);
         ChooseNodeImageCommand = new RelayCommand(ChooseNodeImage);
@@ -272,6 +274,9 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsSelectTool));
                 OnPropertyChanged(nameof(IsAddNodeTool));
                 OnPropertyChanged(nameof(IsAddLinkTool));
+                OnPropertyChanged(nameof(SelectToolName));
+                OnPropertyChanged(nameof(AddNodeToolName));
+                OnPropertyChanged(nameof(AddLinkToolName));
                 OnPropertyChanged(nameof(ToolHint));
             }
         }
@@ -283,11 +288,18 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
 
     public bool IsAddLinkTool => _tool == CustomMapTool.AddLink;
 
+    /// <summary>The tool buttons' spoken names, saying which is in use (#684).</summary>
+    public string SelectToolName => IsSelectTool ? "Select tool, in use" : "Select tool";
+
+    public string AddNodeToolName => IsAddNodeTool ? "Add node tool, in use" : "Add node tool";
+
+    public string AddLinkToolName => IsAddLinkTool ? "Add link tool, in use" : "Add link tool";
+
     public string ToolHint => _tool switch
     {
-        CustomMapTool.AddNode => "Click on the map to place a node.",
-        CustomMapTool.AddLink when _pendingLinkNodeId is not null => "Now click the node to link it to.",
-        CustomMapTool.AddLink => "Click the first node of the link.",
+        CustomMapTool.AddNode => "Click on the map to place a node, or press Enter to place one in the middle.",
+        CustomMapTool.AddLink when _pendingLinkNodeId is not null => "Now click the node to link it to, or Tab to it and press Enter.",
+        CustomMapTool.AddLink => "Click the first node of the link, or Tab to it and press Enter.",
         _ => "Drag nodes, link midpoints and the legend to arrange them. Click something to edit it.",
     };
 
@@ -570,7 +582,16 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         switch (_tool)
         {
             case CustomMapTool.AddNode:
-                OnBackgroundClicked(_map.Width / 2.0, _map.Height / 2.0);
+                // The middle of the map, stepped down and right past any node already there.
+                var step = _map.NodeAlign > 0 ? _map.NodeAlign * 2 : 20;
+                var (x, y) = (_map.Width / 2.0, _map.Height / 2.0);
+                while (_map.Nodes.Any(n => Math.Abs(n.X - x) < 1 && Math.Abs(n.Y - y) < 1))
+                {
+                    x += step;
+                    y += step;
+                }
+
+                OnBackgroundClicked(x, y);
                 break;
             case CustomMapTool.AddLink when _selectedNodeId is not null:
                 OnNodeClicked(_selectedNodeId);
@@ -586,11 +607,40 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var node = _map.Nodes.First(n => n.Id == _selectedNodeId);
+        if (_map.Nodes.FirstOrDefault(n => n.Id == _selectedNodeId) is not { } node)
+        {
+            return;
+        }
+
         var step = fine ? 1 : _map.NodeAlign > 0 ? _map.NodeAlign : 10;
         node.X += dx * step;
         node.Y += dy * step;
+
+        // As a drag does: each attached link's midpoint moves half as far, so links stay straight.
+        foreach (var edge in _map.Edges.Where(e => e.Node1Id == node.Id || e.Node2Id == node.Id))
+        {
+            edge.MidX += dx * step / 2.0;
+            edge.MidY += dy * step / 2.0;
+        }
+
         MarkChanged();
+    }
+
+    /// <summary>
+    /// Tab into the map starts again from the first node, so coming back in
+    /// after leaving past the last one doesn't leave again at once.
+    /// </summary>
+    public void BeginKeyboardTraversal()
+    {
+        if (_isEditing)
+        {
+            Select(null, null);
+        }
+        else
+        {
+            SelectedNodeId = null;
+            ClearViewSelection();
+        }
     }
 
     /// <summary>Esc while editing: back to Select, or else clears the selection, so the map's own settings show.</summary>
@@ -703,6 +753,12 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (!_session.IsConnected)
+        {
+            SetGroupsMessage("Sign in to LibreNMS to map a device group.");
+            return;
+        }
+
         IsLoadingGroups = true;
         SetGroupsMessage("Loading groups…");
         try
@@ -722,7 +778,12 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         catch (LibreNmsApiException ex)
         {
             _logger.LogWarning(ex, "Could not load device groups for a new custom map");
-            SetGroupsMessage(ex.ToUserMessage());
+            SetGroupsMessage(ex.ToUserMessage() + " Close this list and open it again to retry.");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or TimeoutException)
+        {
+            _logger.LogWarning(ex, "Could not load device groups for a new custom map");
+            SetGroupsMessage("Couldn't reach LibreNMS. Close this list and open it again to retry.");
         }
         finally
         {
@@ -741,6 +802,9 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
     /// member, named as the device list names it, in a grid wide enough to
     /// read - links are left to draw, as LibreNMS knows no group topology.
     /// </summary>
+    /// <summary>More devices than this and a group map is hard to read, so it asks first.</summary>
+    private const int LargeGroupSize = 100;
+
     private async Task NewMapFromGroupAsync(DeviceGroup? group)
     {
         if (group is null)
@@ -749,14 +813,33 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         }
 
         IReadOnlyList<int> memberIds;
+        _isStartingFromGroup = true;
+        NewMapFromGroupCommand.RaiseCanExecuteChanged();
         try
         {
             memberIds = await _client.DeviceGroups.GetMemberDeviceIdsAsync(group.Id).ConfigureAwait(true);
         }
-        catch (LibreNmsApiException ex)
+        catch (Exception ex) when (ex is LibreNmsApiException or HttpRequestException or OperationCanceledException or TimeoutException)
         {
             _logger.LogWarning(ex, "Could not read device group {GroupId} for a new custom map", group.Id);
-            _windows.ShowError("Couldn't read the group", ex.ToUserMessage());
+            _windows.ShowError("Couldn't read the group", ex is LibreNmsApiException api ? api.ToUserMessage() : "Couldn't reach LibreNMS. Try again in a moment.");
+            return;
+        }
+        finally
+        {
+            _isStartingFromGroup = false;
+            NewMapFromGroupCommand.RaiseCanExecuteChanged();
+        }
+
+        if (memberIds.Count == 0)
+        {
+            _windows.ShowInformation("No devices in this group", $"\"{group.Name}\" has no devices yet, so there's nothing to lay out. Choose Create map to start a blank one.");
+            return;
+        }
+
+        if (memberIds.Count > LargeGroupSize
+            && !_windows.Confirm("Map a large group?", $"\"{group.Name}\" has {memberIds.Count} devices. A map this size is hard to read; you may prefer a smaller group.", "Map all of them"))
+        {
             return;
         }
 
@@ -780,7 +863,6 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
             map.Nodes.Add(node);
         }
 
-        if (members.Count > 0)
         {
             var rows = (members.Count + columns - 1) / columns;
             // Sized to the grid, so fitting the map to the window shows the nodes at a readable size.
@@ -1112,6 +1194,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
 
     private void MarkChanged()
     {
+        RecentreLinksCommand.RaiseCanExecuteChanged();
         IsDirty = true;
         OnPropertyChanged(nameof(TitleText));
         RebuildVisuals();
@@ -1215,6 +1298,10 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
             _portsByDevice.Clear();
             RebuildVisuals();
         }
+
+        // Another server's groups, or none signed out: fetched again on next open.
+        Groups.Clear();
+        SetGroupsMessage(null);
     });
 
     /// <summary>Re-reads traffic for every device with a port-linked link on the current map - at most every <see cref="PortRefreshInterval"/> unless forced.</summary>

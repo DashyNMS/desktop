@@ -46,6 +46,37 @@
             <Setter Property="Margin" Value="0,12,0,0" />
         </Style>
 
+        <!-- The selected map's node count stays readable on the selection fill. -->
+        <Style Selector="ListBox#MapList ListBoxItem:selected TextBlock.subtle">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+
+        <!-- The tool in use is tinted, not filled, so Save stays the one solid-blue action (#684). -->
+        <Style Selector="Button.chip.tool.selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.chip.tool.selected:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+
+        <!-- A ring round the map while it has keyboard focus, so Tab shows where it is. -->
+        <Style Selector="Border.canvasFrame">
+            <Setter Property="BorderThickness" Value="2" />
+            <Setter Property="BorderBrush" Value="Transparent" />
+        </Style>
+        <Style Selector="Border.canvasFrame:focus-within">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+
+        <!-- The first field in a folded section sits under the section header, not a field's gap below it. -->
+        <Style Selector="Expander.settingsGroup StackPanel > StackPanel:nth-child(1) > TextBlock.field, Expander.settingsGroup Grid:nth-child(1) TextBlock.field">
+            <Setter Property="Margin" Value="0,0,0,3" />
+        </Style>
+
         <Style Selector="ListBox#MapList ListBoxItem.heading">
             <Setter Property="IsHitTestVisible" Value="False" />
             <Setter Property="Focusable" Value="False" />
@@ -59,22 +90,22 @@
                 <TextBlock Text="Node" Classes="heading" />
 
                 <TextBlock Text="Label" Classes="field" />
-                <TextBox Text="{Binding Label, Delay=250}" />
+                <TextBox AutomationProperties.Name="Node label" Text="{Binding Label, Delay=250}" />
 
                 <TextBlock Text="Device" Classes="field" />
-                <AutoCompleteBox ItemsSource="{Binding Devices}" SelectedItem="{Binding Device}" ValueMemberBinding="{ReflectionBinding Name}"
+                <AutoCompleteBox AutomationProperties.Name="Node device" ItemsSource="{Binding Devices}" SelectedItem="{Binding Device}" ValueMemberBinding="{ReflectionBinding Name}"
                                  FilterMode="Contains" MinimumPrefixLength="0" ToolTip.Tip="Type to find a device - the node shows that device's state" />
 
                 <TextBlock Text="Links to map" Classes="field" />
-                <ComboBox ItemsSource="{Binding Maps}" SelectedItem="{Binding LinkedMap}" DisplayMemberBinding="{ReflectionBinding Name}" HorizontalAlignment="Stretch"
+                <ComboBox AutomationProperties.Name="Node links to map" ItemsSource="{Binding Maps}" SelectedItem="{Binding LinkedMap}" DisplayMemberBinding="{ReflectionBinding Name}" HorizontalAlignment="Stretch"
                           ToolTip.Tip="Double-clicking the node opens this map, and it shows as down if anything on that map is" />
 
                 <TextBlock Text="Style" Classes="field" />
-                <ComboBox ItemsSource="{x:Static vm:CustomMapNodeEditor.Styles}" SelectedItem="{Binding Style}" DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" />
+                <ComboBox AutomationProperties.Name="Node style" ItemsSource="{x:Static vm:CustomMapNodeEditor.Styles}" SelectedItem="{Binding Style}" DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" />
 
                 <StackPanel IsVisible="{Binding IsIconStyle}">
                     <TextBlock Text="Icon" Classes="field" />
-                    <ComboBox ItemsSource="{x:Static vm:CustomMapNodeEditor.Icons}" SelectedItem="{Binding Icon}" DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" />
+                    <ComboBox AutomationProperties.Name="Node icon" ItemsSource="{x:Static vm:CustomMapNodeEditor.Icons}" SelectedItem="{Binding Icon}" DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" />
                 </StackPanel>
 
                 <Button Padding="10,5" Margin="0,8,0,0" HorizontalAlignment="Left" IsVisible="{Binding IsImageStyle}"
@@ -85,22 +116,22 @@
                 <Grid ColumnDefinitions="*,10,*">
                     <StackPanel>
                         <TextBlock Text="Size" Classes="field" />
-                        <TextBox Text="{Binding Size}" />
+                        <TextBox AutomationProperties.Name="Node size" Text="{Binding Size}" />
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                         <TextBlock Text="Border width" Classes="field" />
-                        <TextBox Text="{Binding BorderWidth}" />
+                        <TextBox AutomationProperties.Name="Node border width" Text="{Binding BorderWidth}" />
                     </StackPanel>
                 </Grid>
 
                 <Grid ColumnDefinitions="*,10,*">
                     <StackPanel>
                         <TextBlock Text="Font" Classes="field" />
-                        <TextBox Text="{Binding TextFace}" />
+                        <TextBox AutomationProperties.Name="Node font" Text="{Binding TextFace}" />
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                         <TextBlock Text="Font size" Classes="field" />
-                        <TextBox Text="{Binding TextSize}" />
+                        <TextBox AutomationProperties.Name="Node font size" Text="{Binding TextSize}" />
                     </StackPanel>
                 </Grid>
 
@@ -123,7 +154,7 @@
                 <TextBlock Text="{Binding EndsText}" Classes="subtle" Margin="0,2,0,0" TextWrapping="Wrap" />
 
                 <TextBlock Text="Port (colours the link by its traffic)" Classes="field" />
-                <AutoCompleteBox ItemsSource="{Binding Ports}" SelectedItem="{Binding Port}" ValueMemberBinding="{ReflectionBinding Label}"
+                <AutoCompleteBox AutomationProperties.Name="Link port" ItemsSource="{Binding Ports}" SelectedItem="{Binding Port}" ValueMemberBinding="{ReflectionBinding Label}"
                                  FilterMode="Contains" MinimumPrefixLength="0" />
 
                 <CheckBox IsChecked="{Binding Reverse}" Margin="0,10,0,0"
@@ -134,19 +165,19 @@
                 <CheckBox IsChecked="{Binding ShowBps}" Margin="0,6,0,0"><TextBlock Text="Show bits per second" /></CheckBox>
 
                 <TextBlock Text="Label" Classes="field" />
-                <TextBox Text="{Binding Label, Delay=250}" />
+                <TextBox AutomationProperties.Name="Link label" Text="{Binding Label, Delay=250}" />
 
                 <TextBlock Text="Line style" Classes="field" />
-                <ComboBox ItemsSource="{x:Static vm:CustomMapEdgeEditor.LineStyles}" SelectedItem="{Binding LineStyle}" DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" />
+                <ComboBox AutomationProperties.Name="Link line style" ItemsSource="{x:Static vm:CustomMapEdgeEditor.LineStyles}" SelectedItem="{Binding LineStyle}" DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" />
 
                 <Grid ColumnDefinitions="*,10,*">
                     <StackPanel>
                         <TextBlock Text="Width (blank = by speed)" Classes="field" />
-                        <TextBox Text="{Binding FixedWidth}" />
+                        <TextBox AutomationProperties.Name="Link width" Text="{Binding FixedWidth}" />
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                         <TextBlock Text="Font size" Classes="field" />
-                        <TextBox Text="{Binding TextSize}" />
+                        <TextBox AutomationProperties.Name="Link font size" Text="{Binding TextSize}" />
                     </StackPanel>
                 </Grid>
 
@@ -263,7 +294,7 @@
                 </Grid>
 
                 <!-- In their menu groups - the headings are rows of their own; see the code-behind. -->
-                <ListBox Grid.Row="1" Name="MapList" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                <ListBox Grid.Row="1" Name="MapList" AutomationProperties.Name="Custom maps" BorderThickness="0" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                     <ListBox.DataTemplates>
                         <DataTemplate DataType="maps:MapGroupHeading">
                             <TextBlock Text="{Binding Label}" Classes="section" Margin="2,6,0,0" />
@@ -307,12 +338,12 @@
                     <!-- Editing -->
                     <WrapPanel Grid.Row="1" Grid.ColumnSpan="2" Margin="0,8,0,0" ItemSpacing="6" LineSpacing="6" IsVisible="{Binding IsEditing}">
                         <!-- Each tool has a key (#684); the view handles them while focus isn't in a text box. -->
-                        <Button Classes="chip" Classes.selected="{Binding IsSelectTool}" Command="{Binding SelectToolCommand}" CommandParameter="Select"
-                                ToolTip.Tip="Select and drag (V)" AutomationProperties.Name="Select tool"><TextBlock Text="Select" /></Button>
-                        <Button Classes="chip" Classes.selected="{Binding IsAddNodeTool}" Command="{Binding SelectToolCommand}" CommandParameter="AddNode"
-                                ToolTip.Tip="Add a node (N)" AutomationProperties.Name="Add node tool"><TextBlock Text="Add node" /></Button>
-                        <Button Classes="chip" Classes.selected="{Binding IsAddLinkTool}" Command="{Binding SelectToolCommand}" CommandParameter="AddLink" Margin="0,0,6,0"
-                                ToolTip.Tip="Add a link between two nodes (L)" AutomationProperties.Name="Add link tool"><TextBlock Text="Add link" /></Button>
+                        <Button Classes="chip tool" Classes.selected="{Binding IsSelectTool}" Command="{Binding SelectToolCommand}" CommandParameter="Select"
+                                ToolTip.Tip="Select and drag (V)" AutomationProperties.Name="{Binding SelectToolName}"><TextBlock Text="Select" /></Button>
+                        <Button Classes="chip tool" Classes.selected="{Binding IsAddNodeTool}" Command="{Binding SelectToolCommand}" CommandParameter="AddNode"
+                                ToolTip.Tip="Add a node (N)" AutomationProperties.Name="{Binding AddNodeToolName}"><TextBlock Text="Add node" /></Button>
+                        <Button Classes="chip tool" Classes.selected="{Binding IsAddLinkTool}" Command="{Binding SelectToolCommand}" CommandParameter="AddLink" Margin="0,0,6,0"
+                                ToolTip.Tip="Add a link between two nodes (L)" AutomationProperties.Name="{Binding AddLinkToolName}"><TextBlock Text="Add link" /></Button>
                         <Button Command="{Binding DeleteSelectionCommand}" Padding="10,6" ToolTip.Tip="Delete the selected node or link (Del)"><TextBlock Text="Delete" /></Button>
                         <Button Command="{Binding RecentreLinksCommand}" Padding="10,6" Margin="0,0,10,0" ToolTip.Tip="Straighten every link - put its midpoint back halfway between its nodes">
                             <TextBlock Text="Recentre links" />
@@ -325,11 +356,13 @@
                 </Grid>
             </Border>
 
-            <maps:CustomMapCanvas Grid.Row="1" Name="MapCanvas" AutomationProperties.Name="Map canvas"
-                                  AutomationProperties.HelpText="Tab moves between nodes, arrow keys move the selected node, Enter places or links with the chosen tool." Map="{Binding Map}" Visuals="{Binding Visuals}" IsEditing="{Binding IsEditing}"
-                                  SelectedNodeId="{Binding SelectedNodeId, Mode=OneWay}" SelectedEdgeId="{Binding SelectedEdgeId, Mode=OneWay}"
-                                  RenderVersion="{Binding RenderVersion}" Tiles="{Binding Tiles}" TileTemplate="{Binding TileTemplate}"
-                                  JiggleEnabled="{Binding JigglePhysics}" IsVisible="{Binding HasMap}" />
+            <Border Grid.Row="1" Classes="canvasFrame" IsVisible="{Binding HasMap}">
+                <maps:CustomMapCanvas Name="MapCanvas" AutomationProperties.Name="Map canvas"
+                                      AutomationProperties.HelpText="Tab moves between nodes, arrow keys move the selected node, Enter places or links with the chosen tool." Map="{Binding Map}" Visuals="{Binding Visuals}" IsEditing="{Binding IsEditing}"
+                                      SelectedNodeId="{Binding SelectedNodeId, Mode=OneWay}" SelectedEdgeId="{Binding SelectedEdgeId, Mode=OneWay}"
+                                      RenderVersion="{Binding RenderVersion}" Tiles="{Binding Tiles}" TileTemplate="{Binding TileTemplate}"
+                                      JiggleEnabled="{Binding JigglePhysics}" />
+            </Border>
 
             <!-- Nothing open: the page header and three ways to start (#684). None of them saves
                  anything until the new map's first Save. -->
@@ -354,13 +387,13 @@
                         <!-- Title, line, space, button: every card's button on the same baseline. -->
                         <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="6">
                             <TextBlock Text="From a group" FontWeight="SemiBold" />
-                            <TextBlock Text="Lay out a device group's devices for you" Classes="subtle" TextWrapping="Wrap" Grid.Row="1" />
+                            <TextBlock Text="Lay out a device group automatically" Classes="subtle" TextWrapping="Wrap" Grid.Row="1" />
                             <Button Name="ChooseGroupButton" Padding="12,6" Margin="0,10,0,0" Grid.Row="3" AutomationProperties.Name="Choose a device group">
                                 <TextBlock Text="Choose group" />
                                 <Button.Flyout>
                                     <Flyout Placement="BottomEdgeAlignedLeft" Opening="OnGroupsFlyoutOpening">
                                         <StackPanel Width="260" Spacing="6">
-                                            <TextBlock Text="{Binding GroupsMessage}" Classes="subtle" TextWrapping="Wrap"
+                                            <TextBlock Text="{Binding GroupsMessage}" Classes="subtle" TextWrapping="Wrap" MaxWidth="260"
                                                        IsVisible="{Binding GroupsMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
                                             <ScrollViewer MaxHeight="280" VerticalScrollBarVisibility="Auto">
                                                 <ItemsControl ItemsSource="{Binding Groups}">

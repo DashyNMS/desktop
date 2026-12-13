@@ -136,6 +136,52 @@ public sealed class CustomMapNewMapTests : IDisposable
         }
     }
 
+    [Fact]
+    public void An_empty_group_says_so_rather_than_opening_a_blank_map()
+    {
+        var groups = Proxy<IDeviceGroupsApi>((method, _) => method.Name == nameof(IDeviceGroupsApi.GetMemberDeviceIdsAsync)
+            ? Task.FromResult<IReadOnlyList<int>>([])
+            : null);
+        var client = Proxy<ILibreNmsClient>((method, _) => method.Name == "get_DeviceGroups" ? groups : null);
+
+        var (maps, store, alerts, devices) = Create(client);
+        using (alerts) using (devices) using (maps)
+        {
+            maps.NewMapFromGroupCommand.Execute(new DeviceGroup { Id = 8, Name = "Empty" });
+
+            Assert.False(maps.HasMap);
+            Assert.Empty(store.List());
+        }
+    }
+
+    [Fact]
+    public void Nudging_a_node_keeps_its_links_straight_and_recentre_needs_a_link()
+    {
+        var (maps, _, alerts, devices) = Create();
+        using (alerts) using (devices) using (maps)
+        {
+            maps.NewMapCommand.Execute(null);
+            Assert.False(maps.RecentreLinksCommand.CanExecute(null)); // nothing to straighten on a blank map
+
+            maps.Tool = CustomMapTool.AddNode;
+            maps.ActivateFromKeyboard();
+            maps.Tool = CustomMapTool.AddNode;
+            maps.ActivateFromKeyboard();
+            var (a, b) = (maps.Map!.Nodes[0], maps.Map.Nodes[1]);
+            Assert.NotEqual((a.X, a.Y), (b.X, b.Y)); // the second keyboard node doesn't land on the first
+
+            maps.Tool = CustomMapTool.AddLink;
+            maps.OnNodeClicked(a.Id);
+            maps.OnNodeClicked(b.Id);
+            var edge = Assert.Single(maps.Map.Edges);
+            Assert.True(maps.RecentreLinksCommand.CanExecute(null));
+
+            maps.OnNodeClicked(a.Id);
+            maps.NudgeSelection(4, 0, fine: true);
+            Assert.Equal((a.X + b.X) / 2, edge.MidX);
+        }
+    }
+
     private static T Proxy<T>(Func<MethodInfo, object?[]?, object?> handler) where T : class
     {
         var proxy = DispatchProxy.Create<T, Stub>();

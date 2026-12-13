@@ -55,6 +55,13 @@ public partial class CustomMapsView : UserControl
         MapCanvas.EdgeClicked += (_, id) => _viewModel?.OnEdgeClicked(id);
         MapCanvas.Moved += (_, _) => _viewModel?.OnMoved();
         MapCanvas.KeyDown += OnCanvasKeyDown;
+        MapCanvas.GotFocus += (_, e) =>
+        {
+            if (e.NavigationMethod == NavigationMethod.Tab)
+            {
+                _viewModel?.BeginKeyboardTraversal();
+            }
+        };
 
         // Tool keys and Ctrl+S anywhere on the page, but never while typing (#684).
         AddHandler(KeyDownEvent, OnPageKeyDown, RoutingStrategies.Tunnel);
@@ -90,6 +97,11 @@ public partial class CustomMapsView : UserControl
         if (e.PropertyName == nameof(CustomMapsViewModel.SelectedSummary))
         {
             SyncSelection();
+        }
+        else if (e.PropertyName == nameof(CustomMapsViewModel.IsUnsaved) && _viewModel?.IsUnsaved == true)
+        {
+            // The starter card that had focus has gone; the new map takes it (#684).
+            Dispatcher.UIThread.Post(() => MapCanvas.Focus(NavigationMethod.Tab), DispatcherPriority.Loaded);
         }
     }
 
@@ -172,7 +184,13 @@ public partial class CustomMapsView : UserControl
     /// <summary>V, N and L pick the editing tools, and Ctrl+S saves - unless focus is in a text box, where they're just typing.</summary>
     private void OnPageKeyDown(object? sender, KeyEventArgs e)
     {
-        if (_viewModel is not { IsEditing: true } || e.Source is TextBox || (e.Source as Visual)?.FindAncestorOfType<TextBox>() is not null)
+        // Typing - or type-to-select in a drop-down - takes the keys, not the tools.
+        var source = e.Source as Visual;
+        if (_viewModel is not { IsEditing: true }
+            || source is TextBox or ComboBox or AutoCompleteBox
+            || source?.FindAncestorOfType<TextBox>() is not null
+            || source?.FindAncestorOfType<ComboBox>() is not null
+            || source?.FindAncestorOfType<AutoCompleteBox>() is not null)
         {
             return;
         }
