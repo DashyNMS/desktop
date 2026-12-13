@@ -187,6 +187,49 @@ public sealed class CustomWidgetDataTests
         Assert.Equal(2, ports.Loads);
     }
 
+    [Theory]
+    [InlineData("Routers", "")]
+    [InlineData("", "Routers")]
+    public void Reload_retries_failed_group_scopes_and_distinguishes_empty_membership(string group, string location)
+    {
+        IReadOnlyDictionary<int, IReadOnlyList<string>>? membership = null;
+        var requests = 0;
+        var api = Proxy<IDeviceGroupsApi>(method =>
+        {
+            if (method != nameof(IDeviceGroupsApi.GetMembershipByDeviceAsync)) return null;
+            requests++;
+            return membership == null ? throw new InvalidOperationException() : Task.FromResult(membership);
+        });
+        var client = Proxy<ILibreNmsClient>(method => method == "get_DeviceGroups" ? api : null);
+        var connected = Proxy<ISessionService>(method => method == "get_IsConnected" ? true : null);
+        var session = Proxy<ISessionService>(method => method == "get_IsConnected" ? false : null);
+        var settings = new AppSettings { PollIntervalSeconds = 60 };
+        var store = Proxy<ISettingsStore>(method => method == "get_Current" ? settings : null);
+        var activity = Proxy<IAppActivity>(method => method == "get_IsInBackground" ? false : null);
+        using var alerts = new AlertMonitor(client, session, store, Proxy<INotificationStateStore>(), _devices, NullLogger<AlertMonitor>.Instance);
+        using var devices = new DeviceMonitor(client, session, store, _devices, alerts, activity, NullLogger<DeviceMonitor>.Instance);
+        using var sensors = new SensorMonitor(client, session, store, _devices, alerts, activity, NullLogger<SensorMonitor>.Instance);
+        var groups = new DeviceGroupMembershipService(client, connected, store, NullLogger<DeviceGroupMembershipService>.Instance);
+        var definition = new CustomWidgetDefinition("devices", "stat", "name", "any", "", "", group, location, 1);
+        using var widget = new CustomWidgetViewModel(new DashboardLayoutService(store), definition.Create("Devices"), devices,
+            alerts, sensors, _devices, new Fleet(), groups, NullLogger.Instance, store);
+        Assert.Equal("Could not refresh device groups.", widget.Display.Message);
+        membership = new Dictionary<int, IReadOnlyList<string>>();
+        widget.Reload();
+        Assert.True(widget.Display.IsStat);
+        Assert.Equal(0, widget.Display.Count);
+        membership = new Dictionary<int, IReadOnlyList<string>> { [1] = ["Routers"] };
+        widget.Reload();
+        Assert.Equal(1, widget.Display.Count);
+        membership = null;
+        widget.Reload();
+        Assert.Equal("Could not refresh device groups.", widget.Display.Message);
+        widget.SyncFrom((definition with { Group = "", Location = "HQ" }).Create("Devices"));
+        widget.Reload();
+        Assert.Equal(3, widget.Display.Count);
+        Assert.Equal(4, requests);
+    }
+
     private sealed class Fleet : IFleetPorts
     {
         public int Loads { get; private set; }
@@ -206,6 +249,7 @@ public sealed class CustomWidgetDataTests
     {
         public event EventHandler? Changed;
         public bool HasLoaded => true;
+        public bool LastRefreshFailed => false;
         public bool Started { get; private set; }
         public IReadOnlyList<string> GroupNames => Enumerable.Range(1, 4).SelectMany(GroupsFor).Distinct().ToArray();
         private bool _active = true;

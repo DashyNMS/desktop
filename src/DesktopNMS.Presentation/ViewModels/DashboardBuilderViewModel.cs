@@ -27,6 +27,8 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     private readonly IReadOnlyList<string> _kinds;
     private readonly IReadOnlyList<WidgetCatalogEntry> _catalog;
     private readonly Action<List<DashboardWidget>> _apply;
+    private readonly Func<bool> _confirmSharing;
+    private bool _sharingAllowed;
     private readonly string _original;
     private WidgetDraft? _selected;
     private DashboardWidgetViewModel? _sample;
@@ -41,7 +43,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     internal DashboardBuilderViewModel(string mode, DashboardWidget? target, IDashboardLayoutService layout,
         WidgetLibrary library, IDashboardIntelligence? intelligence, IReadOnlyList<WidgetCatalogEntry> catalog, IReadOnlyList<Sensor> sensors,
         Func<DashboardWidget, DashboardWidgetViewModel> preview, Action close, Action<List<DashboardWidget>> apply,
-        IReadOnlyDictionary<int, SensorObservations> observations)
+        IReadOnlyDictionary<int, SensorObservations> observations, Func<bool> confirmSharing)
     {
         _layout = layout;
         _original = JsonSerializer.Serialize(layout.Current);
@@ -53,6 +55,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         _observations = observations;
         _preview = preview;
         _apply = apply;
+        _confirmSharing = confirmSharing;
         _single = mode != "dashboard";
         FirstLayout = !_single && layout.Widgets.Count == 0;
         CanSwitch = mode == "widget" && intelligence != null;
@@ -155,6 +158,8 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         if (Busy || !CanAsk || _disposed) return;
         Error = null;
         if (string.IsNullOrWhiteSpace(Request)) { Error = "Enter a request first."; return; }
+        if (!_sharingAllowed && !_confirmSharing()) return;
+        _sharingAllowed = true;
         using var operation = new CancellationTokenSource();
         _activeRequest = operation;
         Busy = true;
@@ -167,7 +172,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
                 throw new FormatException("This dashboard changed. Close the preview and start again.");
             var request = Request.Trim();
             var context = DashboardProposal.Context(current, saved, _sensors, _catalog, _observations,
-                _single ? Selected?.Build(_sensors) : null, ShowList ? Drafts : null);
+                _single ? Selected : null, ShowList ? Drafts : null);
             var prompt = _goal == null ? request : $"Original goal: {_goal}\nRequested revision: {request}";
             var reply = await _intelligence.AskAsync(DashboardProposal.Instructions(_single), prompt, context, operation.Token)
                 .WaitAsync(operation.Token);
@@ -179,13 +184,18 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
                 .Where(change => _single || change.Target != null || CustomWidgetDefinition.Read(change.Model) is not { } definition || existing.Add(definition)).ToArray();
             if (changes.Length == 0)
             {
-                Explanation = proposal.Changes.Length > 0 ? "These widgets are already on this dashboard." : proposal.Explanation ?? "No changes suggested.";
-                OnPropertyChanged(nameof(Explanation));
+                _goal = null;
+                SetDrafts([], proposal.Changes.Length > 0 ? "These widgets are already on this dashboard." : proposal.Explanation ?? "No changes suggested.");
                 return;
             }
             if (FirstLayout)
             {
                 ApplyChanges(changes);
+                if (!_disposed && Error is { } failure)
+                {
+                    SetDrafts(changes, proposal.Explanation);
+                    Error = failure;
+                }
                 return;
             }
             _goal ??= request;

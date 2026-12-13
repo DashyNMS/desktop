@@ -36,7 +36,7 @@ On a dashboard with widgets:
 
 **Pause animation** stops the motion without interrupting the request. **Stop request** returns to your draft and keeps your edits.
 
-Your configured provider receives your request, widget draft, dashboard layout, saved widget definitions and a sample of network data. The sample can include names, alert rules and recent alert activity. Sensor warning counts cover this session only.
+The first time you send a request after opening the builder, choose **Allow and send** to share your request, widget draft, dashboard layout, saved widget definitions and a sample of network data with your provider. The sample can include names, sensor details, alert rules and recent alert activity. Sensor warning counts cover this session only. Cancel to keep editing without sending anything.
 
 ## Build and reuse a custom widget
 

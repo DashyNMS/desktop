@@ -265,6 +265,7 @@ public sealed partial class DashboardViewModel
         OnPropertyChanged(nameof(AddSpaceTop));
         OnPropertyChanged(nameof(ShowWelcome));
         TidyUpCommand.RaiseCanExecuteChanged();
+        FitToCanvasCommand.RaiseCanExecuteChanged();
         LayoutUpdated?.Invoke(this, EventArgs.Empty);
 
         foreach (var widget in Widgets.OfType<SensorWidgetViewModel>())

@@ -870,7 +870,7 @@
                 <TextBlock Text="Loading…" Classes="widgetState" IsVisible="{Binding IsLoading}" />
                 <TextBlock Text="{Binding ErrorMessage}" Classes="widgetState" MaxWidth="240" IsVisible="{Binding HasError}" />
                 <views:EmptyState Icon="DataLine" Title="No graph yet" Hint="Choose a device and graph to display."
-                                  ActionText="Set up…" ActionCommand="{Binding SetUpCommand}" IsVisible="{Binding !IsConfigured}" />
+                                  ActionText="Set up…" ActionCommand="{Binding SetUpCommand}" IsVisible="{Binding ShowSetupPrompt}" />
             </Panel>
         </DataTemplate>
     </UserControl.DataTemplates>

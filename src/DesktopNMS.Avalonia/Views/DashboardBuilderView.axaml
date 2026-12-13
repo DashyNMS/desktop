@@ -154,10 +154,10 @@
                                     <TextBlock Classes="label" Text="Time range" /><ComboBox ItemsSource="{Binding Ranges}" SelectedItem="{Binding Range}" AutomationProperties.Name="Time range" />
                                 </StackPanel>
                                 <StackPanel IsVisible="{Binding IsSensors}"><TextBlock Classes="label" Text="Sensor IDs, separated by commas" /><TextBox Text="{Binding SensorIds}" AutomationProperties.Name="Sensor IDs" /></StackPanel>
-                                <TextBlock Text="Size on the 30-column grid" FontWeight="SemiBold" Margin="0,6,0,0" />
+                                <TextBlock Text="Widget size" FontWeight="SemiBold" Margin="0,6,0,0" />
                                 <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
-                                    <StackPanel><TextBlock Classes="label" Text="Width in columns" /><NumericUpDown Value="{Binding Model.ColumnSpan}" Minimum="6" Maximum="30" AutomationProperties.Name="Width in columns" /></StackPanel>
-                                    <StackPanel Grid.Column="1"><TextBlock Classes="label" Text="Height in rows" /><NumericUpDown Value="{Binding Model.RowSpan}" Minimum="4" Maximum="16" AutomationProperties.Name="Height in rows" /></StackPanel>
+                                    <StackPanel><TextBlock Classes="label" Text="Width in columns" /><NumericUpDown Value="{Binding Model.ColumnSpan}" Minimum="6" Maximum="{Binding MaxSpan}" AutomationProperties.Name="Width in columns" /></StackPanel>
+                                    <StackPanel Grid.Column="1"><TextBlock Classes="label" Text="Height in rows" /><NumericUpDown Value="{Binding Model.RowSpan}" Minimum="4" Maximum="{Binding MaxSpan}" AutomationProperties.Name="Height in rows" /></StackPanel>
                                 </Grid>
                             </StackPanel>
                         </StackPanel>

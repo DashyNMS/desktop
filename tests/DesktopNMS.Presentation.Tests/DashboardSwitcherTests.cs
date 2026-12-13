@@ -131,6 +131,79 @@ public sealed class DashboardSwitcherTests
     }
 
     [Fact]
+    public async Task Dashboard_sharing_needs_permission_for_each_builder_session()
+    {
+        var reply = new Reply("""{"mode":"edit","changes":[]}""");
+        using var harness = new Harness(reply) { ConfirmAnswer = false };
+        harness.Vm.OpenBuilderCommand.Execute("dashboard");
+        var builder = harness.Vm.Builder!;
+        builder.Request = "Review the layout";
+        await builder.AskAsync();
+        Assert.Contains("saved widget definitions", harness.LastConfirmMessage);
+        Assert.Empty(reply.Prompt);
+        harness.ConfirmAnswer = true;
+        await builder.AskAsync();
+        Assert.Equal("Review the layout", reply.Prompt);
+        builder.CloseCommand.Execute(null);
+        harness.ConfirmAnswer = false;
+        harness.Vm.OpenBuilderCommand.Execute("dashboard");
+        harness.Vm.Builder!.Request = "Another review";
+        await harness.Vm.Builder.AskAsync();
+        Assert.Equal("Review the layout", reply.Prompt);
+    }
+
+    [Fact]
+    public void Failed_save_retains_draft_and_retry_does_not_duplicate_library_entry()
+    {
+        using var harness = new Harness { SaveSucceeds = false };
+        harness.Vm.OpenBuilderCommand.Execute("manual");
+        var builder = harness.Vm.Builder!;
+        builder.Selected!.Title = "Availability";
+        builder.ApplyCommand.Execute(null);
+        Assert.Same(builder, harness.Vm.Builder);
+        Assert.NotNull(builder.Error);
+        Assert.Empty(harness.Layout.Widgets);
+        harness.SaveSucceeds = true;
+        builder.ApplyCommand.Execute(null);
+        Assert.Null(harness.Vm.Builder);
+        Assert.Equal("Availability", Assert.Single(harness.Layout.Widgets).Title);
+        Assert.Single(harness.Vm.Library.Load());
+    }
+
+    [Fact]
+    public void Picker_refresh_preserves_chosen_templates_hidden_by_search()
+    {
+        using var harness = new Harness();
+        var original = harness.Layout.AddWidget("Alerts", "Alerts");
+        var vm = harness.Vm;
+        vm.Library.Save([new CustomWidgetDefinition("devices", "stat", "status", "any", "", "", "", "", 10).Create("Inventory")]);
+        vm.AddWidgetCommand.Execute(null);
+        var picker = vm.WidgetPicker!;
+        picker.Widgets.Single(entry => entry.Template != null).IsChosen = true;
+        picker.SearchText = "Device status";
+        picker.Widgets.Single(entry => entry.WidgetType == "DeviceStatus").IsChosen = true;
+        harness.Layout.RemoveWidget(original.Id);
+        vm.WidgetPicker!.AddCommand.Execute(null);
+        Assert.Contains(harness.Layout.Widgets, widget => widget.Title == "Inventory");
+        Assert.Contains(harness.Layout.Widgets, widget => widget.WidgetType == "DeviceStatus");
+    }
+
+    [Fact]
+    public void Fit_command_refreshes_when_switching_dashboards()
+    {
+        using var harness = new Harness();
+        var populated = harness.Layout.Current.Id;
+        harness.Layout.AddWidget("Alerts", "Alerts");
+        harness.Layout.Show(harness.Layout.CreateDashboard("Empty").Id);
+        var fit = harness.Vm.FitToCanvasCommand;
+        var enabled = fit.CanExecute(null);
+        Assert.False(enabled);
+        fit.CanExecuteChanged += (_, _) => enabled = fit.CanExecute(null);
+        harness.Layout.Show(populated);
+        Assert.True(enabled);
+    }
+
+    [Fact]
     public void Manual_widgets_are_saved_only_on_confirmation_and_reusable_from_the_picker()
     {
         using var harness = new Harness();
@@ -261,6 +334,62 @@ public sealed class DashboardSwitcherTests
         Assert.Equal("Revised", Assert.Single(builder.Drafts).Title);
         builder.ApplyCommand.Execute(null);
         Assert.Equal(2, harness.Layout.Widgets.Count);
+    }
+
+    [Theory]
+    [InlineData("widget")]
+    [InlineData("dashboard")]
+    public async Task Unfinished_edits_can_be_refined_but_not_applied(string mode)
+    {
+        var reply = new Reply("""{"mode":"edit","changes":[{"kind":"Graph","deviceId":42,"graph":"traffic"}]}""");
+        using var harness = new Harness(reply);
+        harness.Layout.AddWidget("DeviceStatus", "Original");
+        harness.Vm.OpenBuilderCommand.Execute(mode);
+        var builder = harness.Vm.Builder!;
+        builder.Request = "Show traffic";
+        await builder.AskAsync();
+        builder.Selected!.DeviceId = "unknown switch";
+        builder.ApplyCommand.Execute(null);
+        Assert.NotNull(builder.Error);
+        Assert.Equal("Original", Assert.Single(harness.Layout.Widgets).Title);
+
+        builder.Request = "Find the right device";
+        reply.Json = """{"mode":"edit","changes":[{"kind":"Graph","deviceId":17,"graph":"traffic"}]}""";
+        await builder.AskAsync();
+        Assert.Null(builder.Error);
+        Assert.Contains("unknown switch", reply.Context);
+        Assert.Equal("17", Assert.Single(builder.Drafts).DeviceId);
+        Assert.Equal("Original", Assert.Single(harness.Layout.Widgets).Title);
+    }
+
+    [Theory]
+    [InlineData("""{"mode":"edit","changes":[],"explanation":"Withdrawn"}""", "Withdrawn")]
+    [InlineData("""{"mode":"edit","changes":[{"library":0}]}""", "These widgets are already on this dashboard.")]
+    public async Task Refinement_without_changes_clears_the_previous_proposal(string revision, string explanation)
+    {
+        var reply = new Reply("""{"mode":"edit","changes":[{"kind":"Alerts"}]}""");
+        using var harness = new Harness(reply);
+        var original = new CustomWidgetDefinition("devices", "table", "status", "any", "", "", "", "", 10).Create("Original");
+        harness.Vm.Library.Save([original]);
+        harness.Layout.AddWidget(original.WidgetType, original.Title).Extra = original.Extra;
+        harness.Vm.OpenBuilderCommand.Execute("dashboard");
+        var builder = harness.Vm.Builder!;
+        builder.Request = "Add alerts";
+        await builder.AskAsync();
+        Assert.True(builder.ApplyCommand.CanExecute(null));
+
+        reply.Json = revision;
+        builder.Request = "Keep only the original";
+        await builder.AskAsync();
+        Assert.Equal(explanation, builder.Explanation);
+        Assert.Empty(builder.Drafts);
+        Assert.Null(builder.Selected);
+        Assert.Null(builder.Sample);
+        Assert.False(builder.ApplyCommand.CanExecute(null));
+        Assert.Equal("Original", Assert.Single(harness.Layout.Widgets).Title);
+        builder.Request = "New goal";
+        await builder.AskAsync();
+        Assert.Equal("New goal", reply.Prompt);
     }
 
     [Fact]
@@ -513,7 +642,13 @@ public sealed class DashboardSwitcherTests
             Settings.Normalise();
             Settings.IntelligenceEnabled = intelligence != null;
             if (intelligence != null) IntelligenceConsent.Accept(Settings);
-            var store = Proxy<ISettingsStore>((method, _) => method.Name == "get_Current" ? Settings : null);
+            ConfirmAnswer = intelligence != null;
+            var store = Proxy<ICheckedSettingsStore>((method, _) => method.Name switch
+            {
+                "get_Current" => Settings,
+                "TrySave" => SaveSucceeds,
+                _ => null,
+            });
             var session = Proxy<ISessionService>((method, _) => method.Name == "get_IsConnected" ? true : null);
             var activity = Proxy<IAppActivity>((method, _) => method.Name == "get_IsInBackground" ? false : null);
             var cache = Proxy<IDeviceCache>((method, _) => method.Name == "get_All" ? Array.Empty<Device>() : null);
@@ -550,6 +685,7 @@ public sealed class DashboardSwitcherTests
         public DashboardViewModel Vm { get; }
 
         public bool ConfirmAnswer { get; set; }
+        public bool SaveSucceeds { get; set; } = true;
 
         public string? LastConfirmMessage { get; private set; }
 

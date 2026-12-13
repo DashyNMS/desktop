@@ -36,27 +36,32 @@ internal sealed record DashboardProposal(string Mode, string? Name, string? Expl
 
     public static string Context(IReadOnlyList<DashboardWidget> current, IReadOnlyList<DashboardWidget> library,
         IReadOnlyList<Sensor> sensors, IReadOnlyList<WidgetCatalogEntry> catalog, IReadOnlyDictionary<int, SensorObservations> observations,
-        DashboardWidget? draft = null, IReadOnlyList<WidgetDraft>? pending = null)
+        WidgetDraft? draft = null, IReadOnlyList<WidgetDraft>? pending = null)
     {
         var fields = CustomWidgetDefinition.Sources.ToDictionary(source => source, CustomWidgetFields.For);
         var indices = current.Select((widget, index) => (widget.Id, index)).ToDictionary(item => item.Id, item => item.index);
-        static object Describe(DashboardWidget widget) => new
+        static object Describe(DashboardWidget widget, WidgetDraft? edits = null) => new
         {
-            widget.Title, widget.WidgetType, widget.Column, widget.Row, widget.ColumnSpan, widget.RowSpan,
-            custom = CustomWidgetDefinition.Read(widget), widget.GraphDeviceId, widget.GraphName, widget.GraphPortIfName,
-            range = widget.GraphTimeRangePreset.ToString(), widget.TopCount, widget.TopRankByName, widget.TopHideQuiet,
+            title = edits?.Title ?? widget.Title, widget.WidgetType, widget.Column, widget.Row, widget.ColumnSpan, widget.RowSpan,
+            custom = edits is { IsCustom: true }
+                ? new CustomWidgetDefinition(edits.Source, edits.Visual, edits.Field, edits.Operator, edits.UsesValue ? edits.Value : "",
+                    edits.Devices, edits.Group, edits.Location, edits.Limit, edits.IsSensorSource ? edits.SensorClass : "")
+                : CustomWidgetDefinition.Read(widget),
+            graphDeviceId = edits is { IsGraph: true } ? (object)edits.DeviceId : widget.GraphDeviceId,
+            widget.GraphName, widget.GraphPortIfName, range = edits?.Range ?? widget.GraphTimeRangePreset.ToString(),
+            widget.TopCount, widget.TopRankByName, widget.TopHideQuiet,
             widget.AlertsShowCritical, widget.AlertsShowWarning, widget.AlertsIncludeAcknowledged, widget.LogCount,
-            sensors = widget.Sensors.Take(50).Select(pin => pin.SensorId),
+            sensors = edits is { IsSensors: true } ? (object)edits.SensorIds : widget.Sensors.Take(50).Select(pin => pin.SensorId),
         };
         var context = new
         {
             builtIns = catalog.Select(entry => new { kind = entry.WidgetType, entry.Name, entry.Description, entry.AllowsSeveral }),
             fields,
-            draft = draft == null ? null : Describe(draft),
+            draft = draft == null ? null : Describe(draft.Model, draft),
             pending = pending?.Where(change => change.Included).Select(change => new
             {
                 target = change.Target == null ? (int?)null : indices[change.Target.Id], change.Remove,
-                widget = change.Remove ? null : Describe(change.Build(sensors)), search = change.IsLog && !change.Remove ? change.Model.LogSearch : null,
+                widget = change.Remove ? null : Describe(change.Model, change), search = change.IsLog && !change.Remove ? change.Model.LogSearch : null,
             }),
             current = current.Take(100).Select((widget, index) => new { index, widget = Describe(widget) }),
             library = library.Take(60).Select((widget, index) => new { index, widget.Title, custom = CustomWidgetDefinition.Read(widget) }),
@@ -174,6 +179,8 @@ internal sealed record WidgetSuggestion(string? Kind, string? Title, int? Target
         var target = Target is int index ? current[index] : null;
         if (Remove && target != null) return new WidgetDraft(target, target, true, Reason);
         var saved = Library is int position ? library[position] : null;
+        if (Width is < 6 or > 30 || Height is < 4 or > 16)
+            throw new FormatException("Use a width of 6–30 columns and a height of 4–16 rows.");
         var kind = saved?.WidgetType ?? Kind;
         if (Remove || kind is null || !kinds.Contains(kind) || (saved != null && (Kind != null || Custom != null)))
             throw new FormatException("The proposal uses an unsupported widget. Try another description.");
@@ -199,7 +206,7 @@ internal sealed record WidgetSuggestion(string? Kind, string? Title, int? Target
             model.GraphDeviceId = DeviceId ?? model.GraphDeviceId;
             model.GraphName = Graph ?? model.GraphName;
             model.GraphPortIfName = Port ?? model.GraphPortIfName;
-            if (Range != null) model.GraphTimeRangePreset = WidgetDraft.ParseRange(Range);
+            if (Range != null && Range != model.GraphTimeRangePreset.ToString()) model.GraphTimeRangePreset = WidgetDraft.ParseRange(Range);
         }
         var draft = new WidgetDraft(model, target, false, Reason);
         if (SensorIds != null) draft.SensorIds = string.Join(", ", SensorIds);

@@ -38,6 +38,8 @@ public sealed class WidgetDraft : ObservableObject
         Limit = custom?.Limit ?? 10;
         SensorIds = string.Join(", ", model.Sensors.Select(pin => pin.SensorId));
         Range = model.GraphTimeRangePreset.ToString();
+        Ranges = model.GraphTimeRangePreset == GraphTimeRangePreset.Custom
+            ? Enum.GetNames<GraphTimeRangePreset>() : ["Hour", "Day", "Week", "Month", "Year"];
         DeviceId = model.GraphDeviceId?.ToString() ?? "";
     }
 
@@ -112,7 +114,8 @@ public sealed class WidgetDraft : ObservableObject
     public string SensorIds { get; set; }
     public string Range { get; set; }
     public string DeviceId { get; set; }
-    public string[] Ranges { get; } = ["Hour", "Day", "Week", "Month", "Year"];
+    public string[] Ranges { get; }
+    public int MaxSpan => DashboardWidget.MaxSpan;
     public string[] Rankings { get; } = Enum.GetNames<RankBy>();
     public IReadOnlyList<int> TopCounts => TopWidgetViewModel.CountChoices;
     public IReadOnlyList<int> LogCounts => LogFeedWidgetViewModel.CountChoices;
@@ -124,8 +127,9 @@ public sealed class WidgetDraft : ObservableObject
     internal DashboardWidget Build(IReadOnlyList<Sensor> sensors)
     {
         if (string.IsNullOrWhiteSpace(Title) || Title.Length > 100) throw new FormatException("Enter a widget title up to 100 characters.");
-        if (Model.ColumnSpan is < 6 or > 30 || Model.RowSpan is < 4 or > 16)
-            throw new FormatException("Use 6–30 columns and 4–16 rows.");
+        if (Model.ColumnSpan is < DashboardWidget.MinColumnSpan or > DashboardWidget.MaxSpan ||
+            Model.RowSpan is < DashboardWidget.MinRowSpan or > DashboardWidget.MaxSpan)
+            throw new FormatException($"Use {DashboardWidget.MinColumnSpan}–{MaxSpan} columns and {DashboardWidget.MinRowSpan}–{MaxSpan} rows.");
         var widget = Model.Clone();
         widget.Title = Title.Trim();
         if (IsCustom)
@@ -146,7 +150,12 @@ public sealed class WidgetDraft : ObservableObject
                 || widget.GraphName.Length > 100 || widget.GraphName.Any(character => !char.IsAsciiLetterOrDigit(character) && character is not ('_' or '-' or '.'))
                 || widget.GraphPortIfName?.Length > 200) throw new FormatException("Enter a device ID and a valid graph name.");
             widget.GraphDeviceId = device;
-            widget.GraphTimeRangePreset = ParseRange(Range);
+            if (Range != nameof(GraphTimeRangePreset.Custom) || widget.GraphTimeRangePreset != GraphTimeRangePreset.Custom)
+            {
+                widget.GraphTimeRangePreset = ParseRange(Range);
+                widget.GraphCustomFrom = null;
+                widget.GraphCustomTo = null;
+            }
             if (string.IsNullOrWhiteSpace(widget.GraphPortIfName)) widget.GraphPortIfName = null;
         }
         if (IsSensors)

@@ -993,7 +993,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
 
         var search = current.SearchText;
         var categoryName = current.SelectedCategory.Name;
-        var chosenTypes = current.Widgets.Where(w => w.IsChosen).Select(w => w.Template?.Id ?? w.WidgetType).ToHashSet(StringComparer.Ordinal);
+        var chosenTypes = current.ChosenWidgets.Select(w => w.Template?.Id ?? w.WidgetType).ToHashSet(StringComparer.Ordinal);
 
         current.RequestClose -= OnWidgetPickerCloseRequested;
         var settings = _settings.Current;
@@ -1005,7 +1005,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         }
 
         refreshed.SearchText = search;
-        foreach (var entry in refreshed.Widgets)
+        foreach (var entry in refreshed.Catalog)
         {
             if (entry.IsAvailable && chosenTypes.Contains(entry.Template?.Id ?? entry.WidgetType))
             {
@@ -1096,7 +1096,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         "DeviceStatus" => new DeviceStatusWidgetViewModel(_layout, model, _deviceMonitor, _windows),
         "RecentlyViewed" => new RecentlyViewedWidgetViewModel(_layout, model, _settings, _devices, _deviceMonitor, deviceId => _windows.ShowDeviceDetail(deviceId)),
         "PinnedDevices" => new PinnedDevicesWidgetViewModel(_layout, model, _settings, _devices, _deviceMonitor, deviceId => _windows.ShowDeviceDetail(deviceId), () => _windows.ShowDevicesTab()),
-        "Graph" => new GraphWidgetViewModel(_layout, model, _deviceMonitor, _client, _logger, (deviceId, graphName) => _windows.ShowDeviceGraph(deviceId, graphName), (deviceId, ifName, graphType) => _windows.ShowDevicePortGraph(deviceId, ifName, graphType)),
+        "Graph" => new GraphWidgetViewModel(_layout, model, _deviceMonitor, _client, _logger, (deviceId, graphName) => _windows.ShowDeviceGraph(deviceId, graphName), (deviceId, ifName, graphType) => _windows.ShowDevicePortGraph(deviceId, ifName, graphType), preview: preview),
         "Wireless" => new WirelessWidgetViewModel(_layout, model, _deviceMonitor, _client, _logger, deviceId => _windows.ShowDeviceWireless(deviceId)),
         DashboardWidgetTypes.TopInterfaces => new TopInterfacesWidgetViewModel(_layout, model, _fleetPorts, _devices, _settings, _deviceMonitor, _logger, OpenTopRow),
         DashboardWidgetTypes.TopErrors => new TopErrorsWidgetViewModel(_layout, model, _fleetPorts, _devices, _settings, _deviceMonitor, _logger, OpenTopRow),

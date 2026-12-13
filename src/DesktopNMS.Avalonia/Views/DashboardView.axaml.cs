@@ -418,7 +418,7 @@ public partial class DashboardView : UserControl
                 builder.AskCommand.Execute(null);
                 e.Handled = true;
             }
-            if (e.Key == Key.Escape && e.Source is not ComboBox { IsDropDownOpen: true })
+            if (e.Key == Key.Escape && !BuilderView.GetVisualDescendants().OfType<ComboBox>().Any(box => box.IsDropDownOpen))
             {
                 builder.CloseCommand.Execute(null);
                 e.Handled = true;

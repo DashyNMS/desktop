@@ -267,7 +267,8 @@ public sealed class WidgetPickerViewModel : ObservableObject
     /// <summary>The widgets to add, in the picker's order, once the drawer closes with true.</summary>
     public IReadOnlyList<WidgetCatalogEntry> Chosen { get; private set; } = Array.Empty<WidgetCatalogEntry>();
 
-    private IReadOnlyList<WidgetCatalogEntry> ChosenWidgets => _catalog.Where(e => e.IsChosen).ToList();
+    internal IReadOnlyList<WidgetCatalogEntry> Catalog => _catalog;
+    internal IReadOnlyList<WidgetCatalogEntry> ChosenWidgets => _catalog.Where(e => e.IsChosen).ToList();
 
     /// <summary>Count-aware primary action label: "Add widgets", "Add 1 widget", or "Add 3 widgets" (#674).</summary>
     public string AddText => ChosenWidgets.Count switch

@@ -110,8 +110,9 @@ public sealed class CustomWidgetViewModel : DashboardWidgetViewModel, IDisposabl
 
     public void Reload()
     {
-        if (_disposed) return;
-        switch (Definition?.Source)
+        if (_disposed || Definition is not { } definition) return;
+        if (NeedsGroups(definition, out _)) _ = _groups.RefreshAsync();
+        switch (definition.Source)
         {
             case "devices": _deviceMonitor.RequestRefresh(); break;
             case "alerts": _alertMonitor.RequestRefresh(); break;
@@ -173,6 +174,13 @@ public sealed class CustomWidgetViewModel : DashboardWidgetViewModel, IDisposabl
         Render();
     }
 
+    private bool NeedsGroups(CustomWidgetDefinition definition, out IReadOnlySet<string>? knownLocations)
+    {
+        var location = definition.Location.Trim();
+        knownLocations = location.Length > 0 && _devices.IsLoaded ? CustomWidgetFields.KnownLocations(_devices) : null;
+        return !string.IsNullOrWhiteSpace(definition.Group) || knownLocations?.Contains(location) == false;
+    }
+
     private void Render()
     {
         if (_disposed) return;
@@ -195,10 +203,13 @@ public sealed class CustomWidgetViewModel : DashboardWidgetViewModel, IDisposabl
             Display = new("Could not refresh devices.");
             return;
         }
-        var location = definition.Location.Trim();
-        var knownLocations = location.Length > 0 && _devices.IsLoaded ? CustomWidgetFields.KnownLocations(_devices) : null;
-        var needsGroups = !string.IsNullOrWhiteSpace(definition.Group) || knownLocations?.Contains(location) == false;
+        var needsGroups = NeedsGroups(definition, out var knownLocations);
         if (needsGroups) _groups.EnsureStarted();
+        if (needsGroups && _groups.LastRefreshFailed)
+        {
+            Display = new("Could not refresh device groups.");
+            return;
+        }
         if (_error != null || !ready || (needsGroups && !_groups.HasLoaded) || (needsDevices && !_devices.IsLoaded))
         {
             Display = new(_error ?? "Loading…");

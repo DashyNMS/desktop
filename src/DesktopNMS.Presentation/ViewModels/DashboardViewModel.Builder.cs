@@ -86,8 +86,12 @@ public sealed partial class DashboardViewModel
         var context = new WidgetPickerContext([], _settings.Current.EnablePinnedDevices, 0, _graylog.IsConfigured);
         var catalog = WidgetPickerViewModel.DefaultCatalog(context).Where(entry => entry.IsAvailable).ToArray();
         Builder = new DashboardBuilderViewModel(mode, target, _layout, Library, IsIntelligenceEnabled ? _intelligence : null, catalog, _lastFleet,
-            PreviewWidget, CloseBuilder, ApplyProposal, _sensorObservations);
+            PreviewWidget, CloseBuilder, ApplyProposal, _sensorObservations, ConfirmDashboardSharing);
     }
+
+    private bool ConfirmDashboardSharing() => _windows.Confirm("Share dashboard data with Intelligence?",
+        "For this builder session, your provider will receive your requests, drafts, dashboard layout, saved widget definitions and a network sample. The sample can include device and group names, sensor details, alert rules and recent alerts. Cancel to keep editing without sending anything.",
+        "Allow and send");
 
     private int _canvasColumns = DashboardGrid.ScanColumns;
     private int _canvasRows = 16;
@@ -125,10 +129,27 @@ public sealed partial class DashboardViewModel
     private void ApplyProposal(List<DashboardWidget> widgets)
     {
         if (Builder?.FirstLayout == true) GeneratedDashboardLayout.Fit(widgets, _canvasColumns, _canvasRows);
+        var dashboard = _layout.Current;
+        var previous = dashboard.Widgets;
+        dashboard.Widgets = widgets;
+        var saved = false;
+        try
+        {
+            if (_settings is ICheckedSettingsStore store)
+            {
+                if (!store.TrySave()) throw new IOException("Could not save the dashboard.");
+            }
+            else _settings.Save();
+            saved = true;
+        }
+        finally
+        {
+            if (!saved) dashboard.Widgets = previous;
+        }
         CloseBuilder();
-        var previous = _layout.Widgets.Select(widget => widget.Id).ToHashSet();
-        _layout.Restore(widgets);
-        if (Widgets.FirstOrDefault(widget => !previous.Contains(widget.Id)) is { } added) WidgetAdded?.Invoke(this, added);
+        OnLayoutChanged(_layout, EventArgs.Empty);
+        var previousIds = previous.Select(widget => widget.Id).ToHashSet();
+        if (Widgets.FirstOrDefault(widget => !previousIds.Contains(widget.Id)) is { } added) WidgetAdded?.Invoke(this, added);
         DescribeWidgets();
     }
 }
