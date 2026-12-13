@@ -1,6 +1,7 @@
 # 2.1.0
 
 ## Improved
+- **Alert rules you can read at a glance.** Each rule now says what it checks in plain words, with the SQL a click away and delete tucked safely behind More. {bell}
 - **Readable accent swatches, grouped notifications and threshold summaries.** Settings → Theme now pairs accent swatches and custom hex with a live WCAG AA button contrast readout, Notifications groups into Which alerts, How and Other events, and Health thresholds shows current bands on each header. {look}
 - **Simpler Settings with search, 760 px layout and one Save bar.** Settings now has a sidebar search box, caps controls at 760 px, replaces Apply / Apply & Save with a single Save and Revert bar showing unsaved changes, and shows saved API token state with Replace. {settings}
 - **Faster-feeling Neighbours with reconciled counts and MAC copy.** Neighbours now loads with a table skeleton, reconciles header and view counts, clamps multi-line descriptions to equal-height expandable rows, labels New view, and adds one-click MAC copying. {link}

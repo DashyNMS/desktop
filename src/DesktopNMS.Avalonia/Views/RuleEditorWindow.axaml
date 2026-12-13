@@ -7,14 +7,14 @@
         x:Class="DesktopNMS.Views.RuleEditorWindow"
         x:DataType="vm:RuleEditorViewModel"
         Title="{Binding Title}"
-        Classes="dialog lg resizable"
-        Height="820" MinWidth="640" MinHeight="540"
+        Classes="dialog xl resizable"
+        Height="720" MinWidth="900" MinHeight="540"
         Icon="/Assets/app.ico">
 
     <!-- Add, edit or duplicate an alert rule (#250, from the WPF app's editor):
          LibreNMS's rule builder - a tree of AND/OR groups of conditions,
-         reordered by dragging their grips - and the rule's other settings, with
-         a SQL override on the Advanced tab. -->
+         reordered by dragging their grips - beside the rule's other settings and
+         scope, with a SQL override on the Advanced tab. -->
     <Window.Styles>
         <!-- Main / Advanced: a segmented pair, the picked one in the accent. -->
         <Style Selector="Button.segment">
@@ -71,7 +71,7 @@
                      sets: as its label the two would rewrite each other's text without end. -->
                 <AutoCompleteBox Grid.Column="1" ItemsSource="{Binding Fields}" SelectedItem="{Binding SelectedField}"
                                  Text="{Binding FieldSearchText, Delay=200}" ValueMemberBinding="{ReflectionBinding Field}"
-                                 FilterMode="None" MinimumPrefixLength="0" MaxDropDownHeight="320"
+                                 FilterMode="None" MinimumPrefixLength="0" MaxDropDownHeight="320" AutomationProperties.Name="Condition field"
                                  ToolTip.Tip="Type to filter, e.g. devices.uptime" Margin="0,0,4,0">
                     <AutoCompleteBox.ItemTemplate>
                         <DataTemplate x:DataType="alerting:AlertConditionField">
@@ -83,16 +83,16 @@
                     </AutoCompleteBox.ItemTemplate>
                 </AutoCompleteBox>
 
-                <ComboBox Grid.Column="2" ItemsSource="{Binding Operators}" SelectedItem="{Binding SelectedOperator}" HorizontalAlignment="Stretch" Margin="0,0,4,0" />
+                <ComboBox Grid.Column="2" ItemsSource="{Binding Operators}" SelectedItem="{Binding SelectedOperator}" HorizontalAlignment="Stretch" Margin="0,0,4,0" AutomationProperties.Name="Operator" />
 
                 <!-- None, one or two values, by operator: is null, equals, between. -->
                 <Grid Grid.Column="3" Margin="0,0,4,0" ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding HasValue}">
-                    <TextBox Text="{Binding Value}" ToolTip.Tip="{Binding ValueHint}" />
+                    <TextBox Text="{Binding Value}" ToolTip.Tip="{Binding ValueHint}" AutomationProperties.Name="Value" />
                     <TextBlock Grid.Column="1" Text="and" Classes="subtle" VerticalAlignment="Center" Margin="6,0" IsVisible="{Binding HasSecondValue}" />
-                    <TextBox Grid.Column="2" MinWidth="70" Text="{Binding SecondValue}" IsVisible="{Binding HasSecondValue}" />
+                    <TextBox Grid.Column="2" MinWidth="70" Text="{Binding SecondValue}" IsVisible="{Binding HasSecondValue}" AutomationProperties.Name="Second value" />
                 </Grid>
 
-                <Button Grid.Column="4" Classes="icon" Width="28" Height="28" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove condition">
+                <Button Grid.Column="4" Classes="icon" Width="28" Height="28" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove condition" AutomationProperties.Name="Remove condition">
                     <fi:SymbolIcon Symbol="Delete" FontSize="14" />
                 </Button>
 
@@ -118,7 +118,7 @@
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
                             <Button Content="Add rule" Command="{Binding AddRuleCommand}" Padding="8,3" />
                             <Button Content="Add group" Command="{Binding AddGroupCommand}" Padding="8,3" />
-                            <Button Classes="icon" Width="28" Height="28" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove this group" IsVisible="{Binding !IsRoot}">
+                            <Button Classes="icon" Width="28" Height="28" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove this group" AutomationProperties.Name="Remove group" IsVisible="{Binding !IsRoot}">
                                 <fi:SymbolIcon Symbol="Delete" FontSize="14" />
                             </Button>
                         </StackPanel>
@@ -149,110 +149,118 @@
             <Panel Margin="24,18,34,18">
 
                 <!-- ================= Main ================= -->
-                <StackPanel IsVisible="{Binding IsMainTabSelected}">
-                    <TextBlock Text="RULE NAME" Classes="section" Margin="0,0,0,6" />
-                    <TextBox Name="NameBox" Text="{Binding Name}" AutomationProperties.Name="Rule name" Margin="0,0,0,14" />
+                <!-- What the rule tests and why on the left, where conditions have room to read;
+                     severity, options and the devices, groups and locations it applies to on the right (#682). -->
+                <Grid ColumnDefinitions="3*,32,2*" IsVisible="{Binding IsMainTabSelected}">
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="RULE NAME" Classes="section" Margin="0,0,0,6" />
+                        <TextBox Name="NameBox" Text="{Binding Name}" AutomationProperties.Name="Rule name" Margin="0,0,0,14" />
+                        <Grid Margin="0,0,0,8" ColumnDefinitions="*,Auto">
+                            <TextBlock Text="CONDITIONS" Classes="section" Margin="0" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Content="Import from…" Command="{Binding ToggleImportCommand}" Padding="8,3" />
+                        </Grid>
 
-                    <Grid Margin="0,0,0,8" ColumnDefinitions="*,Auto">
-                        <TextBlock Text="CONDITIONS" Classes="section" Margin="0" VerticalAlignment="Center" />
-                        <Button Grid.Column="1" Content="Import from…" Command="{Binding ToggleImportCommand}" Padding="8,3" />
-                    </Grid>
+                        <!-- Import from: LibreNMS's own sources - another rule, SQL, or the old format. -->
+                        <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="12" Margin="0,0,0,10" IsVisible="{Binding IsImportOpen}">
+                            <StackPanel>
+                                <TextBlock Text="Copy the conditions from another rule" Classes="subtle" Margin="0,0,0,4" />
+                                <ComboBox ItemsSource="{Binding ImportableRules}" SelectedItem="{Binding SelectedImportRule}" HorizontalAlignment="Stretch" Margin="0,0,0,12" />
 
-                    <!-- Import from: LibreNMS's own sources - another rule, SQL, or the old format. -->
-                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="12" Margin="0,0,0,10" IsVisible="{Binding IsImportOpen}">
-                        <StackPanel>
-                            <TextBlock Text="Copy the conditions from another rule" Classes="subtle" Margin="0,0,0,4" />
-                            <ComboBox ItemsSource="{Binding ImportableRules}" SelectedItem="{Binding SelectedImportRule}" HorizontalAlignment="Stretch" Margin="0,0,0,12" />
-
-                            <TextBlock Text="Or paste a SQL WHERE clause (a full SELECT from the rule list works too) or an old-format rule" Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,4" />
-                            <TextBox Text="{Binding ImportText}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" VerticalContentAlignment="Top"
-                                     FontFamily="{DynamicResource MonoFont}" FontSize="12" Margin="0,0,0,8" />
-                            <StackPanel Orientation="Horizontal" Spacing="6">
-                                <Button Content="Import as SQL" Command="{Binding ImportSqlCommand}" Padding="8,3" />
-                                <Button Content="Import as old format" Command="{Binding ImportOldFormatCommand}" Padding="8,3" />
+                                <TextBlock Text="Or paste a SQL WHERE clause (a full SELECT from the rule list works too) or an old-format rule" Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,4" />
+                                <TextBox Text="{Binding ImportText}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="64" VerticalContentAlignment="Top"
+                                         FontFamily="{DynamicResource MonoFont}" FontSize="12" Margin="0,0,0,8" />
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Button Content="Import as SQL" Command="{Binding ImportSqlCommand}" Padding="8,3" />
+                                    <Button Content="Import as old format" Command="{Binding ImportOldFormatCommand}" Padding="8,3" />
+                                </StackPanel>
+                                <TextBlock Text="{Binding ImportError}" Classes="error" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="{Binding HasImportError}" />
                             </StackPanel>
-                            <TextBlock Text="{Binding ImportError}" Classes="error" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="{Binding HasImportError}" />
-                        </StackPanel>
-                    </Border>
-
-                    <!-- The condition tree; an import replaces it without touching anything else. -->
-                    <ContentControl Content="{Binding Root}" IsVisible="{Binding IsConditionEditable}" />
-
-                    <StackPanel IsVisible="{Binding !IsConditionEditable}">
-                        <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,8"
-                                   Text="This rule's stored conditions couldn't be read, so they're shown as-is and will be saved back untouched. Use Import from… to replace them, or change them in LibreNMS's web UI." />
-                        <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10" MaxHeight="120">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <TextBlock Text="{Binding RawConditionJson}" TextWrapping="Wrap" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
-                            </ScrollViewer>
                         </Border>
-                    </StackPanel>
 
-                    <TextBlock Text="SEVERITY" Classes="section" Margin="0,10,0,6" />
-                    <ComboBox ItemsSource="{Binding Severities}" SelectedItem="{Binding SelectedSeverity}" MinWidth="200" Margin="0,0,0,14" />
+                        <!-- The condition tree; an import replaces it without touching anything else. -->
+                        <ContentControl Content="{Binding Root}" IsVisible="{Binding IsConditionEditable}" />
 
-                    <CheckBox Content="Disabled" IsChecked="{Binding Disabled}" Margin="0,0,0,4" />
-                    <CheckBox Content="Invert rule match" IsChecked="{Binding Invert}" ToolTip.Tip="Alert when this rule doesn't match." Margin="0,0,0,4" />
-                    <CheckBox Content="Recovery alerts" IsChecked="{Binding Recovery}" ToolTip.Tip="Issue recovery alerts." Margin="0,0,0,4" />
-                    <CheckBox Content="Acknowledgement alerts" IsChecked="{Binding Acknowledgement}" ToolTip.Tip="Issue acknowledgement alerts." Margin="0,0,0,8" />
-
-                    <!-- LibreNMS 26.10's per-entity settings (#350). -->
-                    <StackPanel IsVisible="{Binding SupportsPerEntity}" Margin="0,4,0,8">
-                        <CheckBox Content="Notify per entity" IsChecked="{Binding NotifyPerEntity}"
-                                  ToolTip.Tip="One alert per matching port, sensor or core, rather than one per device." Margin="0,0,0,6" />
-                        <DockPanel Margin="0,0,0,6">
-                            <TextBlock Text="Max entities" VerticalAlignment="Center" Margin="0,0,10,0" />
-                            <TextBlock DockPanel.Dock="Right" Text="Blank uses the server's default" Classes="subtle" VerticalAlignment="Center" Margin="10,0,0,0" />
-                            <TextBox Width="80" Text="{Binding MaxEntitiesText}" IsEnabled="{Binding NotifyPerEntity}" HorizontalAlignment="Left"
-                                     ToolTip.Tip="Leave blank to use the server's default (20, unless changed in LibreNMS)." />
-                        </DockPanel>
-                        <TextBlock Text="{Binding PerEntityExplanation}" Classes="subtle" TextWrapping="Wrap" />
-                    </StackPanel>
-
-                    <!-- Columns LibreNMS 26.10 or 26.11 removed (#350, #587): flagged, never rewritten. -->
-                    <Border Classes="warningNotice" IsVisible="{Binding HasRemovedColumns}">
-                        <StackPanel>
-                            <TextBlock TextWrapping="Wrap" FontWeight="SemiBold"
-                                       Text="This rule uses columns LibreNMS has removed, so it won't match as it used to. Custom SQL isn't changed for you." />
-                            <TextBlock Text="{Binding RemovedColumnsText}" TextWrapping="Wrap" Margin="0,6" />
-                            <CheckBox Content="I've reviewed these" IsChecked="{Binding ReviewedRemovedColumns}" />
+                        <StackPanel IsVisible="{Binding !IsConditionEditable}">
+                            <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,8"
+                                       Text="This rule's stored conditions couldn't be read, so they're shown as-is and will be saved back untouched. Use Import from… to replace them, or change them in LibreNMS's web UI." />
+                            <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10" MaxHeight="120">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                    <TextBlock Text="{Binding RawConditionJson}" TextWrapping="Wrap" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
+                                </ScrollViewer>
+                            </Border>
                         </StackPanel>
-                    </Border>
 
-                    <!-- LibreNMS's API has no mute field, so a save un-mutes: warned about, not preserved. -->
-                    <Border Classes="warningNotice" IsVisible="{Binding IsMuted}">
-                        <TextBlock TextWrapping="Wrap"
-                                   Text="This rule is muted in LibreNMS. LibreNMS's API has no mute field, so saving from here will un-mute it - mute it again from the web UI afterwards if you need it kept quiet." />
-                    </Border>
+                        <!-- Columns LibreNMS 26.10 or 26.11 removed (#350, #587): flagged, never rewritten. -->
+                        <Border Classes="warningNotice" IsVisible="{Binding HasRemovedColumns}">
+                            <StackPanel>
+                                <TextBlock TextWrapping="Wrap" FontWeight="SemiBold"
+                                           Text="This rule uses columns LibreNMS has removed, so it won't match as it used to. Custom SQL isn't changed for you." />
+                                <TextBlock Text="{Binding RemovedColumnsText}" TextWrapping="Wrap" Margin="0,6" />
+                                <CheckBox Content="I've reviewed these" IsChecked="{Binding ReviewedRemovedColumns}" />
+                            </StackPanel>
+                        </Border>
 
-                    <TextBlock Text="MATCH DEVICES, GROUPS AND LOCATIONS" Classes="section" Margin="0,6,0,6" />
-                    <TextBox Classes="search" PlaceholderText="Search devices, groups and locations" Text="{Binding MatchPicker.SearchText, Delay=200}" Margin="0,0,0,6" />
-                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,4" MaxHeight="200">
-                        <ListBox Classes="checkList" ItemsSource="{Binding MatchPicker.View}">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate x:DataType="vm:NamedPickerItemViewModel">
-                                        <CheckBox IsChecked="{Binding IsChecked}" Margin="0,2">
-                                            <StackPanel Orientation="Horizontal">
-                                                <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="3" Padding="5,1" Margin="0,0,8,0" VerticalAlignment="Center">
-                                                    <TextBlock Text="{Binding Kind}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                </Border>
-                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                        </CheckBox>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                        </ListBox>
-                    </Border>
-                    <CheckBox Content="All devices except in list" IsChecked="{Binding InvertMap}" Margin="0,8,0,4"
-                              ToolTip.Tip="If on, the rule runs on every device except the selected devices, groups and locations." />
-                    <TextBlock Text="Leave the list empty to target every device (a global rule)." Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,14" />
+                        <TextBlock Text="PROCEDURE URL (OPTIONAL)" Classes="section" Margin="0,6,0,6" />
+                        <TextBox Text="{Binding Procedure}" AutomationProperties.Name="Procedure URL" Margin="0,0,0,14" />
 
-                    <TextBlock Text="PROCEDURE URL (OPTIONAL)" Classes="section" Margin="0,0,0,6" />
-                    <TextBox Text="{Binding Procedure}" Margin="0,0,0,14" />
+                        <TextBlock Text="NOTES (OPTIONAL)" Classes="section" Margin="0,0,0,6" />
+                        <TextBox Text="{Binding Notes}" AutomationProperties.Name="Notes" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" VerticalContentAlignment="Top" Margin="0,0,0,4" />
+                    </StackPanel>
 
-                    <TextBlock Text="NOTES (OPTIONAL)" Classes="section" Margin="0,0,0,6" />
-                    <TextBox Text="{Binding Notes}" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="60" VerticalContentAlignment="Top" Margin="0,0,0,4" />
-                </StackPanel>
+                    <Rectangle Grid.Column="1" Width="1" Fill="{DynamicResource BorderBrush}" HorizontalAlignment="Center" />
+
+                    <StackPanel Grid.Column="2">
+                        <TextBlock Text="SEVERITY" Classes="section" Margin="0,0,0,6" />
+                        <ComboBox ItemsSource="{Binding Severities}" SelectedItem="{Binding SelectedSeverity}" HorizontalAlignment="Stretch" Margin="0,0,0,14" AutomationProperties.Name="Severity" />
+
+                        <CheckBox Content="Disabled" IsChecked="{Binding Disabled}" Margin="0,0,0,4" />
+                        <CheckBox Content="Invert rule match" IsChecked="{Binding Invert}" ToolTip.Tip="Alert when this rule doesn't match." Margin="0,0,0,4" />
+                        <CheckBox Content="Recovery alerts" IsChecked="{Binding Recovery}" ToolTip.Tip="Issue recovery alerts." Margin="0,0,0,4" />
+                        <CheckBox Content="Acknowledgement alerts" IsChecked="{Binding Acknowledgement}" ToolTip.Tip="Issue acknowledgement alerts." Margin="0,0,0,8" />
+
+                        <!-- LibreNMS 26.10's per-entity settings (#350). -->
+                        <StackPanel IsVisible="{Binding SupportsPerEntity}" Margin="0,4,0,8">
+                            <CheckBox Content="Notify per entity" IsChecked="{Binding NotifyPerEntity}"
+                                      ToolTip.Tip="One alert per matching port, sensor or core, rather than one per device." Margin="0,0,0,6" />
+                            <DockPanel Margin="24,0,0,6" IsVisible="{Binding NotifyPerEntity}">
+                                <TextBlock Text="Max entities" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <TextBlock DockPanel.Dock="Right" Text="Blank uses the server's default" Classes="subtle" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                <TextBox Width="80" Text="{Binding MaxEntitiesText}" AutomationProperties.Name="Max entities" HorizontalAlignment="Left"
+                                         ToolTip.Tip="Leave blank to use the server's default (20, unless changed in LibreNMS)." />
+                            </DockPanel>
+                            <TextBlock Text="{Binding PerEntityExplanation}" Classes="subtle" TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <!-- LibreNMS's API has no mute field, so a save un-mutes: warned about, not preserved. -->
+                        <Border Classes="warningNotice" IsVisible="{Binding IsMuted}">
+                            <TextBlock TextWrapping="Wrap"
+                                       Text="This rule is muted in LibreNMS. LibreNMS's API has no mute field, so saving from here will un-mute it - mute it again from the web UI afterwards if you need it kept quiet." />
+                        </Border>
+
+                        <TextBlock Text="APPLIES TO" Classes="section" Margin="0,6,0,6" />
+                        <TextBox Classes="search" PlaceholderText="Search devices, groups and locations" AutomationProperties.Name="Search devices, groups and locations" Text="{Binding MatchPicker.SearchText, Delay=200}" Margin="0,0,0,6" />
+                        <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,4" MaxHeight="200">
+                            <ListBox Classes="checkList" ItemsSource="{Binding MatchPicker.View}">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:NamedPickerItemViewModel">
+                                            <CheckBox IsChecked="{Binding IsChecked}" Margin="0,2" AutomationProperties.Name="{Binding Name}">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="3" Padding="5,1" Margin="0,0,8,0" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Kind}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    </Border>
+                                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </CheckBox>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
+                        <CheckBox Content="All devices except in list" IsChecked="{Binding InvertMap}" Margin="0,8,0,4"
+                                  ToolTip.Tip="If on, the rule runs on every device except the selected devices, groups and locations." />
+                        <TextBlock Text="Leave the list empty to target every device (a global rule)." Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,14" />
+
+                    </StackPanel>
+                </Grid>
 
                 <!-- ================= Advanced ================= -->
                 <StackPanel IsVisible="{Binding IsAdvancedTabSelected}">

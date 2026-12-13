@@ -49,12 +49,17 @@ public sealed class RulesViewModel : ObservableObject
         _logger = logger;
 
         Rules = new BatchObservableCollection<RuleItemViewModel>();
+        Rules.CollectionChanged += (_, _) => RaiseCounts();
         Filtered = new FilteredListViewModel(Rules, (item, term) => MatchesFilter((RuleItemViewModel)item, term));
         Filtered.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(Filtered.VisibleCount))
             {
                 LoadState.UpdateVisibleCount(Filtered.VisibleCount);
+            }
+            else if (e.PropertyName == nameof(Filtered.SearchText))
+            {
+                OnPropertyChanged(nameof(HasActiveFilters));
             }
         };
 
@@ -190,6 +195,7 @@ public sealed class RulesViewModel : ObservableObject
         EnableSelectedCommand.RaiseCanExecuteChanged();
         DisableSelectedCommand.RaiseCanExecuteChanged();
         Filtered.Refresh();
+        RaiseCounts();
 
         if (failures.Count > 0)
         {
@@ -199,24 +205,76 @@ public sealed class RulesViewModel : ObservableObject
         }
     }
 
+    // -------------------------------------------------------------- page header and counts (#682)
+
+    /// <summary>Rules of each severity, for the filter chips - every rule, whatever the filters.</summary>
+    public int CriticalCount => Rules.Count(r => r.Severity == AlertSeverity.Critical);
+
+    public int WarningCount => Rules.Count(r => r.Severity == AlertSeverity.Warning);
+
+    public int OkCount => Rules.Count(r => r.Severity == AlertSeverity.Ok);
+
+    /// <summary>The page header's summary: "32 rules · 30 on · 2 off".</summary>
+    public string SummaryText
+    {
+        get
+        {
+            var off = Rules.Count(r => r.IsDisabled);
+            var total = Rules.Count == 1 ? "1 rule" : $"{Rules.Count} rules";
+            return $"{total} · {Rules.Count - off} on · {off} off";
+        }
+    }
+
+    /// <summary>A severity hidden or a search typed: the toolbar offers to clear them.</summary>
+    public bool HasActiveFilters => !_showCritical || !_showWarning || !_showOk || !string.IsNullOrEmpty(Filtered.SearchText);
+
+    private void RaiseCounts()
+    {
+        OnPropertyChanged(nameof(CriticalCount));
+        OnPropertyChanged(nameof(WarningCount));
+        OnPropertyChanged(nameof(OkCount));
+        OnPropertyChanged(nameof(SummaryText));
+    }
+
     // -------------------------------------------------------------- severity filter
 
     public bool ShowCritical
     {
         get => _showCritical;
-        set { if (SetProperty(ref _showCritical, value)) Filtered.Refresh(); }
+        set
+        {
+            if (SetProperty(ref _showCritical, value))
+            {
+                OnPropertyChanged(nameof(HasActiveFilters));
+                Filtered.Refresh();
+            }
+        }
     }
 
     public bool ShowWarning
     {
         get => _showWarning;
-        set { if (SetProperty(ref _showWarning, value)) Filtered.Refresh(); }
+        set
+        {
+            if (SetProperty(ref _showWarning, value))
+            {
+                OnPropertyChanged(nameof(HasActiveFilters));
+                Filtered.Refresh();
+            }
+        }
     }
 
     public bool ShowOk
     {
         get => _showOk;
-        set { if (SetProperty(ref _showOk, value)) Filtered.Refresh(); }
+        set
+        {
+            if (SetProperty(ref _showOk, value))
+            {
+                OnPropertyChanged(nameof(HasActiveFilters));
+                Filtered.Refresh();
+            }
+        }
     }
 
     /// <summary>Shift-click on a severity pill: show only that severity - same gesture as the Alerts and Devices tabs.</summary>
@@ -229,6 +287,7 @@ public sealed class RulesViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowCritical));
         OnPropertyChanged(nameof(ShowWarning));
         OnPropertyChanged(nameof(ShowOk));
+        OnPropertyChanged(nameof(HasActiveFilters));
         Filtered.Refresh();
     }
 
@@ -295,6 +354,7 @@ public sealed class RulesViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowWarning));
         OnPropertyChanged(nameof(ShowOk));
         Filtered.SearchText = string.Empty;
+        OnPropertyChanged(nameof(HasActiveFilters));
         Filtered.Refresh();
     }
 
@@ -384,7 +444,7 @@ public sealed class RulesViewModel : ObservableObject
         }
     }
 
-    private const string DefaultTemplateName = "Default Alert Template";
+    internal const string DefaultTemplateName = "Default Alert Template";
 
     /// <summary>The templates, for the Template column - without them the column just says Default, rather than the rules failing to load.</summary>
     private async Task<IReadOnlyList<AlertTemplate>> TryLoadTemplatesAsync()
@@ -450,6 +510,7 @@ public sealed class RulesViewModel : ObservableObject
         finally
         {
             item.IsToggling = false;
+            RaiseCounts();
         }
     }
 

@@ -2,24 +2,25 @@
 
 Alert rules belong to LibreNMS and affect everyone using the server. Use local [notification settings](notifications.md) if you only want fewer popups on this computer.
 
-![Alert rules with conditions, targets and templates](../../screenshots/alert-rules.png)
+![Alert rules with plain-language conditions, targets and templates](../../screenshots/alert-rules.png)
 
 ## Review an existing rule
 
-1. Open **Rules** under **Alerts** in the sidebar and search by name, severity, notes or target.
-2. Read the rule's condition, target and template in the list. Use the export button on the toolbar to copy or save the visible rules as CSV.
-3. Choose **Edit this rule** to inspect its full definition.
-4. Check which devices, groups or locations it covers before changing it.
+1. Open **Rules** under **Alerts** in the sidebar. The header counts the rules and how many are on and off. Use the **Critical**, **Warning** and **Ok** chips or search by name, condition, severity, notes or target.
+2. Read the rule in the list. Under its name, its condition is written in words, such as "Port usage ≥ 80%". To see the SQL LibreNMS runs, point at the row and choose **View query**. **Applies to**, **Template**, **Firing** and **Status** show where it applies, how it notifies, how many alerts it has firing now and whether it is on. Choose a **Firing** count to see those alerts.
+3. Choose **Export** in the page header to copy or save the visible rules as CSV.
+4. Choose the pencil (**Edit rule**) to inspect its full definition.
+5. Check which devices, groups or locations it covers before changing it.
 
 Your LibreNMS permissions determine which create, edit and delete actions are available. To edit alert templates or see which rules use a template, open **Templates** under **Alerts** in the sidebar.
 
 ## Create or adapt a rule
 
-1. Choose **Add rule**, or **Duplicate this rule** on a suitable existing rule.
+1. Choose **New rule** in the page header, or the copy button (**Duplicate rule**) on a suitable existing rule.
 2. Give it a name that describes the fault an operator should investigate.
-3. Build its conditions. **AND** requires the conditions in a group to match together; **OR** allows alternatives.
-4. Check the target selection so the rule covers the intended equipment.
-5. On LibreNMS 26.10 and later, review **Notify per entity** and **Max entities** if you want separate alerts for each matching port, sensor or core.
+3. Build its conditions on the left of the editor. **AND** requires the conditions in a group to match together; **OR** allows alternatives.
+4. Check **Applies to** on the right so the rule covers the intended equipment.
+5. On LibreNMS 26.10 and later, turn on **Notify per entity** if you want separate alerts for each matching port, sensor or core, then set **Max entities** if needed.
 6. Review the severity and template, then choose **Save**.
 7. Reopen the rule and check the saved definition. Review its alerts after LibreNMS has evaluated it.
 
@@ -31,9 +32,11 @@ If a rule tests columns that LibreNMS 26.10 or 26.11 has removed, DashyNMS flags
 
 If the editor cannot read stored conditions, it shows them as stored and preserves them. Use LibreNMS's web interface for that rule, or deliberately replace its conditions through the import option.
 
-## Enable or disable rules
+## Enable, disable or delete rules
 
-Select the intended rules and choose **Enable** or **Disable**. Check every selected row before applying a bulk action. Disabling a rule affects server alerting, rather than just notifications on your desktop.
+To turn one rule on or off, open its **More actions** menu (**…**) and choose **Enable rule** or **Disable rule**. To change several, select them and choose **Enable** or **Disable** in the bar above the list. Check every selected row before applying a bulk action. Disabling a rule affects server alerting, rather than just notifications on your desktop.
+
+To delete a rule, open **More actions** and choose **Delete rule…**, then confirm. Deleting can't be undone.
 
 For a planned outage limited to particular devices, [schedule maintenance](maintenance.md) rather than disabling a rule that also protects other equipment.
 

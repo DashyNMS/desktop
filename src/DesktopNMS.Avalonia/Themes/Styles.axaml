@@ -923,7 +923,7 @@
     <!-- ============================= Dialogs ============================= -->
 
     <!-- Shared modal dialog chrome and size scale (#666, S-06): three widths
-         (420 / 560 / 760 px), no minimise or maximise buttons, and a consistent
+         (420 / 560 / 760 px, and 1080 px for side-by-side editors), no minimise or maximise buttons, and a consistent
          footer strip so dialogs across the app share one pattern. -->
     <Style Selector="Window.dialog">
         <Setter Property="CanMinimize" Value="False" />
@@ -940,6 +940,11 @@
     </Style>
     <Style Selector="Window.dialog.lg">
         <Setter Property="Width" Value="{DynamicResource DialogWidthLarge}" />
+    </Style>
+    <!-- An editor with two panes side by side (#682), such as the rule editor's
+         conditions beside its scope; a single column of fields stays at lg. -->
+    <Style Selector="Window.dialog.xl">
+        <Setter Property="Width" Value="{DynamicResource DialogWidthExtraLarge}" />
     </Style>
     <!-- Editors and long lists (#670) open at a scale width but can be dragged
          larger; they still never minimise or maximise, so a dialog can't open

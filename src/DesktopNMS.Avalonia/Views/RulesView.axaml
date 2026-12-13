@@ -8,82 +8,140 @@
              x:DataType="vm:RulesViewModel">
 
     <!-- The Rules tab (#250, from the WPF app's RulesView): the alert rules,
-         filtered by severity and search, with how many alerts each has raised
-         and its enable, edit, duplicate and delete actions. -->
-    <Grid RowDefinitions="Auto,Auto,*">
+         filtered by severity and search, each with its condition in words, how
+         many alerts it has firing and its edit, duplicate and More actions. -->
+    <UserControl.Styles>
+        <!-- Headers fill their column, so Firing's can sit right, over its numbers. -->
+        <Style Selector="DataGrid.rules DataGridColumnHeader">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
 
-        <!-- ======================== Severity, search and add ======================== -->
-        <!-- Refresh isn't repeated here: the title bar's covers every tab. -->
-        <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="18,12">
-            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
-                <!-- The Alerts tab's pills and shift-click, without counts: a rule's severity is a setting. -->
-                <WrapPanel VerticalAlignment="Center">
-                    <TextBlock Text="Severity" Classes="subtle" VerticalAlignment="Center" Margin="0,0,10,0" />
-                    <ToggleButton Classes="countBadge severity" Tag="{x:Static models:AlertSeverity.Critical}" IsChecked="{Binding ShowCritical}"
-                                  ToolTip.Tip="Show/hide critical rules (shift-click to show only critical)" Margin="0,0,8,0">
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="9" Height="9" Fill="{DynamicResource CriticalBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="Critical" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0" />
-                        </StackPanel>
-                    </ToggleButton>
-                    <ToggleButton Classes="countBadge severity" Tag="{x:Static models:AlertSeverity.Warning}" IsChecked="{Binding ShowWarning}"
-                                  ToolTip.Tip="Show/hide warning rules (shift-click to show only warning)" Margin="0,0,8,0">
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="9" Height="9" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="Warning" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0" />
-                        </StackPanel>
-                    </ToggleButton>
-                    <ToggleButton Classes="countBadge severity" Tag="{x:Static models:AlertSeverity.Ok}" IsChecked="{Binding ShowOk}"
-                                  ToolTip.Tip="Show/hide ok rules (shift-click to show only ok)">
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="9" Height="9" Fill="{DynamicResource OkBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="Ok" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,0,0" />
-                        </StackPanel>
-                    </ToggleButton>
-                </WrapPanel>
+        <!-- View query stays out of the way until a row is pointed at, selected or tabbed to. -->
+        <Style Selector="Button.viewQuery">
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="DataGridRow:pointerover Button.viewQuery, DataGridRow:selected Button.viewQuery, Button.viewQuery:focus-visible, Button.viewQuery:flyout-open">
+            <Setter Property="Opacity" Value="1" />
+        </Style>
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBox Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search rules"
-                             AutomationProperties.Name="Search rules"
-                             Text="{Binding Filtered.SearchText, Delay=200}" ToolTip.Tip="Filter by name, severity, notes or target" Margin="0,0,8,0" />
-                    <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and severity filters"
-                            AutomationProperties.Name="Clear search and filters"
-                            IsVisible="{Binding Filtered.SearchText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
-                        <fi:SymbolIcon Symbol="Dismiss" />
-                    </Button>
+        <!-- Off is an outline, so it still reads on a hovered or selected row's tint. -->
+        <Style Selector="Border.stateTag.off">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+
+        <!-- A firing count reads as a number, not a link, until pointed at. -->
+        <Style Selector="Button.firing">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="Button.firing:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
+
+        <!-- ======================== Page header ======================== -->
+        <!-- As on Alerts and Neighbours (#671, #679): title, counts, Export and the one primary action (#682). -->
+        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Alert rules" Classes="pageTitle" />
+                    <TextBlock Name="SummaryText" Text="{Binding SummaryText}" Classes="subtle" Margin="0,2,0,0" />
                 </StackPanel>
 
-                <Rectangle Grid.Column="2" Classes="toolbarSeparator" Margin="14,4" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Name="ExportButton" Padding="10,6" ToolTip.Tip="Export the rules shown" AutomationProperties.Name="Export rules">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Share" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Export" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem Header="Copy as CSV" Command="{Binding Csv.CopyCommand}" />
+                                <MenuItem Header="Save as CSV…" Command="{Binding Csv.SaveCommand}" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
 
-                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                    <!-- Several rows selected (#144): enable or disable them together. -->
-                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" IsVisible="{Binding HasMultipleSelection}">
-                        <TextBlock Text="{Binding SelectionText}" Classes="subtle" VerticalAlignment="Center" Margin="0,0,8,0" />
-                        <Button Classes="chip" Content="Enable" Command="{Binding EnableSelectedCommand}" Margin="0,0,6,0"
-                                ToolTip.Tip="Enable every selected rule" views:PermissionGate.Requires="EditRules" />
-                        <Button Classes="chip" Content="Disable" Command="{Binding DisableSelectedCommand}"
-                                ToolTip.Tip="Disable every selected rule" views:PermissionGate.Requires="EditRules" />
-                        <Rectangle Classes="toolbarSeparator" Margin="14,4" />
-                    </StackPanel>
-
-                    <views:CsvExportButton Export="{Binding Csv}" Margin="0,0,8,0" />
-
-                    <Button Classes="icon" Command="{Binding AddRuleCommand}" ToolTip.Tip="Add rule"
-                            AutomationProperties.Name="Add rule" views:PermissionGate.Requires="CreateRules">
-                        <fi:SymbolIcon Symbol="Add" />
+                    <Button Name="NewRuleButton" Classes="primary" Padding="12,6" Command="{Binding AddRuleCommand}"
+                            AutomationProperties.Name="New rule" ToolTip.Tip="Create an alert rule" views:PermissionGate.Requires="CreateRules">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Add" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="New rule" VerticalAlignment="Center" />
+                        </StackPanel>
                     </Button>
                 </StackPanel>
             </Grid>
         </Border>
 
+        <!-- ======================== Filters and search ======================== -->
+        <!-- Refresh isn't repeated here: the title bar's covers every tab. -->
+        <Border Grid.Row="1" Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,0,20,12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <!-- The Alerts tab's chips and shift-click, counting every rule of each severity. -->
+                <WrapPanel VerticalAlignment="Center">
+                    <ToggleButton Classes="statusFilter severity" Tag="{x:Static models:AlertSeverity.Critical}" IsChecked="{Binding ShowCritical}"
+                                  AutomationProperties.Name="Critical rules" ToolTip.Tip="Show/hide critical rules (shift-click to show only critical)" Margin="0,0,6,0">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource CriticalBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding CriticalCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Critical" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Classes="statusFilter severity" Tag="{x:Static models:AlertSeverity.Warning}" IsChecked="{Binding ShowWarning}"
+                                  AutomationProperties.Name="Warning rules" ToolTip.Tip="Show/hide warning rules (shift-click to show only warning)" Margin="0,0,6,0">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding WarningCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Warning" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Classes="statusFilter severity" Tag="{x:Static models:AlertSeverity.Ok}" IsChecked="{Binding ShowOk}"
+                                  AutomationProperties.Name="Ok rules" ToolTip.Tip="Show/hide ok rules (shift-click to show only ok)" Margin="0,0,6,0">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource OkBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding OkCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Ok" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+
+                    <!-- Beside the chips, so showing it never shifts the search box. -->
+                    <Button Classes="icon" Width="28" Height="28" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and filters"
+                            AutomationProperties.Name="Clear search and filters" IsVisible="{Binding HasActiveFilters}">
+                        <fi:SymbolIcon Symbol="Dismiss" FontSize="13" />
+                    </Button>
+                </WrapPanel>
+
+                <TextBox Grid.Column="1" Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search rules" VerticalAlignment="Center"
+                         AutomationProperties.Name="Search rules"
+                         Text="{Binding Filtered.SearchText, Delay=200}" ToolTip.Tip="Filter by name, condition, severity, notes or target" />
+            </Grid>
+        </Border>
+
+        <!-- ======================== Bulk selection bar ======================== -->
+        <!-- Several rows selected (#144): enable or disable them together, as on Alerts (#671). -->
+        <Border Grid.Row="2" Name="BulkBar" Classes="bulkBar" IsVisible="{Binding HasMultipleSelection}">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="{Binding SelectionText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <Button Content="Enable" Command="{Binding EnableSelectedCommand}" Padding="12,5"
+                        ToolTip.Tip="Enable every selected rule" views:PermissionGate.Requires="EditRules" />
+                <Button Content="Disable" Command="{Binding DisableSelectedCommand}" Padding="12,5"
+                        ToolTip.Tip="Disable every selected rule" views:PermissionGate.Requires="EditRules" />
+            </StackPanel>
+        </Border>
+
         <!-- ======================== Error banner ======================== -->
-        <Border Grid.Row="1" Background="#33DA3633" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="18,10" IsVisible="{Binding HasError}">
+        <Border Grid.Row="3" Background="#33DA3633" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="20,10" IsVisible="{Binding HasError}">
             <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
         </Border>
 
         <!-- ======================== Rules ======================== -->
-        <Panel Grid.Row="2">
-            <DataGrid Name="RulesGrid" ItemsSource="{Binding Filtered.View}" SelectionMode="Extended" IsVisible="{Binding LoadState.HasVisibleItems}">
+        <Panel Grid.Row="4">
+            <DataGrid Name="RulesGrid" Classes="rules" RowHeight="52" ItemsSource="{Binding Filtered.View}" SelectionMode="Extended" IsVisible="{Binding LoadState.HasVisibleItems}">
                 <DataGrid.ContextMenu>
                     <!-- Notifications for this rule on every device (#268): one plain choice, built as the menu opens. -->
                     <ContextMenu Opening="OnRulesMenuOpening">
@@ -96,101 +154,126 @@
                     </ContextMenu>
                 </DataGrid.ContextMenu>
                 <DataGrid.Columns>
-                    <DataGridTemplateColumn Header="Severity" Width="108" SortMemberPath="SeverityRank">
+                    <DataGridTemplateColumn Header="Severity" Width="104" SortMemberPath="SeverityRank">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:RuleItemViewModel">
-                                <StackPanel Orientation="Horizontal" Margin="10,0">
-                                    <Ellipse Width="9" Height="9" Margin="0,0,6,0" VerticalAlignment="Center" Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
-                                    <TextBlock Text="{Binding SeverityText}" VerticalAlignment="Center" />
-                                </StackPanel>
+                                <Border Classes="stateTag" Classes.down="{Binding IsCritical}" Classes.warn="{Binding IsWarning}" Classes.up="{Binding IsOk}" Margin="10,0">
+                                    <TextBlock Text="{Binding SeverityText}" />
+                                </Border>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
-                    <!-- Alerts this rule has raised, in its colour; opens the Alerts tab filtered to it. -->
-                    <DataGridTemplateColumn Header="Alerts" Width="96" SortMemberPath="ActiveAlertCount">
+                    <!-- The rule's name over its condition in words, so every row is two lines high (#682);
+                         the SQL is behind View query, shown on hover, selection or focus. -->
+                    <DataGridTemplateColumn Header="Rule" Width="*" MinWidth="260" SortMemberPath="Name">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:RuleItemViewModel">
-                                <Button Classes="bare" Command="{Binding ShowAlertsCommand}" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                        ToolTip.Tip="{Binding ActiveAlertsToolTip}" IsVisible="{Binding HasActiveAlerts}">
-                                    <Border Background="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" CornerRadius="10" Padding="9,2" MinWidth="30">
-                                        <TextBlock Text="{Binding ActiveAlertCount}" FontWeight="SemiBold" FontSize="12"
-                                                   Foreground="{Binding Severity, Converter={x:Static views:Converters.SeverityToForegroundBrush}}"
-                                                   HorizontalAlignment="Center" />
-                                    </Border>
-                                </Button>
+                                <Grid RowDefinitions="Auto,Auto" Margin="10,0" VerticalAlignment="Center">
+                                    <DockPanel>
+                                        <!-- A rule testing a column LibreNMS has removed (#350, #587). -->
+                                        <Border DockPanel.Dock="Right" Classes="stateTag warn" Margin="8,0,0,0" ToolTip.Tip="{Binding ReviewToolTip}" IsVisible="{Binding NeedsReview}">
+                                            <TextBlock Text="Review" />
+                                        </Border>
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                    <DockPanel Grid.Row="1" Margin="0,1,0,0">
+                                        <Button DockPanel.Dock="Right" Classes="link viewQuery" Content="View query" Margin="10,0,0,0"
+                                                AutomationProperties.Name="{Binding ViewQueryName}">
+                                            <Button.Flyout>
+                                                <Flyout Placement="BottomEdgeAlignedRight">
+                                                    <StackPanel Width="460" Spacing="8" Margin="4">
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="Custom SQL: LibreNMS runs it exactly as written." Classes="subtle" FontSize="12" IsVisible="{Binding IsOverrideQuery}" />
+                                                        <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="6" Padding="10,8" MaxHeight="280">
+                                                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                                                <SelectableTextBlock Text="{Binding ConditionText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextWrapping="Wrap" />
+                                                            </ScrollViewer>
+                                                        </Border>
+                                                    </StackPanel>
+                                                </Flyout>
+                                            </Button.Flyout>
+                                        </Button>
+                                        <TextBlock Text="{Binding ConditionSummary}" Classes="subtle" FontSize="12" TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center" ToolTip.Tip="{Binding ConditionSummary}" />
+                                    </DockPanel>
+                                </Grid>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
-                    <DataGridTemplateColumn Header="Name" Width="*" SortMemberPath="Name">
+                    <DataGridTemplateColumn Header="Applies to" Width="160" SortMemberPath="TargetSummary">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:RuleItemViewModel">
-                                <DockPanel VerticalAlignment="Center" Margin="10,0">
-                                    <!-- A rule testing a column LibreNMS has removed (#350, #587). -->
-                                    <Border DockPanel.Dock="Right" Background="#33D29922" BorderBrush="{DynamicResource WarningBrush}" BorderThickness="1" CornerRadius="4"
-                                            Padding="6,1" Margin="6,0,0,0" ToolTip.Tip="{Binding ReviewToolTip}" IsVisible="{Binding NeedsReview}">
-                                        <TextBlock Text="Review" FontSize="12" />
-                                    </Border>
-                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                </DockPanel>
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-
-                    <!-- The condition as LibreNMS's own rule list shows it, wrapped to read in full. -->
-                    <DataGridTemplateColumn Header="Condition" Width="2*" SortMemberPath="ConditionText">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:RuleItemViewModel">
-                                <TextBlock Text="{Binding ConditionText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextWrapping="Wrap"
-                                           Margin="10,6" VerticalAlignment="Center" ToolTip.Tip="{Binding ConditionToolTip}" />
-                            </DataTemplate>
-                        </DataGridTemplateColumn.CellTemplate>
-                    </DataGridTemplateColumn>
-
-                    <DataGridTemplateColumn Header="Target" Width="150" SortMemberPath="TargetSummary">
-                        <DataGridTemplateColumn.CellTemplate>
-                            <DataTemplate x:DataType="vm:RuleItemViewModel">
-                                <TextBlock Text="{Binding TargetSummary}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding TargetSummary}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding TargetSummary}" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
                     <!-- The template each rule uses (#140). -->
-                    <DataGridTemplateColumn Header="Template" Width="170" SortMemberPath="TemplateName">
+                    <DataGridTemplateColumn Header="Template" Width="150" SortMemberPath="TemplateName">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:RuleItemViewModel">
-                                <TextBlock Text="{Binding TemplateName}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                <TextBlock Text="{Binding TemplateShortName}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding TemplateName}" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
-                    <!-- Enabled (green tick) or disabled (red cross), one click to flip; then edit, duplicate, delete. -->
-                    <DataGridTemplateColumn Header="" Width="150" SortMemberPath="IsDisabled">
+                    <!-- Alerts this rule has firing, right-aligned (#682); a count opens the Alerts tab filtered to it. -->
+                    <DataGridTemplateColumn Header="Firing" Width="88" SortMemberPath="ActiveAlertCount">
+                        <DataGridTemplateColumn.HeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.HeaderTemplate>
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:RuleItemViewModel">
-                                <StackPanel Orientation="Horizontal" Margin="6,0" VerticalAlignment="Center">
-                                    <Button Classes="icon" Width="28" Height="28" Command="{Binding ToggleDisabledCommand}" ToolTip.Tip="{Binding StatusToolTip}"
-                                            AutomationProperties.Name="{Binding ToggleStatusName}"
-                                            views:PermissionGate.Requires="EditRules">
-                                        <Panel>
-                                            <fi:SymbolIcon Symbol="Checkmark" FontSize="14" Foreground="{DynamicResource OkBrush}" IsVisible="{Binding !IsDisabled}" />
-                                            <fi:SymbolIcon Symbol="Dismiss" FontSize="14" Foreground="{DynamicResource CriticalBrush}" IsVisible="{Binding IsDisabled}" />
-                                        </Panel>
+                                <!-- 42 on the right: the header's padding plus the slot it keeps for its sort arrow,
+                                     so each count sits under the end of "Firing". -->
+                                <Panel Margin="10,0,42,0" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Button Classes="link firing" Command="{Binding ShowAlertsCommand}" ToolTip.Tip="{Binding ActiveAlertsToolTip}"
+                                            AutomationProperties.Name="{Binding ActiveAlertsToolTip}" IsVisible="{Binding HasActiveAlerts}">
+                                        <TextBlock Text="{Binding ActiveAlertCount}" FontFamily="{DynamicResource MonoFont}" FontSize="13" FontWeight="SemiBold" />
                                     </Button>
-                                    <Button Classes="icon" Width="28" Height="28" Command="{Binding EditCommand}" ToolTip.Tip="Edit this rule"
-                                            AutomationProperties.Name="{Binding Name, StringFormat='Edit {0}'}">
-                                        <fi:SymbolIcon Symbol="Edit" FontSize="14" />
+                                    <TextBlock Text="0" Classes="subtle" FontFamily="{DynamicResource MonoFont}" FontSize="13" IsVisible="{Binding !HasActiveAlerts}" />
+                                </Panel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <DataGridTemplateColumn Header="Status" Width="88" SortMemberPath="IsDisabled">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:RuleItemViewModel">
+                                <Border Classes="stateTag" Classes.up="{Binding !IsDisabled}" Classes.off="{Binding IsDisabled}" Margin="10,0">
+                                    <TextBlock Text="{Binding StatusText}" />
+                                </Border>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <!-- Edit and duplicate in reach; enable or disable and delete behind More, delete asking first (#682). -->
+                    <DataGridTemplateColumn Header="" Width="112" CanUserSort="False" CanUserResize="False">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:RuleItemViewModel">
+                                <StackPanel Orientation="Horizontal" Spacing="2" Margin="6,0" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Button Classes="icon" Width="30" Height="30" Command="{Binding EditCommand}" ToolTip.Tip="Edit rule"
+                                            AutomationProperties.Name="{Binding EditName}">
+                                        <fi:SymbolIcon Symbol="Edit" FontSize="16" />
                                     </Button>
-                                    <Button Classes="icon" Width="28" Height="28" Command="{Binding DuplicateCommand}" ToolTip.Tip="Duplicate this rule"
-                                            AutomationProperties.Name="{Binding Name, StringFormat='Duplicate {0}'}"
-                                            views:PermissionGate.Requires="CreateRules">
-                                        <fi:SymbolIcon Symbol="Copy" FontSize="14" />
+                                    <Button Classes="icon" Width="30" Height="30" Command="{Binding DuplicateCommand}" ToolTip.Tip="Duplicate rule"
+                                            AutomationProperties.Name="{Binding DuplicateName}" views:PermissionGate.Requires="CreateRules">
+                                        <fi:SymbolIcon Symbol="Copy" FontSize="16" />
                                     </Button>
-                                    <Button Classes="icon" Width="28" Height="28" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete this rule"
-                                            AutomationProperties.Name="{Binding Name, StringFormat='Delete {0}'}"
-                                            Foreground="{DynamicResource CriticalBrush}" views:PermissionGate.Requires="DeleteRules">
-                                        <fi:SymbolIcon Symbol="Delete" FontSize="14" />
+                                    <Button Classes="icon" Width="30" Height="30" ToolTip.Tip="More actions"
+                                            AutomationProperties.Name="{Binding MoreActionsName}">
+                                        <fi:SymbolIcon Symbol="MoreHorizontal" FontSize="16" />
+                                        <Button.Flyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                <MenuItem Header="{Binding ToggleStatusLabel}" Command="{Binding ToggleDisabledCommand}" views:PermissionGate.Requires="EditRules" />
+                                                <Separator />
+                                                <MenuItem Header="Delete rule…" Command="{Binding DeleteCommand}" Foreground="{DynamicResource CriticalTagForegroundBrush}" views:PermissionGate.Requires="DeleteRules" />
+                                            </MenuFlyout>
+                                        </Button.Flyout>
                                     </Button>
                                 </StackPanel>
                             </DataTemplate>
@@ -200,7 +283,7 @@
             </DataGrid>
 
             <views:LoadingOverlay Text="Loading rules…" IsVisible="{Binding LoadState.IsLoading}" />
-            <views:EmptyState Icon="Alert" Title="No alert rules yet" Hint="Use + to create one." IsVisible="{Binding LoadState.IsEmpty}" />
+            <views:EmptyState Icon="Alert" Title="No alert rules yet" Hint="Use New rule to create one." IsVisible="{Binding LoadState.IsEmpty}" />
             <views:EmptyState Icon="Filter" Title="No rules match" Hint="Clear the search or severity filters to see more." IsVisible="{Binding LoadState.IsNoMatches}" />
         </Panel>
     </Grid>
