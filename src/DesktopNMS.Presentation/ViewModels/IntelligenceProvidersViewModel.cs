@@ -95,18 +95,6 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
         }
     }
 
-    /// <summary>The provider a new conversation starts with, from the listed ones.</summary>
-    public string DefaultProvider
-    {
-        get => _draft.IntelligenceProvider;
-        set
-        {
-            if (value is null || _draft.IntelligenceProvider == value) return;
-            _draft.IntelligenceProvider = value;
-            OnPropertyChanged();
-        }
-    }
-
     internal IntelligenceViewModel Intelligence => _intelligence;
 
     private void OnProviderChanged(object? sender, PropertyChangedEventArgs e)

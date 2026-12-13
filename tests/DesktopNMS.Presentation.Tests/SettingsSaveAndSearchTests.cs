@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Reflection;
 using System.Threading.Tasks;
 using DesktopNMS.Core.Api;
@@ -120,7 +121,42 @@ public sealed class SettingsSaveAndSearchTests
         Assert.False(dialog.HasUnsavedChanges);
     }
 
-    private static SettingsViewModel CreateDialog(MemorySettingsStore store, bool connected)
+    [Fact]
+    public async Task Changing_only_the_default_provider_can_be_reverted_saved_and_reloaded()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(directory.FullName, "settings.json");
+            var store = new SettingsStore(NullLogger<SettingsStore>.Instance, path);
+            store.Load();
+            var dialog = CreateDialog(store, connected: true);
+            dialog.DefaultProvider = AppSettings.IntelligenceProviderGemini;
+            Assert.True(dialog.SaveCommand.CanExecute(null));
+            Assert.Equal(1, dialog.UnsavedChangeCount);
+            Assert.Equal(AppSettings.IntelligenceProviderChatGpt, store.Current.IntelligenceProvider);
+
+            dialog.RevertCommand.Execute(null);
+            Assert.Equal(AppSettings.IntelligenceProviderChatGpt, dialog.DefaultProvider);
+            Assert.False(dialog.HasUnsavedChanges);
+
+            var applied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            dialog.Applied += (_, _) => applied.TrySetResult();
+            dialog.DefaultProvider = AppSettings.IntelligenceProviderGemini;
+            dialog.SaveCommand.Execute(null);
+            await applied.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.False(dialog.HasUnsavedChanges);
+            Assert.Equal(AppSettings.IntelligenceProviderGemini, CreateDialog(store, connected: true).DefaultProvider);
+            var restarted = new SettingsStore(NullLogger<SettingsStore>.Instance, path);
+            Assert.Equal(AppSettings.IntelligenceProviderGemini, restarted.Load().IntelligenceProvider);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    private static SettingsViewModel CreateDialog(ISettingsStore store, bool connected)
     {
         var devices = Proxy<IDeviceCache>((method, _) => method.Name == "get_All" ? Array.Empty<Device>() : null);
         var client = Proxy<ILibreNmsClient>();

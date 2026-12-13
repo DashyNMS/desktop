@@ -2701,6 +2701,17 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     /// <summary>Settings › Providers (#316): the provider list and the chosen provider's details.</summary>
     public IntelligenceProvidersViewModel IntelligenceProviders { get; }
 
+    public string DefaultProvider
+    {
+        get => _draft.IntelligenceProvider;
+        set
+        {
+            if (value is null || _draft.IntelligenceProvider == value) return;
+            _draft.IntelligenceProvider = value;
+            OnPropertyChanged();
+        }
+    }
+
     /// <summary>The Intelligence page's account controls - the live ChatGPT connection, not part of the draft.</summary>
     public IntelligenceViewModel Intelligence { get; }
 
