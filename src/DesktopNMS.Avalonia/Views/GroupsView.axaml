@@ -7,104 +7,162 @@
              x:Class="DesktopNMS.Views.GroupsView"
              x:DataType="vm:GroupsViewModel">
 
-    <!-- The Groups tab (#250, from the WPF app's GroupsView): static and
-         dynamic counts that filter, search, and the device groups in a table,
-         each opening its devices on the Devices tab. Refresh is the tab bar's. -->
-    <Grid RowDefinitions="Auto,Auto,*">
+    <!-- The Groups tab (#250, from the WPF app's GroupsView): the device groups
+         under the shared page header (#685), filtered to All, Static or
+         Dynamic and by search, each opening its devices on the Devices tab.
+         Refresh is the status bar's. -->
+    <UserControl.Styles>
+        <!-- Headers fill their column, so the Devices header can sit right, over its counts. -->
+        <Style Selector="DataGrid.groups DataGridColumnHeader">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+    </UserControl.Styles>
 
-        <!-- ======================== Type counts, search and Add ======================== -->
-        <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="18,12">
-            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
-                <!-- Shift-click shows only that type (see the code-behind). -->
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <ToggleButton Classes="countBadge groupType" Tag="static" IsChecked="{Binding ShowStatic}"
-                                  ToolTip.Tip="Show/hide static groups (shift-click to show only static)" Margin="0,0,10,0">
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="9" Height="9" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding StaticCount}" FontWeight="SemiBold" Margin="8,0,5,0" />
-                            <TextBlock Text="static" Classes="subtle" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </ToggleButton>
-                    <ToggleButton Classes="countBadge groupType" Tag="dynamic" IsChecked="{Binding ShowDynamic}"
-                                  ToolTip.Tip="Show/hide dynamic groups (shift-click to show only dynamic)">
-                        <StackPanel Orientation="Horizontal">
-                            <Ellipse Width="9" Height="9" Fill="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding DynamicCount}" FontWeight="SemiBold" Margin="8,0,5,0" />
-                            <TextBlock Text="dynamic" Classes="subtle" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </ToggleButton>
+    <Grid RowDefinitions="Auto,Auto,Auto,*">
+
+        <!-- ======================== Page header ======================== -->
+        <!-- As on Alerts, Rules and Neighbours: title, counts and the one primary action (#685). -->
+        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Groups" Classes="pageTitle" />
+                    <TextBlock Name="SummaryText" Text="{Binding SummaryText}" Classes="subtle" Margin="0,2,0,0" />
                 </StackPanel>
 
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBox Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search groups"
-                             AutomationProperties.Name="Search groups"
-                             Text="{Binding SearchText, Delay=200}" ToolTip.Tip="Filter by name or description" Margin="0,0,8,0" />
-                    <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and type filters"
-                            AutomationProperties.Name="Clear search and filters" IsVisible="{Binding HasAnyFilterApplied}">
-                        <fi:SymbolIcon Symbol="Dismiss" />
-                    </Button>
-                </StackPanel>
-
-                <Rectangle Grid.Column="2" Classes="toolbarSeparator" Margin="14,4" />
-
-                <Button Grid.Column="3" Classes="icon" Command="{Binding AddGroupCommand}" ToolTip.Tip="Add device group"
-                        AutomationProperties.Name="Add device group" views:PermissionGate.Requires="CreateGroups">
-                    <fi:SymbolIcon Symbol="Add" />
+                <Button Grid.Column="1" Name="NewGroupButton" Classes="primary" Padding="12,6" VerticalAlignment="Center" Command="{Binding AddGroupCommand}"
+                        AutomationProperties.Name="New static group" ToolTip.Tip="Create a group of devices you choose" views:PermissionGate.Requires="CreateGroups">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <fi:SymbolIcon Symbol="Add" FontSize="14" VerticalAlignment="Center" />
+                        <TextBlock Text="New static group" VerticalAlignment="Center" />
+                    </StackPanel>
                 </Button>
             </Grid>
         </Border>
 
+        <!-- ======================== Type chips and search ======================== -->
+        <Border Grid.Row="1" Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,0,20,12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <!-- One of three, as Devices' status chips: All, or only one type. One-way, with the click
+                     handler choosing, so clicking the chip in use leaves it checked. -->
+                <WrapPanel VerticalAlignment="Center">
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding IsAllTypes, Mode=OneWay}" Tag="all" Click="OnTypeChipClick" Margin="0,0,6,0"
+                                  AutomationProperties.Name="{Binding Groups.Count, StringFormat='All groups, {0}'}" ToolTip.Tip="Show every group">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding Groups.Count}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="All" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding IsStaticOnly, Mode=OneWay}" Tag="static" Click="OnTypeChipClick" Margin="0,0,6,0"
+                                  AutomationProperties.Name="{Binding StaticCount, StringFormat='Static groups, {0}'}" ToolTip.Tip="Show only groups whose devices you choose">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding StaticCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Static" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding IsDynamicOnly, Mode=OneWay}" Tag="dynamic" Click="OnTypeChipClick" Margin="0,0,6,0"
+                                  AutomationProperties.Name="{Binding DynamicCount, StringFormat='Dynamic groups, {0}'}" ToolTip.Tip="Show only groups LibreNMS fills by rule">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding DynamicCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Dynamic" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+
+                    <Button Classes="icon" Width="28" Height="28" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and filters"
+                            AutomationProperties.Name="Clear search and filters" IsVisible="{Binding HasAnyFilterApplied}">
+                        <fi:SymbolIcon Symbol="Dismiss" FontSize="13" />
+                    </Button>
+                </WrapPanel>
+
+                <TextBox Grid.Column="1" Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search groups" VerticalAlignment="Center"
+                         AutomationProperties.Name="Search groups"
+                         Text="{Binding SearchText, Delay=200}" ToolTip.Tip="Filter by name, description or pattern" />
+            </Grid>
+        </Border>
+
         <!-- ======================== Error banner ======================== -->
-        <Border Grid.Row="1" Background="#33DA3633" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="18,10" IsVisible="{Binding HasError}">
+        <Border Grid.Row="2" Background="#33DA3633" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="20,10" IsVisible="{Binding HasError}">
             <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
         </Border>
 
         <!-- ======================== Groups ======================== -->
-        <Panel Grid.Row="2">
-            <DataGrid infra:GridLayoutMemory.Key="Groups" ItemsSource="{Binding GroupsView}" IsVisible="{Binding LoadState.HasVisibleItems}">
+        <Panel Grid.Row="3">
+            <DataGrid Name="GroupsGrid" Classes="groups" RowHeight="44" infra:GridLayoutMemory.Key="Groups" ItemsSource="{Binding GroupsView}" IsVisible="{Binding LoadState.HasVisibleItems}">
                 <DataGrid.Columns>
-                    <DataGridTemplateColumn Header="Name" Width="200" SortMemberPath="Name">
+                    <DataGridTemplateColumn Header="Name" Width="200" MinWidth="140" SortMemberPath="Name">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:GroupListItemViewModel">
-                                <Button Classes="link" Margin="10,0" VerticalAlignment="Center" Command="{Binding ViewDevicesCommand}"
-                                        ToolTip.Tip="Show this group's devices on the Devices tab">
-                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                <Button Classes="link" Margin="10,0" MinHeight="24" VerticalAlignment="Center" VerticalContentAlignment="Center" Command="{Binding ViewDevicesCommand}"
+                                        ToolTip.Tip="Show this group's devices on the Devices tab" AutomationProperties.Name="{Binding Name, StringFormat='Show devices in {0}'}">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                 </Button>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Description" Width="*" Binding="{ReflectionBinding Description}" SortMemberPath="Description" />
-                    <DataGridTextColumn Header="Type" Width="90" MinWidth="90" Binding="{ReflectionBinding TypeText}" SortMemberPath="TypeText" />
-                    <DataGridTemplateColumn Header="Devices" Width="100" MinWidth="100" SortMemberPath="MemberCount">
+
+                    <DataGridTemplateColumn Header="Description" Width="280" MinWidth="160" SortMemberPath="Description">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:GroupListItemViewModel">
-                                <TextBlock Text="{Binding MemberCountText}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <TextBlock Text="{Binding Description}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Description}" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Pattern" Width="2*" CanUserSort="False">
+
+                    <!-- A tag; a dynamic group's says it's managed in LibreNMS, which is why it has no Edit (#685). -->
+                    <DataGridTemplateColumn Header="Type" Width="100" MinWidth="100" SortMemberPath="TypeText">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:GroupListItemViewModel">
-                                <TextBlock Text="{Binding Pattern}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Pattern}" />
+                                <Border Classes="stateTag" Classes.maintenance="{Binding IsStatic}" Margin="10,0" ToolTip.Tip="{Binding TypeToolTip}"
+                                        AutomationProperties.HelpText="{Binding TypeToolTip}">
+                                    <TextBlock Text="{Binding TypeText}" />
+                                </Border>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="" Width="130" CanUserSort="False">
+
+                    <!-- Right-aligned with its header: 42 on the right is the cell padding plus the header's sort-arrow slot. -->
+                    <DataGridTemplateColumn Header="Devices" Width="104" MinWidth="104" SortMemberPath="MemberCount">
+                        <DataGridTemplateColumn.HeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.HeaderTemplate>
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:GroupListItemViewModel">
-                                <StackPanel Orientation="Horizontal" Margin="6,0" Spacing="2">
-                                    <Button Classes="icon" Width="28" Height="28" Command="{Binding RediscoverCommand}" ToolTip.Tip="Rediscover every device in this group"
-                                            AutomationProperties.Name="{Binding Name, StringFormat='Rediscover {0}'}">
-                                        <fi:SymbolIcon Symbol="ArrowSync" FontSize="14" />
+                                <TextBlock Text="{Binding MemberCountText}" FontFamily="{DynamicResource MonoFont}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,42,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <!-- One line of mono; the whole rule in the tooltip, and Copy pattern in More (#685). -->
+                    <DataGridTemplateColumn Header="Pattern" Width="*" MinWidth="200" CanUserSort="False">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:GroupListItemViewModel">
+                                <TextBlock Text="{Binding PatternText}" Classes="subtle" FontFamily="{DynamicResource MonoFont}" FontSize="12" MaxLines="1"
+                                           Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding PatternText}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+
+                    <!-- Edit only where it can be used (static groups); everything else under More. -->
+                    <DataGridTemplateColumn Header="" Width="84" CanUserSort="False" CanUserResize="False">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:GroupListItemViewModel">
+                                <StackPanel Orientation="Horizontal" Margin="6,0" Spacing="2" HorizontalAlignment="Right">
+                                    <Button Classes="icon" Width="30" Height="30" Command="{Binding EditCommand}" ToolTip.Tip="Edit group"
+                                            AutomationProperties.Name="{Binding EditName}" IsVisible="{Binding IsEditableAsStatic}">
+                                        <fi:SymbolIcon Symbol="Edit" FontSize="16" />
                                     </Button>
-                                    <Button Classes="icon" Width="28" Height="28" Command="{Binding EditCommand}" ToolTip.Tip="Edit this group"
-                                            AutomationProperties.Name="{Binding Name, StringFormat='Edit {0}'}">
-                                        <fi:SymbolIcon Symbol="Edit" FontSize="14" />
-                                    </Button>
-                                    <Button Classes="icon" Width="28" Height="28" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete this group"
-                                            AutomationProperties.Name="{Binding Name, StringFormat='Delete {0}'}"
-                                            Foreground="{DynamicResource CriticalBrush}" views:PermissionGate.Requires="DeleteGroups">
-                                        <fi:SymbolIcon Symbol="Delete" FontSize="14" />
+                                    <Button Classes="icon" Width="30" Height="30" ToolTip.Tip="More actions" AutomationProperties.Name="{Binding MoreActionsName}">
+                                        <fi:SymbolIcon Symbol="MoreHorizontal" FontSize="16" />
+                                        <Button.Flyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                <MenuItem Header="Rediscover devices" Command="{Binding RediscoverCommand}" />
+                                                <MenuItem Header="Copy pattern" Click="OnCopyPattern" IsVisible="{Binding HasPattern}" />
+                                                <Separator />
+                                                <MenuItem Header="Delete group…" Command="{Binding DeleteCommand}" Foreground="{DynamicResource CriticalTagForegroundBrush}"
+                                                          views:PermissionGate.Requires="DeleteGroups" />
+                                            </MenuFlyout>
+                                        </Button.Flyout>
                                     </Button>
                                 </StackPanel>
                             </DataTemplate>
@@ -114,8 +172,8 @@
             </DataGrid>
 
             <views:LoadingOverlay Text="Loading groups…" IsVisible="{Binding LoadState.IsLoading}" />
-            <views:EmptyState Icon="Grid" Title="No device groups yet" Hint="Use + to create one." IsVisible="{Binding LoadState.IsEmpty}" />
-            <views:EmptyState Icon="Search" Title="No groups match" Hint="Nothing matches your search or filters." IsVisible="{Binding LoadState.IsNoMatches}" />
+            <views:EmptyState Icon="Grid" Title="No device groups yet" Hint="Use New static group to create one." IsVisible="{Binding LoadState.IsEmpty}" />
+            <views:EmptyState Icon="Search" Title="No groups match" Hint="Clear the search or choose All to see every group." IsVisible="{Binding LoadState.IsNoMatches}" />
         </Panel>
     </Grid>
 </UserControl>

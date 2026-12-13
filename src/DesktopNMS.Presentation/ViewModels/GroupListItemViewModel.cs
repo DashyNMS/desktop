@@ -43,6 +43,33 @@ public sealed class GroupListItemViewModel : ObservableObject
     /// <summary>A human-readable rendering of <see cref="DeviceGroup.Rules"/> - see <see cref="DeviceGroupRuleFormatter"/>. Null for a static group, or if the rules JSON could not be parsed.</summary>
     public string? Pattern => DeviceGroupRuleFormatter.Format(Group.Rules);
 
+    public bool IsStatic => TypeText == "Static";
+
+    public bool IsDynamic => TypeText == "Dynamic";
+
+    /// <summary>
+    /// The Pattern column (#685): a dynamic group's rule, or for a static one
+    /// how its members were chosen, so the column is never blank.
+    /// </summary>
+    public string PatternText => Pattern is { Length: > 0 } pattern
+        ? pattern
+        : IsStatic
+            ? MemberCount is { } count ? $"Chosen manually ({(count == 1 ? "1 device" : $"{count} devices")})" : "Chosen manually"
+            : "No rule";
+
+    /// <summary>There's a rule to copy - the More menu's Copy pattern.</summary>
+    public bool HasPattern => !string.IsNullOrWhiteSpace(Pattern);
+
+    /// <summary>The Type tag's tooltip: why a dynamic group has no Edit here (#685).</summary>
+    public string TypeToolTip => IsDynamic
+        ? "Managed in LibreNMS: its rules add devices automatically. Change them in LibreNMS's web UI."
+        : "Static: you choose its devices. Edit it here.";
+
+    /// <summary>Spoken names for the row's actions (#685).</summary>
+    public string EditName => $"Edit {Name}";
+
+    public string MoreActionsName => $"More actions for {Name}";
+
     /// <summary>Null until <see cref="GroupsViewModel"/> resolves it via a separate bounded-concurrency fetch (not part of the initial group list load).</summary>
     public int? MemberCount
     {
@@ -52,6 +79,7 @@ public sealed class GroupListItemViewModel : ObservableObject
             if (SetProperty(ref _memberCount, value))
             {
                 OnPropertyChanged(nameof(MemberCountText));
+                OnPropertyChanged(nameof(PatternText));
             }
         }
     }

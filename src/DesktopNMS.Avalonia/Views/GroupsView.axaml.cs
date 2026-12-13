@@ -1,9 +1,7 @@
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
-using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.VisualTree;
+using DesktopNMS.Infrastructure;
 using DesktopNMS.ViewModels;
 
 namespace DesktopNMS.Views;
@@ -14,9 +12,6 @@ public partial class GroupsView : UserControl
     public GroupsView()
     {
         InitializeComponent();
-
-        // Tunnelling, so a shift-click on a type count is seen before it toggles.
-        AddHandler(PointerPressedEvent, OnPreviewPointerPressed, RoutingStrategies.Tunnel);
     }
 
     /// <summary>Puts the caret in the search box (Ctrl+F).</summary>
@@ -26,16 +21,40 @@ public partial class GroupsView : UserControl
         SearchBox.SelectAll();
     }
 
-    /// <summary>Shift-clicking a type count shows only that type instead of toggling it.</summary>
-    private void OnPreviewPointerPressed(object? sender, PointerPressedEventArgs e)
+    /// <summary>
+    /// An All / Static / Dynamic chip: picks that view and puts every chip
+    /// back in step, since a click on the chip in use would otherwise
+    /// uncheck it while the filter stays the same (#685).
+    /// </summary>
+    private void OnTypeChipClick(object? sender, RoutedEventArgs e)
     {
-        if (e.KeyModifiers == KeyModifiers.Shift
-            && DataContext is GroupsViewModel viewModel
-            && (e.Source as Visual)?.FindAncestorOfType<ToggleButton>(includeSelf: true) is { Tag: string type } badge
-            && badge.Classes.Contains("groupType"))
+        if (DataContext is not GroupsViewModel viewModel || sender is not ToggleButton { Tag: string type } chip)
         {
-            viewModel.IsolateType(isStatic: type == "static");
-            e.Handled = true;
+            return;
+        }
+
+        switch (type)
+        {
+            case "static":
+                viewModel.IsStaticOnly = true;
+                break;
+            case "dynamic":
+                viewModel.IsDynamicOnly = true;
+                break;
+            default:
+                viewModel.IsAllTypes = true;
+                break;
+        }
+
+        chip.IsChecked = true;
+    }
+
+    /// <summary>The More menu's Copy pattern (#685): the whole rule, which the column shows only one line of.</summary>
+    private void OnCopyPattern(object? sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { DataContext: GroupListItemViewModel { Pattern: { Length: > 0 } pattern } })
+        {
+            UiPlatform.Clipboard.SetText(pattern);
         }
     }
 }

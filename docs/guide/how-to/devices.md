@@ -62,6 +62,16 @@ Open the device's **Neighbours** section to see the links LibreNMS knows about, 
 
 Choose **Open in** and select **Web (HTTP)**, **Web (HTTPS)**, **SSH** or **Telnet**. DashyNMS hands the address to an external application. SSH and Telnet need a suitable handler installed on your computer.
 
+## Work with device groups
+
+Open **Groups** under **Devices** in the sidebar. The header counts your groups and how many are static and dynamic.
+
+- Use **All**, **Static** or **Dynamic** to show one kind, or search by name, description or pattern.
+- Choose a group's name to see its devices on the Devices page.
+- A **static** group holds the devices you choose. Choose **New static group** to make one, or the pencil (**Edit group**) to change one.
+- A **dynamic** group is managed in LibreNMS: its rules add devices automatically, so it has no Edit here. Hover over its **Dynamic** tag for a reminder. The **Pattern** column shows its rule on one line; hover over the rule to read all of it.
+- Open **More actions** (**…**) on a group to **Rediscover devices**, **Copy pattern** (dynamic groups) or **Delete group…**. To delete, type the group's name to confirm. Its devices stay in LibreNMS.
+
 ## Edit or delete a device
 
 Open the device and choose **Edit** in its header to update its hostname, display name, type, description, location, contact, poller group, polling status, notes or SNMP settings. A sticky footer at the bottom of the form tracks unsaved changes and provides **Discard** and **Save changes** at any scroll position.
