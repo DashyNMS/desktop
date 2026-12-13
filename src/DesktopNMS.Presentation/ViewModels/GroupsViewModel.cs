@@ -435,6 +435,7 @@ public sealed class GroupsViewModel : ObservableObject
 
         var term = SearchText.Trim();
         return group.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
-            || (group.Description?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false);
+            || (group.Description?.Contains(term, StringComparison.OrdinalIgnoreCase) ?? false)
+            || group.PatternText.Contains(term, StringComparison.OrdinalIgnoreCase);
     }
 }

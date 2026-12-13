@@ -66,7 +66,7 @@ Choose **Open in** and select **Web (HTTP)**, **Web (HTTPS)**, **SSH** or **Teln
 
 Open **Groups** under **Devices** in the sidebar. The header counts your groups and how many are static and dynamic.
 
-- Use **All**, **Static** or **Dynamic** to show one kind, or search by name or description.
+- Use **All**, **Static** or **Dynamic** to show one kind, or search by name, description or pattern.
 - Choose a group's name to see its devices on the Devices page.
 - A **static** group holds the devices you choose. Choose **New static group** to make one, or the pencil (**Edit group**) to change one.
 - A **dynamic** group is managed in LibreNMS: its rules add devices automatically, so it has no Edit here. Hover over its **Dynamic** tag for a reminder. The **Pattern** column shows its rule on one line; hover over the rule to read all of it.
