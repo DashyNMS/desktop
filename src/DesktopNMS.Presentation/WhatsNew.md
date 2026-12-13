@@ -1,6 +1,7 @@
 # 2.1.0
 
 ## Improved
+- **Scannable Alert log with state tags and expandable detail.** Alert log now shows unclipped timestamps, middle-truncated device names, semantic state pills, and key-value details that expand inline for raw OIDs and fields. {logs}
 - **Clearer Event log with Live/Paused toggle and filter chips.** Event log timestamps now stay unclipped in monospace, auto-updating is visible as a Live/Paused control with its interval, active filters show as removable chips, and Load older sits in a sticky footer. {logs}
 - **Readable network map with legend and list view.** Network map now hides overlapping labels with alerting-first priority, adds a hover card, status and link legend, named zoom controls and keyboard navigation, and pairs the canvas with a searchable List view. {map}
 - **Add widgets from a side drawer while editing.** Open the right-hand picker drawer beside your dashboard grid, filter with category chips, and add multiple widgets at once from the count-aware button. {grid}

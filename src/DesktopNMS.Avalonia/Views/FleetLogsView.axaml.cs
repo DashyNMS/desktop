@@ -1,5 +1,8 @@
+using System.ComponentModel;
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
@@ -16,6 +19,9 @@ public partial class FleetLogsView : UserControl
 
         EventsGrid.DoubleTapped += OnRowDoubleTapped;
         AlertsGrid.DoubleTapped += OnRowDoubleTapped;
+        AlertsGrid.LoadingRow += OnLoadingAlertRow;
+        AlertsGrid.UnloadingRow += OnUnloadingAlertRow;
+        AlertsGrid.KeyDown += OnAlertsGridKeyDown;
     }
 
     /// <summary>Puts the caret in the log search box (Ctrl+F).</summary>
@@ -28,11 +34,75 @@ public partial class FleetLogsView : UserControl
     /// <summary>Double-clicking an entry opens that device's log in Device Details.</summary>
     private void OnRowDoubleTapped(object? sender, TappedEventArgs e)
     {
-        if ((e.Source as Visual)?.FindAncestorOfType<DataGridRow>(includeSelf: true) is { DataContext: FleetEventRow or FleetAlertRow }
+        if (e.Source is Visual source
+            && source.FindAncestorOfType<Button>(includeSelf: true) is null
+            && source.FindAncestorOfType<DataGridDetailsPresenter>(includeSelf: true) is null
+            && source.FindAncestorOfType<DataGridRow>(includeSelf: true) is { DataContext: FleetEventRow or FleetAlertRow }
             && DataContext is FleetLogsViewModel viewModel
             && viewModel.OpenSelectedCommand.CanExecute(null))
         {
             viewModel.OpenSelectedCommand.Execute(null);
+        }
+    }
+
+    // An alert log row's raw detail drawer opens under its row while expanded (#677).
+    // DataGrid sets AreDetailsVisible itself when creating/recycling rows, outranking
+    // a style binding, so we mirror FleetAlertRow.IsExpanded here (same as AlertsView).
+    private void OnLoadingAlertRow(object? sender, DataGridRowEventArgs e)
+    {
+        if (e.Row.DataContext is FleetAlertRow row)
+        {
+            e.Row.AreDetailsVisible = row.IsExpanded;
+            row.PropertyChanged += OnAlertRowPropertyChanged;
+        }
+    }
+
+    private void OnUnloadingAlertRow(object? sender, DataGridRowEventArgs e)
+    {
+        if (e.Row.DataContext is FleetAlertRow row)
+        {
+            row.PropertyChanged -= OnAlertRowPropertyChanged;
+        }
+    }
+
+    private void OnAlertRowPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(FleetAlertRow.IsExpanded) || sender is not FleetAlertRow row)
+        {
+            return;
+        }
+
+        var gridRow = AlertsGrid.GetVisualDescendants()
+            .OfType<DataGridRow>()
+            .FirstOrDefault(r => ReferenceEquals(r.DataContext, row));
+        if (gridRow is not null)
+        {
+            gridRow.AreDetailsVisible = row.IsExpanded;
+        }
+    }
+
+    /// <summary>Keyboard path to expand/collapse the selected alert row's raw detail (Right/Left/Space) (#677).</summary>
+    private void OnAlertsGridKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (DataContext is not FleetLogsViewModel { SelectedAlert: { HasDetail: true } selected })
+        {
+            return;
+        }
+
+        if (e.Key == Key.Right && !selected.IsExpanded)
+        {
+            selected.IsExpanded = true;
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Left && selected.IsExpanded)
+        {
+            selected.IsExpanded = false;
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Space)
+        {
+            selected.IsExpanded = !selected.IsExpanded;
+            e.Handled = true;
         }
     }
 

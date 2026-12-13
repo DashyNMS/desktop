@@ -26,13 +26,14 @@ public sealed class LogsViewModel : ObservableObject
         ISettingsStore settings,
         IWindowService windows,
         DeviceMonitor deviceMonitor,
-        ILogger<LogsViewModel> logger)
+        ILogger<LogsViewModel> logger,
+        IAlertRuleCache? ruleCache = null)
     {
         _deviceMonitor = deviceMonitor;
         _dispatcher = UiThread.Dispatcher;
 
         Graylog = GraylogMessagesViewModel.ForFleet(graylog, client, deviceCache, settings, windows, logger);
-        Fleet = new FleetLogsViewModel(client, deviceCache, settings, windows, logger);
+        Fleet = new FleetLogsViewModel(client, deviceCache, settings, windows, logger, ruleCache);
         ShowEventLogCommand = new RelayCommand(() => SelectedView = LogsSection.EventLog);
         ShowAlertLogCommand = new RelayCommand(() => SelectedView = LogsSection.AlertLog);
         ShowGraylogCommand = new RelayCommand(() => SelectedView = LogsSection.Graylog);

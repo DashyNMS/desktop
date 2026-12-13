@@ -61,18 +61,107 @@ public sealed class FleetEventRow
 }
 
 /// <summary>One alert log row on the Logs tab.</summary>
-public sealed class FleetAlertRow
+public sealed class FleetAlertRow : ObservableObject
 {
-    private readonly AlertDetail _detail;
+    private static readonly HashSet<string> NoisyExactFieldNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "id",
+        "oid",
+        "index",
+        "device_id",
+        "port_id",
+        "ifindex",
+        "entphysicalindex",
+        "sensor_id",
+        "processor_id",
+        "mempool_id",
+        "storage_id",
+        "component_id",
+        "bill_id",
+        "bgppeer_id",
+        "service_id",
+        "application_id",
+        "alert_id",
+        "rule_id",
+        "hostname",
+        "sysname",
+        "os",
+        "type",
+        "status_reason",
+        "ignore",
+        "disabled",
+        "deleted",
+    };
 
-    public FleetAlertRow(AlertLogEntry entry, string device, DateTime? local, AlertRule? rule)
+    private static readonly string[] NoisyFieldSuffixes =
+    {
+        "_id",
+        "_oid",
+        "_oid_num",
+        "_index",
+        "_ifindex",
+        "_prev",
+        "_prev_time",
+        "_polled",
+        "_descr",
+        "_desc",
+        "_name",
+        "_type",
+        "_class",
+        "_precision",
+        "_divisor",
+        "_multiplier",
+        "_limit",
+        "_limit_low",
+        "_limit_warn",
+        "_limit_low_warn",
+        "_custom",
+        "_alias",
+    };
+
+    private static readonly string[] PreferredKeyTokens =
+    {
+        "usage",
+        "perc",
+        "current",
+        "status",
+        "state",
+        "rate",
+        "error",
+        "temp",
+        "value",
+        "avail",
+        "free",
+        "used",
+        "loss",
+        "latency",
+        "uptime",
+        "load",
+    };
+
+    private readonly AlertDetail _detail;
+    private readonly Action<int, bool>? _onExpandedChanged;
+    private bool _isExpanded;
+    private RelayCommand? _toggleExpandedCommand;
+
+    public FleetAlertRow(
+        AlertLogEntry entry,
+        string device,
+        DateTime? local,
+        AlertRule? rule,
+        IReadOnlySet<string>? conditionFields = null,
+        bool isExpanded = false,
+        Action<int, bool>? onExpandedChanged = null)
     {
         Entry = entry;
         DeviceName = device;
         Local = local;
         RuleName = rule?.Name ?? $"Rule {entry.RuleId}";
         Severity = rule?.Severity ?? AlertSeverity.Unknown;
-        _detail = AlertFaultParser.Parse(entry);
+        _detail = AlertFaultParser.Parse(entry, conditionFields);
+        _isExpanded = isExpanded && _detail.HasFaults;
+        _onExpandedChanged = onExpandedChanged;
+        DetailText = FormatSummary(_detail);
     }
 
     public AlertLogEntry Entry { get; }
@@ -89,26 +178,216 @@ public sealed class FleetAlertRow
 
     public string SeverityText => Severity == AlertSeverity.Unknown ? "-" : Severity.ToDisplayString();
 
+    /// <summary>Full rule name and severity for the Rule cell tooltip (#677).</summary>
+    public string RuleTooltip => Severity == AlertSeverity.Unknown ? RuleName : $"{RuleName} ({SeverityText})";
+
     public AlertState State => Entry.State;
 
     public string StateText => State == AlertState.Active ? "Alerted" : State.ToDisplayString();
 
-    /// <summary>What matched, e.g. "Gi0/1 - ifOperStatus = down" - empty when LibreNMS recorded none.</summary>
-    public string DetailText
+    /// <summary>Semantic tag flags for the State pill (#677).</summary>
+    public bool IsAlertedState => State is AlertState.Active or AlertState.Worse;
+
+    public bool IsRecoveredState => State is AlertState.Recovered or AlertState.Better;
+
+    public bool IsAcknowledgedState => State == AlertState.Acknowledged;
+
+    /// <summary>Compact key-value summary for the Detail column (e.g. "Eth1/12 · ifInErrors_rate = 18"); raw fields show on expand (#677).</summary>
+    public string DetailText { get; }
+
+    /// <summary>Display text for the Detail cell, showing an en-dash when LibreNMS recorded no fault detail.</summary>
+    public string DetailDisplayText => string.IsNullOrEmpty(DetailText) ? "–" : DetailText;
+
+    /// <summary>Tooltip for the Detail cell; null when empty so blank rows do not show an empty tooltip.</summary>
+    public string? DetailTooltip => string.IsNullOrEmpty(DetailText) ? null : DetailText;
+
+    public bool HasDetail => _detail.HasFaults;
+
+    public bool RuleConditionKnown => _detail.RuleConditionKnown;
+
+    /// <summary>True when the expanded raw view shows all recorded fields because the rule condition could not be read.</summary>
+    public bool ShowUnknownConditionNote => HasDetail && !RuleConditionKnown;
+
+    public IReadOnlyList<AlertFault> Faults => _detail.Faults;
+
+    /// <summary>Whether this row's raw detail drawer is currently expanded (#677).</summary>
+    public bool IsExpanded
     {
-        get
+        get => _isExpanded;
+        set
         {
-            if (!_detail.HasFaults)
+            var next = value && HasDetail;
+            if (SetProperty(ref _isExpanded, next))
             {
-                return string.Empty;
+                OnPropertyChanged(nameof(ExpandAccessibleName));
+                OnPropertyChanged(nameof(ExpandToolTip));
+                _onExpandedChanged?.Invoke(Entry.Id, next);
+            }
+        }
+    }
+
+    public RelayCommand ToggleExpandedCommand =>
+        _toggleExpandedCommand ??= new RelayCommand(() => IsExpanded = !IsExpanded, () => HasDetail);
+
+    public string ExpandAccessibleName => IsExpanded
+        ? $"Hide raw detail for {RuleName} on {DeviceName}"
+        : $"Show raw detail for {RuleName} on {DeviceName}";
+
+    public string ExpandToolTip => IsExpanded ? "Hide raw detail" : "Show raw detail";
+
+    /// <summary>Matches against the device, rule, summary, and any raw fault field name or value.</summary>
+    public bool MatchesSearch(string search)
+    {
+        if (DeviceName.Contains(search, StringComparison.OrdinalIgnoreCase)
+            || RuleName.Contains(search, StringComparison.OrdinalIgnoreCase)
+            || DetailText.Contains(search, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        foreach (var fault in _detail.Faults)
+        {
+            if (fault.Title.Contains(search, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
             }
 
-            var fault = _detail.Faults[0];
-            var fields = fault.PrimaryFields.Count > 0 ? fault.PrimaryFields : fault.Fields;
-            var suffix = fields.Count > 0 ? " - " + string.Join(", ", fields.Take(3).Select(f => $"{f.Name} = {f.Value}")) : string.Empty;
-            var more = _detail.Faults.Count > 1 ? $" (+{_detail.Faults.Count - 1} more)" : string.Empty;
-            return fault.Title + suffix + more;
+            foreach (var field in fault.Fields)
+            {
+                if (field.Name.Contains(search, StringComparison.OrdinalIgnoreCase)
+                    || field.Value.Contains(search, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
         }
+
+        return false;
+    }
+
+    internal static string FormatSummary(AlertDetail detail)
+    {
+        if (!detail.HasFaults)
+        {
+            return string.Empty;
+        }
+
+        var fault = detail.Faults[0];
+        var keyFields = SelectSummaryFields(detail, fault);
+        var parts = new List<string>(3);
+
+        if (!string.IsNullOrWhiteSpace(fault.Title))
+        {
+            parts.Add(fault.Title);
+        }
+
+        foreach (var field in keyFields)
+        {
+            if (!string.IsNullOrWhiteSpace(fault.Title)
+                && string.Equals(field.Value, fault.Title, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            parts.Add($"{field.Name} = {field.Value}");
+        }
+
+        if (parts.Count == 0 && fault.Fields.Count > 0)
+        {
+            // Never leak a raw ID/OID/index into the one-line summary; point to the inline drawer instead.
+            parts.Add("Expand for raw detail");
+        }
+
+        var summary = string.Join(" · ", parts);
+        if (detail.Faults.Count > 1)
+        {
+            summary += $" (+{detail.Faults.Count - 1} more)";
+        }
+
+        return summary;
+    }
+
+    private static IReadOnlyList<AlertFaultField> SelectSummaryFields(AlertDetail detail, AlertFault fault)
+    {
+        // AlertFaultParser puts every field into PrimaryFields when RuleConditionKnown is false,
+        // so only trust PrimaryFields directly when the rule's condition columns were known (#677).
+        if (detail.RuleConditionKnown && fault.PrimaryFields.Count > 0)
+        {
+            var cleanTriggers = fault.PrimaryFields
+                .Where(f => !IsNoisyRawField(f))
+                .Take(2)
+                .ToList();
+            return cleanTriggers.Count > 0 ? cleanTriggers : fault.PrimaryFields.Take(2).ToList();
+        }
+
+        var candidates = fault.Fields
+            .Where(f => !IsNoisyRawField(f))
+            .ToList();
+
+        if (candidates.Count == 0)
+        {
+            return Array.Empty<AlertFaultField>();
+        }
+
+        var preferred = candidates
+            .Where(f => IsPreferredKeyField(f.Name))
+            .Take(2)
+            .ToList();
+
+        return preferred.Count > 0 ? preferred : candidates.Take(2).ToList();
+    }
+
+    private static bool IsNoisyRawField(AlertFaultField field)
+    {
+        if (string.IsNullOrWhiteSpace(field.Name))
+        {
+            return true;
+        }
+
+        if (NoisyExactFieldNames.Contains(field.Name))
+        {
+            return true;
+        }
+
+        foreach (var suffix in NoisyFieldSuffixes)
+        {
+            if (field.Name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return LooksLikeOid(field.Value);
+    }
+
+    private static bool IsPreferredKeyField(string name)
+    {
+        var segments = name.Split(new[] { '_', '-', ' ', '.' }, StringSplitOptions.RemoveEmptyEntries);
+        foreach (var segment in segments)
+        {
+            foreach (var token in PreferredKeyTokens)
+            {
+                if (string.Equals(segment, token, StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(segment, token + "s", StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static bool LooksLikeOid(string value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return false;
+        }
+
+        var trimmed = value.Trim();
+        return trimmed.StartsWith(".1.3.6.1.", StringComparison.Ordinal)
+            || trimmed.StartsWith("1.3.6.1.", StringComparison.Ordinal);
     }
 }
 
@@ -132,7 +411,10 @@ public sealed class FleetLogsViewModel : ObservableObject
     private readonly ISettingsStore _settings;
     private readonly IWindowService _windows;
     private readonly ILogger _logger;
+    private readonly IAlertRuleCache? _ruleCache;
     private readonly IUiTimer _autoUpdateTimer;
+    private readonly Dictionary<int, IReadOnlySet<string>> _ruleConditionFields = new();
+    private readonly HashSet<int> _expandedAlertIds = new();
     private bool _isActive;
     private bool _autoUpdate = true;
     private bool _isUpdating;
@@ -163,18 +445,32 @@ public sealed class FleetLogsViewModel : ObservableObject
     private FleetEventRow? _selectedEvent;
     private FleetAlertRow? _selectedAlert;
 
-    public FleetLogsViewModel(ILibreNmsClient client, IDeviceCache devices, ISettingsStore settings, IWindowService windows, ILogger logger)
-        : this(client, devices, settings, windows, logger, UiThread.CreateTimer(TimeSpan.FromSeconds(30)))
+    public FleetLogsViewModel(
+        ILibreNmsClient client,
+        IDeviceCache devices,
+        ISettingsStore settings,
+        IWindowService windows,
+        ILogger logger,
+        IAlertRuleCache? ruleCache = null)
+        : this(client, devices, settings, windows, logger, UiThread.CreateTimer(TimeSpan.FromSeconds(30)), ruleCache)
     {
     }
 
-    internal FleetLogsViewModel(ILibreNmsClient client, IDeviceCache devices, ISettingsStore settings, IWindowService windows, ILogger logger, IUiTimer autoUpdateTimer)
+    internal FleetLogsViewModel(
+        ILibreNmsClient client,
+        IDeviceCache devices,
+        ISettingsStore settings,
+        IWindowService windows,
+        ILogger logger,
+        IUiTimer autoUpdateTimer,
+        IAlertRuleCache? ruleCache = null)
     {
         _client = client;
         _devices = devices;
         _settings = settings;
         _windows = windows;
         _logger = logger;
+        _ruleCache = ruleCache;
         _autoUpdateTimer = autoUpdateTimer;
         _autoUpdateTimer.Tick += OnAutoUpdateTick;
 
@@ -350,6 +646,7 @@ public sealed class FleetLogsViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(ShowingAlertLog));
                 OnPropertyChanged(nameof(CurrentCsv));
+                OnPropertyChanged(nameof(SearchPlaceholder));
                 OnPropertyChanged(nameof(CanLoadMore));
                 OnPropertyChanged(nameof(EmptyText));
                 OnPropertyChanged(nameof(ShowsEmpty));
@@ -371,6 +668,9 @@ public sealed class FleetLogsViewModel : ObservableObject
         get => !_showingEventLog;
         set => ShowingEventLog = !value;
     }
+
+    /// <summary>Placeholder for the shared search box, tailored to the active log.</summary>
+    public string SearchPlaceholder => ShowingEventLog ? "Search messages" : "Search alerts";
 
     public string SearchText
     {
@@ -666,6 +966,7 @@ public sealed class FleetLogsViewModel : ObservableObject
         {
             _eventLimit = _alertLimit = PageSize;
             _eventsLoaded = _alertsLoaded = false;
+            _expandedAlertIds.Clear();
         }
 
         _loadCts?.Cancel();
@@ -706,6 +1007,12 @@ public sealed class FleetLogsViewModel : ObservableObject
                 }
 
                 var entries = await _client.Logs.ListAlertLogAsync(deviceId, _alertLimit, token).ConfigureAwait(true);
+                if (token.IsCancellationRequested)
+                {
+                    return;
+                }
+
+                await LoadRuleConditionFieldsAsync(entries, token).ConfigureAwait(true);
                 if (token.IsCancellationRequested)
                 {
                     return;
@@ -759,6 +1066,45 @@ public sealed class FleetLogsViewModel : ObservableObject
         {
             _logger.LogDebug(ex, "Could not list alert rules for the alert log");
             return new Dictionary<int, AlertRule>();
+        }
+    }
+
+    /// <summary>Condition fields per rule so AlertFaultParser surfaces the triggering key value first (#677).</summary>
+    private async Task LoadRuleConditionFieldsAsync(IReadOnlyList<AlertLogEntry> entries, CancellationToken token)
+    {
+        if (_ruleCache is null)
+        {
+            return;
+        }
+
+        foreach (var ruleId in entries.Select(e => e.RuleId).Distinct())
+        {
+            if (_ruleConditionFields.ContainsKey(ruleId))
+            {
+                continue;
+            }
+
+            try
+            {
+                _ruleConditionFields[ruleId] = await _ruleCache.GetConditionFieldsAsync(ruleId, token).ConfigureAwait(true);
+            }
+            catch (LibreNmsApiException ex) when (!token.IsCancellationRequested)
+            {
+                _logger.LogDebug(ex, "Could not read condition fields for alert rule {RuleId}", ruleId);
+                _ruleConditionFields[ruleId] = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            }
+        }
+    }
+
+    private void OnAlertRowExpandedChanged(int entryId, bool isExpanded)
+    {
+        if (isExpanded)
+        {
+            _expandedAlertIds.Add(entryId);
+        }
+        else
+        {
+            _expandedAlertIds.Remove(entryId);
         }
     }
 
@@ -841,8 +1187,10 @@ public sealed class FleetLogsViewModel : ObservableObject
 
         Alerts.Clear();
         var search = SearchFilter;
+        var presentAlertIds = new HashSet<int>();
         foreach (var entry in _alerts)
         {
+            presentAlertIds.Add(entry.Id);
             if (_selectedState.State is { } state && entry.State != state)
             {
                 continue;
@@ -854,17 +1202,23 @@ public sealed class FleetLogsViewModel : ObservableObject
                 continue;
             }
 
-            var row = new FleetAlertRow(entry, NameOf(entry.DeviceId, entry.SysName, entry.Hostname), local, _rules.GetValueOrDefault(entry.RuleId));
-            if (search is not null
-                && !row.DeviceName.Contains(search, StringComparison.OrdinalIgnoreCase)
-                && !row.RuleName.Contains(search, StringComparison.OrdinalIgnoreCase)
-                && !row.DetailText.Contains(search, StringComparison.OrdinalIgnoreCase))
+            var row = new FleetAlertRow(
+                entry,
+                NameOf(entry.DeviceId, entry.SysName, entry.Hostname),
+                local,
+                _rules.GetValueOrDefault(entry.RuleId),
+                _ruleConditionFields.GetValueOrDefault(entry.RuleId),
+                _expandedAlertIds.Contains(entry.Id),
+                OnAlertRowExpandedChanged);
+            if (search is not null && !row.MatchesSearch(search))
             {
                 continue;
             }
 
             Alerts.Add(row);
         }
+
+        _expandedAlertIds.IntersectWith(presentAlertIds);
 
         OnPropertyChanged(nameof(ShowsEmpty));
         SelectedEvent = Events.FirstOrDefault(e => e.Entry.Id == selectedEventId);
