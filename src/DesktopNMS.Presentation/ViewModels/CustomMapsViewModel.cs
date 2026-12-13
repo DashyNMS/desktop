@@ -473,8 +473,15 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
 
             if (_pendingLinkNodeId != nodeId)
             {
-                var a = _map.Nodes.First(n => n.Id == _pendingLinkNodeId);
-                var b = _map.Nodes.First(n => n.Id == nodeId);
+                // Either end may have gone since it was picked: start the link again.
+                if (_map.Nodes.FirstOrDefault(n => n.Id == _pendingLinkNodeId) is not { } a
+                    || _map.Nodes.FirstOrDefault(n => n.Id == nodeId) is not { } b)
+                {
+                    _pendingLinkNodeId = _map.Nodes.Any(n => n.Id == nodeId) ? nodeId : null;
+                    OnPropertyChanged(nameof(ToolHint));
+                    return;
+                }
+
                 var edge = _map.EdgeDefaults.CopyStyle();
                 edge.Node1Id = a.Id;
                 edge.Node2Id = b.Id;
@@ -583,12 +590,12 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         {
             case CustomMapTool.AddNode:
                 // The middle of the map, stepped down and right past any node already there.
+                // Snapped first, as placing will snap it, so the occupancy check sees where it lands.
                 var step = _map.NodeAlign > 0 ? _map.NodeAlign * 2 : 20;
-                var (x, y) = (_map.Width / 2.0, _map.Height / 2.0);
+                var (x, y) = Snap(_map.Width / 2.0, _map.Height / 2.0);
                 while (_map.Nodes.Any(n => Math.Abs(n.X - x) < 1 && Math.Abs(n.Y - y) < 1))
                 {
-                    x += step;
-                    y += step;
+                    (x, y) = Snap(x + step, y + step);
                 }
 
                 OnBackgroundClicked(x, y);
@@ -1086,6 +1093,13 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         {
             _map.Nodes.RemoveAll(n => n.Id == nodeId);
             _map.Edges.RemoveAll(e => e.Node1Id == nodeId || e.Node2Id == nodeId);
+
+            // A link half-made from this node has nothing to start from now.
+            if (_pendingLinkNodeId == nodeId)
+            {
+                _pendingLinkNodeId = null;
+                OnPropertyChanged(nameof(ToolHint));
+            }
         }
         else if (_selectedEdgeId is { } edgeId)
         {

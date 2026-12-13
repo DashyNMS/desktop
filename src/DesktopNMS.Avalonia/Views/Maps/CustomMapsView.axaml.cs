@@ -197,7 +197,12 @@ public partial class CustomMapsView : UserControl
 
         if (e.Key == Key.S && e.KeyModifiers == KeyModifiers.Control)
         {
-            _viewModel.SaveMapCommand.Execute(null);
+            // Mid-drag, the map isn't where it will land yet: save once it's dropped.
+            if (!MapCanvas.IsDragging)
+            {
+                _viewModel.SaveMapCommand.Execute(null);
+            }
+
             e.Handled = true;
             return;
         }

@@ -182,6 +182,53 @@ public sealed class CustomMapNewMapTests : IDisposable
         }
     }
 
+    [Fact]
+    public void Keyboard_nodes_step_apart_on_a_snapping_grid()
+    {
+        var (maps, _, alerts, devices) = Create();
+        using (alerts) using (devices) using (maps)
+        {
+            maps.NewMapCommand.Execute(null);
+            (maps.Map!.Width, maps.Map.Height, maps.Map.NodeAlign) = (1000, 800, 30);
+
+            for (var i = 0; i < 3; i++)
+            {
+                maps.Tool = CustomMapTool.AddNode;
+                maps.ActivateFromKeyboard();
+            }
+
+            Assert.Equal(3, maps.Map.Nodes.Select(n => (n.X, n.Y)).Distinct().Count());
+        }
+    }
+
+    [Fact]
+    public void Deleting_a_half_linked_node_starts_the_link_again()
+    {
+        var (maps, _, alerts, devices) = Create();
+        using (alerts) using (devices) using (maps)
+        {
+            maps.NewMapCommand.Execute(null);
+            for (var i = 0; i < 3; i++)
+            {
+                maps.Tool = CustomMapTool.AddNode;
+                maps.ActivateFromKeyboard();
+            }
+
+            var (a, b, c) = (maps.Map!.Nodes[0].Id, maps.Map.Nodes[1].Id, maps.Map.Nodes[2].Id);
+            maps.Tool = CustomMapTool.AddLink;
+            maps.BeginKeyboardTraversal();
+            maps.SelectNextNode(backwards: false); // Tab to a
+            maps.ActivateFromKeyboard();           // Enter: a is the link's first end
+            maps.DeleteSelectionCommand.Execute(null);
+
+            maps.OnNodeClicked(b);           // no stale end: b becomes the first end
+            Assert.Empty(maps.Map.Edges);
+            maps.OnNodeClicked(c);
+            var edge = Assert.Single(maps.Map.Edges);
+            Assert.Equal((b, c), (edge.Node1Id, edge.Node2Id));
+        }
+    }
+
     private static T Proxy<T>(Func<MethodInfo, object?[]?, object?> handler) where T : class
     {
         var proxy = DispatchProxy.Create<T, Stub>();
