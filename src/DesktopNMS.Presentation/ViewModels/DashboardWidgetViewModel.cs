@@ -34,7 +34,7 @@ public abstract class DashboardWidgetViewModel : ObservableObject
     private static readonly HashSet<string> Several = new(StringComparer.Ordinal)
     {
         DashboardWidgetTypes.Sensors, DashboardWidgetTypes.Graph, DashboardWidgetTypes.TopInterfaces, DashboardWidgetTypes.TopErrors,
-        DashboardWidgetTypes.TopDevices, DashboardWidgetTypes.EventLog, DashboardWidgetTypes.Graylog,
+        DashboardWidgetTypes.TopDevices, DashboardWidgetTypes.EventLog, DashboardWidgetTypes.Graylog, CustomWidgetDefinition.Kind,
     };
 
     private readonly IDashboardLayoutService _layout;

@@ -66,6 +66,8 @@ public sealed class WidgetCatalogEntry : ObservableObject
     /// <summary>The <see cref="DashboardWidget.WidgetType"/> it adds.</summary>
     public string WidgetType { get; }
 
+    public DashboardWidget? Template { get; init; }
+
     /// <summary>Its name in the picker, and the new widget's title.</summary>
     public string Name { get; }
 
@@ -250,7 +252,7 @@ public sealed class WidgetPickerViewModel : ObservableObject
     /// <summary>True to add <see cref="Chosen"/>, false to cancel.</summary>
     public event EventHandler<bool>? RequestClose;
 
-    public static IReadOnlyList<string> CategoryOrder { get; } = new[] { "Alerts", "Devices", "Traffic", "Logs", "Sensors and graphs" };
+    public static IReadOnlyList<string> CategoryOrder { get; } = new[] { "Library", "Alerts", "Devices", "Traffic", "Logs", "Sensors and graphs" };
 
     public IReadOnlyList<WidgetCategory> Categories { get; }
 

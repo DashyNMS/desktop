@@ -967,6 +967,7 @@ public partial class App : Application
         services.AddSingleton(_ => DesktopNMS.Services.Help.BundledHelp.CreateService(DesktopUpdateService.RunningVersion()));
         services.AddSingleton(provider => new HelpViewModel(provider.GetRequiredService<DesktopNMS.Core.Help.HelpGuideService>(),
             provider.GetRequiredService<IWindowService>(), mayRefresh: !demo.IsActive));
+        services.AddSingleton<IDashboardIntelligence, DashboardIntelligence>();
         services.AddSingleton<DashboardViewModel>();
         services.AddSingleton<GroupsViewModel>();
         services.AddSingleton<LocationsViewModel>();

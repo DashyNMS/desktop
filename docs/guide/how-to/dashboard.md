@@ -18,6 +18,36 @@ Use **Undo** while editing to reverse a change, or **Cancel** to abandon the edi
 
 A useful first layout pairs **Alert totals** and **Device status** near the top with **Active alerts** and a traffic graph underneath. Leave room for the event log so you can compare an alert with recent changes.
 
+## Describe a dashboard or widget
+
+**Edit dashboard** → **Ask…** always works on the dashboard you have open. Describe what you need to spot, or ask what the layout misses. To start fresh, choose **New dashboard** from the dashboard switcher, name it and choose **Describe a dashboard…** or **Add widgets**. Ask and Describe appear only when Intelligence is enabled and you have accepted its data sharing notice.
+
+For one widget, choose **Add widgets** → **Create widget…**. Switch between **Describe** and **Build** without losing your prompt or edits.
+
+On an empty dashboard, choose **Generate dashboard**. Intelligence can combine built-in widgets, saved widgets and custom views. For example, it can pair the fleet's **Active alerts** with a temperature honeycomb for one group. DashyNMS arranges the widgets for your window immediately. Choose **Undo** to remove the whole layout in one step.
+
+To resize and rearrange an existing layout, choose **Edit dashboard** → **Fit to canvas**. If the widgets cannot fit at their minimum size, the dashboard scrolls. **Undo** restores the previous sizes and positions.
+
+On a dashboard with widgets:
+
+1. Choose **Ask Intelligence** or press **Ctrl+Enter**. Select a proposed change to inspect it. Edit its settings and choose **Update preview**. Uncheck changes you want to skip.
+2. To revise the proposal, describe what to change and choose **Refine proposal**. Intelligence receives the original goal and the selected changes, including your edits.
+3. Choose **Apply selected changes** or **Cancel**. The dashboard stays unchanged until you apply the proposal.
+
+**Pause animation** stops the motion without interrupting the request. **Stop request** returns to your draft and keeps your edits.
+
+Your configured provider receives your request, widget draft, dashboard layout, saved widget definitions and a sample of network data. The sample can include names, alert rules and recent alert activity. Sensor warning counts cover this session only.
+
+## Build and reuse a custom widget
+
+Choose **Edit dashboard** → **Add widgets** → **Create widget…**. Choose **Build** if Intelligence is on. Otherwise the form opens directly. Choose devices, ports, alerts or sensors, then select a table, count, tiles, bars or honeycomb. Leave the device scope blank to include all devices.
+
+Separate multiple **Device groups** or **Locations** with commas. A device can match any name in a field. If you fill in both fields, it must match both. An exact name containing a comma takes priority. If a location name doesn't exist, DashyNMS also checks for a group with that name.
+
+For a temperature overview, choose **Sensors**, **Honeycomb**, **Reading** and the **Temperature** sensor class. The honeycomb shows problems first and uses your Health thresholds. Cells and text resize to fit the widget without scrolling. Lower **Cells per page** to make readings larger. The summary covers every matching reading. Select a cell to open the device details.
+
+Choose **Update preview**, then **Add widget**. DashyNMS saves custom widgets in **Add widgets** → **Library**, including those you accept from Intelligence. Adding a saved widget creates an independent copy. Use **⋯** → **Set up…** to change it without affecting other dashboards.
+
 ## Keep several dashboards
 
 Keep separate layouts for different jobs, such as a wall-screen overview and a working view for one team.

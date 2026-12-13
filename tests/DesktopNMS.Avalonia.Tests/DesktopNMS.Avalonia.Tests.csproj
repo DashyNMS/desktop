@@ -89,6 +89,10 @@
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/WidgetPickerDrawer.axaml.cs" Link="Views/WidgetPickerDrawer.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/WidgetPickerDrawer.axaml" Link="Views/WidgetPickerDrawer.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DashboardView.axaml.cs" Link="Views/DashboardView.axaml.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DashboardBuilderView.axaml.cs" Link="Views/DashboardBuilderView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DashboardBuilderView.axaml" Link="Views/DashboardBuilderView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/CustomWidgetView.axaml.cs" Link="Views/CustomWidgetView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/CustomWidgetView.axaml" Link="Views/CustomWidgetView.axaml" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DashboardView.axaml" Link="Views/DashboardView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/HeartbeatLogo.cs" Link="Views/HeartbeatLogo.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/LoadingOverlay.axaml.cs" Link="Views/LoadingOverlay.axaml.cs" />

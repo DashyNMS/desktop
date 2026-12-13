@@ -1,6 +1,7 @@
 # 2.1.0
 
 ## New
+- **Dashboard builder:** Describe a dashboard to Intelligence or build a custom widget and reuse it from the Library. {grid}
 - **Several dashboards.** Keep a dashboard for each job and switch between them from the title, or export one to share. {grid}
 
 ## Improved

@@ -10,6 +10,7 @@ using DesktopNMS.Core.Models;
 using DesktopNMS.Core.Spotlights;
 using DesktopNMS.Infrastructure;
 using DesktopNMS.Services;
+using DesktopNMS.Services.Intelligence;
 using Microsoft.Extensions.Logging;
 
 namespace DesktopNMS.ViewModels;
@@ -86,6 +87,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
     /// seeded instantly (see <see cref="OnLayoutChanged"/>) instead of waiting
     /// for the next poll.</summary>
     private IReadOnlyList<Sensor> _lastFleet = Array.Empty<Sensor>();
+    private readonly Dictionary<int, SensorObservations> _sensorObservations = new();
     private Func<int, string> _lastDeviceNameFor = id => $"device {id}";
 
     public DashboardViewModel(
@@ -101,8 +103,12 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         IFleetPorts fleetPorts,
         IGraylogApi graylog,
         IUnimusApi unimus,
-        ILogger<DashboardViewModel> logger, IAppMetrics? metrics = null)
+        ILogger<DashboardViewModel> logger, IAppMetrics? metrics = null,
+        IDashboardIntelligence? intelligence = null, IDeviceGroupMembershipService? groups = null)
     {
+        _intelligence = intelligence;
+        _groups = groups;
+        OpenBuilderCommand = new RelayCommand(mode => OpenBuilder(mode as string ?? "manual"));
         _featureMetrics = new FeatureMetrics(metrics);
         _screenLoad = new ScreenLoadTiming(metrics, MetricArea.Dashboard);
         _fleetPorts = fleetPorts;
@@ -151,6 +157,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
             {
                 SensorItemViewModel sensor => sensor.DeviceId,
                 AlertItemViewModel alert => alert.DeviceId,
+                CustomWidgetRow row => row.DeviceId,
                 _ => 0,
             };
 
@@ -167,6 +174,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         CancelCommand = new RelayCommand(CancelEditing);
         UndoCommand = new RelayCommand(Undo, () => _undo.Count > 0);
         TidyUpCommand = new RelayCommand(TidyUp, () => Widgets.Count > 0);
+        FitToCanvasCommand = new RelayCommand(FitToCanvas, () => Widgets.Count > 0);
         CloseSetUpCommand = new RelayCommand(() => SetUpWidget = null);
         CloseWidgetPickerCommand = new RelayCommand(CloseWidgetPicker);
         ToastSetUpCommand = new RelayCommand(() =>
@@ -260,6 +268,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
 
     /// <summary>Tidy up (#278): every widget up as far as it goes, closing the gaps.</summary>
     public RelayCommand TidyUpCommand { get; }
+    public RelayCommand FitToCanvasCommand { get; }
 
     public RelayCommand CloseSetUpCommand { get; }
 
@@ -367,7 +376,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
     public bool ToastCanSetUp => _toastWidgetId is not null;
 
     /// <summary>The "+ Add widget" space (#277): where the next widget fits, shown in edit mode.</summary>
-    public bool ShowAddSpace => IsEditMode && Widgets.Count > 0;
+    public bool ShowAddSpace => IsEditMode && Widgets.Count > 0 && AddSpace().Row + DashboardWidget.DefaultRowSpan <= _canvasRows;
 
     public int AddSpaceColumn => AddSpace().Column;
 
@@ -391,6 +400,11 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
     /// <summary>Set up… (#275): the panel beside the dashboard, with this widget's options.</summary>
     public void SetUp(DashboardWidgetViewModel widget)
     {
+        if (widget is CustomWidgetViewModel)
+        {
+            OpenBuilder("manual", _layout.Widgets.Single(model => model.Id == widget.Id));
+            return;
+        }
         CloseWidgetPicker();
         SetUpWidget = widget;
     }
@@ -698,6 +712,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
 
     private void ReloadGraphWidgets()
     {
+        foreach (var widget in Widgets.OfType<CustomWidgetViewModel>()) widget.Reload();
         foreach (var widget in Widgets.OfType<GraphWidgetViewModel>())
         {
             widget.Reload();
@@ -782,7 +797,19 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         }
 
         ErrorMessage = null;
-        _lastSensorReadingsAt = result.ObservedAt ?? result.CompletedAt;
+        var observed = result.ObservedAt ?? result.CompletedAt;
+        if (observed != _lastSensorReadingsAt && _settings.Current.IntelligenceEnabled)
+        {
+            foreach (var sensor in result.Sensors.Where(sensor => sensor.HasReading))
+            {
+                var severity = sensor.StateDefinition?.Severity ?? SensorCategoryRegistry.Resolve(sensor.SensorClass)?.Thresholds(_settings.Current, sensor).Evaluate(sensor.Current);
+                if (severity == null) continue;
+                var previous = _sensorObservations.GetValueOrDefault(sensor.SensorId);
+                _sensorObservations[sensor.SensorId] = new SensorObservations(previous.Polls + 1,
+                    previous.Warnings + (severity is AlertSeverity.Warning or AlertSeverity.Critical ? 1 : 0));
+            }
+        }
+        _lastSensorReadingsAt = observed;
 
         // Only classes the app understands thresholds for - see SensorCategoryRegistry.
         _lastFleet = result.Sensors.Where(sensor => SensorCategoryRegistry.Resolve(sensor.SensorClass) is not null).ToList();
@@ -812,6 +839,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
 
     private void OnSettingsChanged(object? sender, AppSettings settings)
     {
+        OnPropertyChanged(nameof(IsIntelligenceEnabled));
+        if (!IsIntelligenceEnabled && Builder is { } builder && (builder.CanAsk || builder.CanSwitch)) CloseBuilder();
         OnPropertyChanged(nameof(ShowWelcome));
         OnPropertyChanged(nameof(FreshnessText));
 
@@ -827,8 +856,13 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
     private void OnSessionStateChanged(object? sender, EventArgs e)
         => _dispatcher.InvokeAsync(() =>
         {
+            CloseBuilder();
+            _sensorObservations.Clear();
+            _lastFleet = [];
+            _lastSensorReadingsAt = null;
             SyncWidgets();
             TidyUpCommand.RaiseCanExecuteChanged();
+            FitToCanvasCommand.RaiseCanExecuteChanged();
             OnPropertyChanged(nameof(ShowWelcome));
         });
 
@@ -848,6 +882,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         OnPropertyChanged(nameof(AddSpaceLeft));
         OnPropertyChanged(nameof(AddSpaceTop));
         TidyUpCommand.RaiseCanExecuteChanged();
+        FitToCanvasCommand.RaiseCanExecuteChanged();
         LayoutUpdated?.Invoke(this, EventArgs.Empty);
 
         // Keep an open widget picker in sync when widgets are removed, undone or added externally.
@@ -943,7 +978,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
 
         var settings = _settings.Current;
         var context = new WidgetPickerContext(Widgets.Select(w => w.WidgetType).ToList(), settings.EnablePinnedDevices, settings.PinnedDevices.Count, _graylog.IsConfigured);
-        var picker = new WidgetPickerViewModel(WidgetPickerViewModel.DefaultCatalog(context));
+        var picker = new WidgetPickerViewModel(WidgetCatalog(context));
         picker.RequestClose += OnWidgetPickerCloseRequested;
         WidgetPicker = picker;
     }
@@ -958,12 +993,12 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
 
         var search = current.SearchText;
         var categoryName = current.SelectedCategory.Name;
-        var chosenTypes = current.Widgets.Where(w => w.IsChosen).Select(w => w.WidgetType).ToHashSet(StringComparer.Ordinal);
+        var chosenTypes = current.Widgets.Where(w => w.IsChosen).Select(w => w.Template?.Id ?? w.WidgetType).ToHashSet(StringComparer.Ordinal);
 
         current.RequestClose -= OnWidgetPickerCloseRequested;
         var settings = _settings.Current;
         var context = new WidgetPickerContext(Widgets.Select(w => w.WidgetType).ToList(), settings.EnablePinnedDevices, settings.PinnedDevices.Count, _graylog.IsConfigured);
-        var refreshed = new WidgetPickerViewModel(WidgetPickerViewModel.DefaultCatalog(context));
+        var refreshed = new WidgetPickerViewModel(WidgetCatalog(context));
         if (refreshed.Categories.FirstOrDefault(c => c.Name == categoryName) is { } matchingCategory)
         {
             refreshed.SelectedCategory = matchingCategory;
@@ -972,7 +1007,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         refreshed.SearchText = search;
         foreach (var entry in refreshed.Widgets)
         {
-            if (entry.IsAvailable && chosenTypes.Contains(entry.WidgetType))
+            if (entry.IsAvailable && chosenTypes.Contains(entry.Template?.Id ?? entry.WidgetType))
             {
                 entry.IsChosen = true;
             }
@@ -1009,8 +1044,9 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         var models = new List<DashboardWidget>();
         foreach (var entry in chosen)
         {
-            var (column, row) = DashboardGrid.FindFreeSpot(placed, DashboardWidget.DefaultColumnSpan, DashboardWidget.DefaultRowSpan);
-            var model = new DashboardWidget { WidgetType = entry.WidgetType, Title = entry.Name, Column = column, Row = row };
+            var model = entry.Template?.Clone() ?? new DashboardWidget { WidgetType = entry.WidgetType, Title = entry.Name };
+            model.Id = Guid.NewGuid().ToString("N");
+            (model.Column, model.Row) = DashboardGrid.FindFreeSpot(placed, model.ColumnSpan, model.RowSpan);
             models.Add(model);
             placed.Add(GridItem.From(model));
         }
@@ -1051,8 +1087,10 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         }
     }
 
-    private DashboardWidgetViewModel CreateWidgetViewModel(DashboardWidget model) => model.WidgetType switch
+    private DashboardWidgetViewModel CreateWidgetViewModel(DashboardWidget model, bool preview = false) => model.WidgetType switch
     {
+        CustomWidgetDefinition.Kind when _groups != null && CustomWidgetDefinition.Read(model) != null =>
+            new CustomWidgetViewModel(_layout, model, _deviceMonitor, _alertMonitor, _sensorMonitor, _devices, _fleetPorts, _groups, _logger, _settings, preview),
         "Alerts" => new AlertsWidgetViewModel(_layout, model, _alertMonitor, _session, _settings, _devices, _windows),
         "AlertsGauge" => new AlertsGaugeWidgetViewModel(_layout, model, _alertMonitor, _windows),
         "DeviceStatus" => new DeviceStatusWidgetViewModel(_layout, model, _deviceMonitor, _windows),
@@ -1074,6 +1112,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
 
     public void Dispose()
     {
+        CloseBuilder();
         _screenLoad.Complete(MetricOutcome.Cancelled);
         _autoRefresh.Dispose();
         Welcome.Dispose();

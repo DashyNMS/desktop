@@ -1,0 +1,128 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:views="using:DesktopNMS.Views"
+             x:Class="DesktopNMS.Views.CustomWidgetView"
+             x:DataType="vm:CustomWidgetViewModel">
+    <UserControl.Styles>
+        <Style Selector="ItemsControl">
+            <Setter Property="KeyboardNavigation.TabNavigation" Value="Once" />
+        </Style>
+        <Style Selector="Button.reading">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Path.outline">
+            <Setter Property="StrokeThickness" Value="1.5" />
+        </Style>
+        <Style Selector="Button.hex:pointerover Path.outline, Button.hex:focus-visible Path.outline">
+            <Setter Property="StrokeThickness" Value="3" />
+        </Style>
+    </UserControl.Styles>
+    <Grid DataContext="{Binding Display}" x:DataType="vm:CustomWidgetDisplay" Margin="12,4,12,10">
+        <TextBlock Text="{Binding Message}" IsVisible="{Binding HasMessage}" TextWrapping="Wrap"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+        <StackPanel IsVisible="{Binding IsStat}" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <TextBlock Text="{Binding Count, StringFormat={}{0:N0}}" FontFamily="{DynamicResource DisplayFont}"
+                       FontSize="36" FontWeight="SemiBold" HorizontalAlignment="Center" />
+            <TextBlock Text="{Binding SourceLabel}" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+        </StackPanel>
+        <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsList}">
+            <Grid ColumnDefinitions="*,Auto" Margin="0,0,14,6">
+                <TextBlock Text="{Binding LabelHeading}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                <TextBlock Grid.Column="1" Text="{Binding Heading}" Foreground="{DynamicResource TextSecondaryBrush}" />
+            </Grid>
+            <ScrollViewer Grid.Row="1" HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Rows}" Margin="0,0,14,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CustomWidgetRow">
+                            <Button Classes="row reading" Command="{Binding $parent[views:DashboardView].((vm:DashboardViewModel)DataContext).OpenDeviceDetailsCommand}"
+                                    CommandParameter="{Binding}" IsHitTestVisible="{Binding CanOpen}" Focusable="{Binding CanOpen}" AutomationProperties.Name="{Binding Description}">
+                            <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="3*,2*" ColumnSpacing="8" Margin="0,4">
+                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}" />
+                                <DockPanel Grid.Column="1" HorizontalAlignment="Right">
+                                    <Ellipse Width="7" Height="7" Margin="0,0,6,0" Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
+                                    <TextBlock Text="{Binding CellValue}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Description}" />
+                                </DockPanel>
+                                <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Classes="bar" Margin="0,4,0,0" Height="4"
+                                             IsVisible="{Binding $parent[ItemsControl].((vm:CustomWidgetDisplay)DataContext).IsBars}"
+                                             Maximum="100" Value="{Binding Percent, Mode=OneWay}" />
+                            </Grid>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+        </Grid>
+        <ScrollViewer IsVisible="{Binding IsTiles}" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl ItemsSource="{Binding Rows}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate><WrapPanel /></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:CustomWidgetRow">
+                        <Button Classes="row reading" Width="148" Margin="0,0,6,6" AutomationProperties.Name="{Binding Description}" Focusable="{Binding CanOpen}" IsHitTestVisible="{Binding CanOpen}"
+                                Command="{Binding $parent[views:DashboardView].((vm:DashboardViewModel)DataContext).OpenDeviceDetailsCommand}" CommandParameter="{Binding}">
+                        <Border Padding="10,6" CornerRadius="4" Background="{DynamicResource SurfaceHoverBrush}" BorderThickness="3,0,0,0"
+                                BorderBrush="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}">
+                            <StackPanel Spacing="2">
+                                <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Label}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                <TextBlock Text="{Binding CellValue}" FontSize="16" FontWeight="SemiBold"
+                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Value}" />
+                            </StackPanel>
+                        </Border>
+                        </Button>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+        <Grid RowDefinitions="*,Auto" IsVisible="{Binding IsHoneycomb}">
+                <ItemsControl ItemsSource="{Binding Rows}" ClipToBounds="True">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><views:HoneycombPanel /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:CustomWidgetRow">
+                            <Button Classes="reading hex" MinWidth="0" ToolTip.Tip="{Binding Description}" AutomationProperties.Name="{Binding Description}"
+                                    Focusable="{Binding CanOpen}" IsHitTestVisible="{Binding CanOpen}"
+                                    Command="{Binding $parent[views:DashboardView].((vm:DashboardViewModel)DataContext).OpenDeviceDetailsCommand}" CommandParameter="{Binding}">
+                                <Button.Template>
+                                    <ControlTemplate><ContentPresenter Content="{TemplateBinding Content}" /></ControlTemplate>
+                                </Button.Template>
+                                <Viewbox Stretch="Uniform">
+                                <Grid Width="122" Height="110">
+                                    <Path Classes="outline" Data="M61,3 L119,29 L119,81 L61,107 L3,81 L3,29 Z"
+                                          Stroke="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
+                                    <Path Data="M61,3 L119,29 L119,81 L61,107 L3,81 L3,29 Z" Opacity="0.19"
+                                          Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
+                                    <StackPanel Width="104" VerticalAlignment="Center" Spacing="1">
+                                        <TextBlock Text="{Binding DeviceLabel}" TextAlignment="Center" FontSize="14" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding CellValue}" TextAlignment="Center" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Detail}" IsVisible="{Binding Detail, Converter={x:Static StringConverters.IsNotNullOrEmpty}}"
+                                                   TextAlignment="Center" FontSize="11" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
+                                </Viewbox>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            <DockPanel Grid.Row="1" Margin="0,6,0,0">
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" IsVisible="{Binding HasPages}" Spacing="4">
+                    <Button Classes="icon small" Content="‹" AutomationProperties.Name="Previous page"
+                            Command="{Binding $parent[views:CustomWidgetView].((vm:CustomWidgetViewModel)DataContext).PreviousPageCommand}" />
+                    <TextBlock VerticalAlignment="Center" Text="{Binding PageText}" />
+                    <Button Classes="icon small" Content="›" AutomationProperties.Name="Next page"
+                            Command="{Binding $parent[views:CustomWidgetView].((vm:CustomWidgetViewModel)DataContext).NextPageCommand}" />
+                </StackPanel>
+                <TextBlock Text="{Binding Summary}" ToolTip.Tip="{Binding Summary}" Classes="subtle" VerticalAlignment="Center" TextAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </DockPanel>
+        </Grid>
+    </Grid>
+</UserControl>

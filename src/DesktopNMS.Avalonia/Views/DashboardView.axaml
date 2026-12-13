@@ -287,6 +287,9 @@
     </UserControl.Resources>
 
     <UserControl.DataTemplates>
+        <DataTemplate DataType="vm:CustomWidgetViewModel">
+            <views:CustomWidgetView />
+        </DataTemplate>
         <!-- ======================== Sensors ======================== -->
         <!-- Two-line rows (#212): device and sensor, the value on the right in its severity's colour. -->
         <DataTemplate DataType="vm:SensorWidgetViewModel">
@@ -872,13 +875,14 @@
         </DataTemplate>
     </UserControl.DataTemplates>
 
+    <Panel>
     <Grid Background="{DynamicResource BackgroundBrush}" RowDefinitions="Auto,Auto,*">
 
         <!-- ======================== Page header ======================== -->
         <!-- Not editing: the shown dashboard's name as the page title, which
              switches dashboards (#93), the freshness line, Edit dashboard
              (#673) and the dashboard's own ⋯ menu. -->
-        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10" IsVisible="{Binding !IsEditMode}">
+        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10" IsVisible="{Binding !IsEditMode}" IsEnabled="{Binding !IsBuilderOpen}">
             <Grid ColumnDefinitions="*,Auto">
                 <StackPanel VerticalAlignment="Center" Margin="0,0,16,0">
                     <!-- A Grid, not a StackPanel, so a long name ellipsises and the chevron stays in sight on a narrow window. -->
@@ -989,7 +993,7 @@
         <!-- Editing (#274, #674): labelled tools (Undo, Tidy up, Add widgets),
              wrapped instruction line, then Cancel and Done. -->
         <Border Grid.Row="0" Background="{DynamicResource AccentSubtleBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="0,0,0,1"
-                Padding="20,12,20,10" IsVisible="{Binding IsEditMode}">
+                Padding="20,12,20,10" IsVisible="{Binding IsEditMode}" IsEnabled="{Binding !IsBuilderOpen}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="2">
                     <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" VerticalAlignment="Center">
@@ -1016,6 +1020,20 @@
                             <TextBlock Text="Tidy up" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
+                    <Button Classes="editTool" Padding="10,6" Command="{Binding FitToCanvasCommand}" AutomationProperties.Name="Fit to canvas"
+                            ToolTip.Tip="Resize and arrange all widgets for the current window">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Resize" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Fit to canvas" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Name="AskDashboardButton" IsVisible="{Binding IsIntelligenceEnabled}" Classes="editTool" Padding="10,6" ToolTip.Tip="Ask about this dashboard…"
+                            AutomationProperties.Name="Ask about this dashboard" Command="{Binding OpenBuilderCommand}" CommandParameter="dashboard">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Sparkle" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Ask…" />
+                        </StackPanel>
+                    </Button>
                     <Button Name="AddWidgetsEditButton" Classes="editTool" Classes.active="{Binding IsWidgetPickerOpen}" Padding="10,6" ToolTip.Tip="Add widgets"
                             AutomationProperties.Name="Add widgets" Command="{Binding AddWidgetCommand}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -1039,7 +1057,7 @@
         <!-- ======================== Widget canvas ======================== -->
         <!-- The canvas is at least the viewport, so a widget can be dragged flush
              to every edge, and keeps a 20 px visual gutter on both sides (#673). -->
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+        <Grid Grid.Row="2" ColumnDefinitions="*,Auto" IsEnabled="{Binding !IsBuilderOpen}">
             <ScrollViewer Name="CanvasScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
                 <Border Name="CanvasHost" Padding="14,4,14,14">
                     <Panel>
@@ -1080,17 +1098,26 @@
             </ScrollViewer>
 
             <!-- With the welcome turned off, or on a second dashboard (#93): what to do, with the button that does it. -->
-            <views:EmptyState Name="EmptyDashboardState" Icon="Board" Title="Nothing on this dashboard yet"
-                              Hint="Add widgets to choose what it shows."
-                              ActionText="Add widgets" ActionCommand="{Binding StartAddingWidgetsCommand}">
-                <views:EmptyState.IsVisible>
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                <StackPanel.IsVisible>
                     <MultiBinding Converter="{x:Static BoolConverters.And}">
                         <Binding Path="Widgets.Count" Converter="{x:Static views:Converters.IsZero}" />
                         <Binding Path="!ShowWelcome" />
                         <Binding Path="!IsEditMode" />
                     </MultiBinding>
-                </views:EmptyState.IsVisible>
-            </views:EmptyState>
+                </StackPanel.IsVisible>
+                <views:EmptyState Name="EmptyDashboardState" Icon="Board" Title="Nothing on this dashboard yet" Hint="Choose what you want to monitor." />
+                <WrapPanel HorizontalAlignment="Center">
+                    <Button Classes="primary" Content="Add widgets" Command="{Binding StartAddingWidgetsCommand}" />
+                    <Button Name="DescribeDashboardButton" Margin="8,0,0,0" IsVisible="{Binding IsIntelligenceEnabled}"
+                            Command="{Binding OpenBuilderCommand}" CommandParameter="dashboard" AutomationProperties.Name="Describe a dashboard">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Sparkle" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Describe a dashboard…" />
+                        </StackPanel>
+                    </Button>
+                </WrapPanel>
+            </StackPanel>
 
             <!-- Welcome (#233): a new user's first view, until the first widget or "Don't show again". -->
             <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding ShowWelcome}">
@@ -1397,5 +1424,19 @@
                 </DockPanel>
             </Border>
         </Grid>
+        <views:GenerationField Grid.Row="2" Name="HexField" IsHitTestVisible="False" ClipToBounds="True" IsVisible="False" />
+        <Border Grid.Row="2" IsVisible="{Binding IsGenerating}" HorizontalAlignment="Center" VerticalAlignment="Top"
+                Margin="12,20" Padding="16,8" CornerRadius="8" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}"
+                Background="{DynamicResource SurfaceBrush}" KeyboardNavigation.TabNavigation="Cycle">
+            <WrapPanel Orientation="Horizontal">
+                <TextBlock Text="{Binding Builder.WorkingText}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0" AutomationProperties.LiveSetting="Polite" />
+                <CheckBox Name="PauseGeneration" Content="Pause animation" Margin="0,0,12,0" />
+                <Button Name="StopGeneration" Content="Stop request" Command="{Binding Builder.CloseCommand}" />
+            </WrapPanel>
+        </Border>
     </Grid>
+    <Border Background="{DynamicResource DialogScrimBrush}" IsVisible="{Binding ShowBuilderDialog}" Padding="18" KeyboardNavigation.TabNavigation="Cycle">
+        <views:DashboardBuilderView Name="BuilderView" DataContext="{Binding Builder}" />
+    </Border>
+    </Panel>
 </UserControl>

@@ -1,0 +1,175 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:views="using:DesktopNMS.Views"
+             x:Class="DesktopNMS.Views.DashboardBuilderView" x:DataType="vm:DashboardBuilderViewModel"
+             MaxWidth="940" MaxHeight="840" VerticalAlignment="Center">
+    <UserControl.Styles>
+        <Style Selector="ListBox.proposal ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource DataGridRowSelectedBackgroundBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="3,0,0,0" />
+        </Style>
+        <Style Selector="RadioButton.segmentedOption:checked:focus-visible /template/ Border#Root">
+            <Setter Property="BorderBrush" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="ContentControl.builtin Button, ContentControl.builtin ToggleButton, ContentControl.builtin ComboBox">
+            <Setter Property="IsHitTestVisible" Value="False" />
+            <Setter Property="Focusable" Value="False" />
+        </Style>
+        <Style Selector="StackPanel.custom ComboBox">
+            <Setter Property="ItemTemplate">
+                <DataTemplate x:DataType="x:String">
+                    <TextBlock Text="{Binding ., Converter={x:Static views:DashboardBuilderView.Label}}" />
+                </DataTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="TextBlock.label">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+        <Style Selector="NumericUpDown">
+            <Setter Property="Increment" Value="1" />
+            <Setter Property="FormatString" Value="0" />
+        </Style>
+    </UserControl.Styles>
+    <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="10" Padding="20">
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+            <StackPanel Spacing="12">
+                <DockPanel>
+                    <Border DockPanel.Dock="Right" Classes="segmentedTrack" IsVisible="{Binding CanSwitch}" IsEnabled="{Binding !Busy}">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton GroupName="WidgetMode" Classes="segmentedOption" Content="Describe" IsChecked="{Binding CanAsk, Mode=OneWay}" Command="{Binding DescribeCommand}" />
+                            <RadioButton GroupName="WidgetMode" Classes="segmentedOption" Content="Build" IsChecked="{Binding !CanAsk, Mode=OneWay}" Command="{Binding BuildCommand}" />
+                        </StackPanel>
+                    </Border>
+                    <TextBlock Classes="heading" Text="{Binding Heading}" VerticalAlignment="Center" />
+                </DockPanel>
+                <StackPanel IsVisible="{Binding CanAsk}" Spacing="8">
+                    <StackPanel IsVisible="{Binding !Busy}" Spacing="8">
+                    <TextBlock IsVisible="{Binding FirstLayout}" Text="Generation adds widgets directly to this empty dashboard. Use Undo to remove them in one step." TextWrapping="Wrap" />
+                    <TextBlock IsVisible="{Binding ShowList}" FontWeight="SemiBold" Text="Describe a change to the selected widgets, or edit their settings below." TextWrapping="Wrap" />
+                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+                        <TextBox Name="RequestBox" Text="{Binding Request}" PlaceholderText="{Binding Hint}" MaxLength="3000"
+                                 AutomationProperties.Name="Request" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="44" MaxHeight="100" IsEnabled="{Binding !Busy}" />
+                        <Button Name="SendRequest" Grid.Column="1" Content="{Binding AskText}" Classes.primary="{Binding !HasDrafts}" ToolTip.Tip="Send request (Ctrl+Enter)" VerticalAlignment="Center" Command="{Binding AskCommand}" />
+                    </Grid>
+                    <TextBlock Classes="subtle" TextWrapping="Wrap" Text="Sends your request, draft, layout, saved widget definitions and a sample of network data to your Intelligence provider." />
+                    </StackPanel>
+                </StackPanel>
+            </StackPanel>
+            <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="18" IsVisible="{Binding !Busy}">
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Spacing="10" Margin="0,0,14,0">
+                    <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" IsVisible="{Binding Explanation, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                        <StackPanel IsVisible="{Binding HasDrafts}" Spacing="10">
+                            <StackPanel IsVisible="{Binding ShowList}" Spacing="6">
+                                <TextBlock Classes="label" Text="Select a row to edit it. Uncheck a change to skip it." TextWrapping="Wrap" />
+                                <ListBox Classes="proposal" ItemsSource="{Binding Drafts}" SelectedItem="{Binding Selected, Mode=TwoWay}" MaxHeight="180" AutomationProperties.Name="Proposed changes">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:WidgetDraft">
+                                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                                <CheckBox IsChecked="{Binding Included}" GotFocus="SelectChange" AutomationProperties.Name="{Binding ChangeLabel}" />
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock FontWeight="SemiBold" Text="{Binding Action}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Selected.Reason}" TextWrapping="Wrap" IsVisible="{Binding Selected.Reason, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !Selected.Remove}">
+                                <TextBlock Text="Preview" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Content="Update preview" Command="{Binding RefreshPreviewCommand}" />
+                            </Grid>
+                            <TextBlock Classes="subtle" Text="Settings changed. Choose Update preview to see the latest values." TextWrapping="Wrap" IsVisible="{Binding PreviewChanged}" />
+                            <Border Background="{DynamicResource BackgroundBrush}" CornerRadius="6" Padding="12" IsVisible="{Binding Sample, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                <Grid RowDefinitions="Auto,*" RowSpacing="10" MinHeight="180" MaxHeight="312">
+                                    <TextBlock Text="{Binding Sample.Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+                                    <ContentControl Grid.Row="1" Content="{Binding Sample}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Classes.builtin="{Binding !Selected.IsCustom}" />
+                                </Grid>
+                            </Border>
+                        </StackPanel>
+                </StackPanel>
+                </ScrollViewer>
+                <ScrollViewer Name="Editor" Grid.Column="1" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasDrafts}">
+                        <StackPanel Margin="0,0,14,0" DataContext="{Binding Selected}" x:DataType="vm:WidgetDraft" Spacing="10">
+                            <TextBlock IsVisible="{Binding Remove}" Text="This widget will be removed when you apply the selected changes." TextWrapping="Wrap" />
+                            <StackPanel IsVisible="{Binding !Remove}" Spacing="10">
+                                <StackPanel>
+                                    <TextBlock Classes="label" Text="Widget title" />
+                                    <TextBox Name="TitleBox" Text="{Binding Title}" MaxLength="100" AutomationProperties.Name="Widget title" />
+                                </StackPanel>
+                                <StackPanel Classes="custom" IsVisible="{Binding IsCustom}" Spacing="10">
+                                    <TextBlock Text="Data and display" FontWeight="SemiBold" Margin="0,4,0,0" />
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                        <StackPanel><TextBlock Classes="label" Text="Source" /><ComboBox ItemsSource="{Binding Sources}" SelectedItem="{Binding Source}" AutomationProperties.Name="Source" /></StackPanel>
+                                        <StackPanel Grid.Column="1"><TextBlock Classes="label" Text="Display" /><ComboBox ItemsSource="{Binding Visuals}" SelectedItem="{Binding Visual}" AutomationProperties.Name="Display" /></StackPanel>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                        <StackPanel><TextBlock Classes="label" Text="Field" /><ComboBox ItemsSource="{Binding Fields}" SelectedItem="{Binding Field}" AutomationProperties.Name="Field" /></StackPanel>
+                                        <StackPanel Grid.Column="1"><TextBlock Classes="label" Text="Condition" /><ComboBox ItemsSource="{Binding Operators}" SelectedItem="{Binding Operator}" AutomationProperties.Name="Condition" /></StackPanel>
+                                    </Grid>
+                                    <StackPanel IsVisible="{Binding IsSensorSource}">
+                                        <TextBlock Classes="label" Text="Sensor class" />
+                                        <ComboBox ItemsSource="{Binding SensorClasses}" SelectedItem="{Binding SensorClass}" AutomationProperties.Name="Sensor class" />
+                                    </StackPanel>
+                                    <DockPanel>
+                                        <StackPanel Width="132" IsVisible="{Binding UsesLimit}"><TextBlock Classes="label" Text="{Binding LimitLabel}" /><NumericUpDown Value="{Binding Limit}" Minimum="1" Maximum="100" AutomationProperties.Name="{Binding LimitLabel}" /></StackPanel>
+                                        <StackPanel Margin="10,0,0,0" IsVisible="{Binding UsesValue}"><TextBlock Classes="label" Text="Value" /><TextBox Text="{Binding Value}" MaxLength="500" AutomationProperties.Name="Value" /></StackPanel>
+                                    </DockPanel>
+                                    <TextBlock Text="Device scope" FontWeight="SemiBold" Margin="0,6,0,0" />
+                                    <StackPanel><TextBlock Classes="label" Text="Devices" /><TextBox Text="{Binding Devices}" MaxLength="500" PlaceholderText="All, or names and IDs separated by commas" AutomationProperties.Name="Devices" /></StackPanel>
+                                    <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                        <StackPanel><TextBlock Classes="label" Text="Device groups" /><TextBox Text="{Binding Group}" MaxLength="500" PlaceholderText="All or comma-separated" AutomationProperties.Name="Device groups, comma-separated" /></StackPanel>
+                                        <StackPanel Grid.Column="1"><TextBlock Classes="label" Text="Locations" /><TextBox Text="{Binding Location}" MaxLength="500" PlaceholderText="All or comma-separated" AutomationProperties.Name="Locations, comma-separated" /></StackPanel>
+                                    </Grid>
+                                    <TextBlock Classes="subtle" TextWrapping="Wrap" Text="Confirming saves a copy in Add widgets → Library. Existing copies stay unchanged." />
+                                </StackPanel>
+                                <StackPanel IsVisible="{Binding IsAlerts}">
+                                    <CheckBox Content="Critical" IsChecked="{Binding Model.AlertsShowCritical}" />
+                                    <CheckBox Content="Warning" IsChecked="{Binding Model.AlertsShowWarning}" />
+                                    <CheckBox Content="Include acknowledged" IsChecked="{Binding Model.AlertsIncludeAcknowledged}" />
+                                </StackPanel>
+                                <StackPanel IsVisible="{Binding IsTop}" Spacing="6">
+                                    <TextBlock Classes="label" Text="Rank by" /><ComboBox ItemsSource="{Binding Rankings}" SelectedItem="{Binding Model.TopRankByName}" AutomationProperties.Name="Rank by" />
+                                    <TextBlock Classes="label" Text="Results" /><ComboBox ItemsSource="{Binding TopCounts}" SelectedItem="{Binding Model.TopCount}" AutomationProperties.Name="Results" />
+                                    <CheckBox Content="Hide quiet rows" IsChecked="{Binding Model.TopHideQuiet}" />
+                                </StackPanel>
+                                <StackPanel IsVisible="{Binding IsLog}" Spacing="6">
+                                    <TextBlock Classes="label" Text="Search" /><TextBox Text="{Binding Model.LogSearch}" AutomationProperties.Name="Search" />
+                                    <TextBlock Classes="label" Text="Messages" /><ComboBox ItemsSource="{Binding LogCounts}" SelectedItem="{Binding Model.LogCount}" AutomationProperties.Name="Messages" />
+                                </StackPanel>
+                                <StackPanel IsVisible="{Binding IsGraph}" Spacing="6">
+                                    <TextBlock Classes="label" Text="Device ID" /><TextBox Text="{Binding DeviceId}" AutomationProperties.Name="Device ID" />
+                                    <TextBlock Classes="label" Text="Graph name" /><TextBox Text="{Binding Model.GraphName}" AutomationProperties.Name="Graph name" />
+                                    <TextBlock Classes="label" Text="Port name (optional)" /><TextBox Text="{Binding Model.GraphPortIfName}" AutomationProperties.Name="Port name" />
+                                    <TextBlock Classes="label" Text="Time range" /><ComboBox ItemsSource="{Binding Ranges}" SelectedItem="{Binding Range}" AutomationProperties.Name="Time range" />
+                                </StackPanel>
+                                <StackPanel IsVisible="{Binding IsSensors}"><TextBlock Classes="label" Text="Sensor IDs, separated by commas" /><TextBox Text="{Binding SensorIds}" AutomationProperties.Name="Sensor IDs" /></StackPanel>
+                                <TextBlock Text="Size on the 30-column grid" FontWeight="SemiBold" Margin="0,6,0,0" />
+                                <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+                                    <StackPanel><TextBlock Classes="label" Text="Width in columns" /><NumericUpDown Value="{Binding Model.ColumnSpan}" Minimum="6" Maximum="30" AutomationProperties.Name="Width in columns" /></StackPanel>
+                                    <StackPanel Grid.Column="1"><TextBlock Classes="label" Text="Height in rows" /><NumericUpDown Value="{Binding Model.RowSpan}" Minimum="4" Maximum="16" AutomationProperties.Name="Height in rows" /></StackPanel>
+                                </Grid>
+                            </StackPanel>
+                        </StackPanel>
+                </ScrollViewer>
+            </Grid>
+            <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                <TextBlock Text="{Binding Error}" Classes="error" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+                <Button Grid.Column="1" Content="Cancel" Command="{Binding CloseCommand}" />
+                <Panel Grid.Column="2" IsVisible="{Binding !Busy}">
+                    <Button Classes="primary" Content="{Binding ConfirmText}" Command="{Binding ApplyCommand}" IsVisible="{Binding HasDrafts}" />
+                </Panel>
+            </Grid>
+        </Grid>
+    </Border>
+</UserControl>
