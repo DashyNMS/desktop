@@ -50,6 +50,8 @@ public sealed class AlertTemplatePreviewTests
 
         item.RuleFilter = "ups";
         Assert.Equal(["UPS on battery"], item.FilteredRules.Select(r => r.Name));
+        Assert.Equal("1 of 2", item.RuleCountLabel);
+        Assert.Equal("Default Alert Template, 2 rules attached", item.ToString());
 
         item.RuleFilter = "critical";
         Assert.Equal(["Device offline"], item.FilteredRules.Select(r => r.Name));

@@ -45,6 +45,14 @@ public sealed class TemplatesViewModel : ObservableObject
             if (e.PropertyName == nameof(Filtered.VisibleCount))
             {
                 LoadState.UpdateVisibleCount(Filtered.VisibleCount);
+
+                // A search that hides the open template moves to the first match,
+                // or shows none, so the detail pane never describes a hidden one (#683).
+                var visible = Filtered.View.Cast<AlertTemplateItemViewModel>().ToList();
+                if (SelectedTemplate is null || !visible.Contains(SelectedTemplate))
+                {
+                    SelectedTemplate = visible.FirstOrDefault();
+                }
             }
         };
 

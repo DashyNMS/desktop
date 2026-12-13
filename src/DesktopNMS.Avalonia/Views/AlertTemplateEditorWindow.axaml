@@ -25,6 +25,10 @@
         <Style Selector="Button.variable:pointerover /template/ ContentPresenter#PART_ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
         </Style>
+        <Style Selector="Button.variable:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="1.5" />
+        </Style>
     </Window.Styles>
 
     <Grid RowDefinitions="Auto,*,Auto,Auto">
@@ -51,15 +55,18 @@
 
                 <DockPanel Grid.Row="3" Margin="0,0,0,14">
                     <TextBlock DockPanel.Dock="Top" Text="TEMPLATE" Classes="section" Margin="0,0,0,6" />
-                    <!-- AcceptsTab: Blade templates are indented, so Tab inserts rather than moving on. -->
-                    <TextBox Name="TemplateBox" Text="{Binding Template}" AutomationProperties.Name="Template" AcceptsReturn="True" AcceptsTab="True" TextWrapping="Wrap"
-                             FontFamily="{DynamicResource MonoFont}" FontSize="12" MinHeight="160" VerticalContentAlignment="Top" />
+                    <!-- Tab moves on rather than indenting, so the keyboard can always leave the box (#683). -->
+                    <TextBox Name="TemplateBox" Text="{Binding Template}" AutomationProperties.Name="Template" AcceptsReturn="True" TextWrapping="Wrap"
+                             FontFamily="{DynamicResource MonoFont}" FontSize="12" MinHeight="120" VerticalContentAlignment="Top" />
                 </DockPanel>
 
                 <TextBlock Grid.Row="4" Text="ATTACHED RULES" Classes="section" Margin="0,0,0,6" />
                 <StackPanel Grid.Row="5">
                     <TextBox Classes="search" PlaceholderText="Search rules" AutomationProperties.Name="Search rules" Text="{Binding RulesPicker.SearchText, Delay=200}" Margin="0,0,0,6" />
-                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,4" MaxHeight="140">
+                    <!-- The built-in template keeps no list: it covers every rule no other template claims. -->
+                    <TextBlock Text="This is the built-in template: it also applies to every rule that no other template uses."
+                               Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,6" IsVisible="{Binding IsDefaultTemplate}" />
+                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="5" Padding="10,4" MaxHeight="120">
                         <ListBox Classes="checkList" ItemsSource="{Binding RulesPicker.View}" AutomationProperties.Name="Attached rules">
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="vm:NamedPickerItemViewModel">
@@ -84,7 +91,7 @@
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:AlertTemplateVariable">
                                     <Button Classes="variable" Click="OnInsertVariable" ToolTip.Tip="{Binding Insertion}"
-                                            AutomationProperties.Name="{Binding Description, StringFormat='Insert {0}'}">
+                                            AutomationProperties.Name="{Binding AccessibleName}">
                                         <StackPanel>
                                             <TextBlock Text="{Binding Token}" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
                                             <TextBlock Text="{Binding Description}" Classes="subtle" />
@@ -97,7 +104,7 @@
                 </Border>
 
                 <TextBlock Grid.Row="2" Text="PREVIEW" Classes="section" Margin="0,0,0,6" />
-                <Border Grid.Row="3" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="5" Padding="12,10" Height="200">
+                <Border Grid.Row="3" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="5" Padding="12,10" Height="160">
                     <Panel>
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <SelectableTextBlock Text="{Binding Preview}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextWrapping="Wrap"

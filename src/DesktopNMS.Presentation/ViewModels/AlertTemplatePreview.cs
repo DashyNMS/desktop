@@ -10,6 +10,9 @@ public sealed record AlertTemplateVariable(string Token, string Description, str
 {
     /// <summary>What's inserted at the caret: the variable inside Blade's echo braces.</summary>
     public string Insertion => $"{{{{ {Token} }}}}";
+
+    /// <summary>The picker button's spoken name: "Insert $alert->hostname, Hostname".</summary>
+    public string AccessibleName => $"Insert {Token}, {Description}";
 }
 
 /// <summary>

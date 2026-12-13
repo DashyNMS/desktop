@@ -74,6 +74,9 @@ public sealed class AlertTemplateItemViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(FilteredRules));
                 OnPropertyChanged(nameof(HasNoMatchingRules));
+                OnPropertyChanged(nameof(HasMatchingRules));
+                OnPropertyChanged(nameof(RuleCountLabel));
+                OnPropertyChanged(nameof(IsRuleFiltered));
             }
         }
     }
@@ -89,10 +92,27 @@ public sealed class AlertTemplateItemViewModel : ObservableObject
 
     public bool HasNoMatchingRules => HasRules && FilteredRules.Count == 0;
 
+    public bool HasMatchingRules => FilteredRules.Count > 0;
+
+    public bool IsRuleFiltered => _ruleFilter.Length > 0;
+
+    /// <summary>The Attached rules header's count: "9", or "2 of 9" while filtered.</summary>
+    public string RuleCountLabel => IsRuleFiltered ? $"{FilteredRules.Count} of {RuleCount}" : RuleCount.ToString(System.Globalization.CultureInfo.CurrentCulture);
+
+    public bool HasBody => !string.IsNullOrWhiteSpace(Template.Template);
+
+    /// <summary>Clears the Attached rules filter.</summary>
+    public RelayCommand ClearRuleFilterCommand => _clearRuleFilter ??= new RelayCommand(() => RuleFilter = string.Empty);
+
+    private RelayCommand? _clearRuleFilter;
+
     public RelayCommand EditCommand { get; }
 
     /// <summary>Accessible name for the detail pane's Edit button.</summary>
     public string EditName => $"Edit {Name}";
+
+    /// <summary>What a screen reader announces for the list item: "Default Alert Template, 9 rules attached".</summary>
+    public override string ToString() => $"{Name}, {RuleCountText}";
 
     public bool Matches(string term) =>
         Name.Contains(term, StringComparison.OrdinalIgnoreCase)

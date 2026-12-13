@@ -28,6 +28,11 @@
             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
         </Style>
 
+        <!-- Attached rules are read here, not picked: compact rows, no selection. -->
+        <Style Selector="ItemsControl.ruleList > ContentPresenter">
+            <Setter Property="Margin" Value="0,3" />
+        </Style>
+
         <!-- The detail pane's cards: a header strip over their content. -->
         <Style Selector="Border.detailCard">
             <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
@@ -107,7 +112,7 @@
                                  AutomationProperties.Name="Alert templates" IsVisible="{Binding LoadState.HasVisibleItems}">
                             <ListBox.ItemTemplate>
                                 <DataTemplate x:DataType="vm:AlertTemplateItemViewModel">
-                                    <StackPanel AutomationProperties.Name="{Binding Name}">
+                                    <StackPanel>
                                         <TextBlock Classes="templateName" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
                                         <TextBlock Text="{Binding RuleCountText}" Classes="subtle" Margin="0,1,0,0" />
                                     </StackPanel>
@@ -126,8 +131,8 @@
             <Grid Grid.Column="1" Name="DetailPane" Margin="24,18,24,20" RowDefinitions="Auto,Auto,Auto,*"
                   DataContext="{Binding SelectedTemplate}" x:DataType="vm:AlertTemplateItemViewModel"
                   IsVisible="{Binding Converter={x:Static ObjectConverters.IsNotNull}}">
-                <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,4">
-                    <TextBlock Text="{Binding Name}" Classes="heading" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                    <TextBlock Text="{Binding Name}" Classes="heading" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
                     <Button Grid.Column="1" Name="EditButton" Padding="10,6" Command="{Binding EditCommand}" Margin="12,0,0,0"
                             AutomationProperties.Name="{Binding EditName}" ToolTip.Tip="Edit this template" views:PermissionGate.Requires="ChangeTemplates">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -138,7 +143,7 @@
                 </Grid>
 
                 <!-- The titles, when set: what was the old, mostly blank, Title column. -->
-                <StackPanel Grid.Row="1" Spacing="2" Margin="0,0,0,10" IsVisible="{Binding HasTitles}">
+                <StackPanel Grid.Row="1" Spacing="2" Margin="0,0,0,8" IsVisible="{Binding HasTitles}">
                     <TextBlock Classes="subtle" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasTitle}" ToolTip.Tip="{Binding Title}">
                         <Run Text="Title:" /> <Run Text="{Binding Title}" Foreground="{DynamicResource TextPrimaryBrush}" />
                     </TextBlock>
@@ -152,10 +157,13 @@
                         <Border Classes="detailCardHeader">
                             <TextBlock Text="Template" FontWeight="SemiBold" VerticalAlignment="Center" />
                         </Border>
-                        <ScrollViewer MaxHeight="220" Padding="14,10" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                            <SelectableTextBlock Text="{Binding Body}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextWrapping="Wrap"
-                                                 Foreground="{DynamicResource TextSecondaryBrush}" AutomationProperties.Name="Template body" />
-                        </ScrollViewer>
+                        <Panel>
+                            <ScrollViewer MaxHeight="220" Padding="14,10" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasBody}">
+                                <SelectableTextBlock Text="{Binding Body}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextWrapping="Wrap"
+                                                     AutomationProperties.Name="Template body" />
+                            </ScrollViewer>
+                            <TextBlock Text="This template has no body yet. Choose Edit to write one." Classes="subtle" Margin="14,10" IsVisible="{Binding !HasBody}" />
+                        </Panel>
                     </StackPanel>
                 </Border>
 
@@ -163,28 +171,33 @@
                 <Border Grid.Row="3" Classes="detailCard" VerticalAlignment="Top">
                     <Grid RowDefinitions="Auto,*">
                         <Border Classes="detailCardHeader">
-                            <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+                            <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto">
                                 <TextBlock Text="Attached rules" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                <TextBlock Grid.Column="1" Text="{Binding RuleCount}" Classes="subtle" VerticalAlignment="Center" Margin="8,0,0,0" />
+                                <TextBlock Grid.Column="1" Text="{Binding RuleCountLabel}" Classes="subtle" VerticalAlignment="Center" Margin="8,0,0,0" />
                                 <TextBox Grid.Column="3" Classes="search" Width="220" PlaceholderText="Filter rules" Text="{Binding RuleFilter, Delay=150}"
                                          AutomationProperties.Name="Filter attached rules" IsVisible="{Binding HasRules}" />
+                                <Button Grid.Column="4" Classes="icon" Width="28" Height="28" Margin="4,0,0,0" Command="{Binding ClearRuleFilterCommand}"
+                                        ToolTip.Tip="Clear filter" AutomationProperties.Name="Clear rule filter" IsVisible="{Binding IsRuleFiltered}">
+                                    <fi:SymbolIcon Symbol="Dismiss" FontSize="13" />
+                                </Button>
                             </Grid>
                         </Border>
 
                         <Panel Grid.Row="1">
-                            <ListBox Background="Transparent" Padding="6,4" ItemsSource="{Binding FilteredRules}" AutomationProperties.Name="Attached rules"
-                                     IsVisible="{Binding HasRules}">
-                                <ListBox.ItemTemplate>
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasMatchingRules}">
+                            <ItemsControl Classes="ruleList" Margin="14,8" ItemsSource="{Binding FilteredRules}" AutomationProperties.Name="Attached rules">
+                                <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:AttachedRuleItem">
                                         <StackPanel Orientation="Horizontal" Spacing="10">
                                             <Border Classes="stateTag" Classes.down="{Binding IsCritical}" Classes.warn="{Binding IsWarning}" Classes.up="{Binding IsOk}" MinWidth="72">
                                                 <TextBlock Text="{Binding SeverityText}" HorizontalAlignment="Center" />
                                             </Border>
-                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
                                         </StackPanel>
                                     </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            </ScrollViewer>
                             <TextBlock Text="No rules use this template. Attach rules from Edit." Classes="subtle" Margin="14,12" IsVisible="{Binding !HasRules}" />
                             <TextBlock Text="No attached rules match the filter." Classes="subtle" Margin="14,12" IsVisible="{Binding HasNoMatchingRules}" />
                         </Panel>
