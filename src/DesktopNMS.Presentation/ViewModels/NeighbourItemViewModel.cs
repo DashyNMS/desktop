@@ -67,8 +67,12 @@ public static class NeighbourViewText
 }
 
 /// <summary>One neighbour row.</summary>
-public sealed class NeighbourItemViewModel
+public sealed class NeighbourItemViewModel : ObservableObject
 {
+    private bool _isDescriptionExpanded;
+    private bool _isMacCopied;
+    private RelayCommand? _toggleDescriptionExpandedCommand;
+
     /// <param name="arpIp">The IP the fleet's ARP tables have for its MAC, for one LibreNMS doesn't monitor.</param>
     public NeighbourItemViewModel(Neighbour neighbour, Port? port, Device? @switch, Device? device, string? arpIp = null)
     {
@@ -77,6 +81,8 @@ public sealed class NeighbourItemViewModel
         Device = device;
         SwitchName = @switch?.BestName ?? $"device {neighbour.SwitchDeviceId}";
         IpText = device?.Ip ?? arpIp ?? string.Empty;
+        FullDescriptionText = (neighbour.Description ?? string.Empty).Trim();
+        DescriptionText = CollapseToSingleLine(FullDescriptionText);
 
         // ifLastChange is the switch's sysUpTime (hundredths of a second) at
         // the change; the switch's uptime now, less that, is how long ago.
@@ -130,9 +136,76 @@ public sealed class NeighbourItemViewModel
 
     public string Name => Neighbour.Name;
 
-    public string DescriptionText => Neighbour.Description ?? string.Empty;
+    /// <summary>Full multi-line LLDP/CDP description for tooltips and the expandable detail row (#679).</summary>
+    public string FullDescriptionText { get; }
+
+    /// <summary>Single-line collapsed description so multi-line vendor banners never stretch table row height (#679).</summary>
+    public string DescriptionText { get; }
+
+    /// <summary>True when the description spans multiple lines or is long enough to truncate at 1280 px (#679).</summary>
+    public bool HasExpandableDescription =>
+        FullDescriptionText.Contains('\n')
+        || FullDescriptionText.Contains('\r')
+        || FullDescriptionText.Length > 24;
+
+    /// <summary>Whether the inline full-description drawer is currently expanded for this row (#679).</summary>
+    public bool IsDescriptionExpanded
+    {
+        get => _isDescriptionExpanded;
+        set
+        {
+            if (SetProperty(ref _isDescriptionExpanded, value))
+            {
+                OnPropertyChanged(nameof(DescriptionExpandAccessibleName));
+                OnPropertyChanged(nameof(DescriptionExpandToolTip));
+            }
+        }
+    }
+
+    public RelayCommand ToggleDescriptionExpandedCommand =>
+        _toggleDescriptionExpandedCommand ??= new RelayCommand(() => IsDescriptionExpanded = !IsDescriptionExpanded, () => HasExpandableDescription);
+
+    public string DescriptionExpandAccessibleName => IsDescriptionExpanded
+        ? $"Hide full description for {Name}"
+        : $"Show full description for {Name}";
+
+    public string DescriptionExpandToolTip => IsDescriptionExpanded ? "Hide full description" : "Show full description";
 
     public string MacText => Neighbour.Mac ?? string.Empty;
+
+    public bool HasMac => !string.IsNullOrWhiteSpace(MacText);
+
+    /// <summary>Briefly true after copying the MAC address so the Copy icon swaps to a checkmark (#679).</summary>
+    public bool IsMacCopied
+    {
+        get => _isMacCopied;
+        set
+        {
+            if (SetProperty(ref _isMacCopied, value))
+            {
+                OnPropertyChanged(nameof(CopyMacToolTip));
+            }
+        }
+    }
+
+    public string CopyMacToolTip => IsMacCopied ? $"Copied {MacText}" : $"Copy {MacText}";
+
+    public string CopyMacAccessibleName => $"Copy MAC address {MacText} for {Name}";
+
+    public bool IsUpState => State == NeighbourState.Up;
+
+    public bool IsDownState => State == NeighbourState.Down;
+
+    private static string CollapseToSingleLine(string text)
+    {
+        if (string.IsNullOrEmpty(text))
+        {
+            return string.Empty;
+        }
+
+        var parts = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+        return string.Join(' ', parts);
+    }
 
     public int SwitchDeviceId => Neighbour.SwitchDeviceId;
 

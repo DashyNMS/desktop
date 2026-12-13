@@ -101,5 +101,9 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/FleetLogsView.axaml" Link="Views/FleetLogsView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/GraylogMessagesView.axaml.cs" Link="Views/GraylogMessagesView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/GraylogMessagesView.axaml" Link="Views/GraylogMessagesView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/PortGraphsPanel.axaml.cs" Link="Views/DeviceDetail/PortGraphsPanel.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/PortGraphsPanel.axaml" Link="Views/DeviceDetail/PortGraphsPanel.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/NeighboursView.axaml.cs" Link="Views/NeighboursView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/NeighboursView.axaml" Link="Views/NeighboursView.axaml" />
   </ItemGroup>
 </Project>
