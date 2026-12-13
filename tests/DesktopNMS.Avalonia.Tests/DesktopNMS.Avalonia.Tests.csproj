@@ -107,5 +107,7 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/NeighboursView.axaml" Link="Views/NeighboursView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/RulesView.axaml.cs" Link="Views/RulesView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/RulesView.axaml" Link="Views/RulesView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/TemplatesView.axaml.cs" Link="Views/TemplatesView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/TemplatesView.axaml" Link="Views/TemplatesView.axaml" />
   </ItemGroup>
 </Project>
