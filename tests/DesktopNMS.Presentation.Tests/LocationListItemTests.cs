@@ -59,6 +59,10 @@ public sealed class LocationListItemTests
             new() { Id = 2, Name = "HQ-Floor1", Latitude = 51.50071, Longitude = -0.12459, FixedCoordinates = true },
             new() { Id = 3, Name = "Branch-North", Latitude = 53.4808, Longitude = -2.2426, FixedCoordinates = true },
             new() { Id = 4, Name = "Lab-Annex" },
+
+            // Both show 0.0313 / 1.0000, so both are Shared, whatever Math.Round's midpoint rule says.
+            new() { Id = 5, Name = "Edge-A", Latitude = 0.03125, Longitude = 1, FixedCoordinates = true },
+            new() { Id = 6, Name = "Edge-B", Latitude = 0.03126, Longitude = 1, FixedCoordinates = true },
         ];
         var locationsApi = Proxy<ILocationsApi>((method, _) => method.Name == nameof(ILocationsApi.ListAsync) ? Task.FromResult(locations) : null);
         var devicesApi = Proxy<IDevicesApi>((method, _) => method.Name == nameof(IDevicesApi.ListAsync) ? Task.FromResult<IReadOnlyList<Device>>([]) : null);
@@ -76,9 +80,9 @@ public sealed class LocationListItemTests
 
         vm.OnShown();
 
-        Assert.Equal(["HQ-DC1", "HQ-Floor1", "Lab-Annex"], vm.LocationsView.Cast<LocationListItemViewModel>().Select(l => l.Name));
-        Assert.Equal(3, vm.NeedsAttentionCount);
-        Assert.Equal("4 locations · 1 without coordinates · 2 sharing coordinates", vm.SummaryText);
+        Assert.Equal(["Edge-A", "Edge-B", "HQ-DC1", "HQ-Floor1", "Lab-Annex"], vm.LocationsView.Cast<LocationListItemViewModel>().Select(l => l.Name));
+        Assert.Equal(5, vm.NeedsAttentionCount);
+        Assert.Equal("6 locations · 1 without coordinates · 4 sharing coordinates", vm.SummaryText);
     }
 
     private static T Proxy<T>(Func<MethodInfo, object?[]?, object?> handler) where T : class

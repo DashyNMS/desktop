@@ -243,12 +243,14 @@ public sealed class LocationsViewModel : ObservableObject
     /// Flags locations that share a coordinate pair, to four decimal places
     /// (about 11 m) as the table shows them (#686): their pins stack on the
     /// geographical map, which usually means coordinates copied by mistake.
+    /// Grouped by the shown text itself, so two rows flagged Shared always
+    /// read the same and two that read the same are always flagged.
     /// </summary>
     private void MarkSharedCoordinates()
     {
         var byPosition = Locations
             .Where(l => l.HasCoordinates)
-            .GroupBy(l => (Math.Round(l.Location.Latitude!.Value, 4), Math.Round(l.Location.Longitude!.Value, 4)))
+            .GroupBy(l => (l.LatitudeText, l.LongitudeText))
             .ToList();
 
         foreach (var group in byPosition)
@@ -287,7 +289,7 @@ public sealed class LocationsViewModel : ObservableObject
         // Say how many devices lose their location (#686), when that's known yet.
         var affected = item.MemberCount switch
         {
-            null => string.Empty,
+            null => "DashyNMS couldn't count the devices that use it, so some may lose their location. ",
             0 => "No devices use this location. ",
             1 => "1 device uses this location and will have none. ",
             var count => $"{count} devices use this location and will have none. ",
