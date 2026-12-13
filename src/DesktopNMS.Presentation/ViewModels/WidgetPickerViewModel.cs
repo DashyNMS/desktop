@@ -66,6 +66,8 @@ public sealed class WidgetCatalogEntry : ObservableObject
     /// <summary>The <see cref="DashboardWidget.WidgetType"/> it adds.</summary>
     public string WidgetType { get; }
 
+    public DashboardWidget? Template { get; init; }
+
     /// <summary>Its name in the picker, and the new widget's title.</summary>
     public string Name { get; }
 
@@ -250,7 +252,7 @@ public sealed class WidgetPickerViewModel : ObservableObject
     /// <summary>True to add <see cref="Chosen"/>, false to cancel.</summary>
     public event EventHandler<bool>? RequestClose;
 
-    public static IReadOnlyList<string> CategoryOrder { get; } = new[] { "Alerts", "Devices", "Traffic", "Logs", "Sensors and graphs" };
+    public static IReadOnlyList<string> CategoryOrder { get; } = new[] { "Library", "Alerts", "Devices", "Traffic", "Logs", "Sensors and graphs" };
 
     public IReadOnlyList<WidgetCategory> Categories { get; }
 
@@ -265,7 +267,8 @@ public sealed class WidgetPickerViewModel : ObservableObject
     /// <summary>The widgets to add, in the picker's order, once the drawer closes with true.</summary>
     public IReadOnlyList<WidgetCatalogEntry> Chosen { get; private set; } = Array.Empty<WidgetCatalogEntry>();
 
-    private IReadOnlyList<WidgetCatalogEntry> ChosenWidgets => _catalog.Where(e => e.IsChosen).ToList();
+    internal IReadOnlyList<WidgetCatalogEntry> Catalog => _catalog;
+    internal IReadOnlyList<WidgetCatalogEntry> ChosenWidgets => _catalog.Where(e => e.IsChosen).ToList();
 
     /// <summary>Count-aware primary action label: "Add widgets", "Add 1 widget", or "Add 3 widgets" (#674).</summary>
     public string AddText => ChosenWidgets.Count switch

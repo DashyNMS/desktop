@@ -34,6 +34,7 @@ public sealed class GraphWidgetViewModel : DashboardWidgetViewModel, IDisposable
     private readonly IUiDispatcher _dispatcher;
     private readonly Action<int, string> _openGraph;
     private readonly Action<int, string, string>? _openPortGraph;
+    private readonly bool _preview;
     private readonly List<GraphType> _deviceGraphs = new();
     private GraphSource? _selectedSource;
     private string? _wantedPortIfName;
@@ -52,7 +53,7 @@ public sealed class GraphWidgetViewModel : DashboardWidgetViewModel, IDisposable
 
     /// <param name="openGraph">Opens this device's Device Details on the given graph - a callback (like the other device-shaped widgets' own) rather than an IWindowService dependency.</param>
     /// <param name="openPortGraph">Opens a port's graph full size in Device Details' Graphs (#285): device, ifName, graph type.</param>
-    public GraphWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, DeviceMonitor deviceMonitor, ILibreNmsClient client, ILogger logger, Action<int, string> openGraph, Action<int, string, string>? openPortGraph = null)
+    public GraphWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, DeviceMonitor deviceMonitor, ILibreNmsClient client, ILogger logger, Action<int, string> openGraph, Action<int, string, string>? openPortGraph = null, bool preview = false)
         : base(layout, model)
     {
         _deviceMonitor = deviceMonitor;
@@ -61,6 +62,7 @@ public sealed class GraphWidgetViewModel : DashboardWidgetViewModel, IDisposable
         _dispatcher = UiThread.Dispatcher;
         _openGraph = openGraph;
         _openPortGraph = openPortGraph;
+        _preview = preview;
 
         _selectedDeviceId = model.GraphDeviceId;
         _wantedGraphName = model.GraphName;
@@ -222,7 +224,8 @@ public sealed class GraphWidgetViewModel : DashboardWidgetViewModel, IDisposable
             {
                 _wantedGraphName = value?.Name ?? _wantedGraphName;
                 OnPropertyChanged(nameof(IsConfigured));
-                Layout.SetGraph(Id, _selectedDeviceId, value?.Name, _selectedSource?.IfName);
+                OnPropertyChanged(nameof(ShowSetupPrompt));
+                if (!_preview) Layout.SetGraph(Id, _selectedDeviceId, value?.Name, _selectedSource?.IfName);
                 _ = LoadGraphAsync();
             }
         }
@@ -230,6 +233,7 @@ public sealed class GraphWidgetViewModel : DashboardWidgetViewModel, IDisposable
 
     /// <summary>True once both a device and a graph have been chosen - drives the "pick a graph" placeholder.</summary>
     public bool IsConfigured => _selectedDeviceId is not null && _selectedGraph is not null;
+    public bool ShowSetupPrompt => !_preview && !IsConfigured;
 
     public string? Svg
     {
@@ -305,6 +309,7 @@ public sealed class GraphWidgetViewModel : DashboardWidgetViewModel, IDisposable
         OnPropertyChanged(nameof(SelectedSource));
         OnPropertyChanged(nameof(HasSources));
         OnPropertyChanged(nameof(IsConfigured));
+        OnPropertyChanged(nameof(ShowSetupPrompt));
 
         Layout.SetGraph(Id, deviceId, null);
         _ = LoadGraphTypesAsync(deviceId, selectGraphName: null, selectPortIfName: null);
@@ -335,13 +340,20 @@ public sealed class GraphWidgetViewModel : DashboardWidgetViewModel, IDisposable
                 Sources.Add(new GraphSource(GraphsSectionViewModel.PortLabel(port), port));
             }
 
-            _selectedSource = (selectPortIfName is not null ? Sources.FirstOrDefault(s => s.IfName == selectPortIfName) : null) ?? deviceSource;
+            var source = Sources.FirstOrDefault(item => item.IfName == selectPortIfName);
+            if (_preview && source is null)
+            {
+                ErrorMessage = $"Port '{selectPortIfName}' is unavailable on device {deviceId}.";
+                IsLoading = false;
+                return;
+            }
+            _selectedSource = source ?? deviceSource;
             OnPropertyChanged(nameof(SelectedSource));
             OnPropertyChanged(nameof(HasSources));
             FillGraphs(_selectedSource);
 
-            var toSelect = (selectGraphName is not null ? AvailableGraphs.FirstOrDefault(g => g.Name == selectGraphName) : null)
-                ?? AvailableGraphs.FirstOrDefault();
+            var toSelect = AvailableGraphs.FirstOrDefault(graph => graph.Name == selectGraphName);
+            if (!_preview) toSelect ??= AvailableGraphs.FirstOrDefault();
 
             if (toSelect is not null)
             {
@@ -349,6 +361,7 @@ public sealed class GraphWidgetViewModel : DashboardWidgetViewModel, IDisposable
             }
             else
             {
+                if (_preview) ErrorMessage = $"Graph '{selectGraphName}' is unavailable for this source on device {deviceId}.";
                 IsLoading = false;
             }
         }

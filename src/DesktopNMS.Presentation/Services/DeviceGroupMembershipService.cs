@@ -29,6 +29,7 @@ public interface IDeviceGroupMembershipService
 
     /// <summary>True once membership has been fetched at least once since connecting - until then a group looks empty, not just unloaded.</summary>
     bool HasLoaded { get; }
+    bool LastRefreshFailed { get; }
 
     /// <summary>Fetches now if nothing has yet, and starts the periodic background refresh. Safe to call repeatedly.</summary>
     void EnsureStarted();
@@ -94,6 +95,7 @@ public sealed class DeviceGroupMembershipService : IDeviceGroupMembershipService
             .OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToList();
 
     public bool HasLoaded { get; private set; }
+    public bool LastRefreshFailed { get; private set; }
 
     public void EnsureStarted()
     {
@@ -125,6 +127,7 @@ public sealed class DeviceGroupMembershipService : IDeviceGroupMembershipService
         _timer.Stop();
         _membership = new Dictionary<int, IReadOnlyList<string>>();
         HasLoaded = false;
+        LastRefreshFailed = false;
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
@@ -150,18 +153,19 @@ public sealed class DeviceGroupMembershipService : IDeviceGroupMembershipService
 
                 _membership = membership;
                 HasLoaded = true;
+                LastRefreshFailed = false;
                 Changed?.Invoke(this, EventArgs.Empty);
             });
         }
         catch (LibreNmsApiException ex)
         {
             _logger.LogWarning(ex, "Could not load device group membership");
-            await MarkFirstAttemptDoneAsync(generation).ConfigureAwait(false);
+            await MarkRefreshFailedAsync(generation).ConfigureAwait(false);
         }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Could not load device group membership unexpectedly");
-            await MarkFirstAttemptDoneAsync(generation).ConfigureAwait(false);
+            await MarkRefreshFailedAsync(generation).ConfigureAwait(false);
         }
     }
 
@@ -170,11 +174,12 @@ public sealed class DeviceGroupMembershipService : IDeviceGroupMembershipService
     /// otherwise anything waiting on <see cref="HasLoaded"/> would show as
     /// loading forever. The next periodic refresh fills it in.
     /// </summary>
-    private Task MarkFirstAttemptDoneAsync(int generation) => _dispatcher.InvokeAsync(() =>
+    private Task MarkRefreshFailedAsync(int generation) => _dispatcher.InvokeAsync(() =>
     {
-        if (generation == _generation && !HasLoaded)
+        if (generation == _generation && !LastRefreshFailed)
         {
             HasLoaded = true;
+            LastRefreshFailed = true;
             Changed?.Invoke(this, EventArgs.Empty);
         }
     });

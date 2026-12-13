@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:views="using:DesktopNMS.Views"
              xmlns:fi="using:FluentIcons.Avalonia"
              x:Class="DesktopNMS.Views.WidgetPickerDrawer"
              x:DataType="vm:WidgetPickerViewModel"
@@ -166,6 +167,13 @@
                         ToolTip.Tip="Close" AutomationProperties.Name="Close widget picker"
                         Command="{Binding CancelCommand}" VerticalAlignment="Center">
                     <fi:SymbolIcon Symbol="Dismiss" FontSize="14" />
+                </Button>
+                <Button Name="CreateWidgetButton" DockPanel.Dock="Right" Margin="0,0,10,0" CommandParameter="widget"
+                        AutomationProperties.Name="Create widget" Command="{Binding $parent[views:DashboardView].((vm:DashboardViewModel)DataContext).OpenBuilderCommand}">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <fi:SymbolIcon Symbol="Add" FontSize="14" VerticalAlignment="Center" />
+                        <TextBlock Text="Create widget…" />
+                    </StackPanel>
                 </Button>
                 <TextBlock Text="Add widgets" Classes="heading" VerticalAlignment="Center" />
             </DockPanel>

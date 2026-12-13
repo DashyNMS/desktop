@@ -63,6 +63,10 @@ public partial class DashboardView : UserControl
     public DashboardView()
     {
         InitializeComponent();
+        PauseGeneration.IsCheckedChanged += (_, _) => HexField.Paused = PauseGeneration.IsChecked == true;
+#if WINDOWS
+        PauseGeneration.IsChecked = !new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+#endif
 
         WidgetsHost.ContainerPrepared += OnContainerPrepared;
         CanvasScroll.SizeChanged += (_, _) => UpdateCanvasExtent();
@@ -107,8 +111,23 @@ public partial class DashboardView : UserControl
 
     private void OnLayoutUpdated(object? sender, EventArgs e) => UpdateCanvasExtent();
 
+    private bool _returnToAsk;
+
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
+        if (e.PropertyName == nameof(DashboardViewModel.IsGenerating))
+        {
+            if (ViewModel?.Builder is { } builder) _returnToAsk = builder.IsDashboard;
+            HexField.SetGenerating(ViewModel?.IsGenerating == true, ViewModel?.IsBuilderOpen == false);
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (ViewModel?.IsGenerating == true) StopGeneration.Focus();
+                else if (ViewModel?.IsBuilderOpen == true) BuilderView.FocusEditor();
+                else if (_returnToAsk && AskDashboardButton.IsEffectivelyVisible) AskDashboardButton.Focus();
+                else if (ViewModel?.IsEditMode == true) AddWidgetsEditButton.Focus();
+                else Focus();
+            }, DispatcherPriority.Input);
+        }
         if (e.PropertyName == nameof(DashboardViewModel.IsWidgetPickerOpen)
             && _viewModel is { IsWidgetPickerOpen: false, IsEditMode: true })
         {
@@ -161,6 +180,7 @@ public partial class DashboardView : UserControl
 
         var availableWidth = Math.Max(0, CanvasScroll.Viewport.Width - (HorizontalGutterPadding * 2));
         var availableHeight = Math.Max(0, CanvasScroll.Viewport.Height - VerticalGutterPadding);
+        viewModel.UpdateCanvasCapacity((int)(availableWidth / MinCellWidth), (int)(availableHeight / DashboardWidget.CellSize));
 
         var cellWidth = availableWidth > 0 && maxColumns > 0
             ? Math.Clamp(availableWidth / maxColumns, MinCellWidth, DashboardWidget.CellSize)
@@ -391,6 +411,20 @@ public partial class DashboardView : UserControl
     /// </summary>
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
+        if (ViewModel?.Builder is { } builder)
+        {
+            if (e.Key == Key.Enter && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta && builder.CanAsk && !builder.Busy)
+            {
+                builder.AskCommand.Execute(null);
+                e.Handled = true;
+            }
+            if (e.Key == Key.Escape && !BuilderView.GetVisualDescendants().OfType<ComboBox>().Any(box => box.IsDropDownOpen))
+            {
+                builder.CloseCommand.Execute(null);
+                e.Handled = true;
+            }
+            return;
+        }
         if (ViewModel is { IsWidgetPickerOpen: true } openViewModel)
         {
             if (e.Key == Key.Escape)

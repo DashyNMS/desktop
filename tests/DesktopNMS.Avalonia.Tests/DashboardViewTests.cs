@@ -10,6 +10,7 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Styling;
@@ -36,6 +37,35 @@ namespace DesktopNMS.Avalonia.Tests;
 /// </summary>
 public sealed class DashboardViewTests
 {
+    [AvaloniaTheory]
+    [InlineData(1)]
+    [InlineData(6)]
+    [InlineData(24)]
+    [InlineData(100)]
+    public void Honeycomb_fits_the_entire_page_and_scales_with_the_widget(int count)
+    {
+        var panel = new HoneycombPanel();
+        for (var index = 0; index < count; index++) panel.Children.Add(new Border());
+        double Fit(int width, int height)
+        {
+            panel.Measure(new Size(width, height));
+            panel.Arrange(new Rect(0, 0, width, height));
+            foreach (var child in panel.Children)
+            {
+                Assert.InRange(child.Bounds.Left, -0.01, width);
+                Assert.InRange(child.Bounds.Top, -0.01, height);
+                Assert.InRange(child.Bounds.Right, 0, width + 0.01);
+                Assert.InRange(child.Bounds.Bottom, 0, height + 0.01);
+            }
+            return panel.Children[0].Bounds.Width;
+        }
+        var small = Fit(340, 320);
+        Assert.True(small > 0);
+        Assert.InRange(Fit(680, 640), small * 2 - 1, small * 2 + 1);
+        Fit(800, 100);
+        Fit(100, 800);
+    }
+
     private static ResourceDictionary LoadPalette()
         => (ResourceDictionary)AvaloniaXamlLoader.Load(
             new Uri("avares://DesktopNMS.Avalonia.Tests/Themes/Palette.axaml"));
@@ -60,6 +90,81 @@ public sealed class DashboardViewTests
         window.Resources.MergedDictionaries.Add(palette);
         window.Styles.Add(LoadStyles());
         return window;
+    }
+
+    [AvaloniaFact]
+    public void Honeycomb_navigation_reaches_last_reading_without_scrolling()
+    {
+        var view = new CustomWidgetView();
+        var rows = Enumerable.Range(1, 24).Select(id => new CustomWidgetRow($"Switch {id}", "Up", null, DeviceId: id)).ToArray();
+        Assert.IsType<Grid>(view.Content).DataContext = new CustomWidgetDisplay("", "honeycomb", "devices", "status", rows.Length, rows);
+        var window = HostWithTheme(view, 350, 320);
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var panel = view.GetVisualDescendants().OfType<HoneycombPanel>().Single();
+            Assert.Null(panel.FindAncestorOfType<ScrollViewer>());
+            var buttons = panel.GetVisualDescendants().OfType<Button>().ToArray();
+            Assert.Equal(rows.Length, buttons.Length);
+            using var harness = CreateDashboard(DemoWidgets());
+            foreach (var button in buttons) button.Command = harness.ViewModel.OpenDeviceDetailsCommand;
+            buttons.First().Focus();
+            Assert.True(buttons.First().IsFocused);
+            buttons.First().RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.End });
+            Assert.True(buttons.Last().IsFocused);
+            Assert.True(buttons.Last().IsEffectivelyVisible);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Builder_opens_from_the_picker_and_cancel_keeps_the_layout()
+    {
+        using var harness = CreateDashboard(DemoWidgets());
+        var vm = harness.ViewModel;
+        var view = new DashboardView { DataContext = vm };
+        var window = HostWithTheme(view, 1000, 720);
+        window.Show();
+        try
+        {
+            var before = vm.Widgets.ToArray();
+            vm.EditCommand.Execute(null);
+            vm.AddWidgetCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(view.FindControl<Button>("AskDashboardButton")!.IsEffectivelyVisible);
+            var manual = view.GetVisualDescendants().OfType<Button>().Single(button => button.Name == "CreateWidgetButton");
+            Assert.NotNull(manual.Command);
+            manual.Command.Execute(manual.CommandParameter);
+            Dispatcher.UIThread.RunJobs();
+            var builder = Assert.IsType<DashboardBuilderViewModel>(vm.Builder);
+            Assert.False(builder.CanAsk);
+            Assert.False(builder.CanSwitch);
+            Assert.False(vm.IsWidgetPickerOpen);
+            var title = view.GetVisualDescendants().OfType<TextBox>().Single(box => box.Name == "TitleBox");
+            Assert.True(title.IsEffectivelyVisible);
+            title.Text = "Edge devices";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("Edge devices", builder.Selected?.Title);
+            Assert.True(builder.PreviewChanged);
+            builder.RefreshPreviewCommand.Execute(null);
+            Assert.False(builder.PreviewChanged);
+            var controls = view.GetVisualDescendants().OfType<ComboBox>().Where(box => box.IsEffectivelyVisible).ToList();
+            var field = controls.Single(box => box.SelectedItem as string == "status");
+            var condition = controls.Single(box => box.SelectedItem as string == "any");
+            field.SelectedItem = "uptime";
+            Dispatcher.UIThread.RunJobs();
+            condition.SelectedItem = ">";
+            Assert.Equal(">", builder.Selected!.Operator);
+            field.SelectedItem = "name";
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal("any", condition.SelectedItem);
+            Assert.DoesNotContain(">", condition.Items.Cast<string>());
+            builder.CloseCommand.Execute(null);
+            Assert.False(vm.IsBuilderOpen);
+            Assert.Equal(before, vm.Widgets.ToArray());
+        }
+        finally { window.Close(); }
     }
 
     [AvaloniaFact]
@@ -172,6 +277,7 @@ public sealed class DashboardViewTests
             var title = switcher.GetVisualDescendants().OfType<TextBlock>().First(tb => tb.Classes.Contains("pageTitle"));
             Assert.Equal("Dashboard 2", title.Text);
             Assert.True(view.FindControl<EmptyState>("EmptyDashboardState")!.IsEffectivelyVisible);
+            Assert.False(view.FindControl<Button>("DescribeDashboardButton")!.IsEffectivelyVisible);
             Assert.Equal(2, harness.ViewModel.DashboardChoices.Count);
         }
         finally

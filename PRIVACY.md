@@ -18,6 +18,8 @@ This document describes DashyNMS 2.0 on Windows, macOS and Linux, and is the sou
 
 Error and usage reports exclude monitored network data.
 
+**Dashboard builder (2.1.0):** Before the first Intelligence request each time you open the builder, DashyNMS asks whether to share data with your configured provider. If you choose **Allow and send**, requests in that session can include your prompt, drafts, dashboard layout, saved widget definitions and a network sample with device and group names, sensor details, alert rules and recent alerts. You can build widgets manually without sharing this data.
+
 **Sign in with LibreNMS** opens your server's own sign-in page inside DashyNMS, using the system's browser engine (Microsoft Edge WebView2, WebKit on macOS, WebKitGTK on Linux). If your server sends you to a single sign-on provider, that provider sees the sign-in as it would in a browser. DashyNMS doesn't read or keep your password; it creates an API token on your server and keeps only that. Each attempt uses a private browser session, so no cookies are left behind.
 
 Alert notifications are created on your computer from DashyNMS's own alert checks and don't pass through any push service. **Report a bug** in **Settings → Diagnostics** opens a pre-filled GitHub issue URL in your browser containing your DashyNMS, system and LibreNMS versions; GitHub receives those version details when the page opens, and no public issue is created until you submit it. Showing the **Sign in DashyNMS Mobile** code in **Settings → Server** sends nothing. The code is only drawn on screen for your phone's camera to read.
