@@ -7,93 +7,154 @@
              x:Class="DesktopNMS.Views.LocationsView"
              x:DataType="vm:LocationsViewModel">
 
-    <!-- The Locations tab (#250, from the WPF app's LocationsView): search and
-         the locations in a table, each opening its devices on the Devices tab.
-         Refresh is the tab bar's. -->
-    <Grid RowDefinitions="Auto,Auto,*">
+    <!-- The Locations tab (#250, from the WPF app's LocationsView): the locations
+         under the shared page header (#686), each with its coordinates' status,
+         and the ones with no pin or a pin stacked on another's one click away.
+         Each opens its devices on the Devices tab. Refresh is the status bar's. -->
+    <UserControl.Styles>
+        <!-- Headers fill their column, so the number headers can sit right, over their numbers. -->
+        <Style Selector="DataGrid.locations DataGridColumnHeader">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+    </UserControl.Styles>
 
-        <!-- ======================== Search and Add ======================== -->
-        <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="18,12">
-            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
-                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBox Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search locations"
-                             AutomationProperties.Name="Search locations"
-                             Text="{Binding SearchText, Delay=200}" ToolTip.Tip="Filter by name" Margin="0,0,8,0" />
-                    <Button Classes="icon" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search"
-                            AutomationProperties.Name="Clear search" IsVisible="{Binding HasAnyFilterApplied}">
-                        <fi:SymbolIcon Symbol="Dismiss" />
-                    </Button>
+    <UserControl.Resources>
+        <!-- A right-aligned header, for the number columns. -->
+        <DataTemplate x:Key="RightHeader">
+            <TextBlock Text="{Binding}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid RowDefinitions="Auto,Auto,Auto,*">
+
+        <!-- ======================== Page header ======================== -->
+        <!-- As on Groups, Rules and Neighbours: title, counts and the one primary action (#686). -->
+        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Locations" Classes="pageTitle" />
+                    <TextBlock Name="SummaryText" Text="{Binding SummaryText}" Classes="subtle" Margin="0,2,0,0" />
                 </StackPanel>
 
-                <Rectangle Grid.Column="2" Classes="toolbarSeparator" Margin="14,4" />
-
-                <Button Grid.Column="3" Classes="icon" Command="{Binding AddLocationCommand}" ToolTip.Tip="Add location"
-                        AutomationProperties.Name="Add location" views:PermissionGate.Requires="CreateLocations">
-                    <fi:SymbolIcon Symbol="Add" />
+                <Button Grid.Column="1" Name="NewLocationButton" Classes="primary" Padding="12,6" VerticalAlignment="Center" Command="{Binding AddLocationCommand}"
+                        AutomationProperties.Name="New location" ToolTip.Tip="Create a location" views:PermissionGate.Requires="CreateLocations">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <fi:SymbolIcon Symbol="Add" FontSize="14" VerticalAlignment="Center" />
+                        <TextBlock Text="New location" VerticalAlignment="Center" />
+                    </StackPanel>
                 </Button>
             </Grid>
         </Border>
 
+        <!-- ======================== Filter chips and search ======================== -->
+        <Border Grid.Row="1" Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,0,20,12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <!-- One of two; one-way, with the click handler choosing, so the chip in use stays checked. -->
+                <WrapPanel VerticalAlignment="Center">
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding ShowAll, Mode=OneWay}" Tag="all" Click="OnFilterChipClick" Margin="0,0,6,0"
+                                  AutomationProperties.Name="{Binding Locations.Count, StringFormat='All locations, {0}'}" ToolTip.Tip="Show every location">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding Locations.Count}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="All" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding ShowOnlyNeedingAttention, Mode=OneWay}" Tag="attention" Click="OnFilterChipClick" Margin="0,0,6,0"
+                                  AutomationProperties.Name="{Binding NeedsAttentionCount, StringFormat='Missing or shared coordinates, {0}'}"
+                                  ToolTip.Tip="Show locations with no coordinates, or the same coordinates as another location">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding NeedsAttentionCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Missing or shared coordinates" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+
+                    <Button Classes="icon" Width="28" Height="28" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and filters"
+                            AutomationProperties.Name="Clear search and filters" IsVisible="{Binding HasAnyFilterApplied}">
+                        <fi:SymbolIcon Symbol="Dismiss" FontSize="13" />
+                    </Button>
+                </WrapPanel>
+
+                <TextBox Grid.Column="1" Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search locations" VerticalAlignment="Center"
+                         AutomationProperties.Name="Search locations"
+                         Text="{Binding SearchText, Delay=200}" ToolTip.Tip="Filter by name" />
+            </Grid>
+        </Border>
+
         <!-- ======================== Error banner ======================== -->
-        <Border Grid.Row="1" Background="#33DA3633" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="18,10" IsVisible="{Binding HasError}">
+        <Border Grid.Row="2" Background="#33DA3633" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="20,10" IsVisible="{Binding HasError}">
             <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
         </Border>
 
         <!-- ======================== Locations ======================== -->
-        <Panel Grid.Row="2">
-            <DataGrid infra:GridLayoutMemory.Key="Locations" ItemsSource="{Binding LocationsView}" IsVisible="{Binding LoadState.HasVisibleItems}">
+        <Panel Grid.Row="3">
+            <DataGrid Name="LocationsGrid" Classes="locations" RowHeight="44" infra:GridLayoutMemory.Key="Locations" ItemsSource="{Binding LocationsView}" IsVisible="{Binding LoadState.HasVisibleItems}">
                 <DataGrid.Columns>
-                    <DataGridTemplateColumn Header="Name" Width="*" SortMemberPath="Name">
+                    <DataGridTemplateColumn Header="Name" Width="*" MinWidth="160" SortMemberPath="Name">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
-                                <Button Classes="link" Margin="10,0" VerticalAlignment="Center" Command="{Binding ViewDevicesCommand}"
-                                        ToolTip.Tip="Show this location's devices on the Devices tab">
-                                    <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                <Button Classes="link" Margin="10,0" MinHeight="24" VerticalAlignment="Center" VerticalContentAlignment="Center" Command="{Binding ViewDevicesCommand}"
+                                        ToolTip.Tip="Show this location's devices on the Devices tab" AutomationProperties.Name="{Binding Name, StringFormat='Show devices at {0}'}">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                                 </Button>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Latitude" Width="110" MinWidth="110" SortMemberPath="Location.Latitude">
+
+                    <!-- Mono, right-aligned under right-aligned headers; 42 on the right is the cell padding
+                         plus the header's sort-arrow slot, as on Rules and Groups. Wide enough never to clip "Longitude". -->
+                    <DataGridTemplateColumn Header="Latitude" Width="120" MinWidth="120" SortMemberPath="Location.Latitude" HeaderTemplate="{StaticResource RightHeader}">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
-                                <TextBlock Text="{Binding LatitudeText}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <TextBlock Text="{Binding LatitudeText}" FontFamily="{DynamicResource MonoFont}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,42,0" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Longitude" Width="115" MinWidth="115" SortMemberPath="Location.Longitude">
+                    <DataGridTemplateColumn Header="Longitude" Width="130" MinWidth="130" SortMemberPath="Location.Longitude" HeaderTemplate="{StaticResource RightHeader}">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
-                                <TextBlock Text="{Binding LongitudeText}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <TextBlock Text="{Binding LongitudeText}" FontFamily="{DynamicResource MonoFont}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,42,0" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Fixed" Width="88" MinWidth="88" SortMemberPath="FixedCoordinatesText">
+
+                    <!-- Was "Fixed" (#686): whether there's a pin and whether devices can move it, plus Shared when
+                         another location has the same coordinates. -->
+                    <DataGridTemplateColumn Header="Coordinates" Width="220" MinWidth="200" SortMemberPath="CoordinatesStatus">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
-                                <TextBlock Text="{Binding FixedCoordinatesText}" Margin="10,0" VerticalAlignment="Center"
-                                           ToolTip.Tip="Whether these coordinates stay fixed, or a device's own reported coordinates can overwrite them" />
+                                <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,0" VerticalAlignment="Center">
+                                    <Border Classes="stateTag" Classes.up="{Binding IsLocked}" Classes.warn="{Binding !HasCoordinates}"
+                                            ToolTip.Tip="{Binding CoordinatesToolTip}" AutomationProperties.HelpText="{Binding CoordinatesToolTip}">
+                                        <TextBlock Text="{Binding CoordinatesStatus}" />
+                                    </Border>
+                                    <Border Classes="stateTag warn" IsVisible="{Binding SharesCoordinates}"
+                                            ToolTip.Tip="{Binding SharedToolTip}" AutomationProperties.HelpText="{Binding SharedToolTip}">
+                                        <TextBlock Text="Shared" />
+                                    </Border>
+                                </StackPanel>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="Devices" Width="100" MinWidth="100" SortMemberPath="MemberCount">
+
+                    <DataGridTemplateColumn Header="Devices" Width="104" MinWidth="104" SortMemberPath="MemberCount" HeaderTemplate="{StaticResource RightHeader}">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
-                                <TextBlock Text="{Binding MemberCountText}" TextAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                <TextBlock Text="{Binding MemberCountText}" FontFamily="{DynamicResource MonoFont}" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,42,0" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTemplateColumn Header="" Width="90" CanUserSort="False">
+
+                    <DataGridTemplateColumn Header="" Width="84" CanUserSort="False" CanUserResize="False">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
-                                <StackPanel Orientation="Horizontal" Margin="6,0" Spacing="2">
-                                    <Button Classes="icon" Width="28" Height="28" Command="{Binding EditCommand}" ToolTip.Tip="Edit this location"
-                                            AutomationProperties.Name="{Binding Name, StringFormat='Edit {0}'}">
-                                        <fi:SymbolIcon Symbol="Edit" FontSize="14" />
+                                <StackPanel Orientation="Horizontal" Margin="6,0" Spacing="2" HorizontalAlignment="Right">
+                                    <Button Classes="icon" Width="30" Height="30" Command="{Binding EditCommand}" ToolTip.Tip="Edit location"
+                                            AutomationProperties.Name="{Binding EditName}">
+                                        <fi:SymbolIcon Symbol="Edit" FontSize="16" />
                                     </Button>
-                                    <Button Classes="icon" Width="28" Height="28" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete this location"
-                                            AutomationProperties.Name="{Binding Name, StringFormat='Delete {0}'}"
-                                            Foreground="{DynamicResource CriticalBrush}" views:PermissionGate.Requires="DeleteLocations">
-                                        <fi:SymbolIcon Symbol="Delete" FontSize="14" />
+                                    <!-- Asks first, saying how many devices use the location (#686). -->
+                                    <Button Classes="icon" Width="30" Height="30" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete location…"
+                                            AutomationProperties.Name="{Binding DeleteName}" views:PermissionGate.Requires="DeleteLocations">
+                                        <fi:SymbolIcon Symbol="Delete" FontSize="16" />
                                     </Button>
                                 </StackPanel>
                             </DataTemplate>
@@ -103,8 +164,8 @@
             </DataGrid>
 
             <views:LoadingOverlay Text="Loading locations…" IsVisible="{Binding LoadState.IsLoading}" />
-            <views:EmptyState Icon="Location" Title="No locations yet" Hint="Use + to create one." IsVisible="{Binding LoadState.IsEmpty}" />
-            <views:EmptyState Icon="Search" Title="No locations match" Hint="Nothing matches your search." IsVisible="{Binding LoadState.IsNoMatches}" />
+            <views:EmptyState Icon="Location" Title="No locations yet" Hint="Use New location to create one." IsVisible="{Binding LoadState.IsEmpty}" />
+            <views:EmptyState Icon="Search" Title="No locations match" Hint="Clear the search or choose All to see every location." IsVisible="{Binding LoadState.IsNoMatches}" />
         </Panel>
     </Grid>
 </UserControl>
