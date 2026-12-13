@@ -72,6 +72,18 @@ Open **Groups** under **Devices** in the sidebar. The header counts your groups 
 - A **dynamic** group is managed in LibreNMS: its rules add devices automatically, so it has no Edit here. Hover over its **Dynamic** tag for a reminder. The **Pattern** column shows its rule on one line; hover over the rule to read all of it.
 - Open **More actions** (**…**) on a group to **Rediscover devices**, **Copy pattern** (dynamic groups) or **Delete group…**. To delete, type the group's name to confirm. Its devices stay in LibreNMS.
 
+## Work with locations
+
+Open **Locations** under **Devices** in the sidebar. The header counts your locations, how many have no coordinates and how many share coordinates with another location.
+
+- The **Coordinates** column says whether a location has a pin on the geographical map:
+  - **Locked** keeps the coordinates as set.
+  - **Not locked** lets a device's own reported position update them.
+  - **No coordinates** means it has no pin.
+- **Shared** marks a location with the same coordinates as another. Their pins stack on the map, which usually means coordinates were copied by mistake. Hover over the tag to see which locations they are.
+- Choose **Missing or shared coordinates** to list only the locations that need attention, then use the pencil (**Edit location**) to fix them. Choose **New location** to add one.
+- Choose a location's name to see its devices. Deleting a location says how many devices use it first. The devices stay in LibreNMS without a location.
+
 ## Edit or delete a device
 
 Open the device and choose **Edit** in its header to update its hostname, display name, type, description, location, contact, poller group, polling status, notes or SNMP settings. A sticky footer at the bottom of the form tracks unsaved changes and provides **Discard** and **Save changes** at any scroll position.

@@ -1,6 +1,7 @@
 # 2.1.0
 
 ## Improved
+- **Spot locations with missing or stacked pins.** Locations flags any without coordinates or sharing them, so map pins land where they should. {map}
 - **Clearer Groups page.** Filter static or dynamic groups in one click, read each rule on one line, and find every action under More. {device}
 - **Start a custom map from a device group.** Lay a group's devices out in one click, and nothing is saved until you press Save. {map}
 - **Alert templates with a live preview.** Pick a template to see its rules beside it, and insert variables while a preview shows how the alert will read. {bell}

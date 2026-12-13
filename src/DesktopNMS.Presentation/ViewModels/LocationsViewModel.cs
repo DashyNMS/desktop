@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
@@ -30,6 +31,7 @@ public sealed class LocationsViewModel : ObservableObject
     private bool _isBusy;
     private string? _errorMessage;
     private string _searchText = string.Empty;
+    private bool _showOnlyNeedingAttention;
 
     public LocationsViewModel(
         ILibreNmsClient client,
@@ -49,7 +51,11 @@ public sealed class LocationsViewModel : ObservableObject
 
         RefreshCommand = new AsyncRelayCommand(LoadAsync, () => _session.IsConnected && !IsBusy);
         AddLocationCommand = new RelayCommand(AddLocation);
-        ClearFiltersCommand = new RelayCommand(() => SearchText = string.Empty);
+        ClearFiltersCommand = new RelayCommand(() =>
+        {
+            SearchText = string.Empty;
+            ShowOnlyNeedingAttention = false;
+        });
     }
 
     public BatchObservableCollection<LocationListItemViewModel> Locations { get; }
@@ -76,7 +82,52 @@ public sealed class LocationsViewModel : ObservableObject
         }
     }
 
-    public bool HasAnyFilterApplied => !string.IsNullOrEmpty(SearchText);
+    public bool HasAnyFilterApplied => !string.IsNullOrEmpty(SearchText) || _showOnlyNeedingAttention;
+
+    /// <summary>The Missing or shared chip (#686): only locations with no pin, or one stacked on another's.</summary>
+    public bool ShowOnlyNeedingAttention
+    {
+        get => _showOnlyNeedingAttention;
+        set
+        {
+            if (SetProperty(ref _showOnlyNeedingAttention, value))
+            {
+                OnPropertyChanged(nameof(ShowAll));
+                OnPropertyChanged(nameof(HasAnyFilterApplied));
+                LocationsView.Refresh();
+                LoadState.UpdateVisibleCount(LocationsView.Count);
+            }
+        }
+    }
+
+    /// <summary>The All chip - every location.</summary>
+    public bool ShowAll => !_showOnlyNeedingAttention;
+
+    public int MissingCount => Locations.Count(l => !l.HasCoordinates);
+
+    public int SharedCount => Locations.Count(l => l.SharesCoordinates);
+
+    public int NeedsAttentionCount => Locations.Count(l => l.NeedsAttention);
+
+    /// <summary>The page header's summary: "24 locations · 6 without coordinates · 4 sharing coordinates".</summary>
+    public string SummaryText
+    {
+        get
+        {
+            var parts = new List<string> { Locations.Count == 1 ? "1 location" : $"{Locations.Count} locations" };
+            if (MissingCount > 0)
+            {
+                parts.Add($"{MissingCount} without coordinates");
+            }
+
+            if (SharedCount > 0)
+            {
+                parts.Add($"{SharedCount} sharing coordinates");
+            }
+
+            return string.Join(" · ", parts);
+        }
+    }
 
     public bool IsBusy
     {
@@ -142,6 +193,12 @@ public sealed class LocationsViewModel : ObservableObject
 
             OnPropertyChanged(nameof(HasLocations));
 
+            // After the batch has already filtered the list: re-filter, or the
+            // Missing or shared view would miss every shared location (#686).
+            MarkSharedCoordinates();
+            LocationsView.Refresh();
+            LoadState.UpdateVisibleCount(LocationsView.Count);
+
             // A second pass, not part of the row above: one Devices.ListAsync
             // call, matched client-side against each location's name - there
             // is no bulk "devices per location" endpoint, but unlike Device
@@ -175,6 +232,35 @@ public sealed class LocationsViewModel : ObservableObject
         {
             IsBusy = false;
             LoadState.CompleteLoad(Locations.Count, LocationsView.Count);
+            OnPropertyChanged(nameof(MissingCount));
+            OnPropertyChanged(nameof(SharedCount));
+            OnPropertyChanged(nameof(NeedsAttentionCount));
+            OnPropertyChanged(nameof(SummaryText));
+        }
+    }
+
+    /// <summary>
+    /// Flags locations that share a coordinate pair, to four decimal places
+    /// (about 11 m) as the table shows them (#686): their pins stack on the
+    /// geographical map, which usually means coordinates copied by mistake.
+    /// Grouped by the shown text itself, so two rows flagged Shared always
+    /// read the same and two that read the same are always flagged.
+    /// </summary>
+    private void MarkSharedCoordinates()
+    {
+        var byPosition = Locations
+            .Where(l => l.HasCoordinates)
+            .GroupBy(l => (l.LatitudeText, l.LongitudeText))
+            .ToList();
+
+        foreach (var group in byPosition)
+        {
+            foreach (var item in group)
+            {
+                item.SharedWith = group.Count() > 1
+                    ? group.Where(other => !ReferenceEquals(other, item)).Select(other => other.Name).ToList()
+                    : [];
+            }
         }
     }
 
@@ -200,7 +286,16 @@ public sealed class LocationsViewModel : ObservableObject
 
     private async Task DeleteLocationAsync(LocationListItemViewModel item)
     {
-        if (!_windows.Confirm("Delete location", $"Delete the location \"{item.Name}\" from LibreNMS? Its name and coordinates are removed; the devices themselves stay in LibreNMS. {Confirmations.CannotBeUndone}", "Delete location", destructive: true))
+        // Say how many devices lose their location (#686), when that's known yet.
+        var affected = item.MemberCount switch
+        {
+            null => "DashyNMS couldn't count the devices that use it, so some may lose their location. ",
+            0 => "No devices use this location. ",
+            1 => "1 device uses this location and will have none. ",
+            var count => $"{count} devices use this location and will have none. ",
+        };
+
+        if (!_windows.Confirm("Delete location", $"Delete the location \"{item.Name}\" from LibreNMS? {affected}Its name and coordinates are removed; the devices themselves stay in LibreNMS. {Confirmations.CannotBeUndone}", "Delete location", destructive: true))
         {
             return;
         }
@@ -220,6 +315,11 @@ public sealed class LocationsViewModel : ObservableObject
     private bool FilterLocation(object item)
     {
         if (item is not LocationListItemViewModel location)
+        {
+            return false;
+        }
+
+        if (_showOnlyNeedingAttention && !location.NeedsAttention)
         {
             return false;
         }

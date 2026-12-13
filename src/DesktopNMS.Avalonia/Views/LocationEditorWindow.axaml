@@ -32,7 +32,8 @@
             </Grid>
             <CheckBox IsChecked="{Binding FixedCoordinates}" IsEnabled="{Binding IsFixedCoordinatesEditable}" Margin="0,16,0,0"
                       ToolTip.Tip="Off lets a device's own reported coordinates overwrite these">
-                <TextBlock Text="Keep coordinates fixed" />
+                <!-- "Lock", as the Locations table's Locked / Not locked tags say (#686). -->
+                <TextBlock Text="Lock coordinates" />
             </CheckBox>
             <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0" IsVisible="{Binding IsEditMode}"
                        Text="LibreNMS's API only sets this when a location is created - change it in LibreNMS itself for an existing one." />
