@@ -204,6 +204,20 @@ public sealed class SettingsSaveAndSearchTests
     }
 
     [Fact]
+    public async Task Removing_and_adding_back_a_found_provider_leaves_nothing_to_save()
+    {
+        var dialog = await CreateCheckedDialog(new MemorySettingsStore(new AppSettings { IntelligenceEnabled = false }));
+        var claude = dialog.IntelligenceProviders.Listed.Single(e => e.Id == AppSettings.IntelligenceProviderClaudeCode);
+
+        claude.RemoveCommand.Execute(null);
+        Assert.True(dialog.HasUnsavedChanges);
+        dialog.IntelligenceProviders.AddProviderCommand.Execute(claude);
+
+        Assert.Contains(claude, dialog.IntelligenceProviders.Listed);
+        Assert.False(dialog.HasUnsavedChanges);
+    }
+
+    [Fact]
     public async Task Removing_every_provider_leaves_no_default_and_survives_a_restart()
     {
         var directory = Directory.CreateTempSubdirectory();

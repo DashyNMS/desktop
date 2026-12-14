@@ -30,6 +30,9 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
     private readonly Services.IWindowService? _windows;
     private IntelligenceProviderEntryViewModel? _selected;
     private IntelligenceProviderEntryViewModel? _removedSelection;
+
+    /// <summary>Providers removed since Settings opened or last saved: what each had before, so adding it back undoes the removal.</summary>
+    private readonly Dictionary<string, (bool? Added, string Default, string? HandedTo)> _removals = new(StringComparer.Ordinal);
     private bool _isAdding;
 
     internal IntelligenceProvidersViewModel(IntelligenceViewModel intelligence, AppSettings draft, Services.IWindowService? windows = null)
@@ -54,7 +57,19 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
             // One of each: a provider already in the list can't be added again.
             if (p is not IntelligenceProviderEntryViewModel entry || Listed.Contains(entry)) return;
             if (_removedSelection == entry) _removedSelection = null;
-            Edit(entry.Id, chosen => chosen.Added = true);
+
+            // Adding back one removed since Settings opened undoes that removal - its
+            // listing and, if it took the default with it, the default - so there's
+            // nothing left to save. Anything else is a deliberate add.
+            if (_removals.Remove(entry.Id, out var removal))
+            {
+                if (_draft.IntelligenceProvider == removal.HandedTo) _draft.IntelligenceProvider = removal.Default;
+                Edit(entry.Id, chosen => chosen.Added = removal.Added);
+            }
+            else
+            {
+                Edit(entry.Id, chosen => chosen.Added = true);
+            }
             IsAdding = false;
             Refresh();
             Selected = entry;
@@ -159,7 +174,11 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
         DraftChanged?.Invoke();
     }
 
-    internal void AcceptChanges() => _removedSelection = null;
+    internal void AcceptChanges()
+    {
+        _removedSelection = null;
+        _removals.Clear();
+    }
 
     internal void Revert()
     {
@@ -168,6 +187,7 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
         Refresh();
         if (_removedSelection is { } previous && Listed.Contains(previous)) Selected = previous;
         _removedSelection = null;
+        _removals.Clear();
     }
 
     /// <summary>Lists every provider added, or not removed and found, in a fixed order.</summary>
@@ -226,10 +246,15 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
         // Removing the default hands it to the next listed provider, or none (#759); Revert puts both back.
         // That happens first, so the default list never loses the item it has selected - a ComboBox then
         // clears its selection and shows nothing, though the default is set.
+        var previousDefault = _draft.IntelligenceProvider;
+        string? handedTo = null;
         if (EffectiveDefault(_draft.IntelligenceProvider) == entry.Id)
         {
-            _draft.IntelligenceProvider = Listed.FirstOrDefault(e => e != entry)?.Id ?? string.Empty;
+            handedTo = Listed.FirstOrDefault(e => e != entry)?.Id ?? string.Empty;
+            _draft.IntelligenceProvider = handedTo;
         }
+
+        _removals[entry.Id] = (_draft.IntelligenceProviders.GetValueOrDefault(entry.Id)?.Added, previousDefault, handedTo);
 
         Edit(entry.Id, chosen => chosen.Added = false);
         Refresh();
