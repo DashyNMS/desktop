@@ -1,4 +1,7 @@
+using System;
 using System.ComponentModel;
+using System.Linq;
+using Avalonia.Threading;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.VisualTree;
@@ -154,6 +157,35 @@ public partial class SettingsWindow : Window
         if (e.Key is not (Key.Enter or Key.Space) || !ReferenceEquals(e.Source, sender)) return;
         SelectProvider(sender);
         e.Handled = true;
+    }
+
+    /// <summary>
+    /// A provider's bin: once it's gone, keep keyboard focus on the page - on
+    /// the provider now shown, or on Add provider when none are left - rather
+    /// than losing it with the row. Posted, as Click comes before the removal.
+    /// </summary>
+    private void OnProviderRemoved(object? sender, RoutedEventArgs e)
+    {
+        // Where the row was, taken now - the list hasn't changed yet. The one that
+        // moves into its place is next; removing the last row falls back to the one above.
+        if (DataContext is not SettingsViewModel settings || sender is not Control { DataContext: IntelligenceProviderEntryViewModel removed }) return;
+        var position = settings.IntelligenceProviders.Listed.IndexOf(removed);
+
+        Dispatcher.UIThread.Post(() =>
+        {
+            var providers = settings.IntelligenceProviders;
+            if (!providers.HasProviders)
+            {
+                this.FindControl<Button>("NoProvidersAddButton")?.Focus(NavigationMethod.Directional);
+                return;
+            }
+
+            var next = providers.Listed[Math.Clamp(position, 0, providers.Listed.Count - 1)];
+            providers.Selected = next;
+            this.GetVisualDescendants().OfType<Border>()
+                .FirstOrDefault(row => row.Classes.Contains("providerRow") && ReferenceEquals(row.DataContext, next))
+                ?.Focus(NavigationMethod.Directional);
+        }, DispatcherPriority.Input);
     }
 
     private void SelectProvider(object? sender)

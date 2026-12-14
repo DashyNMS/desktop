@@ -32,10 +32,11 @@ public sealed class DashboardIntelligence(IntelligenceViewModel intelligence, IS
         if (session.Connection is not { } connection)
             throw new InvalidOperationException("Connect to LibreNMS first.");
 
+        // The same choice as a new chat: the default provider when it's ready, else the first that is (#759).
         var selected = current.IntelligenceProvider;
-        var route = intelligence.RouteFor(selected);
-        var model = intelligence.DefaultModel(route)
-            ?? throw new InvalidOperationException("Check the selected provider and model in Intelligence settings.");
+        var model = intelligence.DefaultModel(null)
+            ?? throw new InvalidOperationException("Add a provider in Settings, then ask again.");
+        var route = model.Provider;
         var provider = intelligence.Providers.Single(item => item.Id == route);
         var account = provider.Status.AccountKey;
         var effort = current.IntelligenceProviders.GetValueOrDefault(route)?.Effort;
@@ -51,7 +52,7 @@ public sealed class DashboardIntelligence(IntelligenceViewModel intelligence, IS
             lifetime.Token.ThrowIfCancellationRequested();
             if (!ReferenceEquals(session.Connection, connection) || provider.Status.AccountKey != account ||
                 !settings.Current.IntelligenceEnabled || !IntelligenceConsent.IsCurrent(settings.Current) ||
-                intelligence.RouteFor(settings.Current.IntelligenceProvider) != route || intelligence.DefaultModel(route) != model)
+                intelligence.DefaultModel(null)?.Provider != route || intelligence.DefaultModel(route) != model)
                 throw new InvalidOperationException("The network or Intelligence provider changed. Ask again.");
         }
 

@@ -16,12 +16,12 @@ namespace DesktopNMS.ViewModels;
 /// </summary>
 public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
 {
-    private readonly AppSettings _draft;
+    private readonly IntelligenceProvidersViewModel _owner;
 
-    internal IntelligenceAgentSettingsViewModel(IntelligenceProviderViewModel provider, AppSettings draft)
+    internal IntelligenceAgentSettingsViewModel(IntelligenceProviderViewModel provider, IntelligenceProvidersViewModel owner)
     {
         Provider = provider;
-        _draft = draft;
+        _owner = owner;
         BrowseCommand = new RelayCommand(Browse);
         CopySetupCommand = new RelayCommand(() =>
         {
@@ -30,16 +30,24 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
         CheckCommand = new AsyncRelayCommand(() =>
         {
             // A path that isn't saved yet is checked on the live provider; Detach puts the saved one back if it's never applied.
-            _checkedUnsaved |= !string.Equals(ExecutablePath, _savedPath, StringComparison.Ordinal);
-            return Provider.CheckAsync(CancellationToken.None, ExecutablePath);
+            _checked = true;
+            _checkedPath = ExecutablePath;
+            return _pendingCheck = Provider.CheckAsync(CancellationToken.None, ExecutablePath);
         }, () => !Provider.IsChecking);
-        _savedPath = ExecutablePath;
+        _originalModel = Chosen?.Model;
         ((INotifyPropertyChanged)Provider).PropertyChanged += OnProviderChanged;
         Provider.Models.CollectionChanged += OnModelsChanged;
     }
 
-    private readonly string? _savedPath;
-    private bool _checkedUnsaved;
+    private string? _checkedPath;
+    private bool _checked;
+    private Task _pendingCheck = Task.CompletedTask;
+
+    /// <summary>The model as saved, so choosing the one shown at open again puts back "unset" rather than saving it.</summary>
+    private string? _originalModel;
+
+    /// <summary>Saved or reverted: what's saved now is what an undo goes back to.</summary>
+    internal void ResetBaseline() => _originalModel = Chosen?.Model;
 
     private void OnProviderChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -61,7 +69,46 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
     {
         ((INotifyPropertyChanged)Provider).PropertyChanged -= OnProviderChanged;
         Provider.Models.CollectionChanged -= OnModelsChanged;
-        if (_checkedUnsaved && string.Equals(appliedPath, _savedPath, StringComparison.Ordinal)) _ = Provider.CheckAsync(CancellationToken.None);
+        RestoreCheckedPath(appliedPath);
+    }
+
+    private void RestoreCheckedPath(string? appliedPath)
+    {
+        if (_checked && _checkedPath != appliedPath)
+        {
+            // Not offered until the saved executable is checked again: until then
+            // the provider may still hold the unsaved one, and a chat mustn't run it.
+            Provider.MarkUnchecked();
+            _ = RecheckSavedAsync(_pendingCheck);
+        }
+
+        _checked = false;
+    }
+
+    /// <summary>
+    /// Checks the saved executable again only after a check of the unsaved one
+    /// has finished: the provider keeps the executable of whichever check ends
+    /// last, so the saved one has to be that one.
+    /// </summary>
+    private async Task RecheckSavedAsync(Task pending)
+    {
+        try
+        {
+            await pending.ConfigureAwait(true);
+        }
+        catch (Exception)
+        {
+            // Its outcome doesn't matter: the saved executable is checked next either way.
+        }
+
+        await Provider.CheckAsync(CancellationToken.None).ConfigureAwait(true);
+    }
+
+    internal void Revert()
+    {
+        RestoreCheckedPath(ExecutablePath);
+        OnPropertyChanged(nameof(ExecutablePath));
+        RaiseDefaults();
     }
 
     /// <summary>
@@ -87,29 +134,17 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
     /// <summary>Checks with the executable as entered here, before it's saved.</summary>
     public AsyncRelayCommand CheckCommand { get; }
 
-    private IntelligenceProviderSettings Chosen
-    {
-        get
-        {
-            if (!_draft.IntelligenceProviders.TryGetValue(Provider.Id, out var chosen))
-            {
-                chosen = new IntelligenceProviderSettings();
-                _draft.IntelligenceProviders[Provider.Id] = chosen;
-            }
-
-            return chosen;
-        }
-    }
+    private IntelligenceProviderSettings? Chosen => _owner.Draft.IntelligenceProviders.GetValueOrDefault(Provider.Id);
 
     /// <summary>Empty to find the installed agent; a path when it's somewhere DashyNMS doesn't look.</summary>
     public string? ExecutablePath
     {
-        get => Chosen.ExecutablePath;
+        get => Chosen?.ExecutablePath;
         set
         {
             var path = string.IsNullOrWhiteSpace(value) ? null : value.Trim().Trim('"');
-            if (Chosen.ExecutablePath == path) return;
-            Chosen.ExecutablePath = path;
+            if (ExecutablePath == path) return;
+            _owner.Edit(Provider.Id, chosen => chosen.ExecutablePath = path);
             OnPropertyChanged();
         }
     }
@@ -117,16 +152,20 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
     /// <summary>The model new chats start with on this provider; the first listed when unset.</summary>
     public string? DefaultModel
     {
-        get => Chosen.Model ?? Provider.Models.FirstOrDefault()?.Id;
+        get => Chosen?.Model ?? Provider.Models.FirstOrDefault()?.Id;
         set
         {
-            if (value is null || Chosen.Model == value) return;
-            Chosen.Model = value;
-            if (Chosen.Effort is { } effort && !DefaultEfforts.Any(e => e.Key == effort)) Chosen.Effort = null;
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(DefaultEfforts));
-            OnPropertyChanged(nameof(DefaultEffort));
-            OnPropertyChanged(nameof(DefaultEffortIndex));
+            if (value is null || DefaultModel == value) return;
+
+            // Back to what showed when Settings opened: keep it as it was saved, unset included.
+            var shownAtOpen = _originalModel ?? Provider.Models.FirstOrDefault()?.Id;
+            var model = value == shownAtOpen ? _originalModel : value;
+            _owner.Edit(Provider.Id, chosen =>
+            {
+                chosen.Model = model;
+                if (chosen.Effort is { } effort && !DefaultEfforts.Any(level => level.Key == effort)) chosen.Effort = null;
+            });
+            RaiseDefaults();
         }
     }
 
@@ -183,14 +222,14 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
 
     public string DefaultEffort
     {
-        get => Chosen.Effort ?? ModelDefault;
+        get => Chosen?.Effort ?? ModelDefault;
         set
         {
             // Null is a list clearing its own selection, not a choice: the model's default is ModelDefault.
             if (string.IsNullOrEmpty(value)) return;
             var effort = value == ModelDefault ? null : value;
-            if (Chosen.Effort == effort) return;
-            Chosen.Effort = effort;
+            if (Chosen?.Effort == effort) return;
+            _owner.Edit(Provider.Id, chosen => chosen.Effort = effort);
             OnPropertyChanged();
             OnPropertyChanged(nameof(DefaultEffortIndex));
         }

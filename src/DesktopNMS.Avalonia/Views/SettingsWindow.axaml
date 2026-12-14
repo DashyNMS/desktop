@@ -1024,23 +1024,27 @@
                     <!-- Who answers Intelligence questions (#316): a list on the left, the chosen provider's details on the right. -->
                     <Grid IsVisible="{Binding IsIntelligenceProvidersSectionSelected}" RowDefinitions="Auto,Auto,Auto,*">
                         <TextBlock Text="Providers" Classes="heading" Margin="0,0,0,8" />
+                        <!-- Screen readers hear a live region's text change, not a panel appearing: this says when the list empties. Never seen. -->
+                        <TextBlock Name="ProvidersListStatus" Text="{Binding IntelligenceProviders.ListStatus}" AutomationProperties.LiveSetting="Polite"
+                                   Opacity="0" Height="1" IsHitTestVisible="False" VerticalAlignment="Top" />
                         <TextBlock Grid.Row="1" Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,14"
                                    Text="Who answers your Intelligence questions, each with your own plan. Removing one takes it out of the model picker and keeps its chats." />
 
-                        <DockPanel Grid.Row="2" Margin="0,0,0,12">
+                        <DockPanel Grid.Row="2" Margin="0,0,0,12" IsVisible="{Binding IntelligenceProviders.HasProviders}">
                             <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding IntelligenceProviders.Listed}" SelectedValue="{Binding DefaultProvider, Mode=TwoWay}"
                                       SelectedValueBinding="{ReflectionBinding Id}" DisplayMemberBinding="{ReflectionBinding Name}"
                                       Width="200" AutomationProperties.Name="Default provider" />
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Default provider" FontWeight="SemiBold" />
-                                <TextBlock Classes="subtle" TextWrapping="Wrap" Text="New chats start here when it's ready. Each chat keeps its own provider." />
+                                <TextBlock Classes="subtle" TextWrapping="Wrap" Text="New chats and dashboard requests start here when it's ready. Each chat keeps its own provider." />
                             </StackPanel>
                         </DockPanel>
 
                         <Border Grid.Row="3" Classes="card" Padding="0" ClipToBounds="True">
-                            <Grid ColumnDefinitions="210,*">
-                                <!-- The list: each provider with its picker switch, then Add provider. -->
-                                <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0" Padding="6">
+                            <Grid ColumnDefinitions="Auto,*">
+                                <!-- The list: each provider with its picker switch, then Add provider. Gone with none listed, so the empty state has one Add provider. -->
+                                <Border Width="210" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0" Padding="6"
+                                        IsVisible="{Binding IntelligenceProviders.HasProviders}">
                                     <StackPanel>
                                         <ItemsControl ItemsSource="{Binding IntelligenceProviders.Listed}">
                                             <ItemsControl.ItemTemplate>
@@ -1058,7 +1062,7 @@
                                                                            IsVisible="{Binding VersionText, Converter={x:Static ObjectConverters.IsNotNull}}" TextTrimming="CharacterEllipsis" />
                                                                 <TextBlock Text="{Binding StatusLine}" FontSize="12" TextWrapping="Wrap" Classes="subtle" Classes.ok="{Binding IsReady}" />
                                                             </StackPanel>
-                                                            <Button Grid.Column="2" Classes="icon" Width="26" Height="26" VerticalAlignment="Top" Command="{Binding RemoveCommand}"
+                                                            <Button Grid.Column="2" Classes="icon" Width="26" Height="26" VerticalAlignment="Top" Command="{Binding RemoveCommand}" Click="OnProviderRemoved"
                                                                     ToolTip.Tip="{Binding RemoveTip}" AutomationProperties.Name="{Binding Name, StringFormat='Remove {0}'}">
                                                                 <fi:SymbolIcon Symbol="Delete" FontSize="13" />
                                                             </Button>
@@ -1078,6 +1082,17 @@
                                         </Border>
                                     </StackPanel>
                                 </Border>
+
+                                <!-- No provider listed yet (#759): say what's needed, with the button that adds one. -->
+                                <StackPanel Grid.Column="1" Name="NoProvidersState" Margin="24,28" Spacing="6" MaxWidth="420"
+                                            HorizontalAlignment="Left" VerticalAlignment="Top"
+                                            IsVisible="{Binding !IntelligenceProviders.HasProviders}">
+                                    <TextBlock Text="No providers yet" FontSize="16" FontWeight="SemiBold" />
+                                    <TextBlock Classes="subtle" TextWrapping="Wrap"
+                                               Text="Add ChatGPT or an agent installed on this computer, such as Claude Code, Copilot or Gemini, to start asking Intelligence." />
+                                    <Button Name="NoProvidersAddButton" Classes="primary" Content="Add provider" Margin="0,8,0,0" HorizontalAlignment="Left" Padding="14,6"
+                                            Command="{Binding IntelligenceProviders.AddCommand}" />
+                                </StackPanel>
 
                                 <!-- The chosen provider's details: one panel per provider, so its lists keep their own selections. -->
                                 <ItemsControl Grid.Column="1" ItemsSource="{Binding IntelligenceProviders.Listed}">

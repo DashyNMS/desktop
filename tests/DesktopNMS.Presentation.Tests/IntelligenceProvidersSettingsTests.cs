@@ -71,7 +71,7 @@ public sealed class IntelligenceProvidersSettingsTests
         return (new IntelligenceProvidersViewModel(model, draft), agent, draft);
     }
 
-    private sealed class FakeAgent(string id) : IAgentProvider
+    internal sealed class FakeAgent(string id) : IAgentProvider
     {
         public AgentProviderState State { get; set; } = AgentProviderState.Ready;
         public TaskCompletionSource? Gate { get; set; }
@@ -80,13 +80,18 @@ public sealed class IntelligenceProvidersSettingsTests
         public string Company => "Example Ltd";
         public AgentCapabilities Capabilities => new(false, false, false);
 
+        /// <summary>The executable each check was asked to use, in the order they started; null for the one found.</summary>
+        public List<string?> Checked { get; } = new();
+
         public async Task<AgentProviderStatus> CheckAsync(string? executablePath, CancellationToken cancellationToken)
         {
+            Checked.Add(executablePath);
             if (Gate is { } gate) await gate.Task;
             return State == AgentProviderState.Ready ? new AgentProviderStatus(State, "agent", "1.0", "digest") : new AgentProviderStatus(State);
         }
 
-        public Task<IReadOnlyList<AgentModel>> ListModelsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<AgentModel>>([]);
+        public Task<IReadOnlyList<AgentModel>> ListModelsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<AgentModel>>([new("first", "First", ["high"]), new("second", "Second", [])]);
         public Task<AgentUsage?> ReadUsageAsync(CancellationToken cancellationToken) => Task.FromResult<AgentUsage?>(null);
         public Task<AgentTurnResult> AskAsync(AgentTurn turn, AgentToolSession tools, IIntelligenceListener listener, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task RetireAsync() => Task.CompletedTask;

@@ -305,6 +305,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         _updates.ReadyUpdateChanged += OnReadyUpdateChanged;
         Intelligence.Models.CollectionChanged += OnIntelligenceModelsChanged;
         IntelligenceProviders = new IntelligenceProvidersViewModel(Intelligence, _draft, _windows);
+        IntelligenceProviders.DraftChanged += OnProvidersChanged;
+        IntelligenceProviders.ListedChanged += OnProvidersListed;
         ViewLatestReleaseCommand = new RelayCommand(
             () => _windows.OpenUrl(new Uri(_latestRelease!.HtmlUrl!)),
             () => _latestRelease?.HtmlUrl is not null);
@@ -565,6 +567,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         copy.RecentlyViewedDevices = new();
         copy.PinnedDevices = new();
         copy.CollapsedDeviceNavGroups = new();
+        foreach (var (id, provider) in copy.IntelligenceProviders.ToArray())
+        {
+            if (provider is { Added: null, Connection: null, Model: null, Effort: null, ExecutablePath: null, HiddenModels.Count: 0 })
+                copy.IntelligenceProviders.Remove(id);
+
+            // Hidden models are a set: showing one and hiding it again changes only their order.
+            else provider.HiddenModels = provider.HiddenModels.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+        }
         return copy;
     }
 
@@ -577,6 +587,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
             var json = System.Text.Json.JsonSerializer.Serialize(restored);
             var copy = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json) ?? _savedBaseline.Clone();
             CopyDraftFrom(copy);
+            IntelligenceProviders.Revert();
             _serverTokenInput = string.Empty;
             _isReplacingServerToken = false;
             _unimusTokenInput = string.Empty;
@@ -2050,6 +2061,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         MobileSignIn.Detach();
         _updates.ReadyUpdateChanged -= OnReadyUpdateChanged;
         Intelligence.Models.CollectionChanged -= OnIntelligenceModelsChanged;
+        IntelligenceProviders.DraftChanged -= OnProvidersChanged;
+        IntelligenceProviders.ListedChanged -= OnProvidersListed;
         IntelligenceProviders.Detach(_store.Current);
     }
 
@@ -2701,16 +2714,33 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     /// <summary>Settings › Providers (#316): the provider list and the chosen provider's details.</summary>
     public IntelligenceProvidersViewModel IntelligenceProviders { get; }
 
+    /// <summary>
+    /// The provider new chats start with, as the list shows it - the saved
+    /// choice while it's listed, else the first listed (#759). Choosing the one
+    /// already shown saves nothing, so an unset preference stays unset.
+    /// </summary>
     public string DefaultProvider
     {
-        get => _draft.IntelligenceProvider;
+        // Null only while the constructor is still building the providers page.
+        get => IntelligenceProviders?.EffectiveDefault(_draft.IntelligenceProvider) ?? _draft.IntelligenceProvider;
         set
         {
-            if (value is null || _draft.IntelligenceProvider == value) return;
+            if (value is null || value == DefaultProvider) return;
             _draft.IntelligenceProvider = value;
+
+            // Chosen here: adding back a removed provider mustn't take it over again.
+            IntelligenceProviders.ForgetHandover();
             OnPropertyChanged();
         }
     }
+
+    private void OnProvidersChanged()
+    {
+        RefreshDirtyState();
+        OnPropertyChanged(nameof(DefaultProvider));
+    }
+
+    private void OnProvidersListed() => OnPropertyChanged(nameof(DefaultProvider));
 
     /// <summary>The Intelligence page's account controls - the live ChatGPT connection, not part of the draft.</summary>
     public IntelligenceViewModel Intelligence { get; }
@@ -3210,6 +3240,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         // The dialog stays editable after Apply. Never let later, unsaved
         // edits mutate the running app's settings through shared references.
         _store.Replace(_draft.Clone());
+        IntelligenceProviders.AcceptChanges();
         _savedBaseline = _draft.Clone();
         _suppressDirtyRefresh = true;
         try
