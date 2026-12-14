@@ -185,7 +185,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
             }
 
             DismissToast();
-        });
+        }, () => SetUpUnavailableReason is null);
         DismissToastCommand = new RelayCommand(DismissToast);
 
         SyncWidgets();
@@ -400,6 +400,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
     /// <summary>Set up… (#275): the panel beside the dashboard, with this widget's options.</summary>
     public void SetUp(DashboardWidgetViewModel widget)
     {
+        // The set-up panel shares the builder's side of the dashboard; finish or discard the widget being built first.
+        if (Builder != null) return;
         if (widget is CustomWidgetViewModel)
         {
             OpenBuilder("manual", _layout.Widgets.Single(model => model.Id == widget.Id));
@@ -877,6 +879,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         RecordChange();
         var previousIds = Widgets.Select(w => w.Id).ToHashSet();
         SyncWidgets();
+        Builder?.LayoutChanged();
         OnPropertyChanged(nameof(ShowAddSpace));
         OnPropertyChanged(nameof(AddSpaceColumn));
         OnPropertyChanged(nameof(AddSpaceLeft));

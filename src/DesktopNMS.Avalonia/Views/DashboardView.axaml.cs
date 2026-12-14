@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.Linq;
@@ -10,6 +11,8 @@ using Avalonia.Controls.Shapes;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -63,12 +66,8 @@ public partial class DashboardView : UserControl
     public DashboardView()
     {
         InitializeComponent();
-        PauseGeneration.IsCheckedChanged += (_, _) => HexField.Paused = PauseGeneration.IsChecked == true;
-#if WINDOWS
-        PauseGeneration.IsChecked = !new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
-#endif
-
         WidgetsHost.ContainerPrepared += OnContainerPrepared;
+        ProposalLayer.ContainerPrepared += OnSlotPrepared;
         CanvasScroll.SizeChanged += (_, _) => UpdateCanvasExtent();
         CanvasScroll.PropertyChanged += (_, e) =>
         {
@@ -93,36 +92,148 @@ public partial class DashboardView : UserControl
         {
             _viewModel.Widgets.CollectionChanged -= OnWidgetsChanged;
             _viewModel.WidgetAdded -= OnWidgetAdded;
+            _viewModel.FirstLayoutApplied -= OnFirstLayoutApplied;
             _viewModel.LayoutUpdated -= OnLayoutUpdated;
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.PropertyChanged -= OnBuilderChanged;
         }
 
+        _appliedCellWidth = null;
         _viewModel = ViewModel;
         if (_viewModel is not null)
         {
+            if (_reducedMotion) _viewModel.PauseAnimations = true;
             _viewModel.Widgets.CollectionChanged += OnWidgetsChanged;
             _viewModel.WidgetAdded += OnWidgetAdded;
+            _viewModel.FirstLayoutApplied += OnFirstLayoutApplied;
             _viewModel.LayoutUpdated += OnLayoutUpdated;
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            _viewModel.PropertyChanged += OnBuilderChanged;
+        }
+
+        WatchSlots(_viewModel?.Builder?.Slots);
+        UpdateBuilderDock();
+        UpdateCanvasExtent();
+    }
+
+    // ------------------------------------------------------------ builder dock and slots (#770, #771)
+
+    private INotifyCollectionChanged? _slots;
+
+    private void OnBuilderChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(DashboardViewModel.Builder))
+        {
+            WatchSlots(ViewModel?.Builder?.Slots);
+            UpdateCanvasExtent();
+        }
+
+        if (e.PropertyName is nameof(DashboardViewModel.Builder) or nameof(DashboardViewModel.LocksDashboard) or nameof(DashboardViewModel.ShowBuilderPanel))
+        {
+            UpdateBuilderDock();
+        }
+    }
+
+    /// <summary>
+    /// Review slots can sit below or beside the widgets, so they count towards
+    /// the scroll extent. Each slot's bounds are watched as well as the list,
+    /// since slots are moved in place rather than replaced.
+    /// </summary>
+    private void WatchSlots(IEnumerable<ProposalSlot>? slots)
+    {
+        if (_slots is IEnumerable<ProposalSlot> previous)
+        {
+            _slots.CollectionChanged -= OnSlotsChanged;
+            foreach (var slot in previous) slot.PropertyChanged -= OnSlotMoved;
+        }
+
+        _slots = slots as INotifyCollectionChanged;
+        if (_slots is not null && slots is not null)
+        {
+            _slots.CollectionChanged += OnSlotsChanged;
+            foreach (var slot in slots) slot.PropertyChanged += OnSlotMoved;
+        }
+    }
+
+    private void OnSlotsChanged(object? sender, NotifyCollectionChangedEventArgs e)
+    {
+        foreach (var slot in e.OldItems?.OfType<ProposalSlot>() ?? []) slot.PropertyChanged -= OnSlotMoved;
+        foreach (var slot in e.NewItems?.OfType<ProposalSlot>() ?? []) slot.PropertyChanged += OnSlotMoved;
+        if (e.Action == NotifyCollectionChangedAction.Reset)
+        {
+            WatchSlots(sender as IEnumerable<ProposalSlot>);
         }
 
         UpdateCanvasExtent();
     }
 
-    private void OnLayoutUpdated(object? sender, EventArgs e) => UpdateCanvasExtent();
+    private void OnSlotMoved(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(ProposalSlot.Column) or nameof(ProposalSlot.Row) or nameof(ProposalSlot.ColumnSpan) or nameof(ProposalSlot.RowSpan))
+        {
+            UpdateCanvasExtent();
+        }
+    }
+
+    /// <summary>
+    /// The docked builder takes up to 460 px but leaves the canvas at least
+    /// half the width on a narrow window. Tab stays inside it only while a
+    /// whole-dashboard proposal locks the canvas; a single widget's builder
+    /// leaves the dashboard usable, so Tab carries on into it.
+    /// </summary>
+    private void UpdateBuilderDock()
+    {
+        BuilderDock.Width = Math.Clamp(Bounds.Width * .4, 320, 460);
+        KeyboardNavigation.SetTabNavigation(BuilderDock, ViewModel?.LocksDashboard == true ? KeyboardNavigationMode.Cycle : KeyboardNavigationMode.Continue);
+    }
+
+    protected override void OnSizeChanged(SizeChangedEventArgs e)
+    {
+        base.OnSizeChanged(e);
+        UpdateBuilderDock();
+        if (e.WidthChanged && _appliedCellWidth != null)
+        {
+            _appliedCellWidth = null;
+            UpdateCanvasExtent();
+        }
+    }
+
+    private double? _appliedCellWidth;
+
+    private void OnLayoutUpdated(object? sender, EventArgs e)
+    {
+        if (ViewModel?.IsApplyingPreview != true) _appliedCellWidth = null;
+        InvalidateLayoutPreview();
+    }
 
     private bool _returnToAsk;
+    private readonly bool _reducedMotion = SystemPrefersReducedMotion();
+    private (bool Generating, bool Open, bool Panel) _builderState;
+
+    /// <summary>The builder the person can see: the centred dialog, or the panel docked beside the canvas.</summary>
+    private DashboardBuilderView ActiveBuilder => ViewModel?.ShowBuilderPanel == true ? BuilderPanel : BuilderView;
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(DashboardViewModel.IsGenerating))
+        if (e.PropertyName == nameof(DashboardViewModel.PauseAnimations))
         {
-            if (ViewModel?.Builder is { } builder) _returnToAsk = builder.IsDashboard;
-            HexField.SetGenerating(ViewModel?.IsGenerating == true, ViewModel?.IsBuilderOpen == false);
+            foreach (var container in ProposalLayer.GetRealizedContainers()) SetSlotTransitions(container);
+        }
+        if (e.PropertyName is nameof(DashboardViewModel.IsGenerating) or nameof(DashboardViewModel.IsBuilderOpen) or nameof(DashboardViewModel.ShowBuilderPanel)
+            && ViewModel is { } viewModel)
+        {
+            // Busy and drafts both re-raise these; act only on a real change, so focus never jumps while someone types (#771).
+            (bool Generating, bool Open, bool Panel) state = (viewModel.IsGenerating, viewModel.IsBuilderOpen, viewModel.ShowBuilderPanel);
+            if (state == _builderState) return;
+            var previous = _builderState;
+            _builderState = state;
+            if (viewModel.Builder is { } builder) _returnToAsk = builder.IsDashboard;
+            if (state.Generating) HexField.SetGenerating(true);
+            else if (previous.Generating) HexField.SetGenerating(false);
             Dispatcher.UIThread.Post(() =>
             {
                 if (ViewModel?.IsGenerating == true) StopGeneration.Focus();
-                else if (ViewModel?.IsBuilderOpen == true) BuilderView.FocusEditor();
+                else if (ViewModel?.IsBuilderOpen == true) ActiveBuilder.FocusEditor();
                 else if (_returnToAsk && AskDashboardButton.IsEffectivelyVisible) AskDashboardButton.Focus();
                 else if (ViewModel?.IsEditMode == true) AddWidgetsEditButton.Focus();
                 else Focus();
@@ -156,7 +267,13 @@ public partial class DashboardView : UserControl
         e.Container.Bind(Canvas.TopProperty, new Binding(nameof(DashboardWidgetViewModel.Row)) { Converter = Converters.GridUnitToPixels });
     }
 
-    private void OnWidgetsChanged(object? sender, NotifyCollectionChangedEventArgs e) => UpdateCanvasExtent();
+    private void OnWidgetsChanged(object? sender, NotifyCollectionChangedEventArgs e) => InvalidateLayoutPreview();
+
+    private void InvalidateLayoutPreview()
+    {
+        if (HexField.IsRevealing) HexField.SetGenerating(false);
+        UpdateCanvasExtent();
+    }
 
     /// <summary>
     /// Computes a responsive <see cref="CellWidth"/> so the full grid keeps a
@@ -165,11 +282,27 @@ public partial class DashboardView : UserControl
     /// </summary>
     private void UpdateCanvasExtent()
     {
-        if (ViewModel is not { } viewModel || WidgetsHost.ItemsPanelRoot is not Canvas canvas)
+        // Capacity feeds the builder, which moves slots, which land back here; the outer pass measures them once they settle.
+        if (_updatingExtent || ViewModel is not { } viewModel || WidgetsHost.ItemsPanelRoot is not Canvas canvas)
         {
             return;
         }
 
+        _updatingExtent = true;
+        try
+        {
+            UpdateCanvasExtent(viewModel, canvas);
+        }
+        finally
+        {
+            _updatingExtent = false;
+        }
+    }
+
+    private bool _updatingExtent;
+
+    private void UpdateCanvasExtent(DashboardViewModel viewModel, Canvas canvas)
+    {
         var maxColumns = 0;
         var maxRows = 0;
         foreach (var widget in viewModel.Widgets)
@@ -182,13 +315,21 @@ public partial class DashboardView : UserControl
         var availableHeight = Math.Max(0, CanvasScroll.Viewport.Height - VerticalGutterPadding);
         viewModel.UpdateCanvasCapacity((int)(availableWidth / MinCellWidth), (int)(availableHeight / DashboardWidget.CellSize));
 
-        var cellWidth = availableWidth > 0 && maxColumns > 0
+        if (viewModel.IsApplyingPreview) _appliedCellWidth ??= CellWidth;
+        var cellWidth = _appliedCellWidth ?? (availableWidth > 0 && maxColumns > 0
             ? Math.Clamp(availableWidth / maxColumns, MinCellWidth, DashboardWidget.CellSize)
-            : DashboardWidget.CellSize;
+            : DashboardWidget.CellSize);
 
         if (Math.Abs(CellWidth - cellWidth) > 0.01)
         {
             CellWidth = cellWidth;
+        }
+
+        // Review slots widen the scrollable area but not the cell width, so previewing never moves existing widgets.
+        foreach (var slot in viewModel.Builder?.Slots ?? [])
+        {
+            maxColumns = Math.Max(maxColumns, slot.Column + slot.ColumnSpan);
+            maxRows = Math.Max(maxRows, slot.Row + slot.RowSpan);
         }
 
         var contentWidth = maxColumns * CellWidth;
@@ -209,6 +350,126 @@ public partial class DashboardView : UserControl
             },
             DispatcherPriority.Loaded);
     }
+
+    // ------------------------------------------------------------ generation (#770, #771)
+
+    private static bool SystemPrefersReducedMotion()
+    {
+#if WINDOWS
+        return !new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
+#else
+        return false;
+#endif
+    }
+
+    /// <summary>
+    /// After a first generation is applied: hands the canvas-wide field each
+    /// widget's actual frame, measured from the laid-out canvas rather than
+    /// predicted, so the reveal ends exactly where the real widgets are.
+    /// </summary>
+    private void OnFirstLayoutApplied(object? sender, EventArgs args)
+    {
+        if (ViewModel is not { PauseAnimations: false } model || !IsEffectivelyVisible) return;
+        var first = model.Widgets.FirstOrDefault();
+        HexField.SetGenerating(true);
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (ViewModel?.IsGenerating == true) return;
+            if (ViewModel != model || first == null || model.Widgets.FirstOrDefault() != first || model.IsBuilderOpen)
+                HexField.SetGenerating(false);
+            else RevealGeneratedDashboard();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void RevealGeneratedDashboard()
+    {
+        if (ViewModel is not { } viewModel)
+        {
+            HexField.SetGenerating(false);
+            return;
+        }
+
+        UpdateCanvasExtent();
+        WidgetsHost.UpdateLayout();
+        var frames = new List<(Rect, string)>();
+        foreach (var widget in viewModel.Widgets)
+        {
+            if (WidgetsHost.ContainerFromItem(widget)?.GetVisualDescendants().OfType<Border>().FirstOrDefault(border => border.Classes.Contains("chrome")) is not { } chrome
+                || chrome.TranslatePoint(default, HexField) is not { } origin)
+            {
+                continue;
+            }
+
+            var frame = new Rect(origin, chrome.Bounds.Size);
+            if (frame.Intersects(new Rect(HexField.Bounds.Size)))
+            {
+                if (chrome.GetVisualDescendants().OfType<TextBlock>().FirstOrDefault(text => text.Name == "WidgetHeading") is { } heading
+                    && heading.TranslatePoint(default, chrome) is { } offset) HexField.TitleInset = offset.X;
+                frames.Add((frame, widget.Title));
+            }
+        }
+
+        HexField.Reveal(frames);
+    }
+
+    /// <summary>
+    /// Places a proposal slot on the canvas like a widget. A slot that grows
+    /// from its temporary placement into the proposed size eases there, unless
+    /// animation is paused or the system asks for reduced motion.
+    /// </summary>
+    private void OnSlotPrepared(object? sender, ContainerPreparedEventArgs e)
+    {
+        Binding Units(string path) => new(path);
+        e.Container.Bind(Canvas.LeftProperty, new MultiBinding
+        {
+            Converter = Converters.ScaleGridUnits,
+            Bindings = { Units(nameof(ProposalSlot.Column)), new Binding(nameof(CellWidth)) { Source = this } },
+        });
+        e.Container.Bind(WidthProperty, new MultiBinding
+        {
+            Converter = Converters.ScaleGridUnits,
+            Bindings = { Units(nameof(ProposalSlot.ColumnSpan)), new Binding(nameof(CellWidth)) { Source = this } },
+        });
+        e.Container.Bind(Canvas.TopProperty, new Binding(nameof(ProposalSlot.Row)) { Converter = Converters.GridUnitToPixels });
+        e.Container.Bind(HeightProperty, new Binding(nameof(ProposalSlot.RowSpan)) { Converter = Converters.GridUnitToPixels });
+        SetSlotTransitions(e.Container);
+    }
+
+    private void SetSlotTransitions(Control container)
+    {
+        if (ViewModel?.PauseAnimations == true) container.Transitions = null;
+        else
+        {
+            var duration = TimeSpan.FromMilliseconds(240);
+            container.Transitions =
+            [
+                new DoubleTransition { Property = Canvas.LeftProperty, Duration = duration, Easing = new CubicEaseOut() },
+                new DoubleTransition { Property = Canvas.TopProperty, Duration = duration, Easing = new CubicEaseOut() },
+                new DoubleTransition { Property = WidthProperty, Duration = duration, Easing = new CubicEaseOut() },
+                new DoubleTransition { Property = HeightProperty, Duration = duration, Easing = new CubicEaseOut() },
+            ];
+        }
+    }
+
+    /// <summary>Refine on a slot's preview: the builder's request box, switching from Build to Describe if needed.</summary>
+    private void OnSlotRefine(object? sender, RoutedEventArgs e)
+    {
+        if (ViewModel?.Builder is not { } builder)
+        {
+            return;
+        }
+
+        if (!builder.CanAsk)
+        {
+            builder.DescribeCommand.Execute(null);
+        }
+
+        Dispatcher.UIThread.Post(() => BuilderPanel.FocusRequest(), DispatcherPriority.Input);
+    }
+
+    /// <summary>Edit on a slot's preview: the builder's settings, starting at the title.</summary>
+    private void OnSlotEdit(object? sender, RoutedEventArgs e)
+        => Dispatcher.UIThread.Post(() => BuilderPanel.FocusSettings(), DispatcherPriority.Input);
 
     // ------------------------------------------------------------ move and resize
 
@@ -411,14 +672,17 @@ public partial class DashboardView : UserControl
     /// </summary>
     private void OnPreviewKeyDown(object? sender, KeyEventArgs e)
     {
-        if (ViewModel?.Builder is { } builder)
+        // A whole-dashboard builder owns the keyboard. A single widget's builder only owns keys
+        // pressed inside it or its preview, so the rest of the dashboard keeps working (#771).
+        if (ViewModel?.Builder is { } builder
+            && (builder.IsDashboard || (e.Source is Visual origin && (ActiveBuilder.IsVisualAncestorOf(origin) || ProposalLayer.IsVisualAncestorOf(origin)))))
         {
             if (e.Key == Key.Enter && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta && builder.CanAsk && !builder.Busy)
             {
                 builder.AskCommand.Execute(null);
                 e.Handled = true;
             }
-            if (e.Key == Key.Escape && !BuilderView.GetVisualDescendants().OfType<ComboBox>().Any(box => box.IsDropDownOpen))
+            if (e.Key == Key.Escape && !ActiveBuilder.GetVisualDescendants().OfType<ComboBox>().Any(box => box.IsDropDownOpen))
             {
                 builder.CloseCommand.Execute(null);
                 e.Handled = true;

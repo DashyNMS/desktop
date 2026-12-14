@@ -110,7 +110,12 @@ public abstract class LogFeedWidgetViewModel : DashboardWidgetViewModel, IDispos
             {
                 Picker.OpenCommand.Execute(null);
             }
-        });
+        }, () => SetUpCommand.CanExecute(null));
+        SetUpCommand.CanExecuteChanged += (_, _) =>
+        {
+            ChooseSpotlightCommand.RaiseCanExecuteChanged();
+            OnPropertyChanged(nameof(SpotlightToolTip));
+        };
 
         _count = CountChoices.Contains(model.LogCount) ? model.LogCount : DefaultCount;
         _searchText = model.LogSearch;
@@ -175,9 +180,9 @@ public abstract class LogFeedWidgetViewModel : DashboardWidgetViewModel, IDispos
         ? SpotlightScope.Describe(Spotlight.Select(ToTarget).ToList())
         : _scope.Summary;
 
-    public string SpotlightToolTip => HasSpotlight
+    public string SpotlightToolTip => SetUpUnavailableReason ?? (HasSpotlight
         ? "Spotlight: " + SpotlightSummary
-        : "Spotlight devices, a group or a location";
+        : "Spotlight devices, a group or a location");
 
     /// <summary>Anything the card should say about its Spotlight - devices left out of a Graylog search, say.</summary>
     public string? SpotlightNote

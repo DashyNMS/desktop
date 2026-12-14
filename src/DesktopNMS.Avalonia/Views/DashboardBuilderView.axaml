@@ -43,28 +43,30 @@
             <StackPanel Spacing="12">
                 <DockPanel>
                     <Border DockPanel.Dock="Right" Classes="segmentedTrack" IsVisible="{Binding CanSwitch}" IsEnabled="{Binding !Busy}">
+                        <!-- No GroupName: the panel and the dialog can both be mounted, and a shared name would uncheck one from the other. -->
                         <StackPanel Orientation="Horizontal">
-                            <RadioButton GroupName="WidgetMode" Classes="segmentedOption" Content="Describe" IsChecked="{Binding CanAsk, Mode=OneWay}" Command="{Binding DescribeCommand}" />
-                            <RadioButton GroupName="WidgetMode" Classes="segmentedOption" Content="Build" IsChecked="{Binding !CanAsk, Mode=OneWay}" Command="{Binding BuildCommand}" />
+                            <RadioButton Name="DescribeMode" Classes="segmentedOption" Content="Describe" IsChecked="{Binding CanAsk, Mode=OneWay}" Command="{Binding DescribeCommand}" />
+                            <RadioButton Name="BuildMode" Classes="segmentedOption" Content="Build" IsChecked="{Binding !CanAsk, Mode=OneWay}" Command="{Binding BuildCommand}" />
                         </StackPanel>
                     </Border>
                     <TextBlock Classes="heading" Text="{Binding Heading}" VerticalAlignment="Center" />
                 </DockPanel>
+                <!-- Stays visible and editable while a request runs, so the next instruction can be typed (#771). -->
                 <StackPanel IsVisible="{Binding CanAsk}" Spacing="8">
-                    <StackPanel IsVisible="{Binding !Busy}" Spacing="8">
                     <TextBlock IsVisible="{Binding FirstLayout}" Text="Generation adds widgets directly to this empty dashboard. Use Undo to remove them in one step." TextWrapping="Wrap" />
                     <TextBlock IsVisible="{Binding ShowList}" FontWeight="SemiBold" Text="Describe a change to the selected widgets, or edit their settings below." TextWrapping="Wrap" />
                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
                         <TextBox Name="RequestBox" Text="{Binding Request}" PlaceholderText="{Binding Hint}" MaxLength="3000"
-                                 AutomationProperties.Name="Request" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="44" MaxHeight="100" IsEnabled="{Binding !Busy}" />
-                        <Button Name="SendRequest" Grid.Column="1" Content="{Binding AskText}" Classes.primary="{Binding !HasDrafts}" ToolTip.Tip="Send request (Ctrl+Enter)" VerticalAlignment="Center" Command="{Binding AskCommand}" />
+                                 AutomationProperties.Name="Request" TextWrapping="Wrap" AcceptsReturn="True" MinHeight="44" MaxHeight="100" />
+                        <Button Name="SendRequest" Grid.Column="1" Content="{Binding AskText}" Classes.primary="{Binding !HasDrafts}" ToolTip.Tip="Send request (Ctrl+Enter)" VerticalAlignment="Center"
+                                Command="{Binding AskCommand}" IsEnabled="{Binding !Busy}" />
                     </Grid>
                     <TextBlock Classes="subtle" TextWrapping="Wrap" Text="Sends your request, draft, layout, saved widget definitions and a sample of network data to your Intelligence provider." />
-                    </StackPanel>
                 </StackPanel>
             </StackPanel>
-            <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="18" IsVisible="{Binding !Busy}">
-                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+            <ScrollViewer Grid.Row="1" Name="DockScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled">
+            <Grid Name="Body" ColumnDefinitions="*,*" ColumnSpacing="18" RowSpacing="14">
+                <ScrollViewer Name="Overview" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Spacing="10" Margin="0,0,14,0">
                     <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" IsVisible="{Binding Explanation, Converter={x:Static ObjectConverters.IsNotNull}}" />
                         <StackPanel IsVisible="{Binding HasDrafts}" Spacing="10">
@@ -85,17 +87,31 @@
                                 </ListBox>
                             </StackPanel>
                             <TextBlock Text="{Binding Selected.Reason}" TextWrapping="Wrap" IsVisible="{Binding Selected.Reason, Converter={x:Static ObjectConverters.IsNotNull}}" />
-                            <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding !Selected.Remove}">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <Grid.IsVisible>
+                                    <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                                        <Binding Path="!PreviewOnCanvas" />
+                                        <Binding Path="PreviewChanged" />
+                                    </MultiBinding>
+                                </Grid.IsVisible>
+                                <Grid IsVisible="{Binding !Selected.Remove}" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto">
                                 <TextBlock Text="Preview" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                <Button Grid.Column="1" Content="Update preview" Command="{Binding RefreshPreviewCommand}" />
+                                <Button Grid.Column="1" Content="Update preview" IsEnabled="{Binding !Busy}" Command="{Binding RefreshPreviewCommand}" />
+                                </Grid>
                             </Grid>
                             <TextBlock Classes="subtle" Text="Settings changed. Choose Update preview to see the latest values." TextWrapping="Wrap" IsVisible="{Binding PreviewChanged}" />
-                            <Border Background="{DynamicResource BackgroundBrush}" CornerRadius="6" Padding="12" IsVisible="{Binding Sample, Converter={x:Static ObjectConverters.IsNotNull}}">
-                                <Grid RowDefinitions="Auto,*" RowSpacing="10" MinHeight="180" MaxHeight="312">
-                                    <TextBlock Text="{Binding Sample.Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
-                                    <ContentControl Grid.Row="1" Content="{Binding Sample}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Classes.builtin="{Binding !Selected.IsCustom}" />
-                                </Grid>
-                            </Border>
+                            <!-- The single widget's preview sits on the dashboard when it fits there (#771); otherwise here,
+                                 with Scattered over only this area while a refinement runs. -->
+                            <Panel IsVisible="{Binding ShowBuilderPreview}">
+                                <Border Background="{DynamicResource BackgroundBrush}" CornerRadius="6" Padding="12">
+                                    <Grid RowDefinitions="Auto,*" RowSpacing="10" MinHeight="180" MaxHeight="312">
+                                        <TextBlock Text="{Binding Sample.Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" />
+                                        <ContentControl Grid.Row="1" Content="{Binding Sample}" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Stretch" Classes.builtin="{Binding !Selected.IsCustom}" />
+                                    </Grid>
+                                </Border>
+                                <views:GenerationField Name="PreviewField" IsHitTestVisible="False" ClipToBounds="True" IsVisible="{Binding AnimatePreview}"
+                                                       Paused="{Binding $parent[views:DashboardView].((vm:DashboardViewModel)DataContext).PauseAnimations, FallbackValue=False}" />
+                            </Panel>
                         </StackPanel>
                 </StackPanel>
                 </ScrollViewer>
@@ -163,11 +179,18 @@
                         </StackPanel>
                 </ScrollViewer>
             </Grid>
-            <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
-                <TextBlock Text="{Binding Error}" Classes="error" VerticalAlignment="Center" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
-                <Button Grid.Column="1" Content="Cancel" Command="{Binding CloseCommand}" />
-                <Panel Grid.Column="2" IsVisible="{Binding !Busy}">
-                    <Button Classes="primary" Content="{Binding ConfirmText}" Command="{Binding ApplyCommand}" IsVisible="{Binding HasDrafts}" />
+            </ScrollViewer>
+            <Grid Grid.Row="2" ColumnDefinitions="*,Auto,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="6">
+                <StackPanel Grid.ColumnSpan="4" Spacing="2">
+                    <TextBlock Name="StatusText" Text="{Binding Status}" Classes="subtle" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"
+                               IsVisible="{Binding Status, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <TextBlock Text="{Binding Error}" IsVisible="{Binding Error, Converter={x:Static ObjectConverters.IsNotNull}}" Classes="error" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+                </StackPanel>
+                <CheckBox Grid.Row="1" Grid.Column="1" Content="Pause animation" IsVisible="{Binding Busy}" VerticalAlignment="Center"
+                          IsChecked="{Binding $parent[views:DashboardView].((vm:DashboardViewModel)DataContext).PauseAnimations, FallbackValue=False}" />
+                <Button Name="CloseButton" Grid.Row="1" Grid.Column="2" Content="{Binding CloseText}" Command="{Binding CloseCommand}" VerticalAlignment="Center" />
+                <Panel Grid.Row="1" Grid.Column="3" IsVisible="{Binding !Busy}" VerticalAlignment="Center">
+                    <Button Name="ConfirmButton" Classes="primary" Content="{Binding ConfirmText}" Command="{Binding ApplyCommand}" IsVisible="{Binding HasDrafts}" />
                 </Panel>
             </Grid>
         </Grid>
