@@ -58,7 +58,7 @@ DashyNMS looks for each agent on your PATH and in its installer's usual folders.
 
 ## Choose who answers
 
-**Default provider** in **Settings → Providers** sets who answers new chats. Each provider's **Default setup** sets its model and reasoning level for new chats, and **Available models** chooses which of its models the picker shows.
+In **Settings → Providers**, choose a **Default provider** and select **Save**. New chats use that provider when it's ready. Existing chats keep their provider. Each provider's **Default setup** sets its model and reasoning level for new chats, and **Available models** chooses which of its models the picker shows.
 
 To change it for one chat, use the model picker beside the question box. It has a tab for each provider that's ready, the provider's models, and, where the model has them, reasoning levels. More reasoning gives more careful answers, but they take longer and use more of your plan.
 

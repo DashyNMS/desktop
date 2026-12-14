@@ -1028,7 +1028,7 @@
                                    Text="Who answers your Intelligence questions, each with your own plan. Removing one takes it out of the model picker and keeps its chats." />
 
                         <DockPanel Grid.Row="2" Margin="0,0,0,12">
-                            <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding IntelligenceProviders.Listed}" SelectedValue="{Binding IntelligenceProviders.DefaultProvider}"
+                            <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding IntelligenceProviders.Listed}" SelectedValue="{Binding DefaultProvider, Mode=TwoWay}"
                                       SelectedValueBinding="{ReflectionBinding Id}" DisplayMemberBinding="{ReflectionBinding Name}"
                                       Width="200" AutomationProperties.Name="Default provider" />
                             <StackPanel VerticalAlignment="Center">
