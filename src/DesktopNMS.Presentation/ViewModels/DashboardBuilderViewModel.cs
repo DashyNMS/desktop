@@ -3,21 +3,30 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
+using System.Net.Http;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using DesktopNMS.Core.Api;
 using DesktopNMS.Core.Configuration;
 using DesktopNMS.Core.Models;
 using DesktopNMS.Core.Services;
+using DesktopNMS.Core.Spotlights;
 using DesktopNMS.Infrastructure;
 using DesktopNMS.Services.Intelligence;
 
 namespace DesktopNMS.ViewModels;
 
+/// <summary>What the builder needs to check a proposal against LibreNMS (#768): Spotlights resolved as the widgets will, and whether a device exists.</summary>
+internal sealed record ProposalChecks(Func<IReadOnlyList<SpotlightTarget>, Task<SpotlightScope>> ResolveSpotlight, Func<int, bool?> DeviceExists);
+
 /// <summary>
 /// One builder session: a whole-dashboard request, or a single widget created,
 /// replaced or edited inline (#771). Nothing reaches the dashboard until Apply;
 /// <see cref="Slots"/> previews where each pending change would go (#770).
+/// A proposal is reviewed as a whole before it's shown (#768): built-ins
+/// preferred, duplicates and unmet requests listed as gaps, Spotlights and
+/// IDs checked, and sizes and positions corrected locally to fit the canvas.
 /// </summary>
 public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
 {
@@ -31,13 +40,15 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     private readonly WidgetLibrary _library;
     private readonly IDashboardIntelligence? _intelligence;
     private readonly IReadOnlyList<string> _kinds;
-    private readonly IReadOnlyList<WidgetCatalogEntry> _catalog;
+    private readonly IReadOnlyList<WidgetCapability> _capabilities;
     private readonly Action<List<DashboardWidget>> _apply;
     private readonly Func<bool> _confirmSharing;
     private readonly Func<(int Columns, int Rows)> _capacity;
+    private readonly ProposalChecks? _checks;
     private readonly DashboardWidget? _target;
     private bool _sharingAllowed;
     private bool _placementFits = true;
+    private bool _arrange;
     private readonly string _original;
     private WidgetDraft? _selected;
     private DashboardWidgetViewModel? _sample;
@@ -48,21 +59,25 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     private string? _seed;
     private string? _previewState;
     private string? _stale;
+    private string? _layoutNote;
+    private bool _showGaps;
     public bool PreviewChanged { get; private set; }
 
     internal DashboardBuilderViewModel(string mode, DashboardWidget? target, IDashboardLayoutService layout,
-        WidgetLibrary library, IDashboardIntelligence? intelligence, IReadOnlyList<WidgetCatalogEntry> catalog, IReadOnlyList<Sensor> sensors,
+        WidgetLibrary library, IDashboardIntelligence? intelligence, IReadOnlyList<WidgetCapability> capabilities, IReadOnlyList<Sensor> sensors,
         Func<DashboardWidget, DashboardWidgetViewModel> preview, Action close, Action<List<DashboardWidget>> apply,
-        IReadOnlyDictionary<int, SensorObservations> observations, Func<bool> confirmSharing, Func<(int Columns, int Rows)> capacity)
+        IReadOnlyDictionary<int, SensorObservations> observations, Func<bool> confirmSharing, Func<(int Columns, int Rows)> capacity,
+        ProposalChecks? checks = null)
     {
         _target = target;
         _capacity = capacity;
+        _checks = checks;
         _layout = layout;
         _original = JsonSerializer.Serialize(layout.Current);
         _library = library;
         _intelligence = intelligence;
-        _catalog = catalog;
-        _kinds = catalog.Select(entry => entry.WidgetType).Append(CustomWidgetDefinition.Kind).ToArray();
+        _capabilities = capabilities;
+        _kinds = capabilities.Select(capability => capability.Kind).Append(CustomWidgetDefinition.Kind).ToArray();
         _sensors = sensors;
         _observations = observations;
         _preview = preview;
@@ -89,10 +104,11 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         AskCommand = new AsyncRelayCommand(AskAsync);
         RefreshPreviewCommand = new RelayCommand(RefreshPreview);
         ApplyCommand = new RelayCommand(Apply, () => Drafts.Any(draft => draft.Included) && _stale == null);
+        ToggleGapsCommand = new RelayCommand(() => ShowGaps = !ShowGaps);
         if (!CanAsk)
         {
             var model = target ?? new DashboardWidget { WidgetType = CustomWidgetDefinition.Kind, Title = "Devices" };
-            SetDrafts([new WidgetDraft(model, target)], null);
+            SetDrafts([new WidgetDraft(model, target)], null, []);
         }
     }
 
@@ -120,6 +136,33 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
             UpdateSlots();
         }
     }
+
+    /// <summary>Requests the proposal couldn't meet: what Intelligence reported, and changes that couldn't be used (#768). Shown on demand, never on the canvas.</summary>
+    public IReadOnlyList<string> Gaps { get; private set; } = [];
+
+    public bool HasGaps => Gaps.Count > 0;
+
+    public string GapsText => Gaps.Count == 1 ? "1 request not covered" : $"{Gaps.Count} requests not covered";
+
+    public RelayCommand ToggleGapsCommand { get; }
+
+    public bool ShowGaps
+    {
+        get => _showGaps;
+        set => SetProperty(ref _showGaps, value);
+    }
+
+    /// <summary>Why the selected changes don't fit one screen at a readable size, or null when they do (#766, #768).</summary>
+    public string? LayoutNote
+    {
+        get => _layoutNote;
+        private set
+        {
+            if (SetProperty(ref _layoutNote, value)) OnPropertyChanged(nameof(HasLayoutNote));
+        }
+    }
+
+    public bool HasLayoutNote => _layoutNote is not null;
 
     /// <summary>Pending changes on the canvas: additions, replacements and removals, or the single widget's placement.</summary>
     public ObservableCollection<ProposalSlot> Slots { get; } = [];
@@ -175,6 +218,15 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     public RelayCommand ApplyCommand { get; }
     public RelayCommand RefreshPreviewCommand { get; }
 
+    private DashboardCanvas Canvas
+    {
+        get
+        {
+            var (columns, rows) = _capacity();
+            return new DashboardCanvas(Math.Max(DashboardWidget.MinColumnSpan, columns), Math.Max(DashboardWidget.MinRowSpan, rows));
+        }
+    }
+
     private void SwitchMode(bool describe)
     {
         if (!CanSwitch || Busy || CanAsk == describe) return;
@@ -183,18 +235,20 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         Error = null;
         if (!describe && !HasDrafts)
         {
-            SetDrafts([new WidgetDraft(new DashboardWidget { WidgetType = CustomWidgetDefinition.Kind, Title = "Devices" })], null);
+            SetDrafts([new WidgetDraft(new DashboardWidget { WidgetType = CustomWidgetDefinition.Kind, Title = "Devices" })], null, []);
             _seed = _previewState;
         }
         else if (describe && _seed != null && _seed == PreviewState())
-            SetDrafts([], null);
+            SetDrafts([], null, []);
     }
 
-    private void SetDrafts(WidgetDraft[] drafts, string? explanation)
+    private void SetDrafts(IReadOnlyList<WidgetDraft> drafts, string? explanation, IReadOnlyList<string> gaps)
     {
         _seed = null;
         Explanation = explanation;
         Drafts = drafts;
+        Gaps = gaps;
+        ShowGaps = false;
         foreach (var draft in drafts)
         {
             draft.SensorClasses = SensorCategoryRegistry.KnownClasses.Prepend("").Append("state").Append(draft.SensorClass)
@@ -206,7 +260,8 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
             };
         }
         ApplyCommand.RaiseCanExecuteChanged();
-        foreach (var property in new[] { nameof(Explanation), nameof(Drafts), nameof(HasDrafts), nameof(ShowList), nameof(AskText), nameof(WorkingText), nameof(Hint), nameof(CloseText) })
+        foreach (var property in new[] { nameof(Explanation), nameof(Drafts), nameof(HasDrafts), nameof(ShowList), nameof(AskText), nameof(WorkingText), nameof(Hint), nameof(CloseText),
+            nameof(Gaps), nameof(HasGaps), nameof(GapsText) })
             OnPropertyChanged(property);
         Selected = drafts.FirstOrDefault();
         OnPropertyChanged(nameof(ConfirmText));
@@ -231,10 +286,10 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
             if (UpdateStaleState()) return;
             var sent = DraftsState();
             var request = Request.Trim();
-            var context = DashboardProposal.Context(current, saved, _sensors, _catalog, _observations,
+            var context = DashboardProposal.Context(current, saved, _sensors, _capabilities, _observations, Canvas,
                 _single ? Selected : null, ShowList ? Drafts : null);
             var prompt = _goal == null ? request : $"Original goal: {_goal}\nRequested revision: {request}";
-            var reply = await _intelligence.AskAsync(DashboardProposal.Instructions(_single), prompt, context, operation.Token)
+            var reply = await _intelligence.AskWithEvidenceAsync(DashboardProposal.Instructions(_single), prompt, context, operation.Token)
                 .WaitAsync(operation.Token);
             if (operation.IsCancellationRequested || _disposed) return;
             // The dashboard stays usable while a single widget is built, so its target may have gone meanwhile.
@@ -244,25 +299,32 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
                 Error = "You changed the draft while Intelligence was working, so its reply was set aside. Refine again to include your changes.";
                 return;
             }
-            var proposal = DashboardProposal.Parse(reply, _single);
+            var proposal = DashboardProposal.Parse(reply.Text, _single);
             var replacing = _target == null ? null : _layout.Widgets.FirstOrDefault(widget => widget.Id == _target.Id)
                 ?? throw new FormatException(TargetRemoved);
-            var targets = proposal.Changes.Select(change => change.Target).ToHashSet();
-            var existing = current.Where((_, index) => !targets.Contains(index)).Select(CustomWidgetDefinition.Read).OfType<CustomWidgetDefinition>().ToHashSet();
-            var changes = proposal.Changes.Select(change => change.Draft(current, saved, _sensors, _kinds, replacing))
-                .Where(change => _single || change.Target != null || CustomWidgetDefinition.Read(change.Model) is not { } definition || existing.Add(definition)).ToArray();
+            var review = ProposalReview.Review(proposal, current, saved, _sensors, _kinds, replacing, ScopeDirectory.From(reply.Evidence), _single);
+            await CheckAsync(review.Drafts, reply.Evidence).WaitAsync(operation.Token);
+            if (operation.IsCancellationRequested || _disposed || UpdateStaleState()) return;
+            if (_single && review.Drafts is [{ Issue: { } issue }]) throw new FormatException(issue);
+            var changes = review.Drafts.ToArray();
+            SizeDrafts(changes);
+            _arrange = !_single && proposal.Arrange == true;
             if (changes.Length == 0)
             {
                 _goal = null;
-                SetDrafts([], proposal.Changes.Length > 0 ? "These widgets are already on this dashboard." : proposal.Explanation ?? "No changes suggested.");
+                var none = review.Duplicates > 0 && review.Complete ? "These widgets are already on this dashboard."
+                    : review.Gaps.Count > 0 ? "Nothing in this proposal could be used." : "No changes suggested.";
+                SetDrafts([], proposal.Explanation ?? none, review.Duplicates > 0 && review.Complete ? [] : review.Gaps);
                 return;
             }
-            if (FirstLayout)
+            // A complete, valid first layout goes straight onto the empty dashboard, with Undo (#770, #767);
+            // anything incomplete, unchecked or too big for one screen is reviewed first.
+            if (FirstLayout && review.Complete && changes.All(draft => draft.Included && !draft.HasIssue) && Place(current, changes).Fits)
             {
                 ApplyChanges(changes);
                 if (!_disposed && Error is { } failure)
                 {
-                    SetDrafts(changes, proposal.Explanation);
+                    SetDrafts(changes, proposal.Explanation, review.Gaps);
                     Error = failure;
                 }
                 return;
@@ -270,7 +332,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
             _goal ??= request;
             // The box stays editable while waiting; keep a follow-up typed meanwhile.
             if (Request.Trim() == request) Request = "";
-            SetDrafts(changes, proposal.Explanation);
+            SetDrafts(changes, proposal.Explanation, review.Gaps);
         }
         catch (OperationCanceledException) when (operation.IsCancellationRequested) { }
         catch (OperationCanceledException) { Error = "Request cancelled."; }
@@ -281,6 +343,85 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         {
             _activeRequest = null;
             Busy = false;
+        }
+    }
+
+    /// <summary>
+    /// Checks each draft against LibreNMS (#768). A Spotlight is resolved as
+    /// the widget would: an entry LibreNMS doesn't have is missing data, one
+    /// that couldn't be looked up is unresolved, and one with no devices is
+    /// legitimately empty - the first two hold the change back, the last is
+    /// only noted. A graph is checked against its device and what it offered.
+    /// </summary>
+    private async Task CheckAsync(IReadOnlyList<WidgetDraft> drafts, DashboardEvidence? evidence)
+    {
+        foreach (var draft in drafts.Where(draft => !draft.Remove))
+        {
+            if (draft.Model.Spotlight.Count > 0 && _checks is { } checks)
+            {
+                try
+                {
+                    var scope = await checks.ResolveSpotlight(draft.Model.Spotlight).ConfigureAwait(true);
+                    if (scope.Missing.Count > 0)
+                    {
+                        draft.Issue = $"{string.Join(", ", scope.Missing.Select(Describe))} {(scope.Missing.Count == 1 ? "isn't" : "aren't")} in LibreNMS, so it can't be kept to {(scope.Missing.Count == 1 ? "it" : "them")}.";
+                    }
+                    else
+                    {
+                        draft.Model.Spotlight = scope.Targets.Select(target => target.Clone()).ToList();
+                        draft.SpotlightChanged();
+                        if (scope.DeviceIds.Count == 0) draft.Note = $"{scope.Summary} has no devices yet, so this widget will be empty until it does.";
+                    }
+                }
+                catch (Exception error) when (error is LibreNmsApiException or HttpRequestException or TimeoutException)
+                {
+                    draft.Issue = "Couldn't check its Spotlight with LibreNMS, so it isn't selected in case it would show the wrong devices.";
+                }
+            }
+
+            if (draft.IsGraph && draft.Model.GraphDeviceId is int device)
+            {
+                var offered = evidence?.Graphs.GetValueOrDefault(device);
+                if (_checks?.DeviceExists(device) == false)
+                    draft.Issue = $"Device {device} isn't in LibreNMS.";
+                else if (draft.Model.GraphPortIfName is { } port && offered?.PortIfNames is { } ports && !ports.Contains(port, StringComparer.OrdinalIgnoreCase))
+                    draft.Issue = $"Device {device} has no port called {port} in the sample Intelligence was given.";
+                else if (draft.Model.GraphPortIfName is null && draft.Model.GraphName is { } graph && offered?.Graphs is { } graphs && !graphs.Contains(graph, StringComparer.OrdinalIgnoreCase))
+                    draft.Issue = $"Device {device} doesn't offer the {graph} graph.";
+            }
+
+            if (draft.HasIssue) draft.Included = false;
+        }
+
+        static string Describe(SpotlightTarget target) => $"{target.KindName} {target.Id}";
+    }
+
+    /// <summary>
+    /// Gives each new or resized change its size before it's shown (#766,
+    /// #768), so the editor's width and height match the outline: by content
+    /// and the layout hints, or - for a size Intelligence gave in cells -
+    /// narrowed to the screen and raised to the kind's readable minimum, with
+    /// a note. These corrections happen here, before anything is asked again.
+    /// Sizes the operator types afterwards are theirs and are kept.
+    /// </summary>
+    private void SizeDrafts(IReadOnlyList<WidgetDraft> drafts)
+    {
+        var canvas = Canvas;
+        foreach (var draft in drafts.Where(draft => !draft.Remove && !draft.HasExplicitSize && (draft.Target == null || draft.HasLayoutHint)))
+        {
+            (draft.Model.ColumnSpan, draft.Model.RowSpan) = DashboardLayoutEngine.SizeFor(
+                new LayoutRequest(draft.Model.Id, WidgetCapability.SizingOf(draft.Model), draft.Priority, draft.LayoutGroup, draft.Shape, draft.Size), canvas.Columns);
+        }
+
+        foreach (var draft in drafts.Where(draft => !draft.Remove && draft.HasExplicitSize))
+        {
+            var sizing = WidgetCapability.SizingOf(draft.Model);
+            var columns = Math.Clamp(draft.Model.ColumnSpan, Math.Min(sizing.MinColumns, canvas.Columns), Math.Max(canvas.Columns, sizing.MinColumns));
+            var rows = Math.Max(draft.Model.RowSpan, sizing.MinRows);
+            if ((columns, rows) == (draft.Model.ColumnSpan, draft.Model.RowSpan)) continue;
+            draft.Note = columns < draft.Model.ColumnSpan ? $"Narrowed to {columns} columns to fit the screen."
+                : $"Enlarged to {columns} × {rows} cells to stay readable.";
+            (draft.Model.ColumnSpan, draft.Model.RowSpan) = (columns, rows);
         }
     }
 
@@ -334,6 +475,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         ApplyChanges(Drafts);
     }
 
+    /// <summary>Everything in one save, so the whole proposal - additions, replacements, removals and the widgets they moved - is one Undo step.</summary>
     private void ApplyChanges(IReadOnlyList<WidgetDraft> drafts)
     {
         try
@@ -341,16 +483,32 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
             if (UpdateStaleState()) return;
             var selected = drafts.Where(draft => draft.Included).ToList();
             if (selected.Count == 0) throw new FormatException("Select at least one change.");
+            if (selected.FirstOrDefault(draft => draft.HasIssue) is { } blocked) throw new FormatException($"{blocked.Title}: {blocked.Issue}");
             var current = _layout.Snapshot();
-            var widgets = current.Where(widget => selected.All(draft => draft.Target?.Id != widget.Id)).ToList();
-            var additions = new List<DashboardWidget>();
-            foreach (var (draft, bounds) in Arrange(current, selected))
+            var placement = Place(current, selected);
+            var moved = placement.Moved.ToDictionary(item => item.Widget.Id, item => item.Bounds);
+            var built = placement.Drafts.ToDictionary(item => item.Draft, item =>
             {
-                var widget = draft.Build(_sensors);
-                (widget.Column, widget.Row) = (bounds.Column, bounds.Row);
+                var widget = item.Draft.Build(_sensors);
+                (widget.Column, widget.Row, widget.ColumnSpan, widget.RowSpan) = (item.Bounds.Column, item.Bounds.Row, item.Bounds.ColumnSpan, item.Bounds.RowSpan);
+                return widget;
+            });
+
+            // A replacement keeps its widget's place in the list, so reading and Tab order stay as they were; additions go last.
+            var widgets = new List<DashboardWidget>();
+            foreach (var widget in current)
+            {
+                if (selected.FirstOrDefault(draft => draft.Target?.Id == widget.Id) is { } change)
+                {
+                    if (!change.Remove) widgets.Add(built[change]);
+                    continue;
+                }
+                if (moved.TryGetValue(widget.Id, out var bounds))
+                    (widget.Column, widget.Row, widget.ColumnSpan, widget.RowSpan) = (bounds.Column, bounds.Row, bounds.ColumnSpan, bounds.RowSpan);
                 widgets.Add(widget);
-                if (draft.IsCustom) additions.Add(widget);
             }
+            widgets.AddRange(placement.Drafts.Where(item => item.Draft.Target == null).Select(item => built[item.Draft]));
+            var additions = placement.Drafts.Where(item => item.Draft.IsCustom).Select(item => built[item.Draft]).ToList();
             if (additions.Count != 0) _library.Save(additions);
             _apply(widgets);
         }
@@ -358,31 +516,117 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         catch (Exception error) when (error is IOException or UnauthorizedAccessException) { Error = "Couldn't save the dashboard or widget library. Check access to the data folder."; }
     }
 
+    /// <summary>Where the included changes go, which existing widgets they move, and whether it all fits one screen.</summary>
+    private sealed record Placement(IReadOnlyList<(WidgetDraft Draft, GridItem Bounds)> Drafts, IReadOnlyList<(DashboardWidget Widget, GridItem Bounds)> Moved, bool Fits, string? Explanation);
+
     /// <summary>
-    /// Where each included, non-removed draft lands: a replacement keeps its
-    /// target's current cell unless its new size overlaps, and anything else
-    /// takes the next free spot. Apply and the canvas preview both use this,
-    /// so the outline shown is where the widget is saved.
+    /// Where each included, non-removed draft lands - Apply and the canvas
+    /// preview both use this, so the outline shown is where the widget is
+    /// saved. A new dashboard, or one Intelligence was asked to rearrange, is
+    /// laid out whole by content (#766). Otherwise everything stays put (#768):
+    /// a change keeps its widget's cell unless it asks to move or grow, and
+    /// what it asks for wins - a widget moved or grown on request is never
+    /// pushed aside by another change. Untouched widgets in the way move
+    /// straight down, only as far as they must, and new widgets take the next
+    /// free space on screen. Sizes are corrected to stay readable.
     /// </summary>
-    private static List<(WidgetDraft Draft, GridItem Bounds)> Arrange(IReadOnlyList<DashboardWidget> current, IReadOnlyList<WidgetDraft> selected)
+    private Placement Place(IReadOnlyList<DashboardWidget> current, IReadOnlyList<WidgetDraft> selected)
     {
-        var placed = current.Where(widget => selected.All(draft => draft.Target?.Id != widget.Id)).Select(GridItem.From).ToList();
-        var result = new List<(WidgetDraft, GridItem)>();
-        foreach (var draft in selected.Where(draft => !draft.Remove))
+        var canvas = Canvas;
+        var adding = selected.Where(draft => !draft.Remove).ToList();
+        var kept = current.Where(widget => selected.All(draft => draft.Target?.Id != widget.Id)).ToList();
+        var bottom = current.Count == 0 ? 0 : current.Max(widget => widget.Row + widget.RowSpan);
+        if (FirstLayout || _arrange)
         {
-            var columns = Math.Clamp(draft.Model.ColumnSpan, DashboardWidget.MinColumnSpan, DashboardWidget.MaxSpan);
-            var rows = Math.Clamp(draft.Model.RowSpan, DashboardWidget.MinRowSpan, DashboardWidget.MaxSpan);
-            var target = draft.Target == null ? null : current.FirstOrDefault(widget => widget.Id == draft.Target.Id) ?? draft.Target;
-            var bounds = new GridItem(draft.Model.Id, target?.Column ?? 0, target?.Row ?? 0, columns, rows);
-            if (target == null || placed.Any(other => DashboardGrid.Overlaps(other, bounds)))
-            {
-                var (column, row) = DashboardGrid.FindFreeSpot(placed, columns, rows);
-                bounds = new GridItem(draft.Model.Id, column, row, columns, rows);
-            }
-            placed.Add(bounds);
-            result.Add((draft, bounds));
+            // Current widgets in reading order, each replaced by its change, then the additions as proposed.
+            var order = current.OrderBy(widget => widget.Row).ThenBy(widget => widget.Column)
+                .Select(widget => (Widget: kept.Contains(widget) ? widget : null, Draft: adding.FirstOrDefault(draft => draft.Target?.Id == widget.Id)))
+                .Where(item => item.Widget != null || item.Draft != null)
+                .Concat(adding.Where(draft => draft.Target == null).Select(draft => (Widget: (DashboardWidget?)null, Draft: (WidgetDraft?)draft)))
+                .ToList();
+            var requests = order.Select(item => item.Draft is { } draft
+                ? new LayoutRequest(draft.Model.Id, Sizing(draft), draft.Priority, draft.LayoutGroup, draft.Shape, draft.Size)
+                : new LayoutRequest(item.Widget!.Id, WidgetCapability.SizingOf(item.Widget))).ToList();
+            var result = DashboardLayoutEngine.Arrange(requests, canvas.Columns, canvas.Rows);
+            var byId = result.Items.ToDictionary(item => item.Id);
+            return new Placement(
+                adding.Select(draft => (draft, byId[draft.Model.Id])).ToList(),
+                kept.Where(widget => Differs(widget, byId[widget.Id])).Select(widget => (widget, byId[widget.Id])).ToList(),
+                result.Fits, result.Explanation);
         }
-        return result;
+
+        GridItem Bounds(WidgetDraft draft)
+        {
+            var sizing = Sizing(draft);
+            var target = draft.Target == null ? null : current.FirstOrDefault(widget => widget.Id == draft.Target.Id) ?? draft.Target;
+            var (columns, rows) = (draft.Model.ColumnSpan, draft.Model.RowSpan);
+
+            // New or resized widgets never go below the readable minimum (#766); a change that keeps
+            // a widget's size keeps it exactly, so restricting alerts to a group doesn't reshape them.
+            if (target == null || draft.HasExplicitSize || draft.HasLayoutHint)
+            {
+                columns = Math.Max(columns, Math.Min(sizing.MinColumns, canvas.Columns));
+                rows = Math.Max(rows, sizing.MinRows);
+            }
+            var column = draft.Column ?? target?.Column ?? 0;
+            return new GridItem(draft.Model.Id, Math.Clamp(column, 0, Math.Max(0, canvas.Columns - columns)), draft.Row ?? target?.Row ?? 0, columns, rows);
+        }
+
+        static bool Asked(WidgetDraft draft) => draft.Column != null || draft.Row != null;
+
+        // Changes first, those placed on request before the rest; a later one that collides goes below.
+        var drafts = new List<(WidgetDraft Draft, GridItem Bounds)>();
+        foreach (var draft in adding.Where(draft => draft.Target != null || Asked(draft)).OrderBy(draft => Asked(draft) ? 0 : 1))
+        {
+            var bounds = Bounds(draft);
+            SettleBelow(bounds, drafts.Select(item => item.Bounds).ToList());
+            drafts.Add((draft, bounds));
+        }
+
+        // Then the widgets nobody asked to change, in reading order, each only as far down as it must go.
+        var placed = drafts.Select(item => item.Bounds).ToList();
+        var moved = new List<(DashboardWidget, GridItem)>();
+        foreach (var widget in kept.OrderBy(widget => widget.Row).ThenBy(widget => widget.Column))
+        {
+            var bounds = GridItem.From(widget);
+            SettleBelow(bounds, placed);
+            placed.Add(bounds);
+            if (Differs(widget, bounds)) moved.Add((widget, bounds));
+        }
+
+        // New widgets with no place asked for take the next free space on screen.
+        foreach (var draft in adding.Where(draft => draft.Target == null && !Asked(draft)))
+        {
+            var bounds = Bounds(draft);
+            (bounds.Column, bounds.Row) = DashboardLayoutEngine.FreeSpot(placed, bounds.ColumnSpan, bounds.RowSpan, canvas.Columns);
+            placed.Add(bounds);
+            drafts.Add((draft, bounds));
+        }
+
+        // Keep the proposal's order for the slots and the review list.
+        drafts = adding.Select(draft => drafts.First(item => item.Draft == draft)).ToList();
+        var used = placed.Count == 0 ? 0 : placed.Max(item => item.Row + item.RowSpan);
+        var overflows = used > canvas.Rows && used > bottom;
+        return new Placement(drafts, moved, !overflows, overflows ? DashboardLayoutEngine.Overflow(placed.Count, used, canvas.Rows) : null);
+
+        static bool Differs(DashboardWidget widget, GridItem bounds)
+            => (widget.Column, widget.Row, widget.ColumnSpan, widget.RowSpan) != (bounds.Column, bounds.Row, bounds.ColumnSpan, bounds.RowSpan);
+
+        // Moves straight down past whatever it overlaps, no further.
+        static void SettleBelow(GridItem bounds, IReadOnlyList<GridItem> fixedItems)
+        {
+            while (fixedItems.Where(other => DashboardGrid.Overlaps(other, bounds)).Select(other => other.Row + other.RowSpan).DefaultIfEmpty(-1).Max() is var below && below >= 0)
+                bounds.Row = below;
+        }
+    }
+
+    /// <summary>How big a draft should be: its kind's readable sizing, or the size it was given in cells.</summary>
+    private static WidgetSizing Sizing(WidgetDraft draft)
+    {
+        var sizing = WidgetCapability.SizingOf(draft.Model);
+        return draft.HasExplicitSize
+            ? WidgetSizing.Of(sizing.MinColumns, sizing.MinRows, draft.Model.ColumnSpan, draft.Model.RowSpan)
+            : sizing;
     }
 
     /// <summary>Called when the dashboard's widgets or the visible canvas change, so the preview follows them.</summary>
@@ -409,22 +653,24 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     /// Rebuilds <see cref="Slots"/> from the drafts, updating existing slots by
     /// key so the canvas can grow a temporary placement into its proposed size
     /// (#771). A whole-dashboard proposal outlines additions, animates only
-    /// replacements while refining, and labels removals in words (#770).
+    /// replacements while refining, labels removals in words (#770), and marks
+    /// the widgets a change moves out of its way (#768).
     /// </summary>
     private void UpdateSlots()
     {
         var wanted = new List<(string Key, ProposalSlotKind Kind, string Label, string Title, GridItem Bounds, bool Animate, bool Sample)>();
         IReadOnlyList<DashboardWidget> current = _layout.Widgets.ToList();
+        string? note = null;
         // A closed builder shows nothing, even if its request finishes afterwards.
         if (_single && !_disposed)
         {
             var target = _target == null ? null : current.FirstOrDefault(widget => widget.Id == _target.Id);
-            GridItem? bounds = Selected is { } draft ? Arrange(current, [draft]).Single().Bounds
+            GridItem? bounds = Selected is { } draft ? Place(current, [draft]).Drafts.Single().Bounds
                 : !Busy ? null
                 : target != null ? GridItem.From(target)
-                : Pending(current);
+                : Pending(current, Canvas.Columns);
             if (_target != null && target == null) bounds = null;
-            var (columns, rows) = _capacity();
+            var (columns, rows) = (Canvas.Columns, Canvas.Rows);
             PlacementFits = bounds is not { } fit || target != null || (fit.Row + fit.RowSpan <= rows && fit.Column + fit.ColumnSpan <= columns);
             if (bounds is { } slot && PlacementFits)
                 wanted.Add(("single", target != null ? ProposalSlotKind.Replace : ProposalSlotKind.Add,
@@ -436,12 +682,15 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
             foreach (var draft in included.Where(draft => draft.Remove))
                 if (current.FirstOrDefault(widget => widget.Id == draft.Target!.Id) is { } removed)
                     wanted.Add((draft.Model.Id, ProposalSlotKind.Remove, "Will be removed", removed.Title, GridItem.From(removed), false, false));
-            var arranged = Arrange(current, included);
-            foreach (var (draft, bounds) in arranged)
+            var placement = Place(current, included.Where(draft => !draft.HasIssue).ToList());
+            note = placement.Explanation;
+            foreach (var (draft, bounds) in placement.Drafts)
                 if (draft.Target != null && current.FirstOrDefault(widget => widget.Id == draft.Target.Id) is { } moving
                     && (moving.Column, moving.Row) != (bounds.Column, bounds.Row))
                     wanted.Add(("from:" + draft.Model.Id, ProposalSlotKind.Move, $"{moving.Title} moves", moving.Title, GridItem.From(moving), false, false));
-            foreach (var (draft, bounds) in arranged)
+            foreach (var (widget, bounds) in placement.Moved)
+                wanted.Add(("moved:" + widget.Id, ProposalSlotKind.Move, $"{widget.Title} moves here", widget.Title, bounds, false, false));
+            foreach (var (draft, bounds) in placement.Drafts)
             {
                 var target = draft.Target == null ? null : current.FirstOrDefault(widget => widget.Id == draft.Target.Id);
                 var label = target == null ? "New widget" : $"Replaces {target.Title}"
@@ -450,6 +699,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
                 wanted.Add((draft.Model.Id, target == null ? ProposalSlotKind.Add : ProposalSlotKind.Replace, label, draft.Title, bounds, Busy && target != null, false));
             }
         }
+        LayoutNote = note;
         for (var index = Slots.Count - 1; index >= 0; index--)
             if (wanted.All(item => item.Key != Slots[index].Key)) Slots.RemoveAt(index);
         for (var index = 0; index < wanted.Count; index++)
@@ -467,10 +717,10 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(PreviewOnCanvas));
     }
 
-    /// <summary>A new widget's temporary placement while Intelligence works, at the default size in the next free spot.</summary>
-    private static GridItem Pending(IReadOnlyList<DashboardWidget> current)
+    /// <summary>A new widget's temporary placement while Intelligence works, at the default size in the next free spot on screen.</summary>
+    private static GridItem Pending(IReadOnlyList<DashboardWidget> current, int columns)
     {
-        var (column, row) = DashboardGrid.FindFreeSpot(current.Select(GridItem.From), DashboardWidget.DefaultColumnSpan, DashboardWidget.DefaultRowSpan);
+        var (column, row) = DashboardLayoutEngine.FreeSpot(current.Select(GridItem.From).ToList(), DashboardWidget.DefaultColumnSpan, DashboardWidget.DefaultRowSpan, columns);
         return new GridItem("pending", column, row, DashboardWidget.DefaultColumnSpan, DashboardWidget.DefaultRowSpan);
     }
 

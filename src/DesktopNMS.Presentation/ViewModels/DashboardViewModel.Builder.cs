@@ -115,10 +115,13 @@ public sealed partial class DashboardViewModel
         SetUpWidget = null;
         DismissToast();
         GenerationAnnouncement = null;
-        var context = new WidgetPickerContext([], _settings.Current.EnablePinnedDevices, 0, _graylog.IsConfigured);
-        var catalog = WidgetPickerViewModel.DefaultCatalog(context).Where(entry => entry.IsAvailable).ToArray();
-        Builder = new DashboardBuilderViewModel(mode, target, _layout, Library, IsIntelligenceEnabled ? _intelligence : null, catalog, _lastFleet,
-            PreviewWidget, CloseBuilder, ApplyProposal, _sensorObservations, ConfirmDashboardSharing, () => (_canvasColumns, _canvasRows));
+        // Only what this app can offer now: Graylog when it's set up, pinned devices when they're on (#763).
+        var capabilities = WidgetCapability.Available(_graylog.IsConfigured, _settings.Current.EnablePinnedDevices).ToArray();
+        var checks = new ProposalChecks(
+            targets => _spotlight.ResolveAsync(targets, _devices.All),
+            deviceId => _devices.IsLoaded ? _devices.Get(deviceId) is not null : null);
+        Builder = new DashboardBuilderViewModel(mode, target, _layout, Library, IsIntelligenceEnabled ? _intelligence : null, capabilities, _lastFleet,
+            PreviewWidget, CloseBuilder, ApplyProposal, _sensorObservations, ConfirmDashboardSharing, () => (_canvasColumns, _canvasRows), checks);
     }
 
     private bool ConfirmDashboardSharing() => _windows.Confirm("Share dashboard data with Intelligence?",
@@ -128,22 +131,37 @@ public sealed partial class DashboardViewModel
     private int _canvasColumns = DashboardGrid.ScanColumns;
     private int _canvasRows = 16;
 
+    /// <summary>
+    /// The usable dashboard area in whole cells, measured by the view after
+    /// navigation, header, toolbar, gutters and system scaling (#765). No upper
+    /// limit: a wide screen gets a wide layout. Nothing already placed moves
+    /// when it changes - layouts are only rearranged on request.
+    /// </summary>
     public void UpdateCanvasCapacity(int columns, int rows)
     {
         if (columns <= 0 || rows <= 0) return;
         var previous = (_canvasColumns, _canvasRows);
-        _canvasColumns = Math.Clamp(columns, 6, DashboardGrid.ScanColumns);
-        _canvasRows = Math.Max(rows, 4);
+        _canvasColumns = Math.Max(columns, DashboardWidget.MinColumnSpan);
+        _canvasRows = Math.Max(rows, DashboardWidget.MinRowSpan);
         if (previous == (_canvasColumns, _canvasRows)) return;
         Builder?.LayoutChanged();
         OnPropertyChanged(nameof(ShowAddSpace));
     }
 
+    /// <summary>
+    /// Fit to canvas: the generation layout engine over the widgets already
+    /// here, in reading order (#766). One Undo step. When they can't all stay
+    /// readable on one screen, they keep readable sizes and the toast says so.
+    /// </summary>
     private void FitToCanvas()
     {
-        var widgets = _layout.Snapshot();
-        GeneratedDashboardLayout.Fit(widgets, _canvasColumns, _canvasRows);
+        var widgets = _layout.Snapshot().OrderBy(widget => widget.Row).ThenBy(widget => widget.Column).ToList();
+        var result = DashboardLayoutEngine.Arrange(
+            widgets.Select(widget => new LayoutRequest(widget.Id, WidgetCapability.SizingOf(widget))).ToList(), _canvasColumns, _canvasRows);
+        foreach (var (widget, bounds) in widgets.Zip(result.Items))
+            (widget.Column, widget.Row, widget.ColumnSpan, widget.RowSpan) = (bounds.Column, bounds.Row, bounds.ColumnSpan, bounds.RowSpan);
         _layout.Restore(widgets);
+        if (result.Explanation is { } overflow) ShowToast(overflow, null);
     }
 
     private DashboardWidgetViewModel PreviewWidget(DashboardWidget model)
@@ -164,7 +182,6 @@ public sealed partial class DashboardViewModel
     {
         var firstLayout = Builder?.FirstLayout == true;
         var single = Builder?.IsDashboard == false;
-        if (firstLayout) GeneratedDashboardLayout.Fit(widgets, _canvasColumns, _canvasRows);
         var dashboard = _layout.Current;
         var previous = dashboard.Widgets;
         dashboard.Widgets = widgets;

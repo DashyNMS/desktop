@@ -757,7 +757,7 @@ public sealed class DashboardViewTests
     [AvaloniaFact]
     public void Review_slots_extend_the_canvas_without_moving_widgets_and_leave_the_editor_room()
     {
-        var reply = new PendingReply("""{"mode":"edit","changes":[{"kind":"AlertsGauge","title":"Totals","width":30,"height":16}]}""");
+        var reply = new PendingReply("""{"mode":"edit","changes":[{"kind":"TopInterfaces","title":"Busiest ports","width":30,"height":16}]}""");
         using var harness = CreateDashboard(DemoWidgets(), reply);
         var vm = harness.ViewModel;
         var view = new DashboardView { DataContext = vm };

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Threading.Tasks;
 using DesktopNMS.Core.Alerting;
 using DesktopNMS.Core.Configuration;
 using DesktopNMS.Core.Models;
@@ -16,7 +17,8 @@ namespace DesktopNMS.ViewModels;
 /// <see cref="ShowCritical"/>/<see cref="ShowWarning"/>/<see cref="IncludeAcknowledged"/>,
 /// each independent per widget instance). Rather than polling itself, it
 /// subscribes to the app-wide <see cref="AlertMonitor"/> that the Alerts tab
-/// also listens to, so adding this widget costs no extra API traffic.
+/// also listens to, so adding this widget costs no extra API traffic. With a
+/// Spotlight (#762) it lists only alerts on the devices it covers.
 /// </summary>
 public sealed class AlertsWidgetViewModel : DashboardWidgetViewModel, IDisposable
 {
@@ -31,6 +33,9 @@ public sealed class AlertsWidgetViewModel : DashboardWidgetViewModel, IDisposabl
     private bool _showCritical;
     private bool _showWarning;
     private bool _includeAcknowledged;
+    private Core.Spotlights.SpotlightScope _scope = Core.Spotlights.SpotlightScope.WholeNetwork;
+    private bool _scopeKnown;
+    private int _scopeVersion;
 
     public AlertsWidgetViewModel(
         IDashboardLayoutService layout,
@@ -39,10 +44,12 @@ public sealed class AlertsWidgetViewModel : DashboardWidgetViewModel, IDisposabl
         ISessionService session,
         ISettingsStore settings,
         IDeviceCache devices,
-        IWindowService windows)
+        IWindowService windows,
+        WidgetSpotlightServices? spotlight = null)
         : base(layout, model)
     {
         _monitor = monitor;
+        EnableSpotlight(model, spotlight, () => _ = ResolveAndRenderAsync());
         _session = session;
         _settings = settings;
         _devices = devices;
@@ -190,16 +197,43 @@ public sealed class AlertsWidgetViewModel : DashboardWidgetViewModel, IDisposabl
         _dispatcher.InvokeAsync(() =>
         {
             _lastAlerts = result.Alerts;
-            Render();
+            _ = ResolveAndRenderAsync();
         });
+    }
+
+    /// <summary>The dashboard's refresh button: work the Spotlight out again against the last poll.</summary>
+    public void Reload() => _ = ResolveAndRenderAsync();
+
+    /// <summary>
+    /// Works the Spotlight out, then filters. One that couldn't be worked out
+    /// keeps the last rows rather than listing the whole network's alerts.
+    /// </summary>
+    private async Task ResolveAndRenderAsync()
+    {
+        var version = ++_scopeVersion;
+        var scope = Spotlight is { } spotlight ? await spotlight.TryResolveAsync().ConfigureAwait(true) : Core.Spotlights.SpotlightScope.WholeNetwork;
+        if (scope is null || version != _scopeVersion)
+        {
+            return;
+        }
+
+        _scope = scope;
+        _scopeKnown = true;
+        Render();
     }
 
     /// <summary>Re-applies the current filter to the last-seen alerts. Cheap - no API call. One row per device and rule (#353).</summary>
     private void Render()
     {
+        // The filter toggles re-render at once; until a Spotlight has been worked out there's nothing scoped to show.
+        if (!_scopeKnown)
+        {
+            return;
+        }
+
         var context = AlertDisplayContext.Create(_settings.Current, _session.Connection, _devices);
 
-        var groups = AlertGrouping.ByDeviceAndRule(_lastAlerts.Where(a => a.State != AlertState.Recovered));
+        var groups = AlertGrouping.ByDeviceAndRule(_lastAlerts.Where(a => a.State != AlertState.Recovered && _scope.Includes(a.DeviceId)));
         var filtered = groups
             .Where(PassesFilter)
             .OrderByDescending(g => g.Severity)

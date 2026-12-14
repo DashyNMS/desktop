@@ -12,6 +12,23 @@ using DesktopNMS.ViewModels;
 
 namespace DesktopNMS.Services.Intelligence;
 
+/// <summary>A sampled device's graphs and ports, as offered to Intelligence - what a proposed Graph widget is checked against (#768).</summary>
+public sealed record DeviceGraphEvidence(IReadOnlyList<string>? Graphs, IReadOnlyList<string>? PortIfNames);
+
+/// <summary>
+/// The network sample sent with a dashboard request, as JSON, with the lists
+/// behind it (#768): a proposal is checked against what was actually
+/// available, and a name it uses is matched to an ID only when exactly one
+/// device, group or location has it. A null list couldn't be read, which is
+/// "unknown", not "empty".
+/// </summary>
+public sealed record DashboardEvidence(
+    string Json,
+    IReadOnlyList<Device>? Devices,
+    IReadOnlyList<DeviceGroup>? Groups,
+    IReadOnlyList<Location>? Locations,
+    IReadOnlyDictionary<int, DeviceGraphEvidence> Graphs);
+
 internal static class DashboardNetworkEvidence
 {
     private static string? Label(string? value)
@@ -20,7 +37,7 @@ internal static class DashboardNetworkEvidence
         return value.Length <= 64 ? value : value[..64];
     }
 
-    public static async Task<string> ReadAsync(ILibreNmsClient client, AppSettings settings, string request,
+    public static async Task<DashboardEvidence> ReadAsync(ILibreNmsClient client, AppSettings settings, string request,
         bool graylog, bool unimus, CancellationToken cancellationToken)
     {
         using var budget = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -90,21 +107,21 @@ internal static class DashboardNetworkEvidence
             var health = Read(token => client.Graphs.ListHealthAsync(device.DeviceId, token));
             var ports = Read(token => client.Ports.ListForDeviceAsync(device.DeviceId, token));
             await Task.WhenAll(types, health, ports).ConfigureAwait(false);
-            IEnumerable<string>? Names(IReadOnlyList<GraphType>? list) => list?.Select(type => type.Name)
+            string[]? Names(IReadOnlyList<GraphType>? list) => list?.Select(type => type.Name)
                 .Where(name => name is { Length: > 0 and <= 64 } && name.All(character => char.IsAsciiLetterOrDigit(character) || character == '_'))
-                .OrderByDescending(Mentioned).Take(8);
+                .OrderByDescending(Mentioned).Take(8).ToArray();
             return new
             {
                 graphDeviceId = device.DeviceId,
                 graphNames = Names(types.Result),
                 healthGraphNames = Names(health.Result),
                 portIfNames = ports.Result?.Where(port => !port.Deleted && port.IfName is { Length: > 0 and <= 64 })
-                    .Select(port => port.IfName).OrderByDescending(Mentioned).Take(8),
+                    .Select(port => port.IfName!).OrderByDescending(Mentioned).Take(8).ToArray(),
             };
         })).ConfigureAwait(false);
         cancellationToken.ThrowIfCancellationRequested();
 
-        return JsonSerializer.Serialize(new
+        var json = JsonSerializer.Serialize(new
         {
             graylogConfigured = graylog,
             unimusConfigured = unimus,
@@ -130,5 +147,11 @@ internal static class DashboardNetworkEvidence
             recentAlertTransitions = history.Result?.Take(50).GroupBy(entry => new { entry.RuleId, entry.DeviceId })
                 .OrderByDescending(group => group.Count()).Take(10).Select(group => new { group.Key.RuleId, group.Key.DeviceId, count = group.Count(), latest = group.Max(entry => entry.TimeLogged) }),
         }, JsonSerializerOptions.Web);
+
+        // Graphs a device didn't offer stay unknown (null) rather than empty, so a proposal isn't refused for a failed lookup.
+        var offered = graphs.ToDictionary(graph => graph.graphDeviceId, graph => new DeviceGraphEvidence(
+            graph.graphNames is null && graph.healthGraphNames is null ? null : (graph.graphNames ?? []).Concat(graph.healthGraphNames ?? []).ToArray(),
+            graph.portIfNames));
+        return new DashboardEvidence(json, devices.Result, groups.Result, locations.Result, offered);
     }
 }

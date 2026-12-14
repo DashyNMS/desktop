@@ -311,9 +311,11 @@ public partial class DashboardView : UserControl
             maxRows = Math.Max(maxRows, widget.Row + widget.RowSpan);
         }
 
+        // Whole cells at full size (#765): what's left after the rail, header, edit bar and gutters, in logical
+        // pixels so system scaling is already applied. A layout fitted to this shows without either scroll bar.
         var availableWidth = Math.Max(0, CanvasScroll.Viewport.Width - (HorizontalGutterPadding * 2));
         var availableHeight = Math.Max(0, CanvasScroll.Viewport.Height - VerticalGutterPadding);
-        viewModel.UpdateCanvasCapacity((int)(availableWidth / MinCellWidth), (int)(availableHeight / DashboardWidget.CellSize));
+        viewModel.UpdateCanvasCapacity((int)(availableWidth / DashboardWidget.CellSize), (int)(availableHeight / DashboardWidget.CellSize));
 
         if (viewModel.IsApplyingPreview) _appliedCellWidth ??= CellWidth;
         var cellWidth = _appliedCellWidth ?? (availableWidth > 0 && maxColumns > 0

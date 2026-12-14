@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using DesktopNMS.Core.Configuration;
 using DesktopNMS.Core.Models;
 using DesktopNMS.Infrastructure;
@@ -13,7 +14,8 @@ namespace DesktopNMS.ViewModels;
 /// critical, unacknowledged warning, and acknowledged (of any severity) - as
 /// a share of all active (non-recovered) alerts. Like
 /// <see cref="AlertsWidgetViewModel"/>, it listens to the app-wide
-/// <see cref="AlertMonitor"/> rather than polling on its own.
+/// <see cref="AlertMonitor"/> rather than polling on its own. With a
+/// Spotlight (#762) it counts only alerts on the devices it covers.
 /// </summary>
 public sealed class AlertsGaugeWidgetViewModel : DashboardWidgetViewModel, IDisposable
 {
@@ -24,11 +26,15 @@ public sealed class AlertsGaugeWidgetViewModel : DashboardWidgetViewModel, IDisp
     private int _warningCount;
     private int _acknowledgedCount;
     private int _totalActive;
+    private IReadOnlyList<Alert>? _last;
+    private int _applyVersion;
 
-    public AlertsGaugeWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, AlertMonitor monitor, IWindowService windows)
+    public AlertsGaugeWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, AlertMonitor monitor, IWindowService windows,
+        WidgetSpotlightServices? spotlight = null)
         : base(layout, model)
     {
         _monitor = monitor;
+        EnableSpotlight(model, spotlight, () => _ = ApplyAsync());
 
         // Each count opens that list on the Alerts tab (#212).
         OpenCriticalCommand = new RelayCommand(() => windows.ShowAlertsWithSeverity(AlertSeverity.Critical));
@@ -83,12 +89,33 @@ public sealed class AlertsGaugeWidgetViewModel : DashboardWidgetViewModel, IDisp
             return;
         }
 
-        _dispatcher.InvokeAsync(() => Apply(result.Alerts));
+        _dispatcher.InvokeAsync(() =>
+        {
+            _last = result.Alerts;
+            _ = ApplyAsync();
+        });
     }
 
-    private void Apply(IReadOnlyList<Alert> alerts)
+    /// <summary>The dashboard's refresh button: work the Spotlight out again against the last poll.</summary>
+    public void Reload() => _ = ApplyAsync();
+
+    private async Task ApplyAsync()
     {
-        var active = alerts.Where(a => a.State != AlertState.Recovered).ToList();
+        if (_last is not { } alerts)
+        {
+            return;
+        }
+
+        var version = ++_applyVersion;
+        var scope = Spotlight is { } spotlight ? await spotlight.TryResolveAsync().ConfigureAwait(true) : Core.Spotlights.SpotlightScope.WholeNetwork;
+
+        // A Spotlight that couldn't be worked out keeps the last counts rather than showing the whole network.
+        if (scope is null || version != _applyVersion)
+        {
+            return;
+        }
+
+        var active = alerts.Where(a => a.State != AlertState.Recovered && scope.Includes(a.DeviceId)).ToList();
 
         _acknowledgedCount = active.Count(a => a.IsAcknowledged);
         _criticalCount = active.Count(a => a.Severity == AlertSeverity.Critical && !a.IsAcknowledged);

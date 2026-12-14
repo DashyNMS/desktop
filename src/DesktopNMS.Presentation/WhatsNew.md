@@ -1,7 +1,8 @@
 # 2.1.0
 
 ## New
-- **Dashboard builder:** Describe a dashboard to Intelligence and watch each widget take its place, or build one widget beside a dashboard that keeps working. {grid}
+- **Dashboard builder:** Describe a dashboard and Intelligence builds it from live widgets, sized for your screen and checked before anything is applied. {grid}
+- **Spotlight any widget on a site.** Keep status, alerts, top talkers, wireless or sensors to a group or location, and put two sites side by side. {grid}
 - **Several dashboards.** Keep a dashboard for each job and switch between them from the title, or export one to share. {grid}
 
 ## Improved

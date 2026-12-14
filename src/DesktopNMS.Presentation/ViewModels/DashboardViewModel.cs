@@ -68,8 +68,9 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
     private readonly IFleetPorts _fleetPorts;
     private readonly IGraylogApi _graylog;
 
-    /// <summary>Shared by the log cards, so their group and location lookups are cached once (#552).</summary>
+    /// <summary>Shared by every widget with a Spotlight, so their group and location lookups are cached once (#552, #762).</summary>
     private readonly SpotlightResolver _spotlight;
+    private readonly WidgetSpotlightServices _spotlightServices;
     private readonly ILogger<DashboardViewModel> _logger;
     private readonly IUiDispatcher _dispatcher;
     private readonly Dictionary<string, DashboardWidgetViewModel> _widgetIndex = new();
@@ -124,6 +125,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         _client = client;
         _spotlight = new SpotlightResolver(client);
         _logger = logger;
+        _spotlightServices = new WidgetSpotlightServices(devices, client, settings, _spotlight, logger);
         _dispatcher = UiThread.Dispatcher;
 
         Widgets = new ObservableCollection<DashboardWidgetViewModel>();
@@ -376,7 +378,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
     public bool ToastCanSetUp => _toastWidgetId is not null;
 
     /// <summary>The "+ Add widget" space (#277): where the next widget fits, shown in edit mode.</summary>
-    public bool ShowAddSpace => IsEditMode && Widgets.Count > 0 && AddSpace().Row + DashboardWidget.DefaultRowSpan <= _canvasRows;
+    public bool ShowAddSpace => IsEditMode && Widgets.Count > 0 && AddSpace() is var (column, row)
+        && row + DashboardWidget.DefaultRowSpan <= _canvasRows && column + DashboardWidget.DefaultColumnSpan <= _canvasColumns;
 
     public int AddSpaceColumn => AddSpace().Column;
 
@@ -391,7 +394,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
     public double AddSpaceHeight => DashboardWidget.DefaultRowSpan * DashboardWidget.CellSize;
 
     private (int Column, int Row) AddSpace()
-        => DashboardGrid.FindFreeSpot(Widgets.Select(ToGridItem), DashboardWidget.DefaultColumnSpan, DashboardWidget.DefaultRowSpan);
+        => DashboardLayoutEngine.FreeSpot(Widgets.Select(ToGridItem).ToList(), DashboardWidget.DefaultColumnSpan, DashboardWidget.DefaultRowSpan, _canvasColumns);
 
     private static GridItem ToGridItem(DashboardWidgetViewModel w) => new(w.Id, w.Column, w.Row, w.ColumnSpan, w.RowSpan);
 
@@ -734,6 +737,23 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         foreach (var widget in Widgets.OfType<LogFeedWidgetViewModel>())
         {
             widget.Reload();
+        }
+
+        // These filter the monitors' shared polls; reloading works their Spotlights out again (#762).
+        foreach (var widget in Widgets)
+        {
+            switch (widget)
+            {
+                case DeviceStatusWidgetViewModel status:
+                    status.Reload();
+                    break;
+                case AlertsWidgetViewModel alerts:
+                    alerts.Reload();
+                    break;
+                case AlertsGaugeWidgetViewModel gauge:
+                    gauge.Reload();
+                    break;
+            }
         }
     }
 
@@ -1094,19 +1114,19 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
     {
         CustomWidgetDefinition.Kind when _groups != null && CustomWidgetDefinition.Read(model) != null =>
             new CustomWidgetViewModel(_layout, model, _deviceMonitor, _alertMonitor, _sensorMonitor, _devices, _fleetPorts, _groups, _logger, _settings, preview),
-        "Alerts" => new AlertsWidgetViewModel(_layout, model, _alertMonitor, _session, _settings, _devices, _windows),
-        "AlertsGauge" => new AlertsGaugeWidgetViewModel(_layout, model, _alertMonitor, _windows),
-        "DeviceStatus" => new DeviceStatusWidgetViewModel(_layout, model, _deviceMonitor, _windows),
+        "Alerts" => new AlertsWidgetViewModel(_layout, model, _alertMonitor, _session, _settings, _devices, _windows, _spotlightServices),
+        "AlertsGauge" => new AlertsGaugeWidgetViewModel(_layout, model, _alertMonitor, _windows, _spotlightServices),
+        "DeviceStatus" => new DeviceStatusWidgetViewModel(_layout, model, _deviceMonitor, _windows, _spotlightServices),
         "RecentlyViewed" => new RecentlyViewedWidgetViewModel(_layout, model, _settings, _devices, _deviceMonitor, deviceId => _windows.ShowDeviceDetail(deviceId)),
         "PinnedDevices" => new PinnedDevicesWidgetViewModel(_layout, model, _settings, _devices, _deviceMonitor, deviceId => _windows.ShowDeviceDetail(deviceId), () => _windows.ShowDevicesTab()),
         "Graph" => new GraphWidgetViewModel(_layout, model, _deviceMonitor, _client, _logger, (deviceId, graphName) => _windows.ShowDeviceGraph(deviceId, graphName), (deviceId, ifName, graphType) => _windows.ShowDevicePortGraph(deviceId, ifName, graphType), preview: preview),
-        "Wireless" => new WirelessWidgetViewModel(_layout, model, _deviceMonitor, _client, _logger, deviceId => _windows.ShowDeviceWireless(deviceId)),
-        DashboardWidgetTypes.TopInterfaces => new TopInterfacesWidgetViewModel(_layout, model, _fleetPorts, _devices, _settings, _deviceMonitor, _logger, OpenTopRow),
-        DashboardWidgetTypes.TopErrors => new TopErrorsWidgetViewModel(_layout, model, _fleetPorts, _devices, _settings, _deviceMonitor, _logger, OpenTopRow),
-        DashboardWidgetTypes.TopDevices => new TopDevicesWidgetViewModel(_layout, model, _fleetPorts, _devices, _settings, _deviceMonitor, _logger, OpenTopRow),
+        "Wireless" => new WirelessWidgetViewModel(_layout, model, _deviceMonitor, _client, _logger, deviceId => _windows.ShowDeviceWireless(deviceId), _spotlightServices),
+        DashboardWidgetTypes.TopInterfaces => new TopInterfacesWidgetViewModel(_layout, model, _fleetPorts, _devices, _settings, _deviceMonitor, _logger, OpenTopRow, _spotlightServices),
+        DashboardWidgetTypes.TopErrors => new TopErrorsWidgetViewModel(_layout, model, _fleetPorts, _devices, _settings, _deviceMonitor, _logger, OpenTopRow, _spotlightServices),
+        DashboardWidgetTypes.TopDevices => new TopDevicesWidgetViewModel(_layout, model, _fleetPorts, _devices, _settings, _deviceMonitor, _logger, OpenTopRow, _spotlightServices),
         DashboardWidgetTypes.EventLog => new EventLogWidgetViewModel(_layout, model, _client, _devices, _settings, _deviceMonitor, _windows, _spotlight, _logger),
         DashboardWidgetTypes.Graylog => new GraylogWidgetViewModel(_layout, model, _graylog, _client, _devices, _settings, _deviceMonitor, _windows, _spotlight, _logger),
-        "Sensors" => new SensorWidgetViewModel(_layout, model, OpenDeviceCommand),
+        "Sensors" => new SensorWidgetViewModel(_layout, model, OpenDeviceCommand, _spotlightServices),
 
         // A type from DashyNMS Mobile or a newer version: say so, rather than
         // passing it off as an empty Sensors widget (#196).

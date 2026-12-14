@@ -20,7 +20,9 @@ namespace DesktopNMS.ViewModels;
 /// refreshed with each device poll and the Dashboard's refresh button, ranked
 /// by a subclass into rows; and the options strip - In / Out / Total, how
 /// many rows - saved per widget, so several Top widgets with different
-/// options can sit on one dashboard.
+/// options can sit on one dashboard. A Spotlight (#762) keeps the ranking to
+/// the ports of the devices it covers: they're filtered before ranking, so
+/// "Top 5" is the top five within the Spotlight, from the same shared fetch.
 /// </summary>
 public abstract class TopWidgetViewModel : DashboardWidgetViewModel, IDisposable
 {
@@ -37,6 +39,7 @@ public abstract class TopWidgetViewModel : DashboardWidgetViewModel, IDisposable
     private readonly IUiDispatcher _dispatcher;
 
     private IReadOnlyList<Port> _latest = Array.Empty<Port>();
+    private Core.Spotlights.SpotlightScope _scope = Core.Spotlights.SpotlightScope.WholeNetwork;
     private int _count;
     private RankBy _rankBy;
     private bool _hideQuiet;
@@ -54,7 +57,8 @@ public abstract class TopWidgetViewModel : DashboardWidgetViewModel, IDisposable
         ISettingsStore settings,
         DeviceMonitor deviceMonitor,
         ILogger logger,
-        Action<TopRowViewModel> open)
+        Action<TopRowViewModel> open,
+        WidgetSpotlightServices? spotlight = null)
         : base(layout, model)
     {
         _layout = layout;
@@ -79,6 +83,12 @@ public abstract class TopWidgetViewModel : DashboardWidgetViewModel, IDisposable
             {
                 open(row);
             }
+        });
+
+        EnableSpotlight(model, spotlight, () =>
+        {
+            OnPropertyChanged(nameof(EmptyText));
+            _ = LoadAsync(refresh: false);
         });
 
         // Refresh with each device poll, like the Wireless widget. DeviceMonitor
@@ -252,11 +262,19 @@ public abstract class TopWidgetViewModel : DashboardWidgetViewModel, IDisposable
         try
         {
             var ports = await _ports.GetAsync(refresh).ConfigureAwait(true);
+            var scope = Spotlight is { } spotlight ? await spotlight.TryResolveAsync().ConfigureAwait(true) : Core.Spotlights.SpotlightScope.WholeNetwork;
             if (version != _loadVersion)
             {
                 return;
             }
 
+            // A Spotlight that couldn't be worked out keeps the last rows rather than ranking the whole network.
+            if (scope is null)
+            {
+                return;
+            }
+
+            _scope = scope;
             _latest = ports;
             _lastChecked = DateTimeOffset.Now;
             OnPropertyChanged(nameof(LastCheckedText));
@@ -287,7 +305,7 @@ public abstract class TopWidgetViewModel : DashboardWidgetViewModel, IDisposable
         using (Rows.BeginBatch())
         {
             Rows.Clear();
-            foreach (var row in BuildRows(_latest))
+            foreach (var row in BuildRows(_scope.IsWholeNetwork ? _latest : _latest.Where(port => _scope.Includes(port.DeviceId)).ToList()))
             {
                 Rows.Add(row);
             }
@@ -393,12 +411,13 @@ public sealed class TopRowViewModel
 /// <summary>Top interfaces (#199): the busiest ports in the fleet, with how full each is against its speed.</summary>
 public sealed class TopInterfacesWidgetViewModel : TopWidgetViewModel
 {
-    public TopInterfacesWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, IFleetPorts ports, IDeviceCache devices, ISettingsStore settings, DeviceMonitor deviceMonitor, ILogger logger, Action<TopRowViewModel> open)
-        : base(layout, model, ports, devices, settings, deviceMonitor, logger, open)
+    public TopInterfacesWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, IFleetPorts ports, IDeviceCache devices, ISettingsStore settings, DeviceMonitor deviceMonitor, ILogger logger, Action<TopRowViewModel> open,
+        WidgetSpotlightServices? spotlight = null)
+        : base(layout, model, ports, devices, settings, deviceMonitor, logger, open, spotlight)
     {
     }
 
-    public override string EmptyText => "No traffic on any interface.";
+    public override string EmptyText => HasSpotlight ? $"No traffic on any interface in {Spotlight!.Summary}." : "No traffic on any interface.";
 
     protected override IReadOnlyList<TopRowViewModel> BuildRows(IReadOnlyList<Port> ports)
         => PortRankings.TopTraffic(ports, RankBy, Count)
@@ -430,12 +449,13 @@ public sealed class TopErrorsWidgetViewModel : TopWidgetViewModel
     /// <summary>Errors per second (in or out) at which a row turns red.</summary>
     private const double CriticalErrorsPerSecond = 1;
 
-    public TopErrorsWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, IFleetPorts ports, IDeviceCache devices, ISettingsStore settings, DeviceMonitor deviceMonitor, ILogger logger, Action<TopRowViewModel> open)
-        : base(layout, model, ports, devices, settings, deviceMonitor, logger, open)
+    public TopErrorsWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, IFleetPorts ports, IDeviceCache devices, ISettingsStore settings, DeviceMonitor deviceMonitor, ILogger logger, Action<TopRowViewModel> open,
+        WidgetSpotlightServices? spotlight = null)
+        : base(layout, model, ports, devices, settings, deviceMonitor, logger, open, spotlight)
     {
     }
 
-    public override string EmptyText => "No interface errors.";
+    public override string EmptyText => HasSpotlight ? $"No interface errors in {Spotlight!.Summary}." : "No interface errors.";
 
     public override bool OffersHideQuiet => true;
 
@@ -463,12 +483,13 @@ public sealed class TopErrorsWidgetViewModel : TopWidgetViewModel
 /// <summary>Top devices (#201): the devices moving the most traffic, their ports summed.</summary>
 public sealed class TopDevicesWidgetViewModel : TopWidgetViewModel
 {
-    public TopDevicesWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, IFleetPorts ports, IDeviceCache devices, ISettingsStore settings, DeviceMonitor deviceMonitor, ILogger logger, Action<TopRowViewModel> open)
-        : base(layout, model, ports, devices, settings, deviceMonitor, logger, open)
+    public TopDevicesWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, IFleetPorts ports, IDeviceCache devices, ISettingsStore settings, DeviceMonitor deviceMonitor, ILogger logger, Action<TopRowViewModel> open,
+        WidgetSpotlightServices? spotlight = null)
+        : base(layout, model, ports, devices, settings, deviceMonitor, logger, open, spotlight)
     {
     }
 
-    public override string EmptyText => "No traffic on any device.";
+    public override string EmptyText => HasSpotlight ? $"No traffic on any device in {Spotlight!.Summary}." : "No traffic on any device.";
 
     public override string NameHeading => "Device";
 

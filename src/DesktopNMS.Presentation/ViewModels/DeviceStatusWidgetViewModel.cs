@@ -1,4 +1,6 @@
 using System;
+using System.Linq;
+using System.Threading.Tasks;
 using DesktopNMS.Core.Configuration;
 using DesktopNMS.Core.Models;
 using DesktopNMS.Infrastructure;
@@ -12,7 +14,8 @@ namespace DesktopNMS.ViewModels;
 /// gauge widget. Unlike the Alerts widgets, <see cref="DeviceMonitor"/> is
 /// lazily started (only the Devices tab used to start it), so this widget
 /// starts it itself - it may be the only thing on the Dashboard asking for
-/// device data at all.
+/// device data at all. With a Spotlight (#762) it counts only the devices
+/// the Spotlight covers, filtered from the same shared poll.
 /// </summary>
 public sealed class DeviceStatusWidgetViewModel : DashboardWidgetViewModel, IDisposable
 {
@@ -24,11 +27,15 @@ public sealed class DeviceStatusWidgetViewModel : DashboardWidgetViewModel, IDis
     private int _maintenanceCount;
     private int _disabledCount;
     private int _totalCount;
+    private DevicePollResult? _last;
+    private int _applyVersion;
 
-    public DeviceStatusWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, DeviceMonitor monitor, IWindowService windows)
+    public DeviceStatusWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, DeviceMonitor monitor, IWindowService windows,
+        WidgetSpotlightServices? spotlight = null)
         : base(layout, model)
     {
         _monitor = monitor;
+        EnableSpotlight(model, spotlight, () => _ = ApplyAsync());
 
         // Each count opens the Devices tab showing just those devices (#212).
         OpenUpCommand = new RelayCommand(() => windows.ShowDevicesWithState(DeviceState.Up));
@@ -85,19 +92,41 @@ public sealed class DeviceStatusWidgetViewModel : DashboardWidgetViewModel, IDis
             return;
         }
 
-        _dispatcher.InvokeAsync(() => Apply(result));
+        _dispatcher.InvokeAsync(() =>
+        {
+            _last = result;
+            _ = ApplyAsync();
+        });
     }
 
-    private void Apply(DevicePollResult result)
+    /// <summary>The dashboard's refresh button: work the Spotlight out again against the last poll.</summary>
+    public void Reload() => _ = ApplyAsync();
+
+    private async Task ApplyAsync()
     {
+        if (_last is not { } result)
+        {
+            return;
+        }
+
+        var version = ++_applyVersion;
+        var scope = Spotlight is { } spotlight ? await spotlight.TryResolveAsync().ConfigureAwait(true) : Core.Spotlights.SpotlightScope.WholeNetwork;
+
+        // A Spotlight that couldn't be worked out keeps the last counts rather than showing the whole network.
+        if (scope is null || version != _applyVersion)
+        {
+            return;
+        }
+
         var maintenanceIds = result.DeviceIdsUnderMaintenance;
+        var devices = result.Devices.Where(device => scope.Includes(device.DeviceId)).ToList();
 
         var up = 0;
         var down = 0;
         var maintenance = 0;
         var disabled = 0;
 
-        foreach (var device in result.Devices)
+        foreach (var device in devices)
         {
             if (maintenanceIds.Contains(device.DeviceId))
             {
@@ -123,7 +152,7 @@ public sealed class DeviceStatusWidgetViewModel : DashboardWidgetViewModel, IDis
         _downCount = down;
         _maintenanceCount = maintenance;
         _disabledCount = disabled;
-        _totalCount = result.Devices.Count;
+        _totalCount = devices.Count;
 
         OnPropertyChanged(nameof(UpCount));
         OnPropertyChanged(nameof(DownCount));

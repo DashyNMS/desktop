@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DesktopNMS.ViewModels"
              xmlns:views="using:DesktopNMS.Views"
+             xmlns:fi="using:FluentIcons.Avalonia"
              x:Class="DesktopNMS.Views.DashboardBuilderView" x:DataType="vm:DashboardBuilderViewModel"
              MaxWidth="940" MaxHeight="840" VerticalAlignment="Center">
     <UserControl.Styles>
@@ -69,6 +70,26 @@
                 <ScrollViewer Name="Overview" HorizontalScrollBarVisibility="Disabled">
                 <StackPanel Spacing="10" Margin="0,0,14,0">
                     <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" IsVisible="{Binding Explanation, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                    <!-- What the proposal couldn't cover (#768): on demand, never on the canvas. -->
+                    <StackPanel IsVisible="{Binding HasGaps}" Spacing="4">
+                        <ToggleButton Name="GapsToggle" IsChecked="{Binding ShowGaps}" HorizontalAlignment="Left" Padding="0"
+                                      Background="Transparent" BorderThickness="0" AutomationProperties.Name="{Binding GapsText}">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <fi:SymbolIcon Symbol="Warning" FontSize="14" Foreground="{DynamicResource WarningBrush}" />
+                                <TextBlock Text="{Binding GapsText}" FontWeight="SemiBold" />
+                                <fi:SymbolIcon Symbol="ChevronRight" FontSize="12" IsVisible="{Binding !ShowGaps}" />
+                                <fi:SymbolIcon Symbol="ChevronDown" FontSize="12" IsVisible="{Binding ShowGaps}" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ItemsControl ItemsSource="{Binding Gaps}" IsVisible="{Binding ShowGaps}" Margin="20,0,0,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                    <TextBlock Text="{Binding LayoutNote}" TextWrapping="Wrap" Classes="subtle" IsVisible="{Binding HasLayoutNote}" />
                         <StackPanel IsVisible="{Binding HasDrafts}" Spacing="10">
                             <StackPanel IsVisible="{Binding ShowList}" Spacing="6">
                                 <TextBlock Classes="label" Text="Select a row to edit it. Uncheck a change to skip it." TextWrapping="Wrap" />
@@ -80,6 +101,10 @@
                                                 <StackPanel Grid.Column="1">
                                                     <TextBlock FontWeight="SemiBold" Text="{Binding Action}" TextTrimming="CharacterEllipsis" />
                                                     <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
+                                                    <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasIssue}">
+                                                        <fi:SymbolIcon Symbol="Warning" FontSize="12" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+                                                        <TextBlock Text="Needs attention" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    </StackPanel>
                                                 </StackPanel>
                                             </Grid>
                                         </DataTemplate>
@@ -87,6 +112,13 @@
                                 </ListBox>
                             </StackPanel>
                             <TextBlock Text="{Binding Selected.Reason}" TextWrapping="Wrap" IsVisible="{Binding Selected.Reason, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                            <Border IsVisible="{Binding Selected.HasIssue, FallbackValue=False}" Background="{DynamicResource SurfaceAltBrush}" CornerRadius="6" Padding="10,8">
+                                <DockPanel>
+                                    <fi:SymbolIcon DockPanel.Dock="Left" Symbol="Warning" FontSize="14" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Top" Margin="0,1,8,0" />
+                                    <TextBlock Text="{Binding Selected.Issue, FallbackValue={x:Null}}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                </DockPanel>
+                            </Border>
+                            <TextBlock Text="{Binding Selected.Note, FallbackValue={x:Null}}" TextWrapping="Wrap" Classes="subtle" IsVisible="{Binding Selected.HasNote, FallbackValue=False}" />
                             <Grid ColumnDefinitions="*,Auto">
                                 <Grid.IsVisible>
                                     <MultiBinding Converter="{x:Static BoolConverters.Or}">
@@ -148,6 +180,13 @@
                                         <StackPanel Grid.Column="1"><TextBlock Classes="label" Text="Locations" /><TextBox Text="{Binding Location}" MaxLength="500" PlaceholderText="All or comma-separated" AutomationProperties.Name="Locations, comma-separated" /></StackPanel>
                                     </Grid>
                                     <TextBlock Classes="subtle" TextWrapping="Wrap" Text="Confirming saves a copy in Add widgets → Library. Existing copies stay unchanged." />
+                                </StackPanel>
+                                <StackPanel IsVisible="{Binding HasSpotlight}">
+                                    <TextBlock Classes="label" Text="Spotlight" />
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <fi:SymbolIcon Symbol="Target" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding SpotlightText}" TextWrapping="Wrap" />
+                                    </StackPanel>
                                 </StackPanel>
                                 <StackPanel IsVisible="{Binding IsAlerts}">
                                     <CheckBox Content="Critical" IsChecked="{Binding Model.AlertsShowCritical}" />

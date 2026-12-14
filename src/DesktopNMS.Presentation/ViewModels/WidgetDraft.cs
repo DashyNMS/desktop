@@ -4,6 +4,7 @@ using System.Linq;
 using DesktopNMS.Core.Configuration;
 using DesktopNMS.Core.Devices;
 using DesktopNMS.Core.Models;
+using DesktopNMS.Core.Spotlights;
 using DesktopNMS.Infrastructure;
 
 namespace DesktopNMS.ViewModels;
@@ -16,6 +17,8 @@ public sealed class WidgetDraft : ObservableObject
     private string _operator = "any";
     private string _visual = "table";
     private bool _included = true;
+    private string? _issue;
+    private string? _note;
 
     internal WidgetDraft(DashboardWidget model, DashboardWidget? target = null, bool remove = false, string? reason = null)
     {
@@ -48,6 +51,84 @@ public sealed class WidgetDraft : ObservableObject
     public bool Remove { get; }
     public string? Reason { get; }
     public bool Included { get => _included; set => SetProperty(ref _included, value); }
+
+    /// <summary>
+    /// Why this change can't be applied as proposed (#768): an ID LibreNMS
+    /// doesn't have, or a Spotlight that couldn't be checked. Such a change
+    /// starts unselected and is shown, never silently dropped or widened.
+    /// </summary>
+    public string? Issue
+    {
+        get => _issue;
+        internal set
+        {
+            if (SetProperty(ref _issue, value))
+            {
+                OnPropertyChanged(nameof(HasIssue));
+            }
+        }
+    }
+
+    public bool HasIssue => _issue is not null;
+
+    /// <summary>Worth knowing but not blocking: a built-in used instead of a custom table, a library widget reused, an empty group, a size corrected (#764, #768).</summary>
+    public string? Note
+    {
+        get => _note;
+        internal set
+        {
+            if (SetProperty(ref _note, value))
+            {
+                OnPropertyChanged(nameof(HasNote));
+            }
+        }
+    }
+
+    public bool HasNote => _note is not null;
+
+    /// <summary>How the layout should treat it (#767): 1 is the primary objective, 3 supporting.</summary>
+    internal int Priority { get; init; } = 2;
+
+    /// <summary>Widgets sharing a group are placed together.</summary>
+    internal string? LayoutGroup { get; init; }
+
+    internal string? Shape { get; init; }
+
+    internal string? Size { get; init; }
+
+    /// <summary>A position asked for on an arranged dashboard ("move alerts right").</summary>
+    internal int? Column { get; init; }
+
+    internal int? Row { get; init; }
+
+    /// <summary>The width or height was given in cells, so the layout keeps it rather than sizing by content.</summary>
+    internal bool HasExplicitSize { get; init; }
+
+    /// <summary>A priority, shape or size was given, so an existing widget is resized to match ("make optical readings prominent").</summary>
+    internal bool HasLayoutHint { get; init; }
+
+    /// <summary>Why Intelligence chose a custom widget although a built-in looked equivalent (#764).</summary>
+    internal string? CustomReason { get; init; }
+
+    /// <summary>"North site (group)" - what a built-in will be kept to, shown in the review.</summary>
+    public string? SpotlightText => Model.Spotlight.Count == 0 ? null : SpotlightScope.Describe(Model.Spotlight);
+
+    public bool HasSpotlight => Model.Spotlight.Count > 0;
+
+    internal void SpotlightChanged() => OnPropertyChanged(nameof(SpotlightText));
+
+    /// <summary>The same change made with another widget - a built-in or a library one (#764) - keeping its target, size and layout hints.</summary>
+    internal WidgetDraft Rebase(DashboardWidget model, string title, string note)
+    {
+        var copy = model.Clone();
+        copy.Title = title;
+        (copy.ColumnSpan, copy.RowSpan) = (Model.ColumnSpan, Model.RowSpan);
+        return new WidgetDraft(copy, Target, false, Reason)
+        {
+            Priority = Priority, LayoutGroup = LayoutGroup, Shape = Shape, Size = Size, Column = Column, Row = Row,
+            HasExplicitSize = HasExplicitSize, HasLayoutHint = HasLayoutHint, Note = note,
+        };
+    }
     public string Action => Remove ? "Remove" : Target == null ? "Add" : "Replace " + Target.Title;
     public string Title { get => _title; set { if (SetProperty(ref _title, value)) OnPropertyChanged(nameof(ChangeLabel)); } }
     public string ChangeLabel => $"{Action}: {Title}";
@@ -167,7 +248,9 @@ public sealed class WidgetDraft : ObservableObject
                     throw new FormatException("Choose sensor IDs from the latest Health readings.");
                 widget.Sensors.Add(new PinnedSensor { SensorId = id, DeviceId = reading.DeviceId, SensorClass = reading.SensorClass ?? "", Description = reading.Description });
             }
-            if (widget.Sensors.Count is 0 or > 100) throw new FormatException("Choose between 1 and 100 sensor IDs.");
+            // A Spotlight follows readings by class (#762), so it needs no IDs of its own.
+            if (widget.Sensors.Count > 100 || (widget.Sensors.Count == 0 && widget.Spotlight.Count == 0))
+                throw new FormatException("Choose between 1 and 100 sensor IDs, or a Spotlight to follow.");
         }
         return widget;
     }
