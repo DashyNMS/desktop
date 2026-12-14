@@ -475,16 +475,14 @@ public sealed class AdvisoryService : IAdvisoryService
         }
 
         _activeScopeKey = scopeKey;
+        _latestDevices = Array.Empty<Device>();
+        _hasInventory = false;
+        _inventoryComplete = false;
         _errorMessage = null;
         _progressText = null;
         _backend = _factory.Create(accountId, connectionId, _demo.IsActive);
 
-        if (_hasInventory)
-        {
-            _backend.UpdateVisibleDevices(_latestDevices, _inventoryComplete);
-        }
-
-        return _backend.Snapshot.Enabled && _hasInventory;
+        return false;
     }
 
     private static (string AccountId, string ConnectionId) BuildScope(LibreNmsConnection connection, bool isDemoMode)

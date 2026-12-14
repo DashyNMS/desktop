@@ -341,7 +341,11 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
 
     public bool ShowFindingsTable => IsEnabled && _visibleFindingCount > 0;
 
-    public bool ShowNoMatchesState => IsEnabled && !ShowInitialProgress && !IsDataUnavailable && _allFindings.Count == 0 && _visibleFindingCount == 0;
+    public bool ShowNoAssessedDevicesState => IsEnabled && !ShowInitialProgress && !IsDataUnavailable &&
+        _allFindings.Count == 0 && _totalScopedDeviceCount > 0 && _assessedDeviceCount == 0;
+
+    public bool ShowNoMatchesState => IsEnabled && !ShowInitialProgress && !IsDataUnavailable &&
+        !ShowNoAssessedDevicesState && _allFindings.Count == 0 && _visibleFindingCount == 0;
 
     public bool ShowFilteredEmptyState => IsEnabled && !ShowInitialProgress && !IsDataUnavailable && _allFindings.Count > 0 && _visibleFindingCount == 0;
 
@@ -696,6 +700,11 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
             return;
         }
 
+        if (!_advisories.HasConnection)
+        {
+            _allDevices.Clear();
+        }
+
         var snapshot = _advisories.Snapshot;
         var deviceLookup = _allDevices.ToDictionary(d => d.DeviceId);
         var nameStyle = _settings.Current.DeviceNameStyle;
@@ -947,6 +956,7 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsDataUnavailable));
         OnPropertyChanged(nameof(ShowInitialProgress));
         OnPropertyChanged(nameof(ShowFindingsTable));
+        OnPropertyChanged(nameof(ShowNoAssessedDevicesState));
         OnPropertyChanged(nameof(ShowNoMatchesState));
         OnPropertyChanged(nameof(ShowFilteredEmptyState));
         OnPropertyChanged(nameof(SummaryText));

@@ -493,5 +493,40 @@ public sealed class VulnerabilitiesTests
         Assert.Equal(0, detailVm.PotentialMatchCount);
         Assert.Equal("17.9.5", detailVm.InstalledFirmware);
         Assert.Equal("No known CVE matches", detailVm.EmptyStateTitle);
+
+        // Disable from Device Details clears advisory state
+        detailVm.DisableCommand.Execute(null);
+        Assert.False(detailVm.IsEnabled);
+        Assert.Equal(1, advisories.DisableCalls);
+    }
+
+    [Fact]
+    public void Unsupported_only_fleet_does_not_show_no_known_matches()
+    {
+        var session = new FakeSessionService();
+        var settings = new FakeSettingsStore();
+        var cache = new FakeDeviceCache();
+        cache.Seed(SyntheticFleet());
+        using var monitor = CreateMonitor(session, settings, cache);
+        var now = DateTimeOffset.UtcNow;
+
+        var advisories = new StubAdvisoryService(new AdvisorySnapshot(
+            Enabled: true,
+            HasPartialCoverage: true,
+            LastAttempt: now,
+            LastSuccess: now,
+            KevCataloguePublished: now,
+            KevRetrievedAt: now,
+            IsKevCurrent: true,
+            Devices:
+            [
+                new DeviceAdvisoryResult(4, DeviceAdvisoryStatus.UnsupportedProduct, null, false, []),
+                new DeviceAdvisoryResult(5, DeviceAdvisoryStatus.MissingVersion, null, false, []),
+            ]));
+        var windows = new FakeWindowService();
+        using var vm = new VulnerabilitiesViewModel(advisories, monitor, cache, settings, windows);
+
+        Assert.True(vm.ShowNoAssessedDevicesState);
+        Assert.False(vm.ShowNoMatchesState);
     }
 }

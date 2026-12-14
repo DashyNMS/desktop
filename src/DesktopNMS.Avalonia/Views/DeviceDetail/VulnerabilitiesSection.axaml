@@ -125,6 +125,10 @@
                             </MenuFlyout>
                         </Button.Flyout>
                     </Button>
+                    <Border Width="1" Height="18" Background="{DynamicResource BorderBrush}" VerticalAlignment="Center" Margin="2,0" />
+                    <Button Content="Disable…" Command="{Binding DisableCommand}"
+                            AutomationProperties.Name="Disable vulnerability checks"
+                            ToolTip.Tip="Stop firmware vulnerability checks and clear cached advisory results" />
                 </StackPanel>
             </Grid>
         </Border>

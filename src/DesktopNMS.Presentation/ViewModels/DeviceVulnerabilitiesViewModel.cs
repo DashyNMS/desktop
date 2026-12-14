@@ -66,6 +66,7 @@ public sealed class DeviceVulnerabilitiesViewModel : ObservableObject, IDisposab
         EnableCommand = new AsyncRelayCommand(EnableAsync, () => !_advisories.IsRefreshing);
         DeclineCommand = new RelayCommand(() => WasDeclined = true);
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => IsEnabled && !IsRefreshing);
+        DisableCommand = new RelayCommand(Disable, () => IsEnabled);
         OpenSourceLinkCommand = new RelayCommand(OpenSourceLink);
 
         CsvExport = new CsvExport(
@@ -98,6 +99,8 @@ public sealed class DeviceVulnerabilitiesViewModel : ObservableObject, IDisposab
     public RelayCommand DeclineCommand { get; }
 
     public AsyncRelayCommand RefreshCommand { get; }
+
+    public RelayCommand DisableCommand { get; }
 
     public RelayCommand OpenSourceLinkCommand { get; }
 
@@ -172,9 +175,9 @@ public sealed class DeviceVulnerabilitiesViewModel : ObservableObject, IDisposab
         ? AdvisoryPresentation.StatusLabel(res.Status, res.IsCurrent)
         : IsRefreshing ? "Checking…" : "Data unavailable";
 
-    public string LastUpdatedText => AdvisoryPresentation.FormatTimestamp(_result?.SourceRetrievedAt ?? _advisories.Snapshot.LastSuccess);
+    public string LastUpdatedText => AdvisoryPresentation.FormatTimestamp(_result?.SourceRetrievedAt);
 
-    public string LastUpdatedTooltip => AdvisoryPresentation.FormatExactTimestamp(_result?.SourceRetrievedAt ?? _advisories.Snapshot.LastSuccess);
+    public string LastUpdatedTooltip => AdvisoryPresentation.FormatExactTimestamp(_result?.SourceRetrievedAt);
 
     public int PotentialMatchCount => Findings.Count(f => !f.IsUncertain);
 
@@ -217,6 +220,8 @@ public sealed class DeviceVulnerabilitiesViewModel : ObservableObject, IDisposab
 
     public bool HasSelection => SelectedFinding is not null;
 
+    private bool _suppressSelectionClear;
+
     public VulnerabilityFindingItemViewModel? SelectedFinding
     {
         get => _selectedFinding;
@@ -224,6 +229,11 @@ public sealed class DeviceVulnerabilitiesViewModel : ObservableObject, IDisposab
         {
             if (SetProperty(ref _selectedFinding, value))
             {
+                if (!_suppressSelectionClear)
+                {
+                    _pendingCveSelection = null;
+                }
+
                 OnPropertyChanged(nameof(HasSelection));
             }
         }
@@ -254,6 +264,22 @@ public sealed class DeviceVulnerabilitiesViewModel : ObservableObject, IDisposab
     private async Task RefreshAsync()
     {
         await _advisories.RefreshAsync(manual: true).ConfigureAwait(true);
+    }
+
+    private void Disable()
+    {
+        var confirmed = _windows.Confirm(
+            "Disable vulnerability checks",
+            "This stops firmware CVE checks and clears the cached advisory results stored for this LibreNMS connection. You can turn them back on at any time.",
+            "Disable",
+            destructive: true);
+
+        if (!confirmed)
+        {
+            return;
+        }
+
+        _advisories.Disable();
     }
 
     private void OpenSourceLink(object? parameter)
@@ -337,18 +363,26 @@ public sealed class DeviceVulnerabilitiesViewModel : ObservableObject, IDisposab
 
         Findings.ReplaceAll(items);
 
-        if (!string.IsNullOrWhiteSpace(previousCve))
+        _suppressSelectionClear = true;
+        try
         {
-            var match = Findings.FirstOrDefault(f => string.Equals(f.CveId, previousCve, StringComparison.OrdinalIgnoreCase));
-            SelectedFinding = match ?? Findings.FirstOrDefault();
-            if (match is not null)
+            if (!string.IsNullOrWhiteSpace(previousCve))
             {
-                _pendingCveSelection = null;
+                var match = Findings.FirstOrDefault(f => string.Equals(f.CveId, previousCve, StringComparison.OrdinalIgnoreCase));
+                SelectedFinding = match ?? Findings.FirstOrDefault();
+                if (match is not null)
+                {
+                    _pendingCveSelection = null;
+                }
+            }
+            else
+            {
+                SelectedFinding = Findings.FirstOrDefault();
             }
         }
-        else
+        finally
         {
-            SelectedFinding = Findings.FirstOrDefault();
+            _suppressSelectionClear = false;
         }
 
         OnPropertyChanged(nameof(IsEnabled));
@@ -378,6 +412,7 @@ public sealed class DeviceVulnerabilitiesViewModel : ObservableObject, IDisposab
         OnPropertyChanged(nameof(EmptyStateDescription));
         EnableCommand.RaiseCanExecuteChanged();
         RefreshCommand.RaiseCanExecuteChanged();
+        DisableCommand.RaiseCanExecuteChanged();
     }
 
     public void Dispose()

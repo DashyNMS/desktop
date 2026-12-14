@@ -326,6 +326,15 @@
                     <Button Content="Retry refresh" Classes="primary" Command="{Binding RefreshCommand}" HorizontalAlignment="Center" Margin="0,4,0,0" />
                 </StackPanel>
 
+                <!-- No supported devices assessed (all unsupported or missing version) -->
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Spacing="10"
+                            IsVisible="{Binding ShowNoAssessedDevicesState}">
+                    <fi:SymbolIcon Symbol="Shield" FontSize="28" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Text="No supported devices assessed" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    <TextBlock Text="Every device in the current view is either in an unsupported product family or missing a reported firmware version."
+                               Classes="subtle" TextWrapping="Wrap" TextAlignment="Center" />
+                </StackPanel>
+
                 <!-- Assessed, no matches -->
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Spacing="10"
                             IsVisible="{Binding ShowNoMatchesState}">
