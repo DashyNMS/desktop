@@ -282,7 +282,7 @@ public sealed partial class DashboardSwitcherTests
         // Too small for these at a readable size: they keep it and the toast says how far they run (#766).
         vm.UpdateCanvasCapacity(18, 10);
         vm.FitToCanvasCommand.Execute(null);
-        Assert.Contains("The dashboard will scroll to show the rest.", vm.ToastText);
+        Assert.Contains("so the dashboard will scroll to show the rest.", vm.ToastText);
         Assert.All(harness.Layout.Widgets, widget => Assert.True(widget.Column + widget.ColumnSpan <= 18));
         vm.UndoCommand.Execute(null);
         Assert.Equal(rows, harness.Layout.Widgets.Max(widget => widget.Row + widget.RowSpan));

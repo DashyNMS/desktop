@@ -142,7 +142,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
 
     public bool HasGaps => Gaps.Count > 0;
 
-    public string GapsText => Gaps.Count == 1 ? "1 request not covered" : $"{Gaps.Count} requests not covered";
+    public string GapsText => Gaps.Count == 1 ? "1 request Intelligence couldn't cover" : $"{Gaps.Count} requests Intelligence couldn't cover";
 
     public RelayCommand ToggleGapsCommand { get; }
 
@@ -607,7 +607,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         drafts = adding.Select(draft => drafts.First(item => item.Draft == draft)).ToList();
         var used = placed.Count == 0 ? 0 : placed.Max(item => item.Row + item.RowSpan);
         var overflows = used > canvas.Rows && used > bottom;
-        return new Placement(drafts, moved, !overflows, overflows ? DashboardLayoutEngine.Overflow(placed.Count, used, canvas.Rows) : null);
+        return new Placement(drafts, moved, !overflows, overflows ? DashboardLayoutEngine.Overflow(placed.Count) : null);
 
         static bool Differs(DashboardWidget widget, GridItem bounds)
             => (widget.Column, widget.Row, widget.ColumnSpan, widget.RowSpan) != (bounds.Column, bounds.Row, bounds.ColumnSpan, bounds.RowSpan);

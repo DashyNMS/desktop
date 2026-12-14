@@ -62,7 +62,7 @@ internal static class DashboardLayoutEngine
             .ThenBy(candidate => candidate.Used > rows ? candidate.Used : Empty(candidate.Items, columns, candidate.Used))
             .First();
         var fits = used <= rows;
-        return new LayoutResult(Reorder(items, requests), fits, used, fits ? null : Overflow(requests.Count, used, rows));
+        return new LayoutResult(Reorder(items, requests), fits, used, fits ? null : Overflow(requests.Count));
     }
 
     /// <summary>Shrinks step by step until the packing fits, stopping at the readable minimums, then fills the space left.</summary>
@@ -171,9 +171,9 @@ internal static class DashboardLayoutEngine
         return (0, bottom);
     }
 
-    /// <summary>"These 12 widgets need 26 rows to stay readable…" - said rather than squeezed.</summary>
-    internal static string Overflow(int widgets, int needed, int available) => string.Create(CultureInfo.CurrentCulture,
-        $"{(widgets == 1 ? "This widget needs" : $"These {widgets} widgets need")} {needed} rows to stay readable, but the screen shows {available}. The dashboard will scroll to show the rest.");
+    /// <summary>"These 12 widgets need more than one screen to stay readable…" - said rather than squeezed.</summary>
+    internal static string Overflow(int widgets) => string.Create(CultureInfo.CurrentCulture,
+        $"{(widgets == 1 ? "This widget needs" : $"These {widgets} widgets need")} more than one screen to stay readable, so the dashboard will scroll to show the rest.");
 
     /// <summary>
     /// The primary objective first, so it takes the top left; related widgets

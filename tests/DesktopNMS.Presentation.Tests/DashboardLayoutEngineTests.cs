@@ -148,7 +148,7 @@ public sealed class DashboardLayoutEngineTests
         Assert.False(result.Fits);
         Assert.True(result.RowsUsed > 10);
         Assert.All(result.Items, item => Assert.True(item.ColumnSpan >= 10 && item.RowSpan >= 6));
-        Assert.Equal($"These 12 widgets need {result.RowsUsed} rows to stay readable, but the screen shows 10. The dashboard will scroll to show the rest.", result.Explanation);
+        Assert.Equal("These 12 widgets need more than one screen to stay readable, so the dashboard will scroll to show the rest.", result.Explanation);
         AssertNoOverlaps(result.Items);
     }
 

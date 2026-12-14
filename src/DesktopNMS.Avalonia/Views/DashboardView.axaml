@@ -302,8 +302,10 @@
                                     </StackPanel>
                                 </Button>
                                 <!-- A Spotlight that couldn't be worked out, or covers no devices: said, never shown as the whole network. -->
-                                <TextBlock DockPanel.Dock="Bottom" Text="{Binding Spotlight.Failure, FallbackValue={x:Null}}" TextWrapping="Wrap" FontSize="12" Margin="12,4,12,2"
-                                           Foreground="{DynamicResource CriticalBrush}" IsVisible="{Binding Spotlight.HasFailure, FallbackValue=False}" />
+                                <DockPanel DockPanel.Dock="Bottom" Margin="12,4,12,2" IsVisible="{Binding Spotlight.HasFailure, FallbackValue=False}">
+                                    <fi:SymbolIcon DockPanel.Dock="Left" Symbol="Warning" FontSize="14" Foreground="{DynamicResource CriticalBrush}" VerticalAlignment="Top" Margin="0,0,6,0" />
+                                    <TextBlock Text="{Binding Spotlight.Failure, FallbackValue={x:Null}}" TextWrapping="Wrap" FontSize="12" />
+                                </DockPanel>
                                 <TextBlock DockPanel.Dock="Bottom" Text="{Binding Spotlight.EmptyNote, FallbackValue={x:Null}}" TextWrapping="Wrap" FontSize="12" Margin="12,4,12,2"
                                            Classes="subtle" IsVisible="{Binding Spotlight.IsEmpty, FallbackValue=False}" />
                                 <ContentControl Content="{Binding}" Focusable="False" />

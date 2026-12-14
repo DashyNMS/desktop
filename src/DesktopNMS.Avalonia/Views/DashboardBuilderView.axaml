@@ -71,24 +71,22 @@
                 <StackPanel Spacing="10" Margin="0,0,14,0">
                     <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" IsVisible="{Binding Explanation, Converter={x:Static ObjectConverters.IsNotNull}}" />
                     <!-- What the proposal couldn't cover (#768): on demand, never on the canvas. -->
-                    <StackPanel IsVisible="{Binding HasGaps}" Spacing="4">
-                        <ToggleButton Name="GapsToggle" IsChecked="{Binding ShowGaps}" HorizontalAlignment="Left" Padding="0"
-                                      Background="Transparent" BorderThickness="0" AutomationProperties.Name="{Binding GapsText}">
+                    <Expander Name="GapsExpander" IsVisible="{Binding HasGaps}" IsExpanded="{Binding ShowGaps}" HorizontalAlignment="Stretch"
+                              AutomationProperties.Name="{Binding GapsText}">
+                        <Expander.Header>
                             <StackPanel Orientation="Horizontal" Spacing="6">
-                                <fi:SymbolIcon Symbol="Warning" FontSize="14" Foreground="{DynamicResource WarningBrush}" />
-                                <TextBlock Text="{Binding GapsText}" FontWeight="SemiBold" />
-                                <fi:SymbolIcon Symbol="ChevronRight" FontSize="12" IsVisible="{Binding !ShowGaps}" />
-                                <fi:SymbolIcon Symbol="ChevronDown" FontSize="12" IsVisible="{Binding ShowGaps}" />
+                                <fi:SymbolIcon Symbol="Info" FontSize="14" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding GapsText}" FontWeight="SemiBold" VerticalAlignment="Center" />
                             </StackPanel>
-                        </ToggleButton>
-                        <ItemsControl ItemsSource="{Binding Gaps}" IsVisible="{Binding ShowGaps}" Margin="20,0,0,0">
+                        </Expander.Header>
+                        <ItemsControl ItemsSource="{Binding Gaps}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="x:String">
                                     <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" />
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </StackPanel>
+                    </Expander>
                     <TextBlock Text="{Binding LayoutNote}" TextWrapping="Wrap" Classes="subtle" IsVisible="{Binding HasLayoutNote}" />
                         <StackPanel IsVisible="{Binding HasDrafts}" Spacing="10">
                             <StackPanel IsVisible="{Binding ShowList}" Spacing="6">
@@ -97,13 +95,14 @@
                                     <ListBox.ItemTemplate>
                                         <DataTemplate x:DataType="vm:WidgetDraft">
                                             <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
-                                                <CheckBox IsChecked="{Binding Included}" GotFocus="SelectChange" AutomationProperties.Name="{Binding ChangeLabel}" />
+                                                <CheckBox IsChecked="{Binding Included}" GotFocus="SelectChange" AutomationProperties.Name="{Binding ChangeLabel}"
+                                                          AutomationProperties.HelpText="{Binding Issue}" />
                                                 <StackPanel Grid.Column="1">
                                                     <TextBlock FontWeight="SemiBold" Text="{Binding Action}" TextTrimming="CharacterEllipsis" />
                                                     <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis" />
                                                     <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding HasIssue}">
                                                         <fi:SymbolIcon Symbol="Warning" FontSize="12" Foreground="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
-                                                        <TextBlock Text="Needs attention" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                        <TextBlock Text="Needs attention" FontSize="12" />
                                                     </StackPanel>
                                                 </StackPanel>
                                             </Grid>

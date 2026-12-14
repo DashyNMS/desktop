@@ -46,7 +46,7 @@ public sealed partial class DashboardSwitcherTests
 
         Assert.Empty(harness.Layout.Widgets);
         Assert.Equal("Alerts", Assert.Single(builder.Drafts).Model.WidgetType);
-        Assert.Equal("2 requests not covered", builder.GapsText);
+        Assert.Equal("2 requests Intelligence couldn't cover", builder.GapsText);
         Assert.Equal("Top interfaces can't use hideQuiet.", builder.Gaps[1]);
         Assert.False(builder.ShowGaps);
         builder.ToggleGapsCommand.Execute(null);
@@ -66,7 +66,7 @@ public sealed partial class DashboardSwitcherTests
 
         Assert.Empty(harness.Layout.Widgets);
         Assert.Equal(8, builder.Drafts.Count);
-        Assert.Contains("The dashboard will scroll to show the rest.", builder.LayoutNote);
+        Assert.Contains("so the dashboard will scroll to show the rest.", builder.LayoutNote);
         builder.ApplyCommand.Execute(null);
         Assert.Equal(8, harness.Layout.Widgets.Count);
         Assert.All(harness.Layout.Widgets, widget => Assert.True(widget.ColumnSpan >= 10 && widget.RowSpan >= 6));

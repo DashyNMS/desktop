@@ -44,7 +44,7 @@ Before you see a proposal, DashyNMS checks it against LibreNMS:
 
 - A change marked **Needs attention** refers to a device, group, location or graph LibreNMS doesn't have, or one it couldn't check. It starts unselected and says why. DashyNMS never keeps such a widget to the whole network instead.
 - A note under a change says what DashyNMS corrected, such as a built-in widget used in place of a matching custom one, a widget reused from your Library, or a size changed to fit the screen. A note also tells you if a group has no devices yet, so the widget will start empty.
-- **Requests not covered** lists anything Intelligence couldn't provide, and widgets left out because the dashboard already shows them. Choose it to see the list.
+- **Requests Intelligence couldn't cover** lists anything it couldn't provide, and widgets left out because the dashboard already shows them. Choose it to see the list.
 
 If a refinement fails or you stop it, your proposal and edits stay as they were.
 
