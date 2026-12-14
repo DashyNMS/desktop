@@ -26,9 +26,19 @@ public partial class DashboardBuilderView : UserControl
         set => SetValue(IsDockedProperty, value);
     }
 
+    private DashboardBuilderViewModel? _builder;
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
+        if (change.Property == DataContextProperty)
+        {
+            if (_builder != null) _builder.PropertyChanged -= OnBuilderPropertyChanged;
+            _builder = DataContext as DashboardBuilderViewModel;
+            if (_builder != null) _builder.PropertyChanged += OnBuilderPropertyChanged;
+            return;
+        }
+
         if (change.Property != IsDockedProperty) return;
         Body.ColumnDefinitions = new ColumnDefinitions(IsDocked ? "*" : "*,*");
         Body.RowDefinitions = new RowDefinitions(IsDocked ? "Auto,Auto" : "*");
@@ -36,8 +46,19 @@ public partial class DashboardBuilderView : UserControl
         Overview.VerticalScrollBarVisibility = Editor.VerticalScrollBarVisibility = IsDocked ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
         Grid.SetColumn(Editor, IsDocked ? 0 : 1);
         Grid.SetRow(Editor, IsDocked ? 1 : 0);
-        MaxHeight = IsDocked ? double.PositiveInfinity : 840;
-        VerticalAlignment = IsDocked ? global::Avalonia.Layout.VerticalAlignment.Stretch : global::Avalonia.Layout.VerticalAlignment.Center;
+        SurfaceBorder.Classes.Set("dialogSurface", !IsDocked);
+        SurfaceBorder.Classes.Set("dockedSurface", IsDocked);
+    }
+
+    private void OnBuilderPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName != nameof(DashboardBuilderViewModel.ConfirmingSharing) || !IsEffectivelyVisible || _builder is null)
+            return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_builder?.ConfirmingSharing == true) AllowSharingButton.Focus();
+            else FocusEditor();
+        }, DispatcherPriority.Input);
     }
 
     public DashboardBuilderView()

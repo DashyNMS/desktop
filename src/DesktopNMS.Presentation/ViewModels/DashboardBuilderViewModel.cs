@@ -42,11 +42,12 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     private readonly IReadOnlyList<string> _kinds;
     private readonly IReadOnlyList<WidgetCapability> _capabilities;
     private readonly Action<List<DashboardWidget>> _apply;
-    private readonly Func<bool> _confirmSharing;
+    private readonly Action _rememberSharingAllowed;
     private readonly Func<(int Columns, int Rows)> _capacity;
     private readonly ProposalChecks? _checks;
     private readonly DashboardWidget? _target;
     private bool _sharingAllowed;
+    private bool _confirmingSharing;
     private bool _placementFits = true;
     private bool _arrange;
     private readonly string _original;
@@ -69,7 +70,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     internal DashboardBuilderViewModel(string mode, DashboardWidget? target, IDashboardLayoutService layout,
         WidgetLibrary library, IDashboardIntelligence? intelligence, IReadOnlyList<WidgetCapability> capabilities, IReadOnlyList<Sensor> sensors,
         Func<DashboardWidget, DashboardWidgetViewModel> preview, Action close, Action<List<DashboardWidget>> apply,
-        IReadOnlyDictionary<int, SensorObservations> observations, Func<bool> confirmSharing, Func<(int Columns, int Rows)> capacity,
+        IReadOnlyDictionary<int, SensorObservations> observations, bool sharingAllowed, Action rememberSharingAllowed, Func<(int Columns, int Rows)> capacity,
         ProposalChecks? checks = null)
     {
         _target = target;
@@ -85,7 +86,8 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         _observations = observations;
         _preview = preview;
         _apply = apply;
-        _confirmSharing = confirmSharing;
+        _sharingAllowed = sharingAllowed;
+        _rememberSharingAllowed = rememberSharingAllowed;
         _single = mode != "dashboard";
         FirstLayout = !_single && layout.Widgets.Count == 0;
         CanSwitch = (mode == "widget" || target != null) && intelligence != null;
@@ -100,11 +102,14 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         CloseCommand = new RelayCommand(() =>
         {
             if (_activeRequest != null) _activeRequest.Cancel();
+            else if (ConfirmingSharing) ConfirmingSharing = false;
             else close();
         });
         DescribeCommand = new RelayCommand(() => SwitchMode(true));
         BuildCommand = new RelayCommand(() => SwitchMode(false));
         AskCommand = new AsyncRelayCommand(AskAsync);
+        ConfirmSharingCommand = new AsyncRelayCommand(ConfirmSharingAsync);
+        CancelSharingCommand = new RelayCommand(() => ConfirmingSharing = false);
         RefreshPreviewCommand = new RelayCommand(RefreshPreview);
         ApplyCommand = new RelayCommand(Apply, () => Drafts.Any(draft => draft.Included) && _stale == null);
         ToggleGapsCommand = new RelayCommand(() => ShowGaps = !ShowGaps);
@@ -116,10 +121,33 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     }
 
     public string Heading { get; }
+    public string ActiveHeading => ConfirmingSharing ? "Share dashboard data with Intelligence?" : Heading;
     public bool CanSwitch { get; }
     public bool CanAsk { get; private set; }
+    public bool ConfirmingSharing
+    {
+        get => _confirmingSharing;
+        private set
+        {
+            if (!SetProperty(ref _confirmingSharing, value)) return;
+            OnPropertyChanged(nameof(ActiveHeading));
+            OnPropertyChanged(nameof(ShowModeSwitch));
+            OnPropertyChanged(nameof(ShowFirstLayoutSubtitle));
+            OnPropertyChanged(nameof(ShowPrimaryAsk));
+            OnPropertyChanged(nameof(ShowRefineAction));
+            OnPropertyChanged(nameof(HasReviewContent));
+            OnPropertyChanged(nameof(CloseText));
+        }
+    }
+    public bool ShowModeSwitch => CanSwitch && !ConfirmingSharing;
+    public bool ShowFirstLayoutSubtitle => FirstLayout && !ConfirmingSharing;
+    public bool ShowPrimaryAsk => CanAsk && !HasDrafts && !Busy && !ConfirmingSharing;
+    public bool ShowRefineAction => CanAsk && HasDrafts && !ConfirmingSharing;
+    public bool HasReviewContent => !ConfirmingSharing && (HasDrafts || Explanation != null || HasGaps || HasLayoutNote);
     public RelayCommand DescribeCommand { get; }
     public RelayCommand BuildCommand { get; }
+    public AsyncRelayCommand ConfirmSharingCommand { get; }
+    public RelayCommand CancelSharingCommand { get; }
     public bool FirstLayout { get; }
     public bool IsDashboard => !_single;
     public string AskText => HasDrafts ? _single ? "Refine widget" : "Refine proposal" : FirstLayout ? "Generate dashboard" : "Ask Intelligence";
@@ -136,6 +164,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         {
             if (!SetProperty(ref _busy, value)) return;
             OnPropertyChanged(nameof(CloseText));
+            OnPropertyChanged(nameof(ShowPrimaryAsk));
             UpdateSlots();
         }
     }
@@ -161,7 +190,9 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         get => _layoutNote;
         private set
         {
-            if (SetProperty(ref _layoutNote, value)) OnPropertyChanged(nameof(HasLayoutNote));
+            if (!SetProperty(ref _layoutNote, value)) return;
+            OnPropertyChanged(nameof(HasLayoutNote));
+            OnPropertyChanged(nameof(HasReviewContent));
         }
     }
 
@@ -233,8 +264,11 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     private void SwitchMode(bool describe)
     {
         if (!CanSwitch || Busy || CanAsk == describe) return;
+        ConfirmingSharing = false;
         CanAsk = describe;
         OnPropertyChanged(nameof(CanAsk));
+        OnPropertyChanged(nameof(ShowPrimaryAsk));
+        OnPropertyChanged(nameof(ShowRefineAction));
         Error = null;
         if (!describe && !HasDrafts)
         {
@@ -264,7 +298,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         }
         ApplyCommand.RaiseCanExecuteChanged();
         foreach (var property in new[] { nameof(Explanation), nameof(Drafts), nameof(HasDrafts), nameof(ShowList), nameof(AskText), nameof(WorkingText), nameof(Hint), nameof(CloseText),
-            nameof(Gaps), nameof(HasGaps), nameof(GapsText) })
+            nameof(Gaps), nameof(HasGaps), nameof(GapsText), nameof(ShowPrimaryAsk), nameof(ShowRefineAction), nameof(HasReviewContent) })
             OnPropertyChanged(property);
         Selected = drafts.FirstOrDefault();
         OnPropertyChanged(nameof(ConfirmText));
@@ -276,8 +310,25 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         if (Busy || !CanAsk || _disposed) return;
         Error = null;
         if (string.IsNullOrWhiteSpace(Request)) { Error = "Enter a request first."; return; }
-        if (!_sharingAllowed && !_confirmSharing()) return;
+        if (!_sharingAllowed)
+        {
+            ConfirmingSharing = true;
+            return;
+        }
+        await SendRequestAsync();
+    }
+
+    internal async Task ConfirmSharingAsync()
+    {
+        if (Busy || !ConfirmingSharing || _disposed) return;
         _sharingAllowed = true;
+        _rememberSharingAllowed();
+        ConfirmingSharing = false;
+        await SendRequestAsync();
+    }
+
+    private async Task SendRequestAsync()
+    {
         using var operation = new CancellationTokenSource();
         _activeRequest = operation;
         Busy = true;

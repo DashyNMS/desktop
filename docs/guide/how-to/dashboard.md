@@ -60,7 +60,7 @@ Creating a widget, or choosing **⋯** → **Set up…** on a custom widget, ope
 
 If there isn't room on screen for the new widget, its preview stays in the builder rather than moving other widgets. **Add widget** then places it below them.
 
-The first time you send a request after opening the builder, choose **Allow and send** to share your request, widget draft, dashboard layout, saved widget definitions and a sample of network data with your provider. The sample can include names, sensor details, alert rules and recent alert activity. Sensor warning counts cover this session only. Cancel to keep editing without sending anything.
+The first time you send a request from the builder, it asks you to confirm sharing your request, widget draft, dashboard layout, saved widget definitions and a sample of network data with your provider. The sample can include names, sensor details, alert rules and recent alert activity. Sensor warning counts cover this session only. Choose **Allow and send** once and future requests send directly, or choose **Back** to return to your request without sending anything.
 
 ## Build and reuse a custom widget
 

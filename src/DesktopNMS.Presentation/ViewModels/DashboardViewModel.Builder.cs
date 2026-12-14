@@ -16,6 +16,7 @@ public sealed partial class DashboardViewModel
     private readonly IDeviceGroupMembershipService? _groups;
     private DashboardBuilderViewModel? _builder;
     internal WidgetLibrary Library { get => field ??= new(Path.Combine(AppPaths.DataDirectory, "widget-library.json")); init; }
+    public DashboardSharingPreference SharingPreference { get => field ??= new(); init; }
     public RelayCommand OpenBuilderCommand { get; }
     public bool IsIntelligenceEnabled => _intelligence != null && _settings.Current.IntelligenceEnabled && IntelligenceConsent.IsCurrent(_settings.Current);
     public bool IsBuilderOpen => Builder != null;
@@ -121,12 +122,8 @@ public sealed partial class DashboardViewModel
             targets => _spotlight.ResolveAsync(targets, _devices.All),
             deviceId => _devices.IsLoaded ? _devices.Get(deviceId) is not null : null);
         Builder = new DashboardBuilderViewModel(mode, target, _layout, Library, IsIntelligenceEnabled ? _intelligence : null, capabilities, _lastFleet,
-            PreviewWidget, CloseBuilder, ApplyProposal, _sensorObservations, ConfirmDashboardSharing, () => (_canvasColumns, _canvasRows), checks);
+            PreviewWidget, CloseBuilder, ApplyProposal, _sensorObservations, SharingPreference.IsAllowed, SharingPreference.Allow, () => (_canvasColumns, _canvasRows), checks);
     }
-
-    private bool ConfirmDashboardSharing() => _windows.Confirm("Share dashboard data with Intelligence?",
-        "For this builder session, your provider will receive your requests, drafts, dashboard layout, saved widget definitions and a network sample. The sample can include device and group names, sensor details, alert rules and recent alerts. Cancel to keep editing without sending anything.",
-        "Allow and send");
 
     private int _canvasColumns = DashboardGrid.ScanColumns;
     private int _canvasRows = 16;

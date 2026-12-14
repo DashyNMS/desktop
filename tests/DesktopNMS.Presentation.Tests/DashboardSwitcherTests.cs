@@ -10,6 +10,7 @@ using DesktopNMS.Core.Configuration;
 using DesktopNMS.Core.Intelligence;
 using DesktopNMS.Core.Models;
 using DesktopNMS.Core.Services;
+using DesktopNMS.Infrastructure;
 using DesktopNMS.Services;
 using DesktopNMS.Services.Intelligence;
 using DesktopNMS.ViewModels;
@@ -131,25 +132,53 @@ public sealed partial class DashboardSwitcherTests
     }
 
     [Fact]
-    public async Task Dashboard_sharing_needs_permission_for_each_builder_session()
+    public async Task Dashboard_sharing_confirms_inline_once_and_persists_across_sessions()
     {
         var reply = new Reply("""{"mode":"edit","changes":[]}""");
-        using var harness = new Harness(reply) { ConfirmAnswer = false };
-        harness.Vm.OpenBuilderCommand.Execute("dashboard");
-        var builder = harness.Vm.Builder!;
-        builder.Request = "Review the layout";
-        await builder.AskAsync();
-        Assert.Contains("saved widget definitions", harness.LastConfirmMessage);
-        Assert.Empty(reply.Prompt);
-        harness.ConfirmAnswer = true;
-        await builder.AskAsync();
-        Assert.Equal("Review the layout", reply.Prompt);
-        builder.CloseCommand.Execute(null);
-        harness.ConfirmAnswer = false;
-        harness.Vm.OpenBuilderCommand.Execute("dashboard");
-        harness.Vm.Builder!.Request = "Another review";
-        await harness.Vm.Builder.AskAsync();
-        Assert.Equal("Review the layout", reply.Prompt);
+        var sharingFile = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
+        {
+            using var harness = new Harness(reply, sharingFile: sharingFile, sharingAllowed: null);
+            harness.Vm.OpenBuilderCommand.Execute("dashboard");
+            var builder = harness.Vm.Builder!;
+            builder.Request = "Review the layout";
+            await builder.AskAsync();
+            Assert.True(builder.ConfirmingSharing);
+            Assert.Equal("Share dashboard data with Intelligence?", builder.ActiveHeading);
+            Assert.Null(harness.LastConfirmMessage);
+            Assert.Empty(reply.Prompt);
+
+            builder.CancelSharingCommand.Execute(null);
+            Assert.False(builder.ConfirmingSharing);
+            Assert.Equal("Review the layout", builder.Request);
+            Assert.Empty(reply.Prompt);
+
+            await builder.AskAsync();
+            Assert.True(builder.ConfirmingSharing);
+            await builder.ConfirmSharingAsync();
+            Assert.False(builder.ConfirmingSharing);
+            Assert.Equal("Review the layout", reply.Prompt);
+            Assert.True(DashboardSharingPreference.Load(sharingFile));
+
+            // Subsequent sessions and restarts send directly without confirming again.
+            builder.CloseCommand.Execute(null);
+            harness.Vm.OpenBuilderCommand.Execute("dashboard");
+            harness.Vm.Builder!.Request = "Another review";
+            await harness.Vm.Builder.AskAsync();
+            Assert.False(harness.Vm.Builder.ConfirmingSharing);
+            Assert.Equal("Another review", reply.Prompt);
+
+            using var restarted = new Harness(reply, sharingFile: sharingFile, sharingAllowed: null);
+            restarted.Vm.OpenBuilderCommand.Execute("dashboard");
+            restarted.Vm.Builder!.Request = "After restart";
+            await restarted.Vm.Builder.AskAsync();
+            Assert.False(restarted.Vm.Builder.ConfirmingSharing);
+            Assert.Equal("After restart", reply.Prompt);
+        }
+        finally
+        {
+            if (File.Exists(sharingFile)) File.Delete(sharingFile);
+        }
     }
 
     [Fact]
@@ -972,9 +1001,14 @@ public sealed partial class DashboardSwitcherTests
         private readonly SensorMonitor _sensorMonitor;
 
         private readonly string _library = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        private readonly string _sharingFile;
+        private readonly bool _ownsSharingFile;
 
-        public Harness(IDashboardIntelligence? intelligence = null, IDeviceGroupMembershipService? groups = null, ILibreNmsClient? client = null)
+        public Harness(IDashboardIntelligence? intelligence = null, IDeviceGroupMembershipService? groups = null, ILibreNmsClient? client = null,
+            string? sharingFile = null, bool? sharingAllowed = true)
         {
+            _ownsSharingFile = sharingFile is null;
+            _sharingFile = sharingFile ?? Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
             Settings.Normalise();
             Settings.IntelligenceEnabled = intelligence != null;
             if (intelligence != null) IntelligenceConsent.Accept(Settings);
@@ -1011,6 +1045,7 @@ public sealed partial class DashboardSwitcherTests
             Vm = new DashboardViewModel(_sensorMonitor, session, store, cache, windows, Layout, _alertMonitor, _deviceMonitor, client, fleetPorts, graylog, unimus, NullLogger<DashboardViewModel>.Instance, intelligence: intelligence, groups: groups)
             {
                 Library = new WidgetLibrary(_library),
+                SharingPreference = new DashboardSharingPreference(_sharingFile, sharingAllowed),
             };
         }
 
@@ -1028,7 +1063,8 @@ public sealed partial class DashboardSwitcherTests
         public void Dispose()
         {
             Vm.Dispose();
-            File.Delete(_library);
+            if (File.Exists(_library)) File.Delete(_library);
+            if (_ownsSharingFile && File.Exists(_sharingFile)) File.Delete(_sharingFile);
             _sensorMonitor.Dispose();
             _deviceMonitor.Dispose();
             _alertMonitor.Dispose();

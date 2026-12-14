@@ -679,7 +679,7 @@ public partial class DashboardView : UserControl
         if (ViewModel?.Builder is { } builder
             && (builder.IsDashboard || (e.Source is Visual origin && (ActiveBuilder.IsVisualAncestorOf(origin) || ProposalLayer.IsVisualAncestorOf(origin)))))
         {
-            if (e.Key == Key.Enter && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta && builder.CanAsk && !builder.Busy)
+            if (e.Key == Key.Enter && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta && builder.CanAsk && !builder.Busy && !builder.ConfirmingSharing)
             {
                 builder.AskCommand.Execute(null);
                 e.Handled = true;
