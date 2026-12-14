@@ -66,7 +66,9 @@ internal sealed class ScopeDirectory(IReadOnlyList<Device>? devices, IReadOnlyLi
     /// <summary>
     /// Why a custom widget's group or location filter would show nothing, or
     /// couldn't be checked, or null when it's fine (#768). A location name
-    /// that is a group counts, as the custom widget falls back to groups.
+    /// that is a group counts, as the custom widget falls back to groups - so
+    /// a name found in neither list is only called missing when both were read;
+    /// with either lookup failed it might be in the one that wasn't, and is unchecked.
     /// </summary>
     public string? Problem(CustomWidgetDefinition custom)
     {
@@ -77,14 +79,21 @@ internal sealed class ScopeDirectory(IReadOnlyList<Device>? devices, IReadOnlyLi
             return null;
         }
 
-        if ((group.Length > 0 && groups is null) || (location.Length > 0 && locations is null && groups is null))
+        const string Unchecked = "LibreNMS didn't return its groups and locations, so this widget's scope couldn't be checked.";
+        if (group.Length > 0 && groups is null)
         {
-            return "LibreNMS didn't return its groups and locations, so this widget's scope couldn't be checked.";
+            return Unchecked;
+        }
+
+        var places = LocationNames.Concat(GroupNames).ToList();
+        var missingPlaces = Read(location, places).Where(name => !places.Any(known => Same(known, name))).ToList();
+        if (missingPlaces.Count > 0 && (locations is null || groups is null))
+        {
+            return Unchecked;
         }
 
         var unknown = Read(group, GroupNames).Where(name => !GroupNames.Any(known => Same(known, name))).Select(name => $"no group called {name}")
-            .Concat(Read(location, LocationNames.Concat(GroupNames)).Where(name => !LocationNames.Concat(GroupNames).Any(known => Same(known, name)))
-                .Select(name => $"no location called {name}"))
+            .Concat(missingPlaces.Select(name => $"no location called {name}"))
             .ToList();
         return unknown.Count == 0 ? null : $"LibreNMS has {string.Join(" and ", unknown)}, so this widget would show nothing.";
     }

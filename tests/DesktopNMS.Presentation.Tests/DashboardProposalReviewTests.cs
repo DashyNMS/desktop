@@ -109,6 +109,29 @@ public sealed class DashboardProposalReviewTests
         Assert.False(draft.Included);
     }
 
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void A_location_name_is_unchecked_when_either_list_it_could_be_in_is_missing(bool locationsRead, bool groupsRead)
+    {
+        var evidence = Evidence with { Locations = locationsRead ? Evidence.Locations : null, Groups = groupsRead ? Evidence.Groups : null };
+        var change = Custom(new CustomWidgetDefinition("devices", "honeycomb", "status", "any", "", "", "", "Harbour", 12));
+
+        var draft = Assert.Single(ProposalReview.Review(new DashboardProposal("edit", null, null, [change]), [], [], [], Kinds, null, ScopeDirectory.From(evidence), single: false).Drafts);
+
+        Assert.Equal("LibreNMS didn't return its groups and locations, so this widget's scope couldn't be checked.", draft.Issue);
+    }
+
+    [Fact]
+    public void A_location_name_in_neither_list_is_missing_when_both_were_read()
+    {
+        var change = Custom(new CustomWidgetDefinition("devices", "honeycomb", "status", "any", "", "", "", "Harbour", 12));
+
+        var draft = Assert.Single(Review(change).Drafts);
+
+        Assert.Equal("LibreNMS has no location called Harbour, so this widget would show nothing.", draft.Issue);
+    }
+
     [Fact]
     public void Sensors_widgets_with_different_readings_are_both_kept()
     {
