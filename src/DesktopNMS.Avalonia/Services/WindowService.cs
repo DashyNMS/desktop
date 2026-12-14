@@ -398,7 +398,8 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
             services.GetRequiredService<IFleetLinks>(),
             services.GetRequiredService<ILogger<DeviceDetailViewModel>>(),
             services.GetRequiredService<DesktopNMS.Diagnostics.IAppMetrics>(),
-            services.GetService<DesktopNMS.Core.Services.IDeviceLogoCache>())
+            services.GetService<DesktopNMS.Core.Services.IDeviceLogoCache>(),
+            services.GetService<IAdvisoryService>())
         {
             History = history,
         };
@@ -497,6 +498,12 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
         {
             vm.ShowAlertLogEntry(id);
         }
+    });
+
+    public void ShowDeviceVulnerabilities(int deviceId, string? cveId = null) => ShowDevice(deviceId, vm =>
+    {
+        vm.SelectVulnerabilitiesCommand.Execute(null);
+        vm.Vulnerabilities?.SelectCve(cveId);
     });
 
     public void ShowDeviceGraylog(int deviceId, GraylogMessage? message = null) => ShowDevice(deviceId, vm =>

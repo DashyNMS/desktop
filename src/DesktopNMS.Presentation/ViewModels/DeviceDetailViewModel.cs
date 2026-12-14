@@ -199,7 +199,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         IGraylogApi graylog,
         IFleetLinks fleetLinks,
         ILogger<DeviceDetailViewModel> logger, IAppMetrics? metrics = null,
-        DesktopNMS.Core.Services.IDeviceLogoCache? logos = null)
+        DesktopNMS.Core.Services.IDeviceLogoCache? logos = null,
+        IAdvisoryService? advisories = null)
     {
         _screenLoad = new ScreenLoadTiming(metrics, MetricArea.DeviceDetails);
         _screenLoad.Begin(false);
@@ -251,11 +252,15 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         Routing.PropertyChanged += OnRoutingPropertyChanged;
         Wireless = new WirelessSectionViewModel(deviceId, client, logger, _loadCts.Token, ShowGraph);
         Wireless.PropertyChanged += OnWirelessPropertyChanged;
+        if (advisories is not null)
+        {
+            Vulnerabilities = new DeviceVulnerabilitiesViewModel(deviceId, () => _device ?? deviceCache.Get(deviceId), advisories, settings, windows);
+        }
 
         HealthGroup = new DeviceNavGroup(DeviceNavGroup.Health, settings, () => SelectedSection is DeviceDetailSection.Sensors or DeviceDetailSection.Graphs);
         HardwareGroup = new DeviceNavGroup(DeviceNavGroup.Hardware, settings, () => SelectedSection is DeviceDetailSection.Resources or DeviceDetailSection.Inventory);
         NetworkGroup = new DeviceNavGroup(DeviceNavGroup.Network, settings, () => SelectedSection is DeviceDetailSection.Ports or DeviceDetailSection.Neighbours or DeviceDetailSection.Vlans or DeviceDetailSection.Fdb or DeviceDetailSection.Arp or DeviceDetailSection.Routing or DeviceDetailSection.Wireless);
-        LogsGroup = new DeviceNavGroup(DeviceNavGroup.Logs, settings, () => SelectedSection is DeviceDetailSection.Alerts or DeviceDetailSection.EventLog);
+        LogsGroup = new DeviceNavGroup(DeviceNavGroup.Logs, settings, () => SelectedSection is DeviceDetailSection.Alerts or DeviceDetailSection.Vulnerabilities or DeviceDetailSection.EventLog);
         IntegrationsGroup = new DeviceNavGroup(DeviceNavGroup.Integrations, settings, () => SelectedSection is DeviceDetailSection.Graylog or DeviceDetailSection.Config);
         LogsGroup.PropertyChanged += (_, _) => OnPropertyChanged(nameof(ShowCollapsedAlertBadge));
 
@@ -323,6 +328,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         ShowStorageGraphCommand = new RelayCommand(() => ShowGraph("device_storage"));
         ShowPingGraphCommand = new RelayCommand(() => ShowGraph("device_icmp_perf"));
         SelectAlertsCommand = new RelayCommand(() => SelectedSection = DeviceDetailSection.Alerts);
+        SelectVulnerabilitiesCommand = new RelayCommand(() => SelectedSection = DeviceDetailSection.Vulnerabilities, () => Vulnerabilities is not null);
         SelectEventLogCommand = new RelayCommand(() => SelectedSection = DeviceDetailSection.EventLog);
         SelectConfigCommand = new RelayCommand(() => SelectedSection = DeviceDetailSection.Config);
         SelectGraylogCommand = new RelayCommand(() => SelectedSection = DeviceDetailSection.Graylog);
@@ -588,6 +594,12 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     public RelayCommand ShowPingGraphCommand { get; }
 
     public RelayCommand SelectAlertsCommand { get; }
+
+    public RelayCommand SelectVulnerabilitiesCommand { get; }
+
+    public DeviceVulnerabilitiesViewModel? Vulnerabilities { get; }
+
+    public bool ShowVulnerabilitiesNav => Vulnerabilities is not null;
 
     public RelayCommand SelectEventLogCommand { get; }
 
@@ -906,6 +918,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsArpSelected));
                 OnPropertyChanged(nameof(IsGraphsSelected));
                 OnPropertyChanged(nameof(IsAlertsSelected));
+                OnPropertyChanged(nameof(IsVulnerabilitiesSelected));
                 OnPropertyChanged(nameof(IsEventLogSelected));
                 OnPropertyChanged(nameof(IsEditSelected));
                 OnPropertyChanged(nameof(IsConfigSelected));
@@ -942,6 +955,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     public bool IsGraphsSelected => SelectedSection == DeviceDetailSection.Graphs;
 
     public bool IsAlertsSelected => SelectedSection == DeviceDetailSection.Alerts;
+
+    public bool IsVulnerabilitiesSelected => SelectedSection == DeviceDetailSection.Vulnerabilities;
 
     public bool IsEventLogSelected => SelectedSection == DeviceDetailSection.EventLog;
 
@@ -2865,6 +2880,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         _device = device;
         _isUnderMaintenance = result.DeviceIdsUnderMaintenance.Contains(_deviceId);
         RaiseDeviceChanged();
+        Vulnerabilities?.RefreshDeviceContext();
         NotifyEditChangesStateChanged();
         _screenLoad.Complete(MetricOutcome.Success);
     });
@@ -4986,6 +5002,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _screenLoad.Complete(MetricOutcome.Cancelled);
+        Vulnerabilities?.Dispose();
         Graylog.PropertyChanged -= OnGraylogPropertyChanged;
         Inventory.PropertyChanged -= OnInventoryPropertyChanged;
         Routing.PropertyChanged -= OnRoutingPropertyChanged;

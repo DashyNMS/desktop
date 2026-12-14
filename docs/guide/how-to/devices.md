@@ -93,3 +93,20 @@ Open the device and choose **Edit** in its header to update its hostname, displa
 Safe management actions (**Rediscover** and **Schedule maintenance…**) sit at the top of the Edit view. To permanently remove a device from LibreNMS, scroll to the **Danger zone** card at the bottom, choose **Delete device…**, and type the exact device name to confirm. Removing a device deletes its history and graphs and cannot be undone.
 
 For planned work, [schedule maintenance](maintenance.md) before making changes to the device.
+
+## Review potential CVEs
+
+Open **Vulnerabilities** under **Devices** in the sidebar for a fleet-wide view, or open **Vulnerabilities** in **Device Details** for a single device.
+
+Vulnerability checks are off by default and send no requests until you accept the disclosure for that LibreNMS connection:
+
+- DashyNMS sends only the mapped vendor, product and firmware version directly to NIST's National Vulnerability Database (NVD) and fetches CISA's Known Exploited Vulnerabilities (KEV) catalog.
+- Because requests go directly from your computer, NVD and CISA see your connection's public IP address. Device names, IP addresses, locations and LibreNMS tokens stay local.
+- Consent applies only to vulnerability checks for the active connection. Choose **Disable…** at any time to stop checks and clear the local advisory cache; signing out also clears cached advisory data.
+
+Once enabled:
+
+- Filter findings by **Severity** (**Critical**, **High**, **Medium**, **Low**, **Uncertain**), **KEV only**, search text, or **Filters** (**Manufacturer**, **OS** and **Location**). The summary strip reconciles **Affected devices**, **Distinct CVEs**, **KEV flagged**, **Assessed** coverage, **Unsupported** devices and **Last update** against your active filters.
+- Select a finding to inspect installed firmware, applicable version ranges, CVSS score, publication date, summary, uncertainty or stale-data callouts, and NVD/CISA source links. A KEV flag describes known exploitation of the CVE in the wild, never proof that a device is compromised.
+- Double-click a row or choose **Open device details** to jump straight to that device's **Vulnerabilities** section.
+- Choose **Export CSV** to save or copy the currently filtered rows as a formula-safe CSV file, or **Refresh** to retry lookups immediately. Cached results remain available offline across restarts.

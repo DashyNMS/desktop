@@ -1,6 +1,7 @@
 # 2.1.0
 
 ## New
+- **Firmware vulnerabilities:** Opt in under Devices → Vulnerabilities or Device Details to match reported firmware against NIST NVD and CISA KEV, filter by severity, vendor, OS or location, and export safe CSVs. {shield}
 - **Dashboard builder:** Describe a dashboard and Intelligence builds it from live widgets, sized for your screen and checked before anything is applied. {grid}
 - **Spotlight any widget on a site.** Keep status, alerts, top talkers, wireless or sensors to a group or location, and put two sites side by side. {grid}
 - **Several dashboards.** Keep a dashboard for each job and switch between them from the title, or export one to share. {grid}

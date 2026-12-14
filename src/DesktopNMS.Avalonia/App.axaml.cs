@@ -953,10 +953,12 @@ public partial class App : Application
             System.IO.Path.Combine(AppPaths.DataDirectory, "intelligence", "agents", "gemini"),
             sp.GetRequiredService<ILogger<DesktopNMS.Services.Intelligence.Agents.GeminiAgentProvider>>()));
 
+        services.AddSingleton<IAdvisoryService, AdvisoryService>();
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<TrayViewModel>();
         services.AddSingleton<TrayIconService>();
         services.AddSingleton<DeviceListViewModel>();
+        services.AddSingleton<VulnerabilitiesViewModel>();
         services.AddSingleton<HealthViewModel>();
         // Saving a chat as Markdown or PDF (#315); the PDF is drawn with Avalonia's Skia.
         services.AddSingleton<IIntelligenceChatPdfWriter, IntelligenceChatPdfWriter>();

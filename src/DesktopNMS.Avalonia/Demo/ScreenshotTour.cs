@@ -34,6 +34,13 @@ internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowS
 
         await TabAsync(mainWindow, MainTab.Dashboard, "dashboard", 3).ConfigureAwait(true);
         await TabAsync(mainWindow, MainTab.Devices, "devices", 3).ConfigureAwait(true);
+        if (main.Vulnerabilities is { } vulns)
+        {
+            await TabAsync(mainWindow, MainTab.Vulnerabilities, "vulnerabilities-consent", 2).ConfigureAwait(true);
+            vulns.EnableCommand.Execute(null);
+            await SettleAsync(TimeSpan.FromSeconds(1.5)).ConfigureAwait(true);
+            await SectionAsync(mainWindow, () => main.SelectedTab = MainTab.Vulnerabilities, "vulnerabilities").ConfigureAwait(true);
+        }
         await TabAsync(mainWindow, MainTab.Alerts, "alerts", 3).ConfigureAwait(true);
         await TabAsync(mainWindow, MainTab.Rules, "alert-rules", 3).ConfigureAwait(true);
         main.Health.SelectedCategory = HealthCategory.Temperature;
@@ -67,6 +74,7 @@ internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowS
             await SectionAsync(deviceWindow, () => device.ShowGraph("device_temperature"), "device-graphs-temperature").ConfigureAwait(true);
             await SectionAsync(deviceWindow, () => { device.Graphs.Toggle("PSU 1"); device.Graphs.Toggle("PSU 2"); }, "device-graphs-legend").ConfigureAwait(true);
             await SectionAsync(deviceWindow, () => device.SelectedSection = DeviceDetailSection.Neighbours, "device-neighbours").ConfigureAwait(true);
+            await SectionAsync(deviceWindow, () => device.SelectedSection = DeviceDetailSection.Vulnerabilities, "device-vulnerabilities").ConfigureAwait(true);
             deviceWindow.Close();
         }
         else

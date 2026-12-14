@@ -1,0 +1,269 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Globalization;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless.XUnit;
+using Avalonia.Markup.Xaml;
+using Avalonia.Media;
+using Avalonia.Styling;
+using DesktopNMS.Core.Alerting;
+using DesktopNMS.Core.Api;
+using DesktopNMS.Core.Configuration;
+using DesktopNMS.Core.Models;
+using DesktopNMS.Core.Services;
+using DesktopNMS.Core.Services.Advisories;
+using DesktopNMS.Infrastructure;
+using DesktopNMS.Services;
+using DesktopNMS.ViewModels;
+using DesktopNMS.Views;
+using DesktopNMS.Views.DeviceDetail;
+using Microsoft.Extensions.Logging.Abstractions;
+using Xunit;
+
+namespace DesktopNMS.Avalonia.Tests;
+
+public sealed class VulnerabilitiesViewTests
+{
+    private static ResourceDictionary LoadPalette()
+        => (ResourceDictionary)AvaloniaXamlLoader.Load(
+            new Uri("avares://DesktopNMS.Avalonia.Tests/Themes/Palette.axaml"));
+
+    private static Styles LoadStyles()
+        => (Styles)AvaloniaXamlLoader.Load(
+            new Uri("avares://DesktopNMS.Avalonia.Tests/Themes/Styles.axaml"));
+
+    [Fact]
+    public void Advisory_severity_pills_meet_wcag_aa_contrast()
+    {
+        foreach (var level in Enum.GetValues<AdvisorySeverityLevel>())
+        {
+            var bg = Assert.IsAssignableFrom<ISolidColorBrush>(
+                Converters.AdvisorySeverityToBrush.Convert(level, typeof(IBrush), null, CultureInfo.InvariantCulture));
+            var fg = Assert.IsAssignableFrom<ISolidColorBrush>(
+                Converters.AdvisorySeverityToForegroundBrush.Convert(level, typeof(IBrush), null, CultureInfo.InvariantCulture));
+
+            var ratio = ThemeSetup.ContrastRatio(fg.Color, bg.Color);
+            Assert.True(ratio >= ThemeSetup.MinimumTextContrast,
+                $"Severity {level} pill contrast {ratio:F2}:1 is below WCAG AA (4.5:1).");
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Dark")]
+    [InlineData("Light")]
+    public void Fleet_and_device_vulnerability_views_render_in_both_themes(string themeName)
+    {
+        var variant = themeName == "Light" ? ThemeVariant.Light : ThemeVariant.Dark;
+        if (Application.Current is { } app)
+        {
+            app.RequestedThemeVariant = variant;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var advisory = new DeviceAdvisory(
+            "CVE-2023-20198",
+            "Synthetic Cisco IOS XE web UI advisory.",
+            new DateTime(2023, 10, 16, 0, 0, 0, DateTimeKind.Utc),
+            new DateTime(2025, 1, 1, 0, 0, 0, DateTimeKind.Utc),
+            [new AdvisoryScore("3.1", 10.0, "CRITICAL")],
+            new AdvisoryKev(new DateOnly(2023, 10, 16), now, now),
+            ["https://nvd.nist.gov/vuln/detail/CVE-2023-20198"],
+            AdvisoryApplicability.PotentialMatch,
+            [new AdvisoryRange("cpe:2.3:o:cisco:ios_xe:*:*:*:*:*:*:*:*", "16.12.1", null, null, "17.9.4a")],
+            null);
+
+        var snapshot = new AdvisorySnapshot(
+            Enabled: true,
+            HasPartialCoverage: false,
+            LastAttempt: now,
+            LastSuccess: now,
+            KevCataloguePublished: now,
+            KevRetrievedAt: now,
+            IsKevCurrent: true,
+            Devices: [new DeviceAdvisoryResult(1, DeviceAdvisoryStatus.PotentialMatches, now, true, [advisory])]);
+
+        var settings = new InMemorySettings();
+        var cache = new InMemoryDeviceCache(new Device
+        {
+            DeviceId = 1,
+            Hostname = "core-sw-01.example.net",
+            SysName = "core-sw-01",
+            Ip = "192.0.2.10",
+            Os = "iosxe",
+            Hardware = "C9300-48P",
+            Version = "17.6.5",
+            Location = "DC1",
+        });
+        var session = new InertSession();
+        var transport = new LibreNmsTransport(NullLogger<LibreNmsTransport>.Instance);
+        var client = new LibreNmsClient(transport, NullLogger<LibreNmsClient>.Instance);
+        var alertMonitor = new AlertMonitor(client, session, settings, new InertNotificationStateStore(), cache, NullLogger<AlertMonitor>.Instance);
+        using var deviceMonitor = new DeviceMonitor(client, session, settings, cache, alertMonitor, new StaticActivity(), NullLogger<DeviceMonitor>.Instance);
+        var advisories = new StaticAdvisoryService(snapshot);
+        var windows = new InertWindowService();
+
+        using var fleetVm = new VulnerabilitiesViewModel(advisories, deviceMonitor, cache, settings, windows);
+        var fleetView = new VulnerabilitiesView { DataContext = fleetVm };
+        var host1 = new Window { Width = 1280, Height = 800, Content = fleetView, RequestedThemeVariant = variant };
+        host1.Resources.MergedDictionaries.Add(LoadPalette());
+        host1.Resources["MonoFont"] = FontFamily.Default;
+        host1.Show();
+        try
+        {
+            Assert.Equal(1, fleetVm.VisibleFindingCount);
+            var grid = fleetView.FindControl<DataGrid>("FindingsGrid");
+            Assert.NotNull(grid);
+            Assert.NotNull(fleetView.FindControl<TextBox>("SearchBox"));
+            Assert.NotNull(fleetView.FindControl<Button>("FiltersButton"));
+        }
+        finally
+        {
+            host1.Close();
+        }
+
+        using var deviceVm = new DeviceVulnerabilitiesViewModel(1, () => cache.Get(1), advisories, settings, windows);
+        var deviceView = new VulnerabilitiesSection { DataContext = deviceVm };
+        var host2 = new Window { Width = 1000, Height = 700, Content = deviceView, RequestedThemeVariant = variant };
+        host2.Resources.MergedDictionaries.Add(LoadPalette());
+        host2.Resources["MonoFont"] = FontFamily.Default;
+        host2.Show();
+        try
+        {
+            Assert.True(deviceVm.HasFindings);
+            Assert.Equal("CVE-2023-20198", deviceVm.SelectedFinding?.CveId);
+        }
+        finally
+        {
+            host2.Close();
+        }
+    }
+
+    private sealed class InMemorySettings : ISettingsStore
+    {
+        public AppSettings Current { get; } = new();
+        public event EventHandler<AppSettings>? Changed { add { } remove { } }
+        public AppSettings Load() => Current;
+        public void Save() { }
+        public void SaveQuietly() { }
+        public void Replace(AppSettings settings) { }
+    }
+
+    private sealed class InMemoryDeviceCache(Device device) : IDeviceCache
+    {
+        public bool IsLoaded => true;
+        public DateTimeOffset? LastRefreshed => DateTimeOffset.UtcNow;
+        public IReadOnlyCollection<Device> All => [device];
+        public Device? Get(int deviceId) => deviceId == device.DeviceId ? device : null;
+        public Device? FindByAddress(string? address) => device.Ip == address || device.Hostname == address ? device : null;
+        public Task EnsureCurrentAsync(IEnumerable<int> deviceIds, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public void UpdateFrom(IReadOnlyList<Device> devices) { }
+        public void Invalidate() { }
+    }
+
+    private sealed class InertNotificationStateStore : INotificationStateStore
+    {
+        public AlertWatchState Load() => new(null, new Dictionary<AlertKey, AlertWatchEntry>(), false);
+        public void Save(AlertWatchState state) { }
+    }
+
+    private sealed class StaticActivity : IAppActivity
+    {
+        public bool IsInBackground => false;
+        public event EventHandler? Changed { add { } remove { } }
+    }
+
+    private sealed class InertSession : ISessionService
+    {
+        public bool IsConnected => true;
+        public LibreNmsConnection? Connection => new(new Uri("https://nms.example.net/"), "demo");
+        public SystemInfo? ServerInfo => null;
+        public event EventHandler? StateChanged { add { } remove { } }
+        public Task<ConnectionTestResult> SignInAsync(string serverUrl, string apiToken, bool allowUntrustedCertificate, bool rememberToken, CancellationToken cancellationToken = default, string? backupAddress = null) => throw new NotSupportedException();
+        public Task<ConnectionTestResult> ReconnectAsync(string serverUrl, string? newApiToken, bool allowUntrustedCertificate, string? backupAddress, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public void TrustCertificate(DesktopNMS.Core.Security.CertificateDetails certificate) { }
+        public Task<ConnectionTestResult?> TryRestoreAsync(CancellationToken cancellationToken = default) => Task.FromResult<ConnectionTestResult?>(null);
+        public void SignOut(bool forgetToken) { }
+    }
+
+    private sealed class StaticAdvisoryService(AdvisorySnapshot snapshot) : IAdvisoryService
+    {
+        public AdvisorySnapshot Snapshot => snapshot;
+        public bool IsEnabled => snapshot.Enabled;
+        public bool IsRefreshing => false;
+        public string? ProgressText => null;
+        public string? ErrorMessage => null;
+        public bool IsDemoMode => true;
+        public bool HasConnection => true;
+        public event EventHandler? Changed { add { } remove { } }
+        public Task EnableAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task RefreshAsync(bool manual = true, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public void Disable() { }
+        public DeviceAdvisoryResult? GetDeviceResult(int deviceId) => snapshot.Devices.Length > 0 && snapshot.Devices[0].DeviceId == deviceId ? snapshot.Devices[0] : null;
+        public void UpdateVisibleDevices(IEnumerable<Device> devices, bool isComplete) { }
+        public void Dispose() { }
+    }
+
+    private sealed class InertWindowService : IWindowService
+    {
+        public void ShowMain() { }
+        public void HideMain() { }
+        public void ShowDevicesTab() { }
+        public void ShowAlertsForDevice(int deviceId, string deviceName) { }
+        public void ShowDeviceDetail(int deviceId) { }
+        public void ShowDeviceGraph(int deviceId, string graphName) { }
+        public void ShowDevicePortGraph(int deviceId, string ifName, string graphType) { }
+        public void ShowDeviceWireless(int deviceId) { }
+        public void ShowDevicePort(int deviceId, int portId) { }
+        public void ShowDeviceEventLog(int deviceId, int? eventId = null) { }
+        public void ShowDeviceAlerts(int deviceId, int? alertLogId = null) { }
+        public void ShowDeviceVulnerabilities(int deviceId, string? cveId = null) { }
+        public void AddPortGraphToDashboard(int deviceId, string ifName, string graphType, string title) { }
+        public void ShowDeviceGraylog(int deviceId, GraylogMessage? message = null) { }
+        public void ShowGraylogMessage(GraylogMessage message) { }
+        public bool ShowWhatsNew() => false;
+        public void ShowLicences() { }
+        public void ShowNeighbour(string viewId, string? name, string? mac = null) { }
+        public NeighbourViewDefinition? ShowNeighbourViewEditor(NeighbourViewDefinition? existing) => null;
+        public void CloseDeviceDetail(int deviceId) { }
+        public void ShowDevicesFilteredByLocation(string location) { }
+        public void ShowDevicesFilteredByLocations(IReadOnlyCollection<string> locations) { }
+        public void ShowDevicesFilteredByGroup(string groupName) { }
+        public void ShowDevicesWithState(DeviceState state) { }
+        public void ShowAlertsWithSeverity(AlertSeverity? severity) { }
+        public bool ShowSettingsDialog(SettingsSection? section = null) => false;
+        public void ShowMainTab(MainTab tab) { }
+        public void ShowSettingsSection(SettingsSection section) { }
+        public void ShowDeviceFiltersDialog() { }
+        public void ShowNetworkSearchFiltersDialog() { }
+        public void ShowAlertFiltersDialog() { }
+        public bool ShowSignInDialog() => false;
+        public bool ShowAddDeviceDialog() => false;
+        public bool ShowBulkAddDevicesDialog() => false;
+        public bool ShowAddDeviceGroupDialog() => false;
+        public bool ShowEditDeviceGroupDialog(DeviceGroup group) => false;
+        public bool ShowAddDevicesToGroupDialog(IReadOnlyList<int> deviceIds) => false;
+        public bool ShowAddLocationDialog() => false;
+        public bool ShowEditLocationDialog(DesktopNMS.Core.Models.Location location) => false;
+        public bool ShowAddRuleDialog() => false;
+        public bool ShowEditRuleDialog(AlertRule rule) => false;
+        public bool ShowDuplicateRuleDialog(AlertRule rule) => false;
+        public string? ShowScheduleMaintenanceDialog(int deviceId, string deviceName) => null;
+        public string? ShowScheduleMaintenanceDialog(IReadOnlyList<MaintenanceTarget> devices) => null;
+        public bool ShowAddAlertTemplateDialog() => false;
+        public bool ShowEditAlertTemplateDialog(AlertTemplate template) => false;
+        public void ShowHelp(DesktopNMS.Services.Help.HelpTopic topic) { }
+        public void OpenUrl(Uri url) { }
+        public void OpenExternalTool(Uri uri) { }
+        public void ShowError(string title, string message) { }
+        public void ShowInformation(string title, string message) { }
+        public bool Confirm(string title, string message, string confirmLabel, bool destructive = false) => true;
+        public bool ConfirmTyped(string title, string message, string confirmLabel, string requiredText, string inputPrompt = "Type the name to confirm") => true;
+        public bool ConfirmTrustCertificate(string service, DesktopNMS.Core.Security.CertificateDetails certificate) => false;
+        public (bool Confirmed, bool DontAskAgain) ConfirmWithOptOut(string title, string message, string confirmLabel, string dontAskAgainLabel = "Don't ask me again") => (true, false);
+        public void Exit() { }
+    }
+}
