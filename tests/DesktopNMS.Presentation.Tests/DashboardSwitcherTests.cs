@@ -752,6 +752,11 @@ public sealed class DashboardSwitcherTests
         builder.ApplyCommand.Execute(null);
         Assert.Equal("Unrelated", Assert.Single(harness.Layout.Widgets).Title);
         Assert.Empty(harness.Vm.Library.Load());
+        builder.RefreshPreviewCommand.Execute(null);
+        Assert.Contains("was removed from the dashboard", builder.Error);
+        harness.Layout.Restore([.. widgets, original]);
+        Assert.Null(builder.Error);
+        Assert.True(builder.ApplyCommand.CanExecute(null));
         builder.CloseCommand.Execute(null);
         Assert.False(harness.Vm.IsBuilderOpen);
     }

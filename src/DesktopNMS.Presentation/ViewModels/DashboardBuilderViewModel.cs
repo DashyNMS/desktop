@@ -109,7 +109,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     public string Hint => HasDrafts ? "What would you like to change?" : _single ? "What should the widget show?" : "What should this dashboard show? Ask for changes or check for gaps.";
     public string Request { get => _request; set => SetProperty(ref _request, value); }
     public string? Explanation { get; private set; }
-    public string? Error { get => _error; private set => SetProperty(ref _error, value); }
+    public string? Error { get => _stale ?? _error; private set => SetProperty(ref _error, value); }
     public bool Busy
     {
         get => _busy;
@@ -228,7 +228,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
             if (_intelligence == null) throw new InvalidOperationException("Intelligence is unavailable.");
             var saved = _library.Load();
             var current = _layout.Snapshot();
-            CheckUnchanged();
+            if (UpdateStaleState()) return;
             var sent = DraftsState();
             var request = Request.Trim();
             var context = DashboardProposal.Context(current, saved, _sensors, _catalog, _observations,
@@ -238,7 +238,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
                 .WaitAsync(operation.Token);
             if (operation.IsCancellationRequested || _disposed) return;
             // The dashboard stays usable while a single widget is built, so its target may have gone meanwhile.
-            CheckUnchanged();
+            if (UpdateStaleState()) return;
             if (sent != DraftsState())
             {
                 Error = "You changed the draft while Intelligence was working, so its reply was set aside. Refine again to include your changes.";
@@ -289,11 +289,6 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     /// about, so any change voids it. A single widget only needs its target,
     /// which keeps the rest of the dashboard usable while it's built (#771).
     /// </summary>
-    private void CheckUnchanged()
-    {
-        if (Stale() is { } reason) throw new FormatException(reason);
-    }
-
     private const string TargetRemoved = "This widget was removed from the dashboard, so these changes can't be applied. Discard to close the builder.";
 
     /// <summary>Why the drafts no longer match the dashboard they were made for, or null while they still do.</summary>
@@ -343,7 +338,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     {
         try
         {
-            CheckUnchanged();
+            if (UpdateStaleState()) return;
             var selected = drafts.Where(draft => draft.Included).ToList();
             if (selected.Count == 0) throw new FormatException("Select at least one change.");
             var current = _layout.Snapshot();
@@ -393,15 +388,21 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     /// <summary>Called when the dashboard's widgets or the visible canvas change, so the preview follows them.</summary>
     internal void LayoutChanged()
     {
+        UpdateStaleState();
+        UpdateSlots();
+    }
+
+    private bool UpdateStaleState()
+    {
         // A target removed while the builder is open voids Apply at once and says why, rather than failing on click.
         var stale = _disposed ? null : Stale();
         if (stale != _stale)
         {
             _stale = stale;
-            if (stale != null) Error = stale;
+            OnPropertyChanged(nameof(Error));
             ApplyCommand.RaiseCanExecuteChanged();
         }
-        UpdateSlots();
+        return stale != null;
     }
 
     /// <summary>

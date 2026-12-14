@@ -98,6 +98,7 @@ public partial class DashboardView : UserControl
             _viewModel.PropertyChanged -= OnBuilderChanged;
         }
 
+        _appliedCellWidth = null;
         _viewModel = ViewModel;
         if (_viewModel is not null)
         {
@@ -190,9 +191,20 @@ public partial class DashboardView : UserControl
     {
         base.OnSizeChanged(e);
         UpdateBuilderDock();
+        if (e.WidthChanged && _appliedCellWidth != null)
+        {
+            _appliedCellWidth = null;
+            UpdateCanvasExtent();
+        }
     }
 
-    private void OnLayoutUpdated(object? sender, EventArgs e) => UpdateCanvasExtent();
+    private double? _appliedCellWidth;
+
+    private void OnLayoutUpdated(object? sender, EventArgs e)
+    {
+        if (ViewModel?.IsApplyingPreview != true) _appliedCellWidth = null;
+        InvalidateLayoutPreview();
+    }
 
     private bool _returnToAsk;
     private readonly bool _reducedMotion = SystemPrefersReducedMotion();
@@ -255,7 +267,13 @@ public partial class DashboardView : UserControl
         e.Container.Bind(Canvas.TopProperty, new Binding(nameof(DashboardWidgetViewModel.Row)) { Converter = Converters.GridUnitToPixels });
     }
 
-    private void OnWidgetsChanged(object? sender, NotifyCollectionChangedEventArgs e) => UpdateCanvasExtent();
+    private void OnWidgetsChanged(object? sender, NotifyCollectionChangedEventArgs e) => InvalidateLayoutPreview();
+
+    private void InvalidateLayoutPreview()
+    {
+        if (HexField.IsRevealing) HexField.SetGenerating(false);
+        UpdateCanvasExtent();
+    }
 
     /// <summary>
     /// Computes a responsive <see cref="CellWidth"/> so the full grid keeps a
@@ -297,9 +315,10 @@ public partial class DashboardView : UserControl
         var availableHeight = Math.Max(0, CanvasScroll.Viewport.Height - VerticalGutterPadding);
         viewModel.UpdateCanvasCapacity((int)(availableWidth / MinCellWidth), (int)(availableHeight / DashboardWidget.CellSize));
 
-        var cellWidth = availableWidth > 0 && maxColumns > 0
+        if (viewModel.IsApplyingPreview) _appliedCellWidth ??= CellWidth;
+        var cellWidth = _appliedCellWidth ?? (availableWidth > 0 && maxColumns > 0
             ? Math.Clamp(availableWidth / maxColumns, MinCellWidth, DashboardWidget.CellSize)
-            : DashboardWidget.CellSize;
+            : DashboardWidget.CellSize);
 
         if (Math.Abs(CellWidth - cellWidth) > 0.01)
         {

@@ -20,6 +20,7 @@ public sealed partial class DashboardViewModel
     public bool IsIntelligenceEnabled => _intelligence != null && _settings.Current.IntelligenceEnabled && IntelligenceConsent.IsCurrent(_settings.Current);
     public bool IsBuilderOpen => Builder != null;
     public event EventHandler? FirstLayoutApplied;
+    public bool IsApplyingPreview { get; private set; }
 
     /// <summary>
     /// Full-canvas Scattered: only a whole-dashboard request before any change
@@ -181,8 +182,13 @@ public sealed partial class DashboardViewModel
         {
             if (!saved) dashboard.Widgets = previous;
         }
-        CloseBuilder();
-        OnLayoutChanged(_layout, EventArgs.Empty);
+        IsApplyingPreview = !firstLayout && Builder?.Slots.Count > 0;
+        try
+        {
+            CloseBuilder();
+            OnLayoutChanged(_layout, EventArgs.Empty);
+        }
+        finally { IsApplyingPreview = false; }
         var previousIds = previous.Select(widget => widget.Id).ToHashSet();
         var added = Widgets.Where(widget => !previousIds.Contains(widget.Id)).ToList();
         if (added.Count != 0) WidgetAdded?.Invoke(this, added[0]);

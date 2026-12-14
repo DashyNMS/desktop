@@ -641,6 +641,10 @@ public sealed class DashboardViewTests
                 return (new Rect(chrome.TranslatePoint(default, hexField)!.Value, chrome.Bounds.Size), widget.Title);
             });
             Assert.Equal(expected, hexField.RevealFrames);
+            vm.UndoCommand.Execute(null);
+            Assert.Empty(vm.Widgets);
+            Assert.False(hexField.IsRevealing);
+            Assert.False(hexField.IsVisible);
         }
         finally { window.Close(); }
     }
@@ -714,6 +718,38 @@ public sealed class DashboardViewTests
                 var bounds = new Rect(button.TranslatePoint(default, window)!.Value, button.Bounds.Size);
                 Assert.True(new Rect(window.ClientSize).Contains(bounds));
             }
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Applying_a_wider_widget_keeps_the_preview_scale_until_resize()
+    {
+        var target = new CustomWidgetDefinition("devices", "table", "status", "any", "", "", "", "", 10).Create("Devices");
+        (target.ColumnSpan, target.RowSpan) = (12, 8);
+        using var harness = CreateDashboard([target], new PendingReply("{}"));
+        var vm = harness.ViewModel;
+        var view = new DashboardView { DataContext = vm };
+        var window = HostWithTheme(view, 1000, 800);
+        window.Show();
+        try
+        {
+            vm.SetUp(Assert.Single(vm.Widgets));
+            Dispatcher.UIThread.RunJobs();
+            var scale = view.CellWidth;
+            vm.Builder!.Selected!.Model.ColumnSpan = 60;
+            vm.Builder.RefreshPreviewCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(60, Assert.Single(vm.Builder.Slots).ColumnSpan);
+            Assert.Equal(scale, view.CellWidth);
+            vm.Builder.ApplyCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(60, Assert.Single(vm.Widgets).ColumnSpan);
+            Assert.Equal(scale, view.CellWidth);
+            window.Width = 850;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(view.CellWidth < scale);
         }
         finally { window.Close(); }
     }
