@@ -411,9 +411,9 @@ public sealed class DashboardViewTests
 
             foreach (var (name, expectedLabel) in new[]
             {
-                ("UndoEditButton", "Undo"),
-                ("TidyUpEditButton", "Tidy up"),
                 ("AddWidgetsEditButton", "Add widgets"),
+                ("ArrangeEditButton", "Arrange"),
+                ("UndoEditButton", "Undo"),
             })
             {
                 var button = view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name);
@@ -423,6 +423,12 @@ public sealed class DashboardViewTests
                     button.GetVisualDescendants().OfType<TextBlock>(),
                     tb => tb.Text == expectedLabel);
             }
+
+            var arrangeButton = view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ArrangeEditButton");
+            var flyout = Assert.IsType<Flyout>(arrangeButton.Flyout);
+            var menuContent = Assert.IsAssignableFrom<Panel>(flyout.Content);
+            var menuButtons = menuContent.Children.OfType<Button>().ToArray();
+            Assert.Equal(["TidyUpEditButton", "FitToCanvasEditButton"], menuButtons.Select(b => b.Name ?? "").ToArray());
 
             var hint = view.GetVisualDescendants().OfType<TextBlock>().Single(tb => tb.Name == "EditBannerHint");
             Assert.Equal(TextWrapping.Wrap, hint.TextWrapping);
@@ -757,7 +763,7 @@ public sealed class DashboardViewTests
     [AvaloniaFact]
     public void Review_slots_extend_the_canvas_without_moving_widgets_and_leave_the_editor_room()
     {
-        var reply = new PendingReply("""{"mode":"edit","changes":[{"kind":"AlertsGauge","title":"Totals","width":30,"height":16}]}""");
+        var reply = new PendingReply("""{"mode":"edit","changes":[{"kind":"TopInterfaces","title":"Busiest ports","width":30,"height":16}]}""");
         using var harness = CreateDashboard(DemoWidgets(), reply);
         var vm = harness.ViewModel;
         var view = new DashboardView { DataContext = vm };
@@ -808,6 +814,71 @@ public sealed class DashboardViewTests
         finally { window.Close(); }
     }
 
+    [AvaloniaFact]
+    public void Ask_dialog_uses_standard_chrome_and_replaces_itself_with_one_time_sharing_confirmation()
+    {
+        var reply = new PendingReply("""{"mode":"edit","changes":[]}""");
+        using var harness = CreateDashboard(DemoWidgets().Take(2).ToList(), reply, sharingAllowed: false);
+        var vm = harness.ViewModel;
+        var view = new DashboardView { DataContext = vm };
+        var window = HostWithTheme(view, 1280, 800);
+        window.Show();
+        try
+        {
+            vm.OpenBuilderCommand.Execute("dashboard");
+            Dispatcher.UIThread.RunJobs();
+            var dialog = view.FindControl<DashboardBuilderView>("BuilderView")!;
+            Assert.True(dialog.IsEffectivelyVisible);
+            Assert.Equal(560, dialog.Width);
+            Assert.Contains("dialogSurface", dialog.FindControl<Border>("SurfaceBorder")!.Classes);
+            Assert.Contains("dialogHeader", dialog.FindControl<Border>("HeaderBorder")!.Classes);
+            Assert.Contains("dialogFooter", dialog.FindControl<Border>("FooterBorder")!.Classes);
+            Assert.True(dialog.FindControl<Button>("PrimaryAskButton")!.IsEffectivelyVisible);
+            Assert.False(dialog.FindControl<StackPanel>("SharingConfirmPanel")!.IsVisible);
+            var requestBox = dialog.FindControl<TextBox>("RequestBox")!;
+            Assert.Equal(global::Avalonia.Layout.VerticalAlignment.Top, requestBox.VerticalContentAlignment);
+
+            vm.Builder!.Request = "Check for gaps";
+            vm.Builder.AskCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.Builder.ConfirmingSharing);
+            Assert.True(dialog.FindControl<StackPanel>("SharingConfirmPanel")!.IsVisible);
+            Assert.False(dialog.FindControl<Grid>("BodyHost")!.IsVisible);
+            Assert.True(dialog.FindControl<Button>("AllowSharingButton")!.IsEffectivelyVisible);
+            Assert.True(dialog.FindControl<Button>("CancelSharingButton")!.IsEffectivelyVisible);
+
+            // Escape returns to the request box without losing the typed prompt.
+            dialog.FindControl<Button>("AllowSharingButton")!.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.Builder.ConfirmingSharing);
+            Assert.True(dialog.FindControl<Grid>("BodyHost")!.IsVisible);
+            Assert.Equal("Check for gaps", vm.Builder.Request);
+
+            // Confirming once sends the request immediately and skips the prompt on future sessions.
+            vm.Builder.AskCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            vm.Builder.ConfirmSharingCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.Builder.ConfirmingSharing);
+            Assert.True(vm.IsGenerating);
+            reply.Pending.SetResult(reply.Json);
+            Dispatcher.UIThread.RunJobs();
+            vm.Builder.CloseCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+
+            vm.OpenBuilderCommand.Execute("dashboard");
+            vm.Builder!.Request = "Second request";
+            vm.Builder.AskCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.Builder.ConfirmingSharing);
+            Assert.Equal("No changes suggested.", vm.Builder.Explanation);
+            var overview = dialog.FindControl<ScrollViewer>("Overview")!;
+            var bodyHost = dialog.FindControl<Grid>("BodyHost")!;
+            Assert.True(overview.Bounds.Width >= bodyHost.Bounds.Width - 2);
+        }
+        finally { window.Close(); }
+    }
+
     private sealed class PendingReply(string json) : IDashboardIntelligence
     {
         public TaskCompletionSource<string> Pending { get; } = new();
@@ -825,7 +896,7 @@ public sealed class DashboardViewTests
         new() { WidgetType = DashboardWidgetTypes.TopDevices, Title = "Top devices", Column = 16, Row = 8, ColumnSpan = 16, RowSpan = 8 },
     ];
 
-    private static DashboardHarness CreateDashboard(List<DashboardWidget> widgets, IDashboardIntelligence? intelligence = null)
+    private static DashboardHarness CreateDashboard(List<DashboardWidget> widgets, IDashboardIntelligence? intelligence = null, bool sharingAllowed = true)
     {
         var settings = new AppSettings { PollIntervalSeconds = 15, DashboardWidgets = widgets, IntelligenceEnabled = intelligence != null };
         if (intelligence != null) IntelligenceConsent.Accept(settings);
@@ -849,22 +920,28 @@ public sealed class DashboardViewTests
         var alertMonitor = new AlertMonitor(client, session, store, notifications, cache, NullLogger<AlertMonitor>.Instance);
         var deviceMonitor = new DeviceMonitor(client, session, store, cache, alertMonitor, activity, NullLogger<DeviceMonitor>.Instance);
         var sensorMonitor = new SensorMonitor(client, session, store, cache, alertMonitor, activity, NullLogger<SensorMonitor>.Instance);
-        var vm = new DashboardViewModel(sensorMonitor, session, store, cache, windows, layout, alertMonitor, deviceMonitor, client, fleetPorts, graylog, unimus, NullLogger<DashboardViewModel>.Instance, intelligence: intelligence, groups: Proxy<IDeviceGroupMembershipService>((_, _) => null));
+        var sharingPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        var vm = new DashboardViewModel(sensorMonitor, session, store, cache, windows, layout, alertMonitor, deviceMonitor, client, fleetPorts, graylog, unimus, NullLogger<DashboardViewModel>.Instance, intelligence: intelligence, groups: Proxy<IDeviceGroupMembershipService>((_, _) => null))
+        {
+            SharingPreference = new DashboardSharingPreference(sharingPath, sharingAllowed),
+        };
 
-        return new DashboardHarness(vm, sensorMonitor, alertMonitor, deviceMonitor);
+        return new DashboardHarness(vm, sensorMonitor, alertMonitor, deviceMonitor, sharingPath);
     }
 
     private sealed class DashboardHarness(
         DashboardViewModel viewModel,
         SensorMonitor sensorMonitor,
         AlertMonitor alertMonitor,
-        DeviceMonitor deviceMonitor) : IDisposable
+        DeviceMonitor deviceMonitor,
+        string sharingPath) : IDisposable
     {
         public DashboardViewModel ViewModel { get; } = viewModel;
 
         public void Dispose()
         {
             ViewModel.Dispose();
+            if (File.Exists(sharingPath)) File.Delete(sharingPath);
             sensorMonitor.Dispose();
             alertMonitor.Dispose();
             deviceMonitor.Dispose();

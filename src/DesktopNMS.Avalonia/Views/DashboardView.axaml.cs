@@ -311,9 +311,11 @@ public partial class DashboardView : UserControl
             maxRows = Math.Max(maxRows, widget.Row + widget.RowSpan);
         }
 
+        // Whole cells at full size (#765): what's left after the rail, header, edit bar and gutters, in logical
+        // pixels so system scaling is already applied. A layout fitted to this shows without either scroll bar.
         var availableWidth = Math.Max(0, CanvasScroll.Viewport.Width - (HorizontalGutterPadding * 2));
         var availableHeight = Math.Max(0, CanvasScroll.Viewport.Height - VerticalGutterPadding);
-        viewModel.UpdateCanvasCapacity((int)(availableWidth / MinCellWidth), (int)(availableHeight / DashboardWidget.CellSize));
+        viewModel.UpdateCanvasCapacity((int)(availableWidth / DashboardWidget.CellSize), (int)(availableHeight / DashboardWidget.CellSize));
 
         if (viewModel.IsApplyingPreview) _appliedCellWidth ??= CellWidth;
         var cellWidth = _appliedCellWidth ?? (availableWidth > 0 && maxColumns > 0
@@ -677,7 +679,7 @@ public partial class DashboardView : UserControl
         if (ViewModel?.Builder is { } builder
             && (builder.IsDashboard || (e.Source is Visual origin && (ActiveBuilder.IsVisualAncestorOf(origin) || ProposalLayer.IsVisualAncestorOf(origin)))))
         {
-            if (e.Key == Key.Enter && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta && builder.CanAsk && !builder.Busy)
+            if (e.Key == Key.Enter && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta && builder.CanAsk && !builder.Busy && !builder.ConfirmingSharing)
             {
                 builder.AskCommand.Execute(null);
                 e.Handled = true;
@@ -815,6 +817,9 @@ public partial class DashboardView : UserControl
     /// </summary>
     private void OnDashboardMenuItemClick(object? sender, RoutedEventArgs e)
         => Dispatcher.UIThread.Post(() => DashboardSwitcherButton.Flyout?.Hide());
+
+    private void OnArrangeMenuItemClick(object? sender, RoutedEventArgs e)
+        => Dispatcher.UIThread.Post(() => ArrangeEditButton.Flyout?.Hide());
 
     /// <summary>
     /// Up and Down step through the switcher's rows, as they would in a menu -

@@ -10,6 +10,7 @@ using DesktopNMS.Core.Configuration;
 using DesktopNMS.Core.Intelligence;
 using DesktopNMS.Core.Models;
 using DesktopNMS.Core.Services;
+using DesktopNMS.Infrastructure;
 using DesktopNMS.Services;
 using DesktopNMS.Services.Intelligence;
 using DesktopNMS.ViewModels;
@@ -24,7 +25,7 @@ namespace DesktopNMS.Presentation.Tests;
 /// dashboard gets the plain empty state rather than the welcome, and delete
 /// asks first.
 /// </summary>
-public sealed class DashboardSwitcherTests
+public sealed partial class DashboardSwitcherTests
 {
     [Fact]
     public async Task Even_a_new_dashboard_reply_only_adds_to_the_current_dashboard()
@@ -131,25 +132,53 @@ public sealed class DashboardSwitcherTests
     }
 
     [Fact]
-    public async Task Dashboard_sharing_needs_permission_for_each_builder_session()
+    public async Task Dashboard_sharing_confirms_inline_once_and_persists_across_sessions()
     {
         var reply = new Reply("""{"mode":"edit","changes":[]}""");
-        using var harness = new Harness(reply) { ConfirmAnswer = false };
-        harness.Vm.OpenBuilderCommand.Execute("dashboard");
-        var builder = harness.Vm.Builder!;
-        builder.Request = "Review the layout";
-        await builder.AskAsync();
-        Assert.Contains("saved widget definitions", harness.LastConfirmMessage);
-        Assert.Empty(reply.Prompt);
-        harness.ConfirmAnswer = true;
-        await builder.AskAsync();
-        Assert.Equal("Review the layout", reply.Prompt);
-        builder.CloseCommand.Execute(null);
-        harness.ConfirmAnswer = false;
-        harness.Vm.OpenBuilderCommand.Execute("dashboard");
-        harness.Vm.Builder!.Request = "Another review";
-        await harness.Vm.Builder.AskAsync();
-        Assert.Equal("Review the layout", reply.Prompt);
+        var sharingFile = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
+        {
+            using var harness = new Harness(reply, sharingFile: sharingFile, sharingAllowed: null);
+            harness.Vm.OpenBuilderCommand.Execute("dashboard");
+            var builder = harness.Vm.Builder!;
+            builder.Request = "Review the layout";
+            await builder.AskAsync();
+            Assert.True(builder.ConfirmingSharing);
+            Assert.Equal("Share dashboard data with Intelligence?", builder.ActiveHeading);
+            Assert.Null(harness.LastConfirmMessage);
+            Assert.Empty(reply.Prompt);
+
+            builder.CancelSharingCommand.Execute(null);
+            Assert.False(builder.ConfirmingSharing);
+            Assert.Equal("Review the layout", builder.Request);
+            Assert.Empty(reply.Prompt);
+
+            await builder.AskAsync();
+            Assert.True(builder.ConfirmingSharing);
+            await builder.ConfirmSharingAsync();
+            Assert.False(builder.ConfirmingSharing);
+            Assert.Equal("Review the layout", reply.Prompt);
+            Assert.True(DashboardSharingPreference.Load(sharingFile));
+
+            // Subsequent sessions and restarts send directly without confirming again.
+            builder.CloseCommand.Execute(null);
+            harness.Vm.OpenBuilderCommand.Execute("dashboard");
+            harness.Vm.Builder!.Request = "Another review";
+            await harness.Vm.Builder.AskAsync();
+            Assert.False(harness.Vm.Builder.ConfirmingSharing);
+            Assert.Equal("Another review", reply.Prompt);
+
+            using var restarted = new Harness(reply, sharingFile: sharingFile, sharingAllowed: null);
+            restarted.Vm.OpenBuilderCommand.Execute("dashboard");
+            restarted.Vm.Builder!.Request = "After restart";
+            await restarted.Vm.Builder.AskAsync();
+            Assert.False(restarted.Vm.Builder.ConfirmingSharing);
+            Assert.Equal("After restart", reply.Prompt);
+        }
+        finally
+        {
+            if (File.Exists(sharingFile)) File.Delete(sharingFile);
+        }
     }
 
     [Fact]
@@ -264,7 +293,7 @@ public sealed class DashboardSwitcherTests
         builder.Request = "Show both groups, active alerts and fleet traffic";
         await builder.AskAsync();
         Assert.Null(builder.Error);
-        Assert.Contains("The busiest ports in the fleet", reply.Context);
+        Assert.Contains("Live ranking of the busiest ports", reply.Context);
         var widgets = harness.Layout.Widgets;
         Assert.Equal(new[] { "Custom", "Custom", "Alerts", "TopInterfaces" }, widgets.Select(widget => widget.WidgetType));
         Assert.All(widgets, widget =>
@@ -274,15 +303,22 @@ public sealed class DashboardSwitcherTests
         });
         Assert.Equal(rows * columns, widgets.Sum(widget => widget.ColumnSpan * widget.RowSpan));
         Assert.False(vm.ShowAddSpace);
+        vm.UpdateCanvasCapacity(26, 13);
+        vm.FitToCanvasCommand.Execute(null);
+        Assert.All(harness.Layout.Widgets, widget => Assert.True(widget.Row + widget.RowSpan <= 13 && widget.Column + widget.ColumnSpan <= 26));
+        vm.UndoCommand.Execute(null);
+
+        // Too small for these at a readable size: they keep it and the toast says how far they run (#766).
         vm.UpdateCanvasCapacity(18, 10);
         vm.FitToCanvasCommand.Execute(null);
-        Assert.All(harness.Layout.Widgets, widget => Assert.True(widget.Row + widget.RowSpan <= 10 && widget.Column + widget.ColumnSpan <= 18));
+        Assert.Contains("so the dashboard will scroll to show the rest.", vm.ToastText);
+        Assert.All(harness.Layout.Widgets, widget => Assert.True(widget.Column + widget.ColumnSpan <= 18));
         vm.UndoCommand.Execute(null);
         Assert.Equal(rows, harness.Layout.Widgets.Max(widget => widget.Row + widget.RowSpan));
     }
 
     [Fact]
-    public async Task First_generation_fills_rows_by_content_and_undo_restores_the_blank_dashboard()
+    public async Task First_generation_sizes_by_content_and_undo_restores_the_blank_dashboard()
     {
         using var harness = new Harness(new Reply("""
             {"mode":"edit","changes":[{"library":0},{"kind":"Alerts"},{"kind":"DeviceStatus"}]}
@@ -298,13 +334,12 @@ public sealed class DashboardSwitcherTests
         Assert.False(vm.IsBuilderOpen);
         var widgets = harness.Layout.Widgets;
         Assert.Equal(3, widgets.Count);
-        Assert.Equal(30, widgets[0].ColumnSpan);
-        Assert.True(widgets[0].RowSpan > widgets[1].RowSpan);
-        Assert.Equal(widgets[0].RowSpan, widgets[1].Row);
-        Assert.Equal(widgets[1].Row, widgets[2].Row);
-        Assert.Equal(20, widgets[1].ColumnSpan);
-        Assert.Equal(20, widgets[2].Column);
-        Assert.Equal(10, widgets[2].ColumnSpan);
+
+        // The 60-cell honeycomb gets the most room; the counts stack beside it, and nothing is left empty (#766).
+        Assert.All(widgets.Skip(1), other => Assert.True(widgets[0].ColumnSpan * widgets[0].RowSpan > other.ColumnSpan * other.RowSpan));
+        Assert.Equal(widgets[1].Column, widgets[2].Column);
+        Assert.Equal(widgets[1].Row + widgets[1].RowSpan, widgets[2].Row);
+        Assert.Equal(30 * 16, widgets.Sum(widget => widget.ColumnSpan * widget.RowSpan));
         vm.UndoCommand.Execute(null);
         Assert.Empty(harness.Layout.Widgets);
     }
@@ -512,7 +547,7 @@ public sealed class DashboardSwitcherTests
     }
 
     [Fact]
-    public async Task A_replacement_that_has_to_move_marks_where_it_stood()
+    public async Task A_widget_that_grows_keeps_its_place_and_moves_only_what_is_in_the_way()
     {
         using var harness = new Harness(new Reply("""
             {"mode":"edit","changes":[{"target":0,"kind":"Alerts","title":"Wider alerts","width":30,"height":8},{"kind":"AlertsGauge","title":"Totals","width":12,"height":8}]}
@@ -525,17 +560,23 @@ public sealed class DashboardSwitcherTests
         builder.Request = "Wider alerts";
         await builder.AskAsync();
         var replacement = Assert.Single(builder.Slots, slot => slot.Kind == ProposalSlotKind.Replace);
-        Assert.Contains("moved", replacement.Label);
-        var vacated = Assert.Single(builder.Slots, slot => slot.Kind == ProposalSlotKind.Move);
-        Assert.Equal("Alerts moves", vacated.Label);
-        Assert.Equal((before[0].Column, before[0].Row, before[0].ColumnSpan, before[0].RowSpan), (vacated.Column, vacated.Row, vacated.ColumnSpan, vacated.RowSpan));
-        Assert.True(vacated.DimsWidget);
+        Assert.Equal("Replaces Alerts, resized", replacement.Label);
+        Assert.Equal((before[0].Column, before[0].Row), (replacement.Column, replacement.Row));
+
+        // The neighbour it now covers moves straight down, and says so; the addition goes below both (#768).
+        var moved = Assert.Single(builder.Slots, slot => slot.Kind == ProposalSlotKind.Move);
+        Assert.Equal("Beside moves here", moved.Label);
+        Assert.Equal(before[1].Column, moved.Column);
+        Assert.Equal(replacement.Row + replacement.RowSpan, moved.Row);
         var addition = Assert.Single(builder.Slots, slot => slot.Kind == ProposalSlotKind.Add);
-        Assert.True(builder.Slots.IndexOf(vacated) < builder.Slots.IndexOf(addition));
-        builder.Drafts[1].Included = false;
-        builder.Drafts[1].Included = true;
-        Assert.True(builder.Slots.IndexOf(vacated) < builder.Slots.IndexOf(builder.Slots.Single(slot => slot.Kind == ProposalSlotKind.Add)));
+        Assert.True(builder.Slots.IndexOf(moved) < builder.Slots.IndexOf(addition));
         Assert.Equal(before.Select(widget => widget.Title), harness.Layout.Widgets.Select(widget => widget.Title));
+
+        builder.ApplyCommand.Execute(null);
+        var beside = harness.Layout.Widgets.Single(widget => widget.Title == "Beside");
+        Assert.Equal((moved.Column, moved.Row, before[1].ColumnSpan, before[1].RowSpan), (beside.Column, beside.Row, beside.ColumnSpan, beside.RowSpan));
+        harness.Vm.UndoCommand.Execute(null);
+        Assert.Equal(before.Select(widget => (widget.Title, widget.Column, widget.Row)), harness.Layout.Widgets.Select(widget => (widget.Title, widget.Column, widget.Row)));
     }
 
     [Fact]
@@ -960,9 +1001,14 @@ public sealed class DashboardSwitcherTests
         private readonly SensorMonitor _sensorMonitor;
 
         private readonly string _library = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        private readonly string _sharingFile;
+        private readonly bool _ownsSharingFile;
 
-        public Harness(IDashboardIntelligence? intelligence = null, IDeviceGroupMembershipService? groups = null)
+        public Harness(IDashboardIntelligence? intelligence = null, IDeviceGroupMembershipService? groups = null, ILibreNmsClient? client = null,
+            string? sharingFile = null, bool? sharingAllowed = true)
         {
+            _ownsSharingFile = sharingFile is null;
+            _sharingFile = sharingFile ?? Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
             Settings.Normalise();
             Settings.IntelligenceEnabled = intelligence != null;
             if (intelligence != null) IntelligenceConsent.Accept(Settings);
@@ -989,7 +1035,7 @@ public sealed class DashboardSwitcherTests
             var fleetPorts = Proxy<IFleetPorts>((_, _) => null);
             var graylog = Proxy<IGraylogApi>((method, _) => method.Name == "get_IsConfigured" ? false : null);
             var unimus = Proxy<IUnimusApi>((method, _) => method.Name == "get_IsConfigured" ? false : null);
-            var client = Proxy<ILibreNmsClient>((_, _) => null);
+            client ??= Proxy<ILibreNmsClient>((_, _) => null);
             var notifications = Proxy<INotificationStateStore>((_, _) => null);
 
             Layout = new DashboardLayoutService(store);
@@ -999,6 +1045,7 @@ public sealed class DashboardSwitcherTests
             Vm = new DashboardViewModel(_sensorMonitor, session, store, cache, windows, Layout, _alertMonitor, _deviceMonitor, client, fleetPorts, graylog, unimus, NullLogger<DashboardViewModel>.Instance, intelligence: intelligence, groups: groups)
             {
                 Library = new WidgetLibrary(_library),
+                SharingPreference = new DashboardSharingPreference(_sharingFile, sharingAllowed),
             };
         }
 
@@ -1016,7 +1063,8 @@ public sealed class DashboardSwitcherTests
         public void Dispose()
         {
             Vm.Dispose();
-            File.Delete(_library);
+            if (File.Exists(_library)) File.Delete(_library);
+            if (_ownsSharingFile && File.Exists(_sharingFile)) File.Delete(_sharingFile);
             _sensorMonitor.Dispose();
             _deviceMonitor.Dispose();
             _alertMonitor.Dispose();

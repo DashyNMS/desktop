@@ -289,7 +289,27 @@
                         </Panel>
 
                         <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="8">
-                            <ContentControl Content="{Binding}" Focusable="False" />
+                            <DockPanel>
+                                <!-- What it's kept to (#552, #762); a click opens the set-up panel to change it. -->
+                                <Button DockPanel.Dock="Top" Classes="link" Command="{Binding ChooseSpotlightCommand}" Margin="12,0,12,4" HorizontalAlignment="Left"
+                                        ToolTip.Tip="{Binding SetUpUnavailableReason, FallbackValue='Change the Spotlight', TargetNullValue='Change the Spotlight'}" ToolTip.ShowOnDisabled="True"
+                                        AutomationProperties.HelpText="{Binding SetUpUnavailableReason}" IsVisible="{Binding HasSpotlight}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <fi:SymbolIcon Symbol="Target" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                                        <TextBlock FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
+                                            <Run Text="Spotlight: " Foreground="{DynamicResource TextSecondaryBrush}" /><Run Text="{Binding Spotlight.Summary, Mode=OneWay, FallbackValue=''}" FontWeight="SemiBold" />
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Button>
+                                <!-- A Spotlight that couldn't be worked out, or covers no devices: said, never shown as the whole network. -->
+                                <DockPanel DockPanel.Dock="Bottom" Margin="12,4,12,2" IsVisible="{Binding Spotlight.HasFailure, FallbackValue=False}">
+                                    <fi:SymbolIcon DockPanel.Dock="Left" Symbol="Warning" FontSize="14" Foreground="{DynamicResource CriticalBrush}" VerticalAlignment="Top" Margin="0,0,6,0" />
+                                    <TextBlock Text="{Binding Spotlight.Failure, FallbackValue={x:Null}}" TextWrapping="Wrap" FontSize="12" />
+                                </DockPanel>
+                                <TextBlock DockPanel.Dock="Bottom" Text="{Binding Spotlight.EmptyNote, FallbackValue={x:Null}}" TextWrapping="Wrap" FontSize="12" Margin="12,4,12,2"
+                                           Classes="subtle" IsVisible="{Binding Spotlight.IsEmpty, FallbackValue=False}" />
+                                <ContentControl Content="{Binding}" Focusable="False" />
+                            </DockPanel>
                         </Border>
 
                         <!-- Resize corner, bottom right, in edit mode. -->
@@ -746,24 +766,12 @@
         <!-- Two-line rows (#202, #203): who it's about with a tag, the message
              under it and the time; rows new since the last refresh are tinted. -->
         <DataTemplate DataType="vm:LogFeedWidgetViewModel">
-            <Grid RowDefinitions="Auto,Auto,*,Auto">
-                <!-- What it's kept to (#552); a click opens the set-up panel to change it. -->
-                <Button Grid.Row="0" Classes="link" Command="{Binding ChooseSpotlightCommand}" Margin="12,0,12,4" HorizontalAlignment="Left"
-                        ToolTip.Tip="{Binding SetUpUnavailableReason, FallbackValue='Change the Spotlight', TargetNullValue='Change the Spotlight'}" ToolTip.ShowOnDisabled="True"
-                        AutomationProperties.HelpText="{Binding SetUpUnavailableReason}" IsVisible="{Binding HasSpotlight}">
-                    <StackPanel Orientation="Horizontal" Spacing="6">
-                        <fi:SymbolIcon Symbol="Target" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
-                        <TextBlock FontSize="12" TextTrimming="CharacterEllipsis" VerticalAlignment="Center">
-                            <Run Text="Spotlight: " Foreground="{DynamicResource TextSecondaryBrush}" /><Run Text="{Binding SpotlightSummary, Mode=OneWay}" FontWeight="SemiBold" />
-                        </TextBlock>
-                    </StackPanel>
-                </Button>
-
-                <TextBox Grid.Row="1" Classes="search" PlaceholderText="{Binding SearchHint}" ToolTip.Tip="{Binding SearchHint}"
+            <Grid RowDefinitions="Auto,*,Auto">
+                <TextBox Grid.Row="0" Classes="search" PlaceholderText="{Binding SearchHint}" ToolTip.Tip="{Binding SearchHint}"
                          AutomationProperties.Name="{Binding SearchHint}"
                          Text="{Binding SearchText, Delay=500}" Margin="12,0,12,6" IsVisible="{Binding IsSearchOpen}" />
 
-                <Panel Grid.Row="2">
+                <Panel Grid.Row="1">
                     <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding HasRows}">
                         <ItemsControl ItemsSource="{Binding Rows}" Margin="-2,0">
                             <ItemsControl.ItemTemplate>
@@ -796,7 +804,7 @@
                     <views:EmptyState Icon="TextBulletList" Title="{Binding EmptyText}" IsVisible="{Binding ShowEmptyMessage}" />
                 </Panel>
 
-                <StackPanel Grid.Row="3">
+                <StackPanel Grid.Row="2">
                     <TextBlock Text="{Binding SpotlightNote}" TextWrapping="Wrap" FontSize="12" Margin="12,0,12,6" Classes="subtle" IsVisible="{Binding HasSpotlightNote}" />
                     <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" FontSize="12" Margin="12,0,12,6"
                                Foreground="{DynamicResource CriticalBrush}" IsVisible="{Binding HasError}" />
@@ -1027,34 +1035,7 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <Button Name="UndoEditButton" Classes="editTool" Padding="10,6" ToolTip.Tip="{Binding UndoToolTip}" ToolTip.ShowOnDisabled="True"
-                            AutomationProperties.Name="Undo" Command="{Binding UndoCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <fi:SymbolIcon Symbol="ArrowUndo" FontSize="14" VerticalAlignment="Center" />
-                            <TextBlock Text="Undo" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button Name="TidyUpEditButton" Classes="editTool" Padding="10,6" ToolTip.Tip="Tidy up - close the gaps"
-                            AutomationProperties.Name="Tidy up" Command="{Binding TidyUpCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <fi:SymbolIcon Symbol="Grid" FontSize="14" VerticalAlignment="Center" />
-                            <TextBlock Text="Tidy up" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button Classes="editTool" Padding="10,6" Command="{Binding FitToCanvasCommand}" AutomationProperties.Name="Fit to canvas"
-                            ToolTip.Tip="Resize and arrange all widgets for the current window">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <fi:SymbolIcon Symbol="Resize" FontSize="14" VerticalAlignment="Center" />
-                            <TextBlock Text="Fit to canvas" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button Name="AskDashboardButton" IsVisible="{Binding IsIntelligenceEnabled}" IsEnabled="{Binding !IsBuilderOpen}" Classes="editTool" Padding="10,6" ToolTip.Tip="Ask about this dashboard…"
-                            AutomationProperties.Name="Ask about this dashboard" Command="{Binding OpenBuilderCommand}" CommandParameter="dashboard">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <fi:SymbolIcon Symbol="Sparkle" FontSize="14" VerticalAlignment="Center" />
-                            <TextBlock Text="Ask…" />
-                        </StackPanel>
-                    </Button>
+                    <!-- Create / AI -->
                     <Button Name="AddWidgetsEditButton" Classes="editTool" Classes.active="{Binding IsWidgetPickerOpen}" IsEnabled="{Binding !IsBuilderOpen}" Padding="10,6" ToolTip.Tip="Add widgets"
                             AutomationProperties.Name="Add widgets" Command="{Binding AddWidgetCommand}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -1062,7 +1043,59 @@
                             <TextBlock Text="Add widgets" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
+                    <Button Name="AskDashboardButton" IsVisible="{Binding IsIntelligenceEnabled}" IsEnabled="{Binding !IsBuilderOpen}" Classes="editTool" Padding="10,6" ToolTip.Tip="Ask about this dashboard…"
+                            AutomationProperties.Name="Ask about this dashboard" Command="{Binding OpenBuilderCommand}" CommandParameter="dashboard">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Sparkle" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Ask…" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <Rectangle Width="1" Height="22" Fill="{DynamicResource BorderBrush}" Margin="4,0" />
+                    <!-- Layout & history -->
+                    <Button Name="ArrangeEditButton" Classes="editTool" Padding="10,6" ToolTip.Tip="Arrange widgets"
+                            AutomationProperties.Name="Arrange">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Grid" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Arrange" VerticalAlignment="Center" />
+                            <fi:SymbolIcon Symbol="ChevronDown" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="2,1,0,0" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedRight">
+                                <StackPanel Width="284" Spacing="2" Margin="4">
+                                    <Button Name="TidyUpEditButton" Classes="flyoutItem" Padding="10,8" HorizontalContentAlignment="Stretch"
+                                            AutomationProperties.Name="Tidy up" Command="{Binding TidyUpCommand}" Click="OnArrangeMenuItemClick">
+                                        <Grid ColumnDefinitions="20,*" ColumnSpacing="10">
+                                            <fi:SymbolIcon Symbol="Grid" FontSize="15" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                            <StackPanel Grid.Column="1" Spacing="2">
+                                                <TextBlock Text="Tidy up" FontWeight="SemiBold" />
+                                                <TextBlock Text="Close gaps between widgets without changing their sizes" Classes="subtle" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Button>
+                                    <Rectangle Height="1" Fill="{DynamicResource BorderBrush}" Margin="8,4" />
+                                    <Button Name="FitToCanvasEditButton" Classes="flyoutItem" Padding="10,8" HorizontalContentAlignment="Stretch"
+                                            AutomationProperties.Name="Fit to canvas" Command="{Binding FitToCanvasCommand}" Click="OnArrangeMenuItemClick">
+                                        <Grid ColumnDefinitions="20,*" ColumnSpacing="10">
+                                            <fi:SymbolIcon Symbol="Resize" FontSize="15" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                            <StackPanel Grid.Column="1" Spacing="2">
+                                                <TextBlock Text="Fit to canvas" FontWeight="SemiBold" />
+                                                <TextBlock Text="Resize and arrange all widgets to fit the current window" Classes="subtle" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Button>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button Name="UndoEditButton" Classes="editTool" Padding="10,6" ToolTip.Tip="{Binding UndoToolTip}" ToolTip.ShowOnDisabled="True"
+                            AutomationProperties.Name="Undo" Command="{Binding UndoCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="ArrowUndo" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Undo" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Rectangle Width="1" Height="22" Fill="{DynamicResource BorderBrush}" Margin="4,0" />
+                    <!-- Session commit -->
                     <Button Name="CancelEditButton" Content="Cancel" Command="{Binding CancelCommand}" ToolTip.Tip="Put the dashboard back as it was" Padding="12,6" />
                     <Button Name="DoneEditButton" Content="Done" Command="{Binding DoneCommand}" Classes="primary" Padding="14,6" />
                 </StackPanel>
@@ -1368,9 +1401,9 @@
                                                 <TextBlock Text="SENSORS" Classes="section" Margin="0" VerticalAlignment="Center" />
                                             </DockPanel>
 
-                                            <!-- On it: each with Remove. -->
+                                            <!-- Added by hand: each with Remove. Readings a Spotlight follows aren't listed; they follow it. -->
                                             <StackPanel IsVisible="{Binding !IsPickerOpen}">
-                                                <ItemsControl ItemsSource="{Binding Sensors}">
+                                                <ItemsControl ItemsSource="{Binding AddedSensors}">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate x:DataType="vm:SensorItemViewModel">
                                                             <DockPanel Margin="0,3">
@@ -1388,8 +1421,22 @@
                                                         </DataTemplate>
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
-                                                <TextBlock Text="None yet. Add sensor finds them by device or sensor." TextWrapping="Wrap" Classes="subtle"
-                                                           IsVisible="{Binding !LoadState.HasVisibleItems}" />
+                                                <TextBlock Text="None yet. Add sensor finds them by device or sensor." TextWrapping="Wrap" Classes="subtle">
+                                                    <TextBlock.IsVisible>
+                                                        <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                            <Binding Path="!HasAddedSensors" />
+                                                            <Binding Path="!HasSpotlight" />
+                                                        </MultiBinding>
+                                                    </TextBlock.IsVisible>
+                                                </TextBlock>
+                                            </StackPanel>
+
+                                            <!-- With a Spotlight, its readings of one class join the ones added by hand (#762). -->
+                                            <StackPanel IsVisible="{Binding HasSpotlight}" Margin="0,8,0,0">
+                                                <TextBlock Text="FROM THE SPOTLIGHT" Classes="section" Margin="0,0,0,6" />
+                                                <ComboBox ItemsSource="{Binding SensorClassChoices}" SelectedItem="{Binding SelectedSensorClass}" HorizontalAlignment="Stretch"
+                                                          DisplayMemberBinding="{ReflectionBinding Label}" AutomationProperties.Name="Readings from the Spotlight"
+                                                          ToolTip.Tip="Every reading of this kind on the Spotlight's devices, as they change" />
                                             </StackPanel>
 
                                             <!-- Adding: search, then Add. -->
@@ -1474,41 +1521,11 @@
                                         </StackPanel>
                                     </DataTemplate>
 
-                                    <!-- Event log and Graylog: the title bar's options, then the Spotlight (#552). -->
+                                    <!-- Event log and Graylog: the title bar's options; the Spotlight follows below (#552). -->
                                     <DataTemplate DataType="vm:LogFeedWidgetViewModel">
                                         <StackPanel>
                                             <TextBlock Text="OPTIONS" Classes="section" Margin="0,0,0,6" />
                                             <ContentControl Content="{Binding HeaderOptions}" Focusable="False" HorizontalAlignment="Left" />
-
-                                            <DockPanel Margin="0,16,0,6">
-                                                <Button DockPanel.Dock="Right" Content="Add" Padding="8,3" Command="{Binding Picker.OpenCommand}" IsVisible="{Binding !Picker.IsOpen}"
-                                                        ToolTip.Tip="Keep this card to devices, a group or a location" />
-                                                <TextBlock Text="SPOTLIGHT" Classes="section" Margin="0" VerticalAlignment="Center" />
-                                            </DockPanel>
-                                            <TextBlock Text="Whole network" Classes="subtle" Margin="0,0,0,4" IsVisible="{Binding !HasSpotlight}" />
-                                            <ItemsControl Name="CardSpotlightList" ItemsSource="{Binding Spotlight}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate x:DataType="vm:SpotlightOption">
-                                                        <DockPanel Margin="0,2">
-                                                            <Button DockPanel.Dock="Right" Classes="icon small" ToolTip.Tip="Remove from Spotlight" AutomationProperties.Name="Remove from Spotlight"
-                                                                    Command="{Binding #CardSpotlightList.((vm:LogFeedWidgetViewModel)DataContext).RemoveSpotlightCommand}" CommandParameter="{Binding}">
-                                                                <fi:SymbolIcon Symbol="Dismiss" FontSize="12" />
-                                                            </Button>
-                                                            <fi:SymbolIcon DockPanel.Dock="Left" Symbol="Target" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
-                                                            <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
-                                                                <Run Text="{Binding Name, Mode=OneWay}" />
-                                                                <Run Text="{Binding KindText, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
-                                                            </TextBlock>
-                                                        </DockPanel>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                            <TextBlock Text="{Binding SpotlightSummary, StringFormat='Showing entries for {0}.'}" Classes="subtle" TextWrapping="Wrap" FontSize="12"
-                                                       Margin="0,4,0,0" IsVisible="{Binding HasSpotlight}" />
-                                            <views:SpotlightPicker DataContext="{Binding Picker}" Margin="0,6,0,0" />
-                                            <Button Classes="link" Margin="0,6,0,0" Command="{Binding ClearSpotlightCommand}" IsVisible="{Binding HasSpotlight}">
-                                                <TextBlock Text="Show the whole network" />
-                                            </Button>
                                         </StackPanel>
                                     </DataTemplate>
 
@@ -1517,12 +1534,53 @@
                                         <StackPanel>
                                             <TextBlock Text="OPTIONS" Classes="section" Margin="0,0,0,6" IsVisible="{Binding HeaderOptions, Converter={x:Static ObjectConverters.IsNotNull}}" />
                                             <ContentControl Content="{Binding HeaderOptions}" Focusable="False" HorizontalAlignment="Left" />
-                                            <TextBlock Text="Nothing else to set up for this widget." Classes="subtle"
-                                                       IsVisible="{Binding HeaderOptions, Converter={x:Static ObjectConverters.IsNull}}" />
+                                            <!-- Only when there's truly nothing: a widget with a Spotlight has that section below. -->
+                                            <TextBlock Text="Nothing else to set up for this widget." Classes="subtle">
+                                                <TextBlock.IsVisible>
+                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                        <Binding Path="HeaderOptions" Converter="{x:Static ObjectConverters.IsNull}" />
+                                                        <Binding Path="!SupportsSpotlight" />
+                                                    </MultiBinding>
+                                                </TextBlock.IsVisible>
+                                            </TextBlock>
                                         </StackPanel>
                                     </DataTemplate>
                                 </ContentControl.DataTemplates>
                             </ContentControl>
+
+                            <!-- The Spotlight (#552, #762): any widget that shows the fleet can be kept to devices, groups or locations. -->
+                            <StackPanel DataContext="{Binding Spotlight}" x:DataType="vm:WidgetSpotlight" IsVisible="{Binding $parent[StackPanel].((vm:DashboardWidgetViewModel)DataContext).SupportsSpotlight, FallbackValue=False}">
+                                <DockPanel Margin="0,16,0,6">
+                                    <Button DockPanel.Dock="Right" Content="Add" Padding="8,3" Command="{Binding Picker.OpenCommand}" IsVisible="{Binding !Picker.IsOpen}"
+                                            ToolTip.Tip="Keep this widget to devices, a group or a location" AutomationProperties.Name="Add to Spotlight" />
+                                    <TextBlock Text="SPOTLIGHT" Classes="section" Margin="0" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <TextBlock Text="Whole network" Classes="subtle" Margin="0,0,0,4" IsVisible="{Binding !HasAny}" />
+                                <ItemsControl Name="CardSpotlightList" ItemsSource="{Binding Entries}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:SpotlightOption">
+                                            <DockPanel Margin="0,2">
+                                                <Button DockPanel.Dock="Right" Classes="icon small" ToolTip.Tip="Remove from Spotlight"
+                                                        AutomationProperties.Name="{Binding Name, StringFormat='Remove {0} from Spotlight'}"
+                                                        Command="{Binding #CardSpotlightList.((vm:WidgetSpotlight)DataContext).RemoveCommand}" CommandParameter="{Binding}">
+                                                    <fi:SymbolIcon Symbol="Dismiss" FontSize="12" />
+                                                </Button>
+                                                <fi:SymbolIcon DockPanel.Dock="Left" Symbol="Target" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                                <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis">
+                                                    <Run Text="{Binding Name, Mode=OneWay}" />
+                                                    <Run Text="{Binding KindText, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
+                                                </TextBlock>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="{Binding Summary, StringFormat='Showing only {0}.'}" Classes="subtle" TextWrapping="Wrap" FontSize="12"
+                                           Margin="0,4,0,0" IsVisible="{Binding HasAny}" />
+                                <views:SpotlightPicker DataContext="{Binding Picker}" Margin="0,6,0,0" />
+                                <Button Classes="link" Margin="0,6,0,0" Command="{Binding ClearCommand}" IsVisible="{Binding HasAny}">
+                                    <TextBlock Text="Show the whole network" />
+                                </Button>
+                            </StackPanel>
                         </StackPanel>
                     </ScrollViewer>
                 </DockPanel>

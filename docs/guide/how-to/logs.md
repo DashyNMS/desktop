@@ -39,4 +39,4 @@ An export is not a full archive of the server's logs. Check that the entries and
 
 ## Put useful logs on your dashboard
 
-Add an Event log or Graylog widget and [set its Spotlight](dashboard.md#focus-a-log-widget-on-a-site) to a device, group or location. This is useful for a site you are watching during maintenance.
+Add an Event log or Graylog widget and [set its Spotlight](dashboard.md#focus-a-widget-on-a-site) to a device, group or location. This is useful for a site you are watching during maintenance.
