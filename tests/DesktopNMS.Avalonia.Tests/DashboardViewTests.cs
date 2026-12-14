@@ -411,9 +411,9 @@ public sealed class DashboardViewTests
 
             foreach (var (name, expectedLabel) in new[]
             {
-                ("UndoEditButton", "Undo"),
-                ("TidyUpEditButton", "Tidy up"),
                 ("AddWidgetsEditButton", "Add widgets"),
+                ("ArrangeEditButton", "Arrange"),
+                ("UndoEditButton", "Undo"),
             })
             {
                 var button = view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name);
@@ -423,6 +423,12 @@ public sealed class DashboardViewTests
                     button.GetVisualDescendants().OfType<TextBlock>(),
                     tb => tb.Text == expectedLabel);
             }
+
+            var arrangeButton = view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ArrangeEditButton");
+            var flyout = Assert.IsType<Flyout>(arrangeButton.Flyout);
+            var menuContent = Assert.IsAssignableFrom<Panel>(flyout.Content);
+            var menuButtons = menuContent.Children.OfType<Button>().ToArray();
+            Assert.Equal(["TidyUpEditButton", "FitToCanvasEditButton"], menuButtons.Select(b => b.Name ?? "").ToArray());
 
             var hint = view.GetVisualDescendants().OfType<TextBlock>().Single(tb => tb.Name == "EditBannerHint");
             Assert.Equal(TextWrapping.Wrap, hint.TextWrapping);
@@ -829,6 +835,8 @@ public sealed class DashboardViewTests
             Assert.Contains("dialogFooter", dialog.FindControl<Border>("FooterBorder")!.Classes);
             Assert.True(dialog.FindControl<Button>("PrimaryAskButton")!.IsEffectivelyVisible);
             Assert.False(dialog.FindControl<StackPanel>("SharingConfirmPanel")!.IsVisible);
+            var requestBox = dialog.FindControl<TextBox>("RequestBox")!;
+            Assert.Equal(global::Avalonia.Layout.VerticalAlignment.Top, requestBox.VerticalContentAlignment);
 
             vm.Builder!.Request = "Check for gaps";
             vm.Builder.AskCommand.Execute(null);
@@ -864,6 +872,9 @@ public sealed class DashboardViewTests
             Dispatcher.UIThread.RunJobs();
             Assert.False(vm.Builder.ConfirmingSharing);
             Assert.Equal("No changes suggested.", vm.Builder.Explanation);
+            var overview = dialog.FindControl<ScrollViewer>("Overview")!;
+            var bodyHost = dialog.FindControl<Grid>("BodyHost")!;
+            Assert.True(overview.Bounds.Width >= bodyHost.Bounds.Width - 2);
         }
         finally { window.Close(); }
     }

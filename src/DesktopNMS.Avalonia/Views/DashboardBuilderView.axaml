@@ -39,6 +39,8 @@
         <Style Selector="TextBox#RequestBox">
             <Setter Property="MinHeight" Value="84" />
             <Setter Property="MaxHeight" Value="160" />
+            <Setter Property="VerticalContentAlignment" Value="Top" />
+            <Setter Property="Padding" Value="10,8" />
         </Style>
         <Style Selector="TextBox#RequestBox.compact">
             <Setter Property="MinHeight" Value="44" />
@@ -117,18 +119,18 @@
                 </StackPanel>
 
                 <ScrollViewer Grid.Row="1" Name="DockScroll" Margin="0,12,0,0" IsVisible="{Binding HasReviewContent}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled">
-                    <Grid Name="Body" ColumnDefinitions="*,*" ColumnSpacing="18" RowSpacing="14">
+                    <Grid Name="Body" ColumnDefinitions="*" ColumnSpacing="18" RowSpacing="14">
                         <ScrollViewer Name="Overview" HorizontalScrollBarVisibility="Disabled">
-                            <StackPanel Spacing="10" Margin="0,0,14,0">
+                            <StackPanel Name="OverviewContent" Spacing="10">
                                 <TextBlock Text="{Binding Explanation}" TextWrapping="Wrap" IsVisible="{Binding Explanation, Converter={x:Static ObjectConverters.IsNotNull}}" />
                                 <!-- What the proposal couldn't cover (#768): on demand, never on the canvas. -->
                                 <Expander Name="GapsExpander" IsVisible="{Binding HasGaps}" IsExpanded="{Binding ShowGaps}" HorizontalAlignment="Stretch"
                                           AutomationProperties.Name="{Binding GapsText}">
                                     <Expander.Header>
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
                                             <fi:SymbolIcon Symbol="Info" FontSize="14" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                                            <TextBlock Text="{Binding GapsText}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                        </StackPanel>
+                                            <TextBlock Grid.Column="1" Text="{Binding GapsText}" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                        </Grid>
                                     </Expander.Header>
                                     <ItemsControl ItemsSource="{Binding Gaps}">
                                         <ItemsControl.ItemTemplate>

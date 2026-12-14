@@ -1035,34 +1035,7 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <Button Name="UndoEditButton" Classes="editTool" Padding="10,6" ToolTip.Tip="{Binding UndoToolTip}" ToolTip.ShowOnDisabled="True"
-                            AutomationProperties.Name="Undo" Command="{Binding UndoCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <fi:SymbolIcon Symbol="ArrowUndo" FontSize="14" VerticalAlignment="Center" />
-                            <TextBlock Text="Undo" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button Name="TidyUpEditButton" Classes="editTool" Padding="10,6" ToolTip.Tip="Tidy up - close the gaps"
-                            AutomationProperties.Name="Tidy up" Command="{Binding TidyUpCommand}">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <fi:SymbolIcon Symbol="Grid" FontSize="14" VerticalAlignment="Center" />
-                            <TextBlock Text="Tidy up" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button Classes="editTool" Padding="10,6" Command="{Binding FitToCanvasCommand}" AutomationProperties.Name="Fit to canvas"
-                            ToolTip.Tip="Resize and arrange all widgets for the current window">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <fi:SymbolIcon Symbol="Resize" FontSize="14" VerticalAlignment="Center" />
-                            <TextBlock Text="Fit to canvas" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Button>
-                    <Button Name="AskDashboardButton" IsVisible="{Binding IsIntelligenceEnabled}" IsEnabled="{Binding !IsBuilderOpen}" Classes="editTool" Padding="10,6" ToolTip.Tip="Ask about this dashboard…"
-                            AutomationProperties.Name="Ask about this dashboard" Command="{Binding OpenBuilderCommand}" CommandParameter="dashboard">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <fi:SymbolIcon Symbol="Sparkle" FontSize="14" VerticalAlignment="Center" />
-                            <TextBlock Text="Ask…" />
-                        </StackPanel>
-                    </Button>
+                    <!-- Create / AI -->
                     <Button Name="AddWidgetsEditButton" Classes="editTool" Classes.active="{Binding IsWidgetPickerOpen}" IsEnabled="{Binding !IsBuilderOpen}" Padding="10,6" ToolTip.Tip="Add widgets"
                             AutomationProperties.Name="Add widgets" Command="{Binding AddWidgetCommand}">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -1070,7 +1043,59 @@
                             <TextBlock Text="Add widgets" VerticalAlignment="Center" />
                         </StackPanel>
                     </Button>
+                    <Button Name="AskDashboardButton" IsVisible="{Binding IsIntelligenceEnabled}" IsEnabled="{Binding !IsBuilderOpen}" Classes="editTool" Padding="10,6" ToolTip.Tip="Ask about this dashboard…"
+                            AutomationProperties.Name="Ask about this dashboard" Command="{Binding OpenBuilderCommand}" CommandParameter="dashboard">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Sparkle" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Ask…" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
                     <Rectangle Width="1" Height="22" Fill="{DynamicResource BorderBrush}" Margin="4,0" />
+                    <!-- Layout & history -->
+                    <Button Name="ArrangeEditButton" Classes="editTool" Padding="10,6" ToolTip.Tip="Arrange widgets"
+                            AutomationProperties.Name="Arrange">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Grid" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Arrange" VerticalAlignment="Center" />
+                            <fi:SymbolIcon Symbol="ChevronDown" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="2,1,0,0" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedRight">
+                                <StackPanel Width="284" Spacing="2" Margin="4">
+                                    <Button Name="TidyUpEditButton" Classes="flyoutItem" Padding="10,8" HorizontalContentAlignment="Stretch"
+                                            AutomationProperties.Name="Tidy up" Command="{Binding TidyUpCommand}" Click="OnArrangeMenuItemClick">
+                                        <Grid ColumnDefinitions="20,*" ColumnSpacing="10">
+                                            <fi:SymbolIcon Symbol="Grid" FontSize="15" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                            <StackPanel Grid.Column="1" Spacing="2">
+                                                <TextBlock Text="Tidy up" FontWeight="SemiBold" />
+                                                <TextBlock Text="Close gaps between widgets without changing their sizes" Classes="subtle" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Button>
+                                    <Rectangle Height="1" Fill="{DynamicResource BorderBrush}" Margin="8,4" />
+                                    <Button Name="FitToCanvasEditButton" Classes="flyoutItem" Padding="10,8" HorizontalContentAlignment="Stretch"
+                                            AutomationProperties.Name="Fit to canvas" Command="{Binding FitToCanvasCommand}" Click="OnArrangeMenuItemClick">
+                                        <Grid ColumnDefinitions="20,*" ColumnSpacing="10">
+                                            <fi:SymbolIcon Symbol="Resize" FontSize="15" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                            <StackPanel Grid.Column="1" Spacing="2">
+                                                <TextBlock Text="Fit to canvas" FontWeight="SemiBold" />
+                                                <TextBlock Text="Resize and arrange all widgets to fit the current window" Classes="subtle" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Button>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button Name="UndoEditButton" Classes="editTool" Padding="10,6" ToolTip.Tip="{Binding UndoToolTip}" ToolTip.ShowOnDisabled="True"
+                            AutomationProperties.Name="Undo" Command="{Binding UndoCommand}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="ArrowUndo" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Undo" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Rectangle Width="1" Height="22" Fill="{DynamicResource BorderBrush}" Margin="4,0" />
+                    <!-- Session commit -->
                     <Button Name="CancelEditButton" Content="Cancel" Command="{Binding CancelCommand}" ToolTip.Tip="Put the dashboard back as it was" Padding="12,6" />
                     <Button Name="DoneEditButton" Content="Done" Command="{Binding DoneCommand}" Classes="primary" Padding="14,6" />
                 </StackPanel>

@@ -818,6 +818,9 @@ public partial class DashboardView : UserControl
     private void OnDashboardMenuItemClick(object? sender, RoutedEventArgs e)
         => Dispatcher.UIThread.Post(() => DashboardSwitcherButton.Flyout?.Hide());
 
+    private void OnArrangeMenuItemClick(object? sender, RoutedEventArgs e)
+        => Dispatcher.UIThread.Post(() => ArrangeEditButton.Flyout?.Hide());
+
     /// <summary>
     /// Up and Down step through the switcher's rows, as they would in a menu -
     /// so flipping between dashboards from the keyboard doesn't mean tabbing

@@ -14,7 +14,7 @@ On your first run, the Welcome card offers **Use the starter dashboard** for a r
 4. Drag a widget's title bar to move it, or drag its bottom-right corner to resize it. With a widget selected, use the arrow keys to move it and **Shift+Arrow** keys to resize it.
 5. Choose **Done** to finish editing.
 
-Use **Undo** while editing to reverse a change, or **Cancel** to abandon the editing session. **Tidy up** closes gaps in the layout. Each widget's **⋯** menu lets you choose **Set up…**, **Rename** (**F2**), **Size**, **Duplicate** (**Ctrl+D**) or **Remove** (**Delete**), whether or not edit mode is on.
+Use **Undo** while editing to reverse a change, or **Cancel** to abandon the editing session. **Arrange** → **Tidy up** closes gaps in the layout without resizing widgets. Each widget's **⋯** menu lets you choose **Set up…**, **Rename** (**F2**), **Size**, **Duplicate** (**Ctrl+D**) or **Remove** (**Delete**), whether or not edit mode is on.
 
 A useful first layout pairs **Alert totals** and **Device status** near the top with **Active alerts** and a traffic graph underneath. Leave room for the event log so you can compare an alert with recent changes.
 
@@ -30,7 +30,7 @@ Blue hexagons fill the empty dashboard while Intelligence works. DashyNMS then w
 
 If Intelligence couldn't cover part of your request, a widget needs checking, or the widgets can't all stay readable on one screen, the layout opens for review instead of being applied. Nothing is added until you choose **Apply selected changes**.
 
-To resize and rearrange an existing layout, choose **Edit dashboard** → **Fit to canvas**. It uses the same sizing as generation. If the widgets can't fit at a readable size, they keep it, the dashboard scrolls and a message says how far it runs. **Undo** restores the previous sizes and positions. Resizing the window never rearranges your widgets.
+To resize and rearrange an existing layout, choose **Edit dashboard** → **Arrange** → **Fit to canvas**. It uses the same sizing as generation. If the widgets can't fit at a readable size, they keep it, the dashboard scrolls and a message says how far it runs. **Undo** restores the previous sizes and positions. Resizing the window never rearranges your widgets.
 
 On a dashboard with widgets:
 

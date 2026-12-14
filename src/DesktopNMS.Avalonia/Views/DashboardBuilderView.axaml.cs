@@ -36,22 +36,35 @@ public partial class DashboardBuilderView : UserControl
             if (_builder != null) _builder.PropertyChanged -= OnBuilderPropertyChanged;
             _builder = DataContext as DashboardBuilderViewModel;
             if (_builder != null) _builder.PropertyChanged += OnBuilderPropertyChanged;
+            UpdateBodyLayout();
             return;
         }
 
         if (change.Property != IsDockedProperty) return;
-        Body.ColumnDefinitions = new ColumnDefinitions(IsDocked ? "*" : "*,*");
-        Body.RowDefinitions = new RowDefinitions(IsDocked ? "Auto,Auto" : "*");
         DockScroll.VerticalScrollBarVisibility = IsDocked ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
         Overview.VerticalScrollBarVisibility = Editor.VerticalScrollBarVisibility = IsDocked ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
-        Grid.SetColumn(Editor, IsDocked ? 0 : 1);
-        Grid.SetRow(Editor, IsDocked ? 1 : 0);
         SurfaceBorder.Classes.Set("dialogSurface", !IsDocked);
         SurfaceBorder.Classes.Set("dockedSurface", IsDocked);
+        UpdateBodyLayout();
+    }
+
+    private void UpdateBodyLayout()
+    {
+        var twoColumns = !IsDocked && _builder?.HasDrafts == true;
+        Body.ColumnDefinitions = new ColumnDefinitions(twoColumns ? "*,*" : "*");
+        Body.RowDefinitions = new RowDefinitions(twoColumns ? "*" : "Auto,Auto");
+        Grid.SetColumn(Editor, twoColumns ? 1 : 0);
+        Grid.SetRow(Editor, twoColumns ? 0 : 1);
+        OverviewContent.Margin = twoColumns || IsDocked ? new Thickness(0, 0, 14, 0) : new Thickness(0);
     }
 
     private void OnBuilderPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
     {
+        if (args.PropertyName == nameof(DashboardBuilderViewModel.HasDrafts))
+        {
+            UpdateBodyLayout();
+            return;
+        }
         if (args.PropertyName != nameof(DashboardBuilderViewModel.ConfirmingSharing) || !IsEffectivelyVisible || _builder is null)
             return;
         Dispatcher.UIThread.Post(() =>
