@@ -110,6 +110,13 @@ public sealed class WidgetDraft : ObservableObject
     /// <summary>Why Intelligence chose a custom widget although a built-in looked equivalent (#764).</summary>
     internal string? CustomReason { get; init; }
 
+    /// <summary>
+    /// Set when a refinement revised one of several pending widgets of this kind
+    /// without saying which or giving a Spotlight, so their scope couldn't be
+    /// carried over. Held back rather than widened to the whole network (#768).
+    /// </summary>
+    internal string? ScopeQuestion { get; set; }
+
     /// <summary>"North site (group)" - what a built-in will be kept to, shown in the review.</summary>
     public string? SpotlightText => Model.Spotlight.Count == 0 ? null : SpotlightScope.Describe(Model.Spotlight);
 

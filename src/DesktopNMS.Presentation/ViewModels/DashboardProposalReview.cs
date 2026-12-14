@@ -179,13 +179,17 @@ internal sealed record ProposalReview(IReadOnlyList<WidgetDraft> Drafts, IReadOn
         IReadOnlyList<WidgetDraft>? pending = null)
     {
         // Pending additions a refinement may revise, each matched once: same kind and title, else the only one of its kind.
+        // Several of a kind with no title match is ambiguous: when they were scoped and the reply gives no Spotlight, ask.
         var unmatched = (pending ?? []).Where(draft => draft.Included && !draft.Remove && draft.Target is null).ToList();
+        var ambiguous = false;
         DashboardWidget? Revises(WidgetSuggestion change)
         {
+            ambiguous = false;
             if (change.Target is not null || change.Library is not null || change.Remove || change.Kind is not { } kind) return null;
             var sameKind = unmatched.Where(draft => draft.Model.WidgetType == kind).ToList();
             var match = sameKind.FirstOrDefault(draft => string.Equals(draft.Title, change.Title, StringComparison.OrdinalIgnoreCase))
                 ?? (sameKind.Count == 1 ? sameKind[0] : null);
+            ambiguous = match is null && change.Spotlight is null && sameKind.Count > 1 && sameKind.Any(draft => draft.Model.Spotlight.Count > 0);
             if (match is null) return null;
             unmatched.Remove(match);
             try
@@ -211,6 +215,12 @@ internal sealed record ProposalReview(IReadOnlyList<WidgetDraft> Drafts, IReadOn
             try
             {
                 draft = Prefer(change.Draft(current, library, sensors, kinds, replacing, Revises(change)), library, directory, sensors, kinds);
+                if (ambiguous)
+                {
+                    draft.ScopeQuestion = $"Intelligence didn't say which of your pending {WidgetCapability.For(draft.Model.WidgetType)?.Name ?? draft.Model.WidgetType} widgets this revises, so their Spotlight wasn't carried over. Refine again naming the widget.";
+                    draft.Issue = draft.ScopeQuestion;
+                    draft.Included = false;
+                }
             }
             catch (FormatException error) when (!single)
             {

@@ -307,7 +307,9 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
                 ?? throw new FormatException(TargetRemoved);
             _evidence = reply.Evidence;
             _directory = ScopeDirectory.From(reply.Evidence);
-            var review = ProposalReview.Review(proposal, current, saved, _sensors, _kinds, replacing, _directory, _single, ShowList ? Drafts : null);
+            // A single new widget being refined is its own pending draft, so it keeps what the reply leaves out too.
+            var pending = ShowList ? Drafts : _single && _target == null && Selected is { } single ? [single] : null;
+            var review = ProposalReview.Review(proposal, current, saved, _sensors, _kinds, replacing, _directory, _single, pending);
             await CheckAsync(review.Drafts).WaitAsync(operation.Token);
             if (operation.IsCancellationRequested || _disposed || UpdateStaleState()) return;
 
@@ -407,7 +409,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     private bool Revalidate(WidgetDraft draft)
     {
         if (draft.Remove) return false;
-        draft.Issue = _spotlightIssues.GetValueOrDefault(draft) ?? ConfigurationIssue(draft);
+        draft.Issue = _spotlightIssues.GetValueOrDefault(draft) ?? draft.ScopeQuestion ?? ConfigurationIssue(draft);
         return draft.HasIssue;
     }
 

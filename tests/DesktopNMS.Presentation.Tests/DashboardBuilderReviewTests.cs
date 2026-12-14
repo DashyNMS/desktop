@@ -250,6 +250,49 @@ public sealed partial class DashboardSwitcherTests
     }
 
     [Fact]
+    public async Task Refining_a_single_new_widget_keeps_its_Spotlight()
+    {
+        var reply = new Reply("""{"mode":"edit","changes":[{"kind":"AlertsGauge","title":"North totals","spotlight":[{"kind":"group","id":5}]}]}""");
+        using var harness = new Harness(reply, client: Groups());
+        harness.Vm.OpenBuilderCommand.Execute("widget");
+        var builder = harness.Vm.Builder!;
+        builder.Request = "Alert totals for North site";
+        await builder.AskAsync();
+        Assert.Equal("North site", Assert.Single(builder.Drafts).SpotlightText);
+
+        reply.Json = """{"mode":"edit","changes":[{"kind":"AlertsGauge","title":"North site alert totals"}]}""";
+        builder.Request = "Rename it";
+        await builder.AskAsync();
+
+        var draft = Assert.Single(builder.Drafts);
+        Assert.Equal("North site alert totals", draft.Title);
+        Assert.Equal(5, Assert.Single(draft.Model.Spotlight).Id);
+    }
+
+    [Fact]
+    public async Task An_unclear_revision_of_one_of_several_scoped_widgets_is_held_back()
+    {
+        var reply = new Reply("""
+            {"mode":"edit","changes":[{"kind":"AlertsGauge","title":"North totals","spotlight":[{"kind":"group","id":5}]},{"kind":"AlertsGauge","title":"Spare totals","spotlight":[{"kind":"group","id":8}]}]}
+            """);
+        using var harness = new Harness(reply, client: Groups());
+        harness.Layout.AddWidget("Alerts", "Active alerts");
+        harness.Vm.OpenBuilderCommand.Execute("dashboard");
+        var builder = harness.Vm.Builder!;
+        builder.Request = "Totals for both sites";
+        await builder.AskAsync();
+
+        reply.Json = """{"mode":"edit","changes":[{"kind":"AlertsGauge","title":"Site totals"}]}""";
+        builder.Request = "Rename the totals";
+        await builder.AskAsync();
+
+        var draft = Assert.Single(builder.Drafts);
+        Assert.StartsWith("Intelligence didn't say which of your pending Alert totals widgets", draft.Issue);
+        Assert.False(draft.Included);
+        Assert.False(builder.ApplyCommand.CanExecute(null));
+    }
+
+    [Fact]
     public async Task An_edit_made_while_a_Spotlight_is_checked_is_kept()
     {
         var reply = new Reply("""{"mode":"edit","changes":[{"kind":"Alerts","title":"First"},{"kind":"AlertsGauge","title":"Second"}]}""");
