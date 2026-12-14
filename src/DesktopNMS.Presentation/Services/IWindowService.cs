@@ -57,6 +57,9 @@ public interface IWindowService
     /// <summary>Opens Device Details on its Alerts section - current alerts and the alert history (#270) - with alert log entry <paramref name="alertLogId"/> selected if given (#304).</summary>
     void ShowDeviceAlerts(int deviceId, int? alertLogId = null);
 
+    /// <summary>Opens Device Details on its Vulnerabilities section (#748), selecting <paramref name="cveId"/> if given.</summary>
+    void ShowDeviceVulnerabilities(int deviceId, string? cveId = null);
+
     /// <summary>Puts a port's graph on the dashboard as a Graph widget (#285).</summary>
     void AddPortGraphToDashboard(int deviceId, string ifName, string graphType, string title);
 

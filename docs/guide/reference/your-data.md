@@ -12,6 +12,7 @@ DashyNMS saves:
 - Downloaded sensor definitions and your choice of where they come from.
 - Map tiles, kept for a week so maps load faster.
 - Device logos from your LibreNMS server and a copy of the help pages for your version, refreshed at most every 30 days.
+- Cached firmware advisory results from NIST NVD and CISA KEV if you opt in under **Devices → Vulnerabilities**, stored per account and connection and cleared when you disable the feature or sign out.
 
 The quickest way to find the folder is **Settings → Diagnostics → Open log folder**. Your settings are in the folder above the one that opens.
 

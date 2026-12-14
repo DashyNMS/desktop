@@ -10,6 +10,9 @@ public enum MainTab
     Groups,
     Locations,
 
+    /// <summary>Devices → Vulnerabilities: opt-in firmware CVE matching (#748).</summary>
+    Vulnerabilities,
+
     /// <summary>The user's views of what the switches see over LLDP/CDP (#55) - its own tab, with a hover menu of views.</summary>
     Neighbours,
     Rules,

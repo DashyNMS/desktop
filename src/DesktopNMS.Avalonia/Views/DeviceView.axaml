@@ -404,6 +404,33 @@
                                         <TextBlock Text="{Binding ActiveAlerts.Count}" FontSize="9.5" />
                                     </Border>
                                 </Panel>
+                                <Panel IsVisible="{Binding ShowVulnerabilitiesNav}">
+                                    <Button Classes="navItem" Classes.selected="{Binding IsVulnerabilitiesSelected}" Command="{Binding SelectVulnerabilitiesCommand}" ToolTip.Tip="Vulnerabilities">
+                                        <StackPanel Orientation="Horizontal">
+                                            <fi:SymbolIcon Symbol="Shield" />
+                                            <TextBlock Classes="navLabel" Text="Vulnerabilities" VerticalAlignment="Center" />
+                                            <Border Classes="alertBadge" Margin="8,0,0,0" ToolTip.Tip="Potential CVE matches on this device">
+                                                <Border.IsVisible>
+                                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                        <Binding Path="Vulnerabilities.ShowBadge" FallbackValue="False" />
+                                                        <Binding Path="IsDeviceNavExpanded" />
+                                                    </MultiBinding>
+                                                </Border.IsVisible>
+                                                <TextBlock Text="{Binding Vulnerabilities.PotentialMatchCount, FallbackValue=0}" />
+                                            </Border>
+                                        </StackPanel>
+                                    </Button>
+                                    <Border Classes="alertBadge" MinWidth="15" Height="15" Padding="4,0" Margin="28,2,0,0" HorizontalAlignment="Left" VerticalAlignment="Top"
+                                            IsHitTestVisible="False">
+                                        <Border.IsVisible>
+                                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                                <Binding Path="Vulnerabilities.ShowBadge" FallbackValue="False" />
+                                                <Binding Path="!IsDeviceNavExpanded" />
+                                            </MultiBinding>
+                                        </Border.IsVisible>
+                                        <TextBlock Text="{Binding Vulnerabilities.PotentialMatchCount, FallbackValue=0}" FontSize="9.5" />
+                                    </Border>
+                                </Panel>
                                 <Button Classes="navItem" Classes.selected="{Binding IsEventLogSelected}" Command="{Binding SelectEventLogCommand}" ToolTip.Tip="Event log">
                                     <StackPanel Orientation="Horizontal"><fi:SymbolIcon Symbol="TextBulletList" /><TextBlock Classes="navLabel" Text="Event log" VerticalAlignment="Center" /></StackPanel>
                                 </Button>
@@ -492,6 +519,7 @@
                     <dd:GraphsSection IsVisible="{Binding IsGraphsSelected}" />
                     <dd:ResourcesSection IsVisible="{Binding IsResourcesSelected}" />
                     <dd:AlertsLogSections />
+                    <Panel IsVisible="{Binding IsVulnerabilitiesSelected}"><dd:VulnerabilitiesSection DataContext="{Binding Vulnerabilities}" /></Panel>
                     <dd:UnimusSection IsVisible="{Binding IsConfigSelected}" />
                     <!-- These take their own view model, so the selection is bound on a wrapper. -->
                     <Panel IsVisible="{Binding IsRoutingSelected}"><dd:RoutingView DataContext="{Binding Routing}" Margin="24" /></Panel>

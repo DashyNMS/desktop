@@ -118,7 +118,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         DemoMode demo,
         NotificationRuleService notificationRules,
         ILogger<MainViewModel> logger, IAppMetrics? metrics = null, NetworkSearchViewModel? networkSearch = null, HelpViewModel? help = null,
-        Func<bool?>? loadNavPreference = null, Action<bool>? saveNavPreference = null)
+        Func<bool?>? loadNavPreference = null, Action<bool>? saveNavPreference = null,
+        VulnerabilitiesViewModel? vulnerabilities = null)
     {
         _loadNavPreference = loadNavPreference ?? (() => NavRailPreference.Load());
         _saveNavPreference = saveNavPreference ?? (expanded => NavRailPreference.Save(expanded));
@@ -138,6 +139,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Intelligence = intelligence;
         NetworkSearch = networkSearch;
         Help = help;
+        Vulnerabilities = vulnerabilities;
         _dashboard = dashboard;
         _groups = groups;
         _locations = locations;
@@ -216,6 +218,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         SelectAlertsTabCommand = new RelayCommand(() => SelectedTab = MainTab.Alerts);
         SelectGroupsTabCommand = new RelayCommand(() => SelectedTab = MainTab.Groups);
         SelectLocationsTabCommand = new RelayCommand(() => SelectedTab = MainTab.Locations);
+        SelectVulnerabilitiesTabCommand = new RelayCommand(() => SelectedTab = MainTab.Vulnerabilities, () => Vulnerabilities is not null);
         // The tab itself opens on the table of every view.
         SelectNeighboursTabCommand = new RelayCommand(() =>
         {
@@ -358,6 +361,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RelayCommand SelectGroupsTabCommand { get; }
 
     public RelayCommand SelectLocationsTabCommand { get; }
+
+    public RelayCommand SelectVulnerabilitiesTabCommand { get; }
+
+    public VulnerabilitiesViewModel? Vulnerabilities { get; }
 
     public RelayCommand SelectNeighboursTabCommand { get; }
 
@@ -718,6 +725,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsAlertsFamilyTabSelected));
                 OnPropertyChanged(nameof(IsGroupsTabSelected));
                 OnPropertyChanged(nameof(IsLocationsTabSelected));
+                OnPropertyChanged(nameof(IsVulnerabilitiesTabSelected));
                 OnPropertyChanged(nameof(IsNeighboursTabSelected));
                 OnPropertyChanged(nameof(IsRulesTabSelected));
                 OnPropertyChanged(nameof(IsTemplatesTabSelected));
@@ -751,6 +759,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 else if (value == MainTab.Locations)
                 {
                     _locations.OnShown();
+                }
+                else if (value == MainTab.Vulnerabilities)
+                {
+                    Vulnerabilities?.EnsureLoaded();
                 }
                 else if (value == MainTab.Neighbours)
                 {
@@ -850,8 +862,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public bool IsDevicesTabSelected => SelectedTab == MainTab.Devices;
 
-    /// <summary>True for Devices itself or either of its hover-flyout sub-tabs (Groups, Locations) - keeps the Devices nav button highlighted while browsing either, since they are facets of device/inventory management rather than peers of it.</summary>
-    public bool IsDevicesFamilyTabSelected => SelectedTab is MainTab.Devices or MainTab.Groups or MainTab.Locations;
+    /// <summary>True for Devices itself or any of its hover-flyout sub-tabs (Groups, Locations, Vulnerabilities) - keeps the Devices nav button highlighted while browsing them.</summary>
+    public bool IsDevicesFamilyTabSelected => SelectedTab is MainTab.Devices or MainTab.Groups or MainTab.Locations or MainTab.Vulnerabilities;
 
     public bool IsHealthTabSelected => SelectedTab == MainTab.Health;
 
@@ -869,6 +881,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public bool IsGroupsTabSelected => SelectedTab == MainTab.Groups;
 
     public bool IsLocationsTabSelected => SelectedTab == MainTab.Locations;
+
+    public bool IsVulnerabilitiesTabSelected => SelectedTab == MainTab.Vulnerabilities;
 
     public bool IsNeighboursTabSelected => SelectedTab == MainTab.Neighbours;
 
@@ -1696,6 +1710,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         else if (SelectedTab == MainTab.Locations)
         {
             _locations.OnShown();
+        }
+        else if (SelectedTab == MainTab.Vulnerabilities)
+        {
+            Vulnerabilities?.EnsureLoaded();
         }
         else if (SelectedTab == MainTab.Neighbours)
         {
@@ -2751,6 +2769,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
                 break;
 
+            case MainTab.Vulnerabilities:
+                if (Vulnerabilities?.RefreshCommand.CanExecute(null) == true)
+                {
+                    Vulnerabilities.RefreshCommand.Execute(null);
+                }
+
+                break;
+
             case MainTab.Neighbours:
                 if (_neighbours.RefreshCommand.CanExecute(null))
                 {
@@ -2836,6 +2862,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
             case MainTab.Locations:
                 _locations.ClearFiltersCommand.Execute(null);
+                break;
+
+            case MainTab.Vulnerabilities:
+                Vulnerabilities?.ClearFiltersCommand.Execute(null);
                 break;
 
             case MainTab.Neighbours:
