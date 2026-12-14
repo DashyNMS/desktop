@@ -77,6 +77,52 @@ public sealed class DashboardProposalReviewTests
     }
 
     [Fact]
+    public void A_device_named_by_text_stays_custom_because_a_custom_filter_matches_part_of_a_name()
+    {
+        var byName = Assert.Single(Review(Custom(new CustomWidgetDefinition("alerts", "table", "name", "any", "", "north-01", "", "", 10))).Drafts);
+        var byId = Assert.Single(Review(Custom(new CustomWidgetDefinition("alerts", "table", "name", "any", "", "1", "", "", 10))).Drafts);
+
+        Assert.Equal(CustomWidgetDefinition.Kind, byName.Model.WidgetType);
+        Assert.Equal((DashboardWidgetTypes.Alerts, 1), (byId.Model.WidgetType, Assert.Single(byId.Model.Spotlight).Id));
+    }
+
+    [Fact]
+    public void A_group_name_with_a_comma_is_one_group_as_the_custom_widget_reads_it()
+    {
+        var evidence = Evidence with { Groups = [new() { Id = 5, Name = "West" }, new() { Id = 6, Name = "Core" }, new() { Id = 9, Name = "West, Core" }] };
+        var change = Custom(new CustomWidgetDefinition("alerts", "table", "name", "any", "", "", "West, Core", "", 10));
+
+        var draft = Assert.Single(ProposalReview.Review(new DashboardProposal("edit", null, null, [change]), [], [], [], Kinds, null, ScopeDirectory.From(evidence), single: false).Drafts);
+
+        Assert.Equal(9, Assert.Single(draft.Model.Spotlight).Id);
+    }
+
+    [Fact]
+    public void A_group_filter_LibreNMS_did_not_list_is_unchecked_not_passed()
+    {
+        var evidence = Evidence with { Groups = null, Locations = null };
+        var change = Custom(new CustomWidgetDefinition("devices", "honeycomb", "status", "any", "", "", "North site", "", 12));
+
+        var draft = Assert.Single(ProposalReview.Review(new DashboardProposal("edit", null, null, [change]), [], [], [], Kinds, null, ScopeDirectory.From(evidence), single: false).Drafts);
+
+        Assert.Equal("LibreNMS didn't return its groups and locations, so this widget's scope couldn't be checked.", draft.Issue);
+        Assert.False(draft.Included);
+    }
+
+    [Fact]
+    public void Sensors_widgets_with_different_readings_are_both_kept()
+    {
+        Sensor[] sensors = [new() { SensorId = 11, DeviceId = 1, SensorClass = "dbm" }, new() { SensorId = 22, DeviceId = 2, SensorClass = "dbm" }];
+        WidgetSuggestion Pick(string title, int id) => Suggest(DashboardWidgetTypes.Sensors, title) with { SensorIds = [id] };
+
+        var review = ProposalReview.Review(new DashboardProposal("edit", null, null, [Pick("A", 11), Pick("B", 22), Pick("C", 11)]), [], [], sensors, Kinds, null,
+            ScopeDirectory.From(Evidence), single: false);
+
+        Assert.Equal(["A", "B"], review.Drafts.Select(draft => draft.Title));
+        Assert.Equal(1, review.Duplicates);
+    }
+
+    [Fact]
     public void A_stated_reason_keeps_a_custom_widget()
     {
         var change = Custom(new CustomWidgetDefinition("alerts", "table", "name", "any", "", "", "", "", 10)) with { CustomReason = "Needs the rule name column" };

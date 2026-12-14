@@ -30,6 +30,9 @@ public sealed class AlertsWidgetViewModel : DashboardWidgetViewModel, IDisposabl
     private readonly Dictionary<AlertGroupKey, AlertItemViewModel> _index = new();
 
     private IReadOnlyList<Alert> _lastAlerts = Array.Empty<Alert>();
+
+    /// <summary>The alerts the current <see cref="_scope"/> was worked out for - what the filter toggles re-render, so a newer poll is never shown under an older scope.</summary>
+    private IReadOnlyList<Alert> _scopedAlerts = Array.Empty<Alert>();
     private bool _showCritical;
     private bool _showWarning;
     private bool _includeAcknowledged;
@@ -49,7 +52,13 @@ public sealed class AlertsWidgetViewModel : DashboardWidgetViewModel, IDisposabl
         : base(layout, model)
     {
         _monitor = monitor;
-        EnableSpotlight(model, spotlight, () => _ = ResolveAndRenderAsync());
+        EnableSpotlight(model, spotlight, () =>
+        {
+            // A changed Spotlight (or Undo of one) shows nothing until it's worked out, never the old scope's alerts.
+            _scopedAlerts = Array.Empty<Alert>();
+            Render();
+            _ = ResolveAndRenderAsync();
+        });
         _session = session;
         _settings = settings;
         _devices = devices;
@@ -218,6 +227,7 @@ public sealed class AlertsWidgetViewModel : DashboardWidgetViewModel, IDisposabl
         }
 
         _scope = scope;
+        _scopedAlerts = _lastAlerts;
         _scopeKnown = true;
         Render();
     }
@@ -233,7 +243,7 @@ public sealed class AlertsWidgetViewModel : DashboardWidgetViewModel, IDisposabl
 
         var context = AlertDisplayContext.Create(_settings.Current, _session.Connection, _devices);
 
-        var groups = AlertGrouping.ByDeviceAndRule(_lastAlerts.Where(a => a.State != AlertState.Recovered && _scope.Includes(a.DeviceId)));
+        var groups = AlertGrouping.ByDeviceAndRule(_scopedAlerts.Where(a => a.State != AlertState.Recovered && _scope.Includes(a.DeviceId)));
         var filtered = groups
             .Where(PassesFilter)
             .OrderByDescending(g => g.Severity)

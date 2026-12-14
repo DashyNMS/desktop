@@ -229,13 +229,98 @@ public sealed partial class DashboardSwitcherTests
         Assert.True(builder.ApplyCommand.CanExecute(null));
     }
 
+    [Fact]
+    public async Task Refining_a_pending_widget_keeps_the_Spotlight_the_reply_leaves_out()
+    {
+        var reply = new Reply("""{"mode":"edit","changes":[{"kind":"TopInterfaces","title":"North ports","spotlight":[{"kind":"group","id":5}]}]}""");
+        using var harness = new Harness(reply, client: Groups());
+        harness.Layout.AddWidget("Alerts", "Active alerts");
+        harness.Vm.OpenBuilderCommand.Execute("dashboard");
+        var builder = harness.Vm.Builder!;
+        builder.Request = "Busiest ports at North site";
+        await builder.AskAsync();
+
+        reply.Json = """{"mode":"edit","changes":[{"kind":"TopInterfaces","title":"North site ports","count":10}]}""";
+        builder.Request = "Rename it and show ten";
+        await builder.AskAsync();
+
+        var draft = Assert.Single(builder.Drafts);
+        Assert.Equal(("North site ports", 10), (draft.Title, draft.Model.TopCount));
+        Assert.Equal(5, Assert.Single(draft.Model.Spotlight).Id);
+    }
+
+    [Fact]
+    public async Task An_edit_made_while_a_Spotlight_is_checked_is_kept()
+    {
+        var reply = new Reply("""{"mode":"edit","changes":[{"kind":"Alerts","title":"First"},{"kind":"AlertsGauge","title":"Second"}]}""");
+        var members = new TaskCompletionSource<IReadOnlyList<int>>();
+        using var harness = new Harness(reply, client: Groups(members.Task));
+        harness.Layout.AddWidget("DeviceStatus", "Status");
+        harness.Vm.OpenBuilderCommand.Execute("dashboard");
+        var builder = harness.Vm.Builder!;
+        builder.Request = "Alerts";
+        await builder.AskAsync();
+
+        reply.Json = """{"mode":"edit","changes":[{"kind":"Alerts","title":"North alerts","spotlight":[{"kind":"group","id":5}]}]}""";
+        builder.Request = "Only North site";
+        var refining = builder.AskAsync();
+        builder.Drafts[1].Included = false;
+        members.SetResult([1, 2]);
+        await refining;
+
+        Assert.Contains("You changed the draft", builder.Error);
+        Assert.Equal(["First", "Second"], builder.Drafts.Select(draft => draft.Title));
+        Assert.False(builder.Drafts[1].Included);
+    }
+
+    [Fact]
+    public async Task A_port_graph_needs_a_port_graph_type_and_an_edit_can_correct_it()
+    {
+        using var harness = new Harness(new Reply("""{"mode":"edit","changes":[{"kind":"Graph","title":"Uplink","deviceId":1,"graph":"not_a_port_graph","port":"eth1"}]}"""));
+        harness.Layout.AddWidget("Alerts", "Active alerts");
+        harness.Vm.OpenBuilderCommand.Execute("dashboard");
+        var builder = harness.Vm.Builder!;
+        builder.Request = "Uplink traffic";
+        await builder.AskAsync();
+
+        var draft = Assert.Single(builder.Drafts);
+        Assert.Equal("not_a_port_graph isn't a port graph.", draft.Issue);
+        Assert.False(draft.Included);
+
+        draft.Model.GraphName = "port_bits";
+        draft.Included = true;
+        builder.ApplyCommand.Execute(null);
+        Assert.Null(builder.Error);
+        Assert.Equal("port_bits", harness.Layout.Widgets.Single(widget => widget.Title == "Uplink").GraphName);
+    }
+
+    [Fact]
+    public async Task An_edit_that_breaks_a_checked_widget_is_caught_at_Apply()
+    {
+        using var harness = new Harness(new Reply("""{"mode":"edit","changes":[{"kind":"Graph","title":"Uplink","deviceId":1,"graph":"port_bits","port":"eth1"}]}"""));
+        harness.Layout.AddWidget("Alerts", "Active alerts");
+        harness.Vm.OpenBuilderCommand.Execute("dashboard");
+        var builder = harness.Vm.Builder!;
+        builder.Request = "Uplink traffic";
+        await builder.AskAsync();
+        Assert.Null(Assert.Single(builder.Drafts).Issue);
+
+        builder.Drafts[0].Model.GraphName = "made_up";
+        builder.ApplyCommand.Execute(null);
+
+        Assert.Equal("Uplink: made_up isn't a port graph.", builder.Error);
+        Assert.Single(harness.Layout.Widgets);
+    }
+
     /// <summary>Synthetic groups for Spotlight checks: North site with two devices, Spare with none.</summary>
-    private static ILibreNmsClient Groups()
+    private static ILibreNmsClient Groups(Task<IReadOnlyList<int>>? northMembers = null)
     {
         var groups = Proxy<IDeviceGroupsApi>((method, args) => method.Name switch
         {
             nameof(IDeviceGroupsApi.ListAsync) => Task.FromResult<IReadOnlyList<DeviceGroup>>([new() { Id = 5, Name = "North site" }, new() { Id = 8, Name = "Spare" }]),
-            nameof(IDeviceGroupsApi.GetMemberDeviceIdsAsync) => Task.FromResult<IReadOnlyList<int>>((int)args![0]! == 5 ? [1, 2] : []),
+            nameof(IDeviceGroupsApi.GetMemberDeviceIdsAsync) => (int)args![0]! == 5
+                ? northMembers ?? Task.FromResult<IReadOnlyList<int>>([1, 2])
+                : Task.FromResult<IReadOnlyList<int>>([]),
             _ => null,
         });
         return Proxy<ILibreNmsClient>((method, _) => method.Name == "get_DeviceGroups" ? groups : null);

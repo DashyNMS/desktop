@@ -87,6 +87,9 @@ public abstract class TopWidgetViewModel : DashboardWidgetViewModel, IDisposable
 
         EnableSpotlight(model, spotlight, () =>
         {
+            // The old scope's ranking would be wrong for the new one; show none until it's worked out.
+            _latest = Array.Empty<Port>();
+            Apply();
             OnPropertyChanged(nameof(EmptyText));
             _ = LoadAsync(refresh: false);
         });

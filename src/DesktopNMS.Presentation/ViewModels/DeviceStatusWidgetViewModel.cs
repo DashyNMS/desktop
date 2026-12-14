@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Threading.Tasks;
 using DesktopNMS.Core.Configuration;
@@ -35,7 +37,12 @@ public sealed class DeviceStatusWidgetViewModel : DashboardWidgetViewModel, IDis
         : base(layout, model)
     {
         _monitor = monitor;
-        EnableSpotlight(model, spotlight, () => _ = ApplyAsync());
+        EnableSpotlight(model, spotlight, () =>
+        {
+            // Counts for the old scope would be wrong for the new one; show none until it's worked out.
+            Count(Array.Empty<Device>(), ImmutableHashSet<int>.Empty);
+            _ = ApplyAsync();
+        });
 
         // Each count opens the Devices tab showing just those devices (#212).
         OpenUpCommand = new RelayCommand(() => windows.ShowDevicesWithState(DeviceState.Up));
@@ -118,8 +125,11 @@ public sealed class DeviceStatusWidgetViewModel : DashboardWidgetViewModel, IDis
             return;
         }
 
-        var maintenanceIds = result.DeviceIdsUnderMaintenance;
-        var devices = result.Devices.Where(device => scope.Includes(device.DeviceId)).ToList();
+        Count(result.Devices.Where(device => scope.Includes(device.DeviceId)).ToList(), result.DeviceIdsUnderMaintenance);
+    }
+
+    private void Count(IReadOnlyList<Device> devices, IReadOnlySet<int> maintenanceIds)
+    {
 
         var up = 0;
         var down = 0;

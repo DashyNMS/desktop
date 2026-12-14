@@ -52,7 +52,12 @@ public sealed class WirelessWidgetViewModel : DashboardWidgetViewModel, IDisposa
         WidgetSpotlightServices? spotlight = null)
         : base(layout, model)
     {
-        EnableSpotlight(model, spotlight, Reload);
+        EnableSpotlight(model, spotlight, () =>
+        {
+            // The old scope's controllers would be wrong for the new one; show none until it's worked out.
+            Apply(Array.Empty<(Device, WirelessControllerSummary)>());
+            Reload();
+        });
         _deviceMonitor = deviceMonitor;
         _client = client;
         _logger = logger;

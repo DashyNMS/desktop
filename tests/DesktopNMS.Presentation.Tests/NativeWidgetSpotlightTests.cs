@@ -127,6 +127,31 @@ public sealed class NativeWidgetSpotlightTests
     }
 
     [Fact]
+    public async Task A_new_Spotlight_that_cannot_be_worked_out_never_shows_the_whole_network()
+    {
+        var fixture = new Fixture();
+        using var list = fixture.Alerts();
+        Alert[] alerts =
+        [
+            new() { Id = 1, DeviceId = 1, RuleId = 1, SeverityText = "critical", StateValue = 1 },
+            new() { Id = 2, DeviceId = 3, RuleId = 1, SeverityText = "critical", StateValue = 1 },
+        ];
+        fixture.PollAlerts(alerts);
+        await fixture.Settled();
+        Assert.Equal(2, list.Alerts.Count);
+
+        fixture.FailMembers = true;
+        list.Spotlight!.Add(new SpotlightOption(SpotlightKind.Group, 5, "North site"));
+        fixture.PollAlerts(alerts);
+        await fixture.Settled();
+        list.ShowCritical = false;
+        list.ShowCritical = true;
+
+        Assert.Empty(list.Alerts);
+        Assert.True(list.Spotlight.HasFailure);
+    }
+
+    [Fact]
     public async Task Top_interfaces_ranks_within_the_Spotlight_before_taking_the_top_rows()
     {
         var fixture = new Fixture();

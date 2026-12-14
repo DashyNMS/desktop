@@ -34,7 +34,12 @@ public sealed class AlertsGaugeWidgetViewModel : DashboardWidgetViewModel, IDisp
         : base(layout, model)
     {
         _monitor = monitor;
-        EnableSpotlight(model, spotlight, () => _ = ApplyAsync());
+        EnableSpotlight(model, spotlight, () =>
+        {
+            // Totals for the old scope would be wrong for the new one; show none until it's worked out.
+            Count(Array.Empty<Alert>());
+            _ = ApplyAsync();
+        });
 
         // Each count opens that list on the Alerts tab (#212).
         OpenCriticalCommand = new RelayCommand(() => windows.ShowAlertsWithSeverity(AlertSeverity.Critical));
@@ -115,7 +120,11 @@ public sealed class AlertsGaugeWidgetViewModel : DashboardWidgetViewModel, IDisp
             return;
         }
 
-        var active = alerts.Where(a => a.State != AlertState.Recovered && scope.Includes(a.DeviceId)).ToList();
+        Count(alerts.Where(a => a.State != AlertState.Recovered && scope.Includes(a.DeviceId)).ToList());
+    }
+
+    private void Count(IReadOnlyList<Alert> active)
+    {
 
         _acknowledgedCount = active.Count(a => a.IsAcknowledged);
         _criticalCount = active.Count(a => a.Severity == AlertSeverity.Critical && !a.IsAcknowledged);

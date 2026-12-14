@@ -180,7 +180,7 @@ internal sealed record WidgetSuggestion(string? Kind, string? Title, int? Target
     private static readonly string[] Sizes = ["small", "medium", "large"];
 
     public WidgetDraft Draft(IReadOnlyList<DashboardWidget> current, IReadOnlyList<DashboardWidget> library,
-        IReadOnlyList<Sensor> sensors, IReadOnlyList<string> kinds, DashboardWidget? replacing = null)
+        IReadOnlyList<Sensor> sensors, IReadOnlyList<string> kinds, DashboardWidget? replacing = null, DashboardWidget? basis = null)
     {
         if (Target is < 0 || Target >= current.Count || Library is < 0 || Library >= library.Count || Reason?.Length > 600 || CustomReason?.Length > 600)
             throw new FormatException("The proposal refers to a widget that isn't available.");
@@ -197,9 +197,11 @@ internal sealed record WidgetSuggestion(string? Kind, string? Title, int? Target
         if (Remove || kind is null || !kinds.Contains(kind) || (saved != null && (Kind != null || Custom != null)))
             throw new FormatException("The proposal uses an unsupported widget. Try another description.");
         CheckOptions(kind);
-        var model = saved?.Clone() ?? (target?.WidgetType == kind ? target.Clone() : new DashboardWidget { WidgetType = kind });
-        model.Title = Title ?? saved?.Title ?? target?.Title ?? WidgetCapability.For(kind)?.Name ?? kind;
-        if (kind == CustomWidgetDefinition.Kind && saved is null && (Custom != null || target?.WidgetType != kind))
+        // A revised pending addition starts from the draft it revises (basis), so a setting the reply leaves out - its Spotlight, say - is kept, not widened.
+        var origin = target?.WidgetType == kind ? target : basis?.WidgetType == kind ? basis : null;
+        var model = saved?.Clone() ?? origin?.Clone() ?? new DashboardWidget { WidgetType = kind };
+        model.Title = Title ?? saved?.Title ?? origin?.Title ?? WidgetCapability.For(kind)?.Name ?? kind;
+        if (kind == CustomWidgetDefinition.Kind && saved is null && (Custom != null || origin == null))
             model = (Custom ?? throw new FormatException("A custom widget needs a definition.")).Create(model.Title);
         model.ColumnSpan = Width ?? target?.ColumnSpan ?? model.ColumnSpan;
         model.RowSpan = Height ?? target?.RowSpan ?? model.RowSpan;

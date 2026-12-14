@@ -15,14 +15,18 @@ namespace DesktopNMS.ViewModels;
 /// built-in's Spotlight when every name matches exactly one thing - anything
 /// less and the custom widget stays, rather than guessing or widening.
 /// </summary>
-internal sealed class ScopeDirectory(IReadOnlyList<Device>? devices, IReadOnlyList<DeviceGroup>? groups, IReadOnlyList<Location>? locations)
+internal sealed class ScopeDirectory(IReadOnlyList<Device>? devices, IReadOnlyList<DeviceGroup>? groups, IReadOnlyList<Location>? locations, bool sampled = true)
 {
-    public static ScopeDirectory From(DashboardEvidence? evidence) => new(evidence?.Devices, evidence?.Groups, evidence?.Locations);
+    /// <summary>Without any evidence (a provider route that supplies none) names can't be checked here, and aren't reported as unchecked.</summary>
+    public static ScopeDirectory From(DashboardEvidence? evidence) => new(evidence?.Devices, evidence?.Groups, evidence?.Locations, evidence is not null);
 
     /// <summary>
     /// The custom filter as Spotlight entries: empty for no filter, null when
-    /// it can't be expressed - an unknown or ambiguous name, or two fields at
-    /// once, which a custom widget intersects but a Spotlight would add up.
+    /// a Spotlight wouldn't cover exactly the same devices - two fields at
+    /// once, which a custom widget intersects but a Spotlight would add up; a
+    /// device named by text, which a custom widget matches as a substring; or
+    /// a name that isn't exactly one group or location. Names are read as the
+    /// custom widget reads them: the whole text first, then split at commas.
     /// </summary>
     public List<SpotlightTarget>? Resolve(CustomWidgetDefinition custom)
     {
@@ -38,49 +42,62 @@ internal sealed class ScopeDirectory(IReadOnlyList<Device>? devices, IReadOnlyLi
         }
 
         var targets = new List<SpotlightTarget>();
-        foreach (var name in Split(custom.Devices))
+        foreach (var token in Split(custom.Devices))
         {
-            var matches = devices?.Where(device => int.TryParse(name, out var id) ? device.DeviceId == id : Names(device).Contains(name, StringComparer.OrdinalIgnoreCase)).ToList();
-            if (matches is not [var device]) return null;
+            if (!int.TryParse(token, out var id) || devices?.FirstOrDefault(device => device.DeviceId == id) is not { } device) return null;
             targets.Add(SpotlightTarget.Device(device.DeviceId, device.BestName));
         }
 
-        foreach (var name in Split(custom.Group))
+        foreach (var name in Read(custom.Group, GroupNames))
         {
-            if (groups?.Where(group => string.Equals(group.Name, name, StringComparison.OrdinalIgnoreCase)).ToList() is not [var group]) return null;
+            if (groups?.Where(group => Same(group.Name, name)).ToList() is not [var group]) return null;
             targets.Add(SpotlightTarget.Group(group.Id, group.Name ?? name));
         }
 
-        foreach (var name in Split(custom.Location))
+        foreach (var name in Read(custom.Location, LocationNames.Concat(GroupNames)))
         {
-            if (locations?.Where(location => string.Equals(location.Name, name, StringComparison.OrdinalIgnoreCase)).ToList() is not [var location]) return null;
+            if (locations?.Where(location => Same(location.Name, name)).ToList() is not [var location]) return null;
             targets.Add(SpotlightTarget.Location(location.Id, location.Name ?? name));
         }
 
         return targets;
     }
 
-    /// <summary>Group and location names a custom widget filters on that LibreNMS doesn't have - it would show nothing, which looks like no problems (#768).</summary>
-    public IEnumerable<string> Unknown(CustomWidgetDefinition custom)
+    /// <summary>
+    /// Why a custom widget's group or location filter would show nothing, or
+    /// couldn't be checked, or null when it's fine (#768). A location name
+    /// that is a group counts, as the custom widget falls back to groups.
+    /// </summary>
+    public string? Problem(CustomWidgetDefinition custom)
     {
-        if (groups is not null)
+        var group = custom.Group.Trim();
+        var location = custom.Location.Trim();
+        if (!sampled)
         {
-            foreach (var name in Split(custom.Group).Where(name => !groups.Any(group => string.Equals(group.Name, name, StringComparison.OrdinalIgnoreCase))))
-            {
-                yield return $"no group called {name}";
-            }
+            return null;
         }
 
-        if (locations is not null)
+        if ((group.Length > 0 && groups is null) || (location.Length > 0 && locations is null && groups is null))
         {
-            foreach (var name in Split(custom.Location).Where(name => !locations.Any(location => string.Equals(location.Name, name, StringComparison.OrdinalIgnoreCase))))
-            {
-                yield return $"no location called {name}";
-            }
+            return "LibreNMS didn't return its groups and locations, so this widget's scope couldn't be checked.";
         }
+
+        var unknown = Read(group, GroupNames).Where(name => !GroupNames.Any(known => Same(known, name))).Select(name => $"no group called {name}")
+            .Concat(Read(location, LocationNames.Concat(GroupNames)).Where(name => !LocationNames.Concat(GroupNames).Any(known => Same(known, name)))
+                .Select(name => $"no location called {name}"))
+            .ToList();
+        return unknown.Count == 0 ? null : $"LibreNMS has {string.Join(" and ", unknown)}, so this widget would show nothing.";
     }
 
-    private static IEnumerable<string> Names(Device device) => new[] { device.BestName, device.Hostname, device.SysName }.OfType<string>();
+    private IEnumerable<string> GroupNames => groups?.Select(group => group.Name).OfType<string>() ?? [];
+
+    private IEnumerable<string> LocationNames => locations?.Select(location => location.Name).OfType<string>() ?? [];
+
+    private static bool Same(string? a, string? b) => string.Equals(a?.Trim(), b?.Trim(), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The names a filter means: the whole text when something is called exactly that, else each comma-separated part.</summary>
+    private static IEnumerable<string> Read(string text, IEnumerable<string> known)
+        => text.Trim() is { Length: > 0 } whole && known.Any(name => Same(name, whole)) ? [whole] : Split(text);
 
     private static IEnumerable<string> Split(string text) => text.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
 }
@@ -158,8 +175,29 @@ internal sealed record ProposalReview(IReadOnlyList<WidgetDraft> Drafts, IReadOn
     /// proposal; a single widget has nothing else to show, so it's an error.
     /// </summary>
     public static ProposalReview Review(DashboardProposal proposal, IReadOnlyList<DashboardWidget> current, IReadOnlyList<DashboardWidget> library,
-        IReadOnlyList<Sensor> sensors, IReadOnlyList<string> kinds, DashboardWidget? replacing, ScopeDirectory directory, bool single)
+        IReadOnlyList<Sensor> sensors, IReadOnlyList<string> kinds, DashboardWidget? replacing, ScopeDirectory directory, bool single,
+        IReadOnlyList<WidgetDraft>? pending = null)
     {
+        // Pending additions a refinement may revise, each matched once: same kind and title, else the only one of its kind.
+        var unmatched = (pending ?? []).Where(draft => draft.Included && !draft.Remove && draft.Target is null).ToList();
+        DashboardWidget? Revises(WidgetSuggestion change)
+        {
+            if (change.Target is not null || change.Library is not null || change.Remove || change.Kind is not { } kind) return null;
+            var sameKind = unmatched.Where(draft => draft.Model.WidgetType == kind).ToList();
+            var match = sameKind.FirstOrDefault(draft => string.Equals(draft.Title, change.Title, StringComparison.OrdinalIgnoreCase))
+                ?? (sameKind.Count == 1 ? sameKind[0] : null);
+            if (match is null) return null;
+            unmatched.Remove(match);
+            try
+            {
+                return match.Build(sensors);
+            }
+            catch (FormatException)
+            {
+                return match.Model;
+            }
+        }
+
         var gaps = (proposal.Gaps ?? []).Where(gap => !string.IsNullOrWhiteSpace(gap)).Select(gap => gap.Trim()).ToList();
         var unmet = gaps.Count;
         var duplicates = 0;
@@ -172,7 +210,7 @@ internal sealed record ProposalReview(IReadOnlyList<WidgetDraft> Drafts, IReadOn
             WidgetDraft draft;
             try
             {
-                draft = Prefer(change.Draft(current, library, sensors, kinds, replacing), library, directory, sensors, kinds);
+                draft = Prefer(change.Draft(current, library, sensors, kinds, replacing, Revises(change)), library, directory, sensors, kinds);
             }
             catch (FormatException error) when (!single)
             {
@@ -183,7 +221,7 @@ internal sealed record ProposalReview(IReadOnlyList<WidgetDraft> Drafts, IReadOn
 
             if (!single && !draft.Remove && draft.Target is null)
             {
-                var key = Coverage(draft.Model);
+                var key = Coverage(draft.Build(sensors));
                 if (covered.TryGetValue(key, out var existing))
                 {
                     gaps.Add(existing == draft.Title ? $"{draft.Title} is already on the dashboard." : $"{draft.Title} is already on the dashboard as {existing}.");
@@ -219,10 +257,9 @@ internal sealed record ProposalReview(IReadOnlyList<WidgetDraft> Drafts, IReadOn
             return draft.Rebase(reused, reused.Title, $"Reuses {reused.Title} from your widget library.");
         }
 
-        var unknown = directory.Unknown(custom).ToList();
-        if (unknown.Count > 0)
+        if (directory.Problem(custom) is { } problem)
         {
-            draft.Issue = $"LibreNMS has {string.Join(" and ", unknown)}, so this widget would show nothing.";
+            draft.Issue = problem;
             draft.Included = false;
         }
 

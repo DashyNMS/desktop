@@ -60,6 +60,9 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     private string? _previewState;
     private string? _stale;
     private string? _layoutNote;
+    private DashboardEvidence? _evidence;
+    private ScopeDirectory? _directory;
+    private readonly Dictionary<WidgetDraft, string> _spotlightIssues = [];
     private bool _showGaps;
     public bool PreviewChanged { get; private set; }
 
@@ -302,9 +305,18 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
             var proposal = DashboardProposal.Parse(reply.Text, _single);
             var replacing = _target == null ? null : _layout.Widgets.FirstOrDefault(widget => widget.Id == _target.Id)
                 ?? throw new FormatException(TargetRemoved);
-            var review = ProposalReview.Review(proposal, current, saved, _sensors, _kinds, replacing, ScopeDirectory.From(reply.Evidence), _single);
-            await CheckAsync(review.Drafts, reply.Evidence).WaitAsync(operation.Token);
+            _evidence = reply.Evidence;
+            _directory = ScopeDirectory.From(reply.Evidence);
+            var review = ProposalReview.Review(proposal, current, saved, _sensors, _kinds, replacing, _directory, _single, ShowList ? Drafts : null);
+            await CheckAsync(review.Drafts).WaitAsync(operation.Token);
             if (operation.IsCancellationRequested || _disposed || UpdateStaleState()) return;
+
+            // The Spotlight checks wait on LibreNMS; anything the operator changed meanwhile wins, as above.
+            if (sent != DraftsState())
+            {
+                Error = "You changed the draft while Intelligence was working, so its reply was set aside. Refine again to include your changes.";
+                return;
+            }
             if (_single && review.Drafts is [{ Issue: { } issue }]) throw new FormatException(issue);
             var changes = review.Drafts.ToArray();
             SizeDrafts(changes);
@@ -351,9 +363,9 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     /// the widget would: an entry LibreNMS doesn't have is missing data, one
     /// that couldn't be looked up is unresolved, and one with no devices is
     /// legitimately empty - the first two hold the change back, the last is
-    /// only noted. A graph is checked against its device and what it offered.
+    /// only noted. The rest of its configuration is checked by <see cref="Revalidate"/>.
     /// </summary>
-    private async Task CheckAsync(IReadOnlyList<WidgetDraft> drafts, DashboardEvidence? evidence)
+    private async Task CheckAsync(IReadOnlyList<WidgetDraft> drafts)
     {
         foreach (var draft in drafts.Where(draft => !draft.Remove))
         {
@@ -364,7 +376,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
                     var scope = await checks.ResolveSpotlight(draft.Model.Spotlight).ConfigureAwait(true);
                     if (scope.Missing.Count > 0)
                     {
-                        draft.Issue = $"{string.Join(", ", scope.Missing.Select(Describe))} {(scope.Missing.Count == 1 ? "isn't" : "aren't")} in LibreNMS, so it can't be kept to {(scope.Missing.Count == 1 ? "it" : "them")}.";
+                        _spotlightIssues[draft] = $"{string.Join(", ", scope.Missing.Select(Describe))} {(scope.Missing.Count == 1 ? "isn't" : "aren't")} in LibreNMS, so it can't be kept to {(scope.Missing.Count == 1 ? "it" : "them")}.";
                     }
                     else
                     {
@@ -375,25 +387,49 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
                 }
                 catch (Exception error) when (error is LibreNmsApiException or HttpRequestException or TimeoutException)
                 {
-                    draft.Issue = "Couldn't check its Spotlight with LibreNMS, so it isn't selected in case it would show the wrong devices.";
+                    _spotlightIssues[draft] = "Couldn't check its Spotlight with LibreNMS, so it isn't selected in case it would show the wrong devices.";
                 }
             }
 
-            if (draft.IsGraph && draft.Model.GraphDeviceId is int device)
-            {
-                var offered = evidence?.Graphs.GetValueOrDefault(device);
-                if (_checks?.DeviceExists(device) == false)
-                    draft.Issue = $"Device {device} isn't in LibreNMS.";
-                else if (draft.Model.GraphPortIfName is { } port && offered?.PortIfNames is { } ports && !ports.Contains(port, StringComparer.OrdinalIgnoreCase))
-                    draft.Issue = $"Device {device} has no port called {port} in the sample Intelligence was given.";
-                else if (draft.Model.GraphPortIfName is null && draft.Model.GraphName is { } graph && offered?.Graphs is { } graphs && !graphs.Contains(graph, StringComparer.OrdinalIgnoreCase))
-                    draft.Issue = $"Device {device} doesn't offer the {graph} graph.";
-            }
-
-            if (draft.HasIssue) draft.Included = false;
+            if (Revalidate(draft)) draft.Included = false;
         }
 
         static string Describe(SpotlightTarget target) => $"{target.KindName} {target.Id}";
+    }
+
+    /// <summary>
+    /// Works out the draft's issue from what it would save now - so an edit
+    /// in the review can clear a problem or introduce one (#768): its
+    /// Spotlight's check, a graph's device, port and graph type against the
+    /// evidence, and a custom widget's group and location names. True when
+    /// it has an issue.
+    /// </summary>
+    private bool Revalidate(WidgetDraft draft)
+    {
+        if (draft.Remove) return false;
+        draft.Issue = _spotlightIssues.GetValueOrDefault(draft) ?? ConfigurationIssue(draft);
+        return draft.HasIssue;
+    }
+
+    private string? ConfigurationIssue(WidgetDraft draft)
+    {
+        DashboardWidget built;
+        try { built = draft.Build(_sensors); }
+        catch (FormatException) { return null; }
+        if (CustomWidgetDefinition.Read(built) is { } custom) return _directory?.Problem(custom);
+        if (built.WidgetType != DashboardWidgetTypes.Graph || built.GraphDeviceId is not int device) return null;
+        var offered = _evidence?.Graphs.GetValueOrDefault(device);
+        if (_checks?.DeviceExists(device) == false) return $"Device {device} isn't in LibreNMS.";
+        if (built.GraphPortIfName is { } port)
+        {
+            if (offered?.PortIfNames is { } ports && !ports.Contains(port, StringComparer.OrdinalIgnoreCase))
+                return $"Device {device} has no port called {port} in the sample Intelligence was given.";
+            if (PortGraphsPanelViewModel.Types.All(type => !string.Equals(type.Name, built.GraphName, StringComparison.OrdinalIgnoreCase)))
+                return $"{built.GraphName} isn't a port graph.";
+            return null;
+        }
+        return built.GraphName is { } graph && offered?.Graphs is { } graphs && !graphs.Contains(graph, StringComparer.OrdinalIgnoreCase)
+            ? $"Device {device} doesn't offer the {graph} graph." : null;
     }
 
     /// <summary>
@@ -465,6 +501,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         Error = null;
         Sample = null;
         if (Selected is not { Remove: false } draft) return;
+        Revalidate(draft);
         try { Sample = _preview(draft.Build(_sensors)); }
         catch (FormatException error) { Error = error.Message; }
     }
@@ -483,7 +520,8 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
             if (UpdateStaleState()) return;
             var selected = drafts.Where(draft => draft.Included).ToList();
             if (selected.Count == 0) throw new FormatException("Select at least one change.");
-            if (selected.FirstOrDefault(draft => draft.HasIssue) is { } blocked) throw new FormatException($"{blocked.Title}: {blocked.Issue}");
+            // Checked again as it would be saved, so an edit in the review counts.
+            if (selected.Where(Revalidate).FirstOrDefault() is { } blocked) throw new FormatException($"{blocked.Title}: {blocked.Issue}");
             var current = _layout.Snapshot();
             var placement = Place(current, selected);
             var moved = placement.Moved.ToDictionary(item => item.Widget.Id, item => item.Bounds);
