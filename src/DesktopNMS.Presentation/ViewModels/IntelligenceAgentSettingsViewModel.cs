@@ -74,7 +74,14 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
 
     private void RestoreCheckedPath(string? appliedPath)
     {
-        if (_checked && _checkedPath != appliedPath) _ = RecheckSavedAsync(_pendingCheck);
+        if (_checked && _checkedPath != appliedPath)
+        {
+            // Not offered until the saved executable is checked again: until then
+            // the provider may still hold the unsaved one, and a chat mustn't run it.
+            Provider.MarkUnchecked();
+            _ = RecheckSavedAsync(_pendingCheck);
+        }
+
         _checked = false;
     }
 

@@ -40,6 +40,9 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
     /// provider back puts the default back, unless it's been chosen since.
     /// </summary>
     private (string Saved, string Shown, string HandedTo)? _handover;
+
+    /// <summary>The default was chosen by hand: that choice stands, whatever is added back.</summary>
+    internal void ForgetHandover() => _handover = null;
     private bool _isAdding;
 
     internal IntelligenceProvidersViewModel(IntelligenceViewModel intelligence, AppSettings draft, Services.IWindowService? windows = null)

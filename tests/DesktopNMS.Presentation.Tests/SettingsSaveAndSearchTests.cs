@@ -235,6 +235,51 @@ public sealed class SettingsSaveAndSearchTests
     }
 
     [Fact]
+    public async Task A_default_chosen_after_a_removal_stays_when_the_provider_is_added_back()
+    {
+        var dialog = CreateDialog(new MemorySettingsStore(new AppSettings { IntelligenceEnabled = false, IntelligenceProvider = AppSettings.IntelligenceProviderClaudeCode }), true,
+            new IntelligenceProvidersSettingsTests.FakeAgent(AppSettings.IntelligenceProviderClaudeCode),
+            new IntelligenceProvidersSettingsTests.FakeAgent(AppSettings.IntelligenceProviderGemini),
+            new IntelligenceProvidersSettingsTests.FakeAgent(AppSettings.IntelligenceProviderCopilot));
+        await dialog.Intelligence.CheckAgentsAsync();
+        var providers = dialog.IntelligenceProviders;
+        var claude = providers.Listed.Single(e => e.Id == AppSettings.IntelligenceProviderClaudeCode);
+
+        claude.RemoveCommand.Execute(null);
+        var handedTo = dialog.DefaultProvider;
+        dialog.DefaultProvider = providers.Listed.First(e => e.Id != handedTo).Id;
+        dialog.DefaultProvider = handedTo;
+        providers.AddProviderCommand.Execute(claude);
+
+        Assert.Equal(handedTo, dialog.DefaultProvider);
+        Assert.True(dialog.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public async Task Revert_holds_a_provider_back_until_its_saved_executable_is_checked_again()
+    {
+        var agent = new IntelligenceProvidersSettingsTests.FakeAgent(AppSettings.IntelligenceProviderClaudeCode);
+        var dialog = CreateDialog(new MemorySettingsStore(new AppSettings { IntelligenceEnabled = false }), true, agent);
+        await dialog.Intelligence.CheckAgentsAsync();
+        var settings = dialog.IntelligenceProviders.Listed.Single(e => e.Id == agent.Id).Agent!;
+
+        settings.ExecutablePath = "unsaved-agent";
+        agent.Gate = new TaskCompletionSource();
+        settings.CheckCommand.Execute(null);
+        dialog.RevertCommand.Execute(null);
+
+        // The unsaved check is still running: nothing may start on that executable meanwhile.
+        Assert.False(dialog.Intelligence.IsReady(agent.Id));
+
+        agent.Gate.SetResult();
+        for (var i = 0; i < 100 && settings.CheckCommand.IsRunning; i++) await Task.Delay(10);
+        for (var i = 0; i < 100 && !dialog.Intelligence.IsReady(agent.Id); i++) await Task.Delay(10);
+
+        Assert.Equal(new[] { null, "unsaved-agent", null }, agent.Checked);
+        Assert.True(dialog.Intelligence.IsReady(agent.Id));
+    }
+
+    [Fact]
     public async Task Choosing_the_model_shown_at_open_again_leaves_it_unset()
     {
         var dialog = await CreateCheckedDialog(new MemorySettingsStore(new AppSettings { IntelligenceEnabled = false }));

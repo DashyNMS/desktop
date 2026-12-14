@@ -80,8 +80,12 @@ public sealed class IntelligenceProvidersSettingsTests
         public string Company => "Example Ltd";
         public AgentCapabilities Capabilities => new(false, false, false);
 
+        /// <summary>The executable each check was asked to use, in the order they started; null for the one found.</summary>
+        public List<string?> Checked { get; } = new();
+
         public async Task<AgentProviderStatus> CheckAsync(string? executablePath, CancellationToken cancellationToken)
         {
+            Checked.Add(executablePath);
             if (Gate is { } gate) await gate.Task;
             return State == AgentProviderState.Ready ? new AgentProviderStatus(State, "agent", "1.0", "digest") : new AgentProviderStatus(State);
         }

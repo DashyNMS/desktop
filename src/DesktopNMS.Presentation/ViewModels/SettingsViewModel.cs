@@ -2727,6 +2727,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         {
             if (value is null || value == DefaultProvider) return;
             _draft.IntelligenceProvider = value;
+
+            // Chosen here: adding back a removed provider mustn't take it over again.
+            IntelligenceProviders.ForgetHandover();
             OnPropertyChanged();
         }
     }
