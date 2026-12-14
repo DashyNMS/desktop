@@ -571,6 +571,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         {
             if (provider is { Added: null, Connection: null, Model: null, Effort: null, ExecutablePath: null, HiddenModels.Count: 0 })
                 copy.IntelligenceProviders.Remove(id);
+
+            // Hidden models are a set: showing one and hiding it again changes only their order.
+            else provider.HiddenModels = provider.HiddenModels.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         }
         return copy;
     }

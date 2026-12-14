@@ -1024,6 +1024,9 @@
                     <!-- Who answers Intelligence questions (#316): a list on the left, the chosen provider's details on the right. -->
                     <Grid IsVisible="{Binding IsIntelligenceProvidersSectionSelected}" RowDefinitions="Auto,Auto,Auto,*">
                         <TextBlock Text="Providers" Classes="heading" Margin="0,0,0,8" />
+                        <!-- Screen readers hear a live region's text change, not a panel appearing: this says when the list empties. Never seen. -->
+                        <TextBlock Name="ProvidersListStatus" Text="{Binding IntelligenceProviders.ListStatus}" AutomationProperties.LiveSetting="Polite"
+                                   Opacity="0" Height="1" IsHitTestVisible="False" VerticalAlignment="Top" />
                         <TextBlock Grid.Row="1" Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,14"
                                    Text="Who answers your Intelligence questions, each with your own plan. Removing one takes it out of the model picker and keeps its chats." />
 
@@ -1084,7 +1087,7 @@
                                 <StackPanel Grid.Column="1" Name="NoProvidersState" Margin="24,28" Spacing="6" MaxWidth="420"
                                             HorizontalAlignment="Left" VerticalAlignment="Top"
                                             IsVisible="{Binding !IntelligenceProviders.HasProviders}">
-                                    <TextBlock Text="No providers yet" FontSize="16" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+                                    <TextBlock Text="No providers yet" FontSize="16" FontWeight="SemiBold" />
                                     <TextBlock Classes="subtle" TextWrapping="Wrap"
                                                Text="Add ChatGPT or an agent installed on this computer, such as Claude Code, Copilot or Gemini, to start asking Intelligence." />
                                     <Button Name="NoProvidersAddButton" Classes="primary" Content="Add provider" Margin="0,8,0,0" HorizontalAlignment="Left" Padding="14,6"

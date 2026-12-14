@@ -32,14 +32,22 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
             // A path that isn't saved yet is checked on the live provider; Detach puts the saved one back if it's never applied.
             _checked = true;
             _checkedPath = ExecutablePath;
-            return Provider.CheckAsync(CancellationToken.None, ExecutablePath);
+            return _pendingCheck = Provider.CheckAsync(CancellationToken.None, ExecutablePath);
         }, () => !Provider.IsChecking);
+        _originalModel = Chosen?.Model;
         ((INotifyPropertyChanged)Provider).PropertyChanged += OnProviderChanged;
         Provider.Models.CollectionChanged += OnModelsChanged;
     }
 
     private string? _checkedPath;
     private bool _checked;
+    private Task _pendingCheck = Task.CompletedTask;
+
+    /// <summary>The model as saved, so choosing the one shown at open again puts back "unset" rather than saving it.</summary>
+    private string? _originalModel;
+
+    /// <summary>Saved or reverted: what's saved now is what an undo goes back to.</summary>
+    internal void ResetBaseline() => _originalModel = Chosen?.Model;
 
     private void OnProviderChanged(object? sender, PropertyChangedEventArgs e)
     {
@@ -66,8 +74,27 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
 
     private void RestoreCheckedPath(string? appliedPath)
     {
-        if (_checked && _checkedPath != appliedPath) _ = Provider.CheckAsync(CancellationToken.None);
+        if (_checked && _checkedPath != appliedPath) _ = RecheckSavedAsync(_pendingCheck);
         _checked = false;
+    }
+
+    /// <summary>
+    /// Checks the saved executable again only after a check of the unsaved one
+    /// has finished: the provider keeps the executable of whichever check ends
+    /// last, so the saved one has to be that one.
+    /// </summary>
+    private async Task RecheckSavedAsync(Task pending)
+    {
+        try
+        {
+            await pending.ConfigureAwait(true);
+        }
+        catch (Exception)
+        {
+            // Its outcome doesn't matter: the saved executable is checked next either way.
+        }
+
+        await Provider.CheckAsync(CancellationToken.None).ConfigureAwait(true);
     }
 
     internal void Revert()
@@ -122,9 +149,13 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
         set
         {
             if (value is null || DefaultModel == value) return;
+
+            // Back to what showed when Settings opened: keep it as it was saved, unset included.
+            var shownAtOpen = _originalModel ?? Provider.Models.FirstOrDefault()?.Id;
+            var model = value == shownAtOpen ? _originalModel : value;
             _owner.Edit(Provider.Id, chosen =>
             {
-                chosen.Model = value;
+                chosen.Model = model;
                 if (chosen.Effort is { } effort && !DefaultEfforts.Any(level => level.Key == effort)) chosen.Effort = null;
             });
             RaiseDefaults();

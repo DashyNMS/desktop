@@ -218,6 +218,50 @@ public sealed class SettingsSaveAndSearchTests
     }
 
     [Fact]
+    public async Task Adding_back_removed_providers_in_any_order_restores_the_default()
+    {
+        var dialog = await CreateCheckedDialog(new MemorySettingsStore(new AppSettings { IntelligenceEnabled = false, IntelligenceProvider = AppSettings.IntelligenceProviderClaudeCode }));
+        var providers = dialog.IntelligenceProviders;
+        var claude = providers.Listed.Single(e => e.Id == AppSettings.IntelligenceProviderClaudeCode);
+        var gemini = providers.Listed.Single(e => e.Id == AppSettings.IntelligenceProviderGemini);
+
+        claude.RemoveCommand.Execute(null);
+        gemini.RemoveCommand.Execute(null);
+        providers.AddProviderCommand.Execute(gemini);
+        providers.AddProviderCommand.Execute(claude);
+
+        Assert.Equal(AppSettings.IntelligenceProviderClaudeCode, dialog.DefaultProvider);
+        Assert.False(dialog.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public async Task Choosing_the_model_shown_at_open_again_leaves_it_unset()
+    {
+        var dialog = await CreateCheckedDialog(new MemorySettingsStore(new AppSettings { IntelligenceEnabled = false }));
+        var agent = dialog.IntelligenceProviders.Listed.Single(e => e.Id == AppSettings.IntelligenceProviderClaudeCode).Agent!;
+
+        agent.DefaultModel = "second";
+        Assert.True(dialog.HasUnsavedChanges);
+        agent.DefaultModel = "first";
+
+        Assert.False(dialog.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public async Task Hiding_a_model_again_in_another_order_leaves_nothing_to_save()
+    {
+        var settings = new AppSettings { IntelligenceEnabled = false };
+        settings.IntelligenceProviders[AppSettings.IntelligenceProviderClaudeCode] = new() { HiddenModels = ["first", "second"] };
+        var dialog = await CreateCheckedDialog(new MemorySettingsStore(settings));
+        var entry = dialog.IntelligenceProviders.Listed.Single(e => e.Id == AppSettings.IntelligenceProviderClaudeCode);
+
+        entry.Models.Single(m => m.Model.Id == "first").IsShown = true;
+        entry.Models.Single(m => m.Model.Id == "first").IsShown = false;
+
+        Assert.False(dialog.HasUnsavedChanges);
+    }
+
+    [Fact]
     public async Task Removing_every_provider_leaves_no_default_and_survives_a_restart()
     {
         var directory = Directory.CreateTempSubdirectory();

@@ -31,8 +31,15 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
     private IntelligenceProviderEntryViewModel? _selected;
     private IntelligenceProviderEntryViewModel? _removedSelection;
 
-    /// <summary>Providers removed since Settings opened or last saved: what each had before, so adding it back undoes the removal.</summary>
-    private readonly Dictionary<string, (bool? Added, string Default, string? HandedTo)> _removals = new(StringComparer.Ordinal);
+    /// <summary>Providers removed since Settings opened or last saved, with how each was listed before, so adding it back undoes the removal.</summary>
+    private readonly Dictionary<string, bool?> _removals = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The default before removals first handed it on - as saved, and the
+    /// provider shown - and where the latest handover left it. Adding that
+    /// provider back puts the default back, unless it's been chosen since.
+    /// </summary>
+    private (string Saved, string Shown, string HandedTo)? _handover;
     private bool _isAdding;
 
     internal IntelligenceProvidersViewModel(IntelligenceViewModel intelligence, AppSettings draft, Services.IWindowService? windows = null)
@@ -61,10 +68,15 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
             // Adding back one removed since Settings opened undoes that removal - its
             // listing and, if it took the default with it, the default - so there's
             // nothing left to save. Anything else is a deliberate add.
-            if (_removals.Remove(entry.Id, out var removal))
+            if (_removals.Remove(entry.Id, out var added))
             {
-                if (_draft.IntelligenceProvider == removal.HandedTo) _draft.IntelligenceProvider = removal.Default;
-                Edit(entry.Id, chosen => chosen.Added = removal.Added);
+                if (_handover is { } handover && handover.Shown == entry.Id && _draft.IntelligenceProvider == handover.HandedTo)
+                {
+                    _draft.IntelligenceProvider = handover.Saved;
+                    _handover = null;
+                }
+
+                Edit(entry.Id, chosen => chosen.Added = added);
             }
             else
             {
@@ -92,6 +104,9 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
 
     /// <summary>At least one provider is listed; with none, the page says so and offers Add provider (#759).</summary>
     public bool HasProviders => Listed.Count > 0;
+
+    /// <summary>What a screen reader announces as the list empties; nothing while providers are listed.</summary>
+    public string ListStatus => HasProviders ? string.Empty : "No providers yet. Add a provider to start asking Intelligence.";
 
     /// <summary>
     /// The provider new chats start with, as Settings shows it: the saved
@@ -178,6 +193,8 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
     {
         _removedSelection = null;
         _removals.Clear();
+        _handover = null;
+        foreach (var entry in All) entry.ResetBaseline();
     }
 
     internal void Revert()
@@ -188,6 +205,8 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
         if (_removedSelection is { } previous && Listed.Contains(previous)) Selected = previous;
         _removedSelection = null;
         _removals.Clear();
+        _handover = null;
+        foreach (var entry in All) entry.ResetBaseline();
     }
 
     /// <summary>Lists every provider added, or not removed and found, in a fixed order.</summary>
@@ -211,6 +230,7 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
         OnPropertyChanged(nameof(Addable));
         OnPropertyChanged(nameof(HasAddable));
         OnPropertyChanged(nameof(HasProviders));
+        OnPropertyChanged(nameof(ListStatus));
         AddCommand.RaiseCanExecuteChanged();
         if (Selected is null || !Listed.Contains(Selected)) Selected = Listed.FirstOrDefault();
         ListedChanged?.Invoke();
@@ -246,15 +266,16 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
         // Removing the default hands it to the next listed provider, or none (#759); Revert puts both back.
         // That happens first, so the default list never loses the item it has selected - a ComboBox then
         // clears its selection and shows nothing, though the default is set.
-        var previousDefault = _draft.IntelligenceProvider;
-        string? handedTo = null;
         if (EffectiveDefault(_draft.IntelligenceProvider) == entry.Id)
         {
-            handedTo = Listed.FirstOrDefault(e => e != entry)?.Id ?? string.Empty;
+            var handedTo = Listed.FirstOrDefault(e => e != entry)?.Id ?? string.Empty;
+            _handover = _handover is { } earlier && _draft.IntelligenceProvider == earlier.HandedTo
+                ? earlier with { HandedTo = handedTo }
+                : (_draft.IntelligenceProvider, entry.Id, handedTo);
             _draft.IntelligenceProvider = handedTo;
         }
 
-        _removals[entry.Id] = (_draft.IntelligenceProviders.GetValueOrDefault(entry.Id)?.Added, previousDefault, handedTo);
+        _removals.TryAdd(entry.Id, _draft.IntelligenceProviders.GetValueOrDefault(entry.Id)?.Added);
 
         Edit(entry.Id, chosen => chosen.Added = false);
         Refresh();
@@ -359,6 +380,9 @@ public sealed class IntelligenceProviderEntryViewModel : ObservableObject
     }
 
     /// <summary>For ChatGPT: <see cref="AppSettings.IntelligenceConnectionSignIn"/> or <see cref="AppSettings.IntelligenceConnectionCodex"/>.</summary>
+    /// <summary>The connection as saved and as shown before the first change, taken then - the live sign-in can settle after Settings opens.</summary>
+    private (string? Saved, string Shown)? _connectionAtOpen;
+
     public string Connection
     {
         get => _owner.Draft.IntelligenceProviders.TryGetValue(Id, out var chosen) && chosen.Connection is { } connection
@@ -367,7 +391,11 @@ public sealed class IntelligenceProviderEntryViewModel : ObservableObject
         set
         {
             if (!IsChatGpt || value == Connection) return;
-            _owner.Edit(Id, chosen => chosen.Connection = value);
+
+            // Back to the connection shown at open: keep it as it was saved, unset included.
+            _connectionAtOpen ??= (_owner.Draft.IntelligenceProviders.GetValueOrDefault(Id)?.Connection, Connection);
+            var connection = value == _connectionAtOpen.Value.Shown ? _connectionAtOpen.Value.Saved : value;
+            _owner.Edit(Id, chosen => chosen.Connection = connection);
             Raise();
         }
     }
@@ -448,6 +476,13 @@ public sealed class IntelligenceProviderEntryViewModel : ObservableObject
     internal void ResetAgents()
     {
         foreach (var agent in _agents.Values) agent.Revert();
+    }
+
+    /// <summary>Saved or reverted: what's saved now is what an undo goes back to.</summary>
+    internal void ResetBaseline()
+    {
+        _connectionAtOpen = null;
+        foreach (var agent in _agents.Values) agent.ResetBaseline();
     }
 
     internal void Detach(AppSettings saved)

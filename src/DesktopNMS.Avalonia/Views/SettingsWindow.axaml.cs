@@ -1,3 +1,4 @@
+using System;
 using System.ComponentModel;
 using System.Linq;
 using Avalonia.Threading;
@@ -165,17 +166,24 @@ public partial class SettingsWindow : Window
     /// </summary>
     private void OnProviderRemoved(object? sender, RoutedEventArgs e)
     {
+        // Where the row was, taken now - the list hasn't changed yet. The one that
+        // moves into its place is next; removing the last row falls back to the one above.
+        if (DataContext is not SettingsViewModel settings || sender is not Control { DataContext: IntelligenceProviderEntryViewModel removed }) return;
+        var position = settings.IntelligenceProviders.Listed.IndexOf(removed);
+
         Dispatcher.UIThread.Post(() =>
         {
-            if (DataContext is not SettingsViewModel settings) return;
-            if (!settings.IntelligenceProviders.HasProviders)
+            var providers = settings.IntelligenceProviders;
+            if (!providers.HasProviders)
             {
                 this.FindControl<Button>("NoProvidersAddButton")?.Focus(NavigationMethod.Directional);
                 return;
             }
 
+            var next = providers.Listed[Math.Clamp(position, 0, providers.Listed.Count - 1)];
+            providers.Selected = next;
             this.GetVisualDescendants().OfType<Border>()
-                .FirstOrDefault(row => row.Classes.Contains("providerRow") && ReferenceEquals(row.DataContext, settings.IntelligenceProviders.Selected))
+                .FirstOrDefault(row => row.Classes.Contains("providerRow") && ReferenceEquals(row.DataContext, next))
                 ?.Focus(NavigationMethod.Directional);
         }, DispatcherPriority.Input);
     }
