@@ -198,6 +198,7 @@ public sealed class VulnerabilitiesViewTests
         public string? ErrorMessage => null;
         public bool IsDemoMode => true;
         public bool HasConnection => true;
+        public string? ActiveScopeKey => "demo";
         public event EventHandler? Changed { add { } remove { } }
         public Task EnableAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
         public Task RefreshAsync(bool manual = true, CancellationToken cancellationToken = default) => Task.CompletedTask;

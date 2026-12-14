@@ -63,6 +63,8 @@ public interface IAdvisoryService : IDisposable
 
     bool HasConnection { get; }
 
+    string? ActiveScopeKey { get; }
+
     event EventHandler? Changed;
 
     Task EnableAsync(CancellationToken cancellationToken = default);
@@ -216,6 +218,17 @@ public sealed class AdvisoryService : IAdvisoryService
             lock (_gate)
             {
                 return _backend is not null;
+            }
+        }
+    }
+
+    public string? ActiveScopeKey
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _activeScopeKey;
             }
         }
     }

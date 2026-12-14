@@ -164,6 +164,7 @@ public sealed class VulnerabilitiesTests
         public string? ErrorMessage { get; set; }
         public bool IsDemoMode => true;
         public bool HasConnection => true;
+        public string? ActiveScopeKey { get; set; } = "scope-a";
         public event EventHandler? Changed;
 
         public void SetSnapshot(AdvisorySnapshot snapshot)
@@ -346,7 +347,7 @@ public sealed class VulnerabilitiesTests
 
         // Filter by Location = Branch (after resetting severity) -> 2 findings on 1 device, 0 KEV.
         vm.SelectAllSeverities();
-        vm.LocationFilter.IsolateOne("Branch");
+        vm.LocationFilter.IsolateOne("branch");
         Assert.Equal(2, vm.VisibleFindingCount);
         Assert.Equal(1, vm.AffectedDeviceCount);
         Assert.Equal(2, vm.DistinctCveCount);
@@ -528,5 +529,62 @@ public sealed class VulnerabilitiesTests
 
         Assert.True(vm.ShowNoAssessedDevicesState);
         Assert.False(vm.ShowNoMatchesState);
+    }
+
+    [Fact]
+    public void AdvisoryService_clears_previous_inventory_on_connection_switch_and_forwards_firmware_upgrades()
+    {
+        var session = new FakeSessionService();
+        var settings = new FakeSettingsStore();
+        var cache = new FakeDeviceCache();
+        using var monitor = CreateMonitor(session, settings, cache);
+
+        var createdBackends = new List<RecordingBackend>();
+        var factory = new RecordingBackendFactory(createdBackends);
+
+        session.Connect("https://nms-a.example.net/", "token-a");
+        using var service = new AdvisoryService(session, monitor, new DemoMode(isActive: false), NullLogger<AdvisoryService>.Instance, factory);
+        Assert.Single(createdBackends);
+        var backendA = createdBackends[0];
+
+        service.UpdateVisibleDevices(
+            [new Device { DeviceId = 1, Hostname = "core-sw-01.example.net", Os = "iosxe", Version = "17.6.5" }],
+            isComplete: true);
+        Assert.Single(backendA.LastDevices);
+        Assert.Equal("17.6.5", backendA.LastDevices[0].Version);
+
+        // Firmware upgrade forwards the new version to the active backend
+        service.UpdateVisibleDevices(
+            [new Device { DeviceId = 1, Hostname = "core-sw-01.example.net", Os = "iosxe", Version = "17.9.5" }],
+            isComplete: true);
+        Assert.Equal("17.9.5", backendA.LastDevices[0].Version);
+
+        // Switching to a different LibreNMS connection must NOT forward connection A's inventory
+        session.Connect("https://nms-b.example.net/", "token-b");
+        Assert.Equal(2, createdBackends.Count);
+        var backendB = createdBackends[1];
+        Assert.Empty(backendB.LastDevices);
+    }
+
+    private sealed class RecordingBackend : IAdvisoryBackend
+    {
+        public IReadOnlyList<Device> LastDevices { get; private set; } = Array.Empty<Device>();
+        public AdvisorySnapshot Snapshot => new(false, false, null, null, null, null, false, ImmutableArray<DeviceAdvisoryResult>.Empty);
+        public void EnableAfterDisclosure() { }
+        public void Disable() { }
+        public void SignOut() { }
+        public void UpdateVisibleDevices(IEnumerable<Device> devices, bool isComplete) => LastDevices = devices.ToArray();
+        public Task<ImmutableArray<AdvisoryKey>> RefreshAsync(bool manual = false, CancellationToken cancellationToken = default) => Task.FromResult(ImmutableArray<AdvisoryKey>.Empty);
+        public void Dispose() { }
+    }
+
+    private sealed class RecordingBackendFactory(List<RecordingBackend> created) : IAdvisoryBackendFactory
+    {
+        public IAdvisoryBackend Create(string accountId, string connectionId, bool isDemoMode)
+        {
+            var backend = new RecordingBackend();
+            created.Add(backend);
+            return backend;
+        }
     }
 }

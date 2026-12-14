@@ -156,6 +156,7 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
 
     private readonly List<Device> _allDevices = new();
     private readonly List<VulnerabilityFindingItemViewModel> _allFindings = new();
+    private string? _lastScopeKey;
 
     private VulnerabilityFindingItemViewModel? _selectedFinding;
     private string _searchText = string.Empty;
@@ -700,9 +701,11 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (!_advisories.HasConnection)
+        var currentScope = _advisories.ActiveScopeKey;
+        if (!_advisories.HasConnection || !string.Equals(_lastScopeKey, currentScope, StringComparison.Ordinal))
         {
             _allDevices.Clear();
+            _lastScopeKey = currentScope;
         }
 
         var snapshot = _advisories.Snapshot;
@@ -775,8 +778,8 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
     }
 
     private static IEnumerable<(string Key, string DisplayText, int Count)> CountValues(IEnumerable<string> values) =>
-        values.GroupBy(v => v, StringComparer.OrdinalIgnoreCase)
-              .Select(g => (g.First(), g.First(), g.Count()));
+        values.GroupBy(v => v.ToLowerInvariant(), StringComparer.Ordinal)
+              .Select(g => (g.Key, g.First(), g.Count()));
 
     private bool FilterFinding(object item)
     {
@@ -822,17 +825,17 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
 
     private bool MatchesScopeFilters(VulnerabilityFindingItemViewModel finding)
     {
-        if (!ManufacturerFilter.Allows(finding.Manufacturer))
+        if (!ManufacturerFilter.Allows(finding.Manufacturer.ToLowerInvariant()))
         {
             return false;
         }
 
-        if (!OsFilter.Allows(finding.OsDisplay))
+        if (!OsFilter.Allows(finding.OsDisplay.ToLowerInvariant()))
         {
             return false;
         }
 
-        if (!LocationFilter.Allows(finding.Location))
+        if (!LocationFilter.Allows(finding.Location.ToLowerInvariant()))
         {
             return false;
         }
@@ -890,7 +893,9 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
                 var mfg = AdvisoryPresentation.ResolveManufacturer(d);
                 var os = AdvisoryPresentation.FormatOs(d?.Os);
                 var loc = string.IsNullOrWhiteSpace(d?.Location) ? "No location" : d!.Location!.Trim();
-                return ManufacturerFilter.Allows(mfg) && OsFilter.Allows(os) && LocationFilter.Allows(loc);
+                return ManufacturerFilter.Allows(mfg.ToLowerInvariant()) &&
+                       OsFilter.Allows(os.ToLowerInvariant()) &&
+                       LocationFilter.Allows(loc.ToLowerInvariant());
             }).ToList()
             : new List<DeviceAdvisoryResult>();
 
