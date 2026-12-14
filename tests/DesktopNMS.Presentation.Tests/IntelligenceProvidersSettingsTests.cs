@@ -71,7 +71,7 @@ public sealed class IntelligenceProvidersSettingsTests
         return (new IntelligenceProvidersViewModel(model, draft), agent, draft);
     }
 
-    private sealed class FakeAgent(string id) : IAgentProvider
+    internal sealed class FakeAgent(string id) : IAgentProvider
     {
         public AgentProviderState State { get; set; } = AgentProviderState.Ready;
         public TaskCompletionSource? Gate { get; set; }
@@ -86,7 +86,8 @@ public sealed class IntelligenceProvidersSettingsTests
             return State == AgentProviderState.Ready ? new AgentProviderStatus(State, "agent", "1.0", "digest") : new AgentProviderStatus(State);
         }
 
-        public Task<IReadOnlyList<AgentModel>> ListModelsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<AgentModel>>([]);
+        public Task<IReadOnlyList<AgentModel>> ListModelsAsync(CancellationToken cancellationToken) =>
+            Task.FromResult<IReadOnlyList<AgentModel>>([new("first", "First", ["high"]), new("second", "Second", [])]);
         public Task<AgentUsage?> ReadUsageAsync(CancellationToken cancellationToken) => Task.FromResult<AgentUsage?>(null);
         public Task<AgentTurnResult> AskAsync(AgentTurn turn, AgentToolSession tools, IIntelligenceListener listener, CancellationToken cancellationToken) => throw new NotSupportedException();
         public Task RetireAsync() => Task.CompletedTask;

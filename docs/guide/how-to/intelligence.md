@@ -58,7 +58,11 @@ DashyNMS looks for each agent on your PATH and in its installer's usual folders.
 
 ## Choose who answers
 
-In **Settings → Providers**, choose a **Default provider** and select **Save**. New chats use that provider when it's ready. Existing chats keep their provider. Each provider's **Default setup** sets its model and reasoning level for new chats, and **Available models** chooses which of its models the picker shows.
+After adding or removing a provider, changing its connection or editing its models, select **Save** to keep your changes. **Revert** restores the last saved settings, including any providers you removed before saving.
+
+**Settings → Providers** lists the providers you've added and any DashyNMS finds: an agent installed on this computer, ChatGPT once you've signed in, or Codex installed for ChatGPT. A provider you remove stays off the list, even when DashyNMS finds it again. With none listed, the page says so and offers **Add provider**.
+
+In **Settings → Providers**, choose a **Default provider** and select **Save**. New chats and dashboard requests use that provider when it's ready. Until you choose one, or when yours isn't ready, they use the first provider that is. Removing the default provider makes the next one in the list the default. Existing chats keep their provider. Each provider's **Default setup** sets its model and reasoning level for new chats, and **Available models** chooses which of its models the picker shows.
 
 To change it for one chat, use the model picker beside the question box. It has a tab for each provider that's ready, the provider's models, and, where the model has them, reasoning levels. More reasoning gives more careful answers, but they take longer and use more of your plan.
 

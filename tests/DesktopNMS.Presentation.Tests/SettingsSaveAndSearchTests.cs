@@ -13,6 +13,7 @@ using DesktopNMS.Core.Services;
 using DesktopNMS.Core.Updates;
 using DesktopNMS.Infrastructure;
 using DesktopNMS.Services;
+using DesktopNMS.Services.Intelligence.Agents;
 using DesktopNMS.ViewModels;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -130,14 +131,19 @@ public sealed class SettingsSaveAndSearchTests
             var path = Path.Combine(directory.FullName, "settings.json");
             var store = new SettingsStore(NullLogger<SettingsStore>.Instance, path);
             store.Load();
-            var dialog = CreateDialog(store, connected: true);
+            var dialog = await CreateCheckedDialog(store);
+
+            // Unset (Core #161): shown as the first listed, without that counting as a change.
+            Assert.Equal(AppSettings.IntelligenceProviderClaudeCode, dialog.DefaultProvider);
+            Assert.False(dialog.HasUnsavedChanges);
+
             dialog.DefaultProvider = AppSettings.IntelligenceProviderGemini;
             Assert.True(dialog.SaveCommand.CanExecute(null));
             Assert.Equal(1, dialog.UnsavedChangeCount);
-            Assert.Equal(AppSettings.IntelligenceProviderChatGpt, store.Current.IntelligenceProvider);
+            Assert.Equal(string.Empty, store.Current.IntelligenceProvider);
 
             dialog.RevertCommand.Execute(null);
-            Assert.Equal(AppSettings.IntelligenceProviderChatGpt, dialog.DefaultProvider);
+            Assert.Equal(AppSettings.IntelligenceProviderClaudeCode, dialog.DefaultProvider);
             Assert.False(dialog.HasUnsavedChanges);
 
             var applied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -146,7 +152,7 @@ public sealed class SettingsSaveAndSearchTests
             dialog.SaveCommand.Execute(null);
             await applied.Task.WaitAsync(TimeSpan.FromSeconds(5));
             Assert.False(dialog.HasUnsavedChanges);
-            Assert.Equal(AppSettings.IntelligenceProviderGemini, CreateDialog(store, connected: true).DefaultProvider);
+            Assert.Equal(AppSettings.IntelligenceProviderGemini, (await CreateCheckedDialog(store)).DefaultProvider);
             var restarted = new SettingsStore(NullLogger<SettingsStore>.Instance, path);
             Assert.Equal(AppSettings.IntelligenceProviderGemini, restarted.Load().IntelligenceProvider);
         }
@@ -156,7 +162,206 @@ public sealed class SettingsSaveAndSearchTests
         }
     }
 
-    private static SettingsViewModel CreateDialog(ISettingsStore store, bool connected)
+    [Fact]
+    public void With_nothing_found_ChatGPT_is_not_listed_and_the_page_is_empty()
+    {
+        var dialog = CreateDialog(new MemorySettingsStore(new AppSettings()), connected: true);
+
+        Assert.Empty(dialog.IntelligenceProviders.Listed);
+        Assert.False(dialog.IntelligenceProviders.HasProviders);
+        Assert.Equal(string.Empty, dialog.DefaultProvider);
+        Assert.False(dialog.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public async Task A_ChatGPT_default_left_from_before_falls_back_to_a_found_provider_without_a_change()
+    {
+        var store = new MemorySettingsStore(new AppSettings { IntelligenceEnabled = false, IntelligenceProvider = AppSettings.IntelligenceProviderChatGpt });
+        var dialog = await CreateCheckedDialog(store);
+
+        Assert.DoesNotContain(dialog.IntelligenceProviders.Listed, e => e.IsChatGpt);
+        Assert.Equal(AppSettings.IntelligenceProviderClaudeCode, dialog.DefaultProvider);
+        Assert.False(dialog.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public async Task Removing_the_default_moves_it_to_the_next_provider_and_Revert_puts_both_back()
+    {
+        var store = new MemorySettingsStore(new AppSettings { IntelligenceEnabled = false, IntelligenceProvider = AppSettings.IntelligenceProviderGemini });
+        var dialog = await CreateCheckedDialog(store);
+        var gemini = dialog.IntelligenceProviders.Listed.Single(e => e.Id == AppSettings.IntelligenceProviderGemini);
+
+        gemini.RemoveCommand.Execute(null);
+
+        Assert.Equal(AppSettings.IntelligenceProviderClaudeCode, dialog.DefaultProvider);
+        Assert.True(dialog.HasUnsavedChanges);
+
+        dialog.RevertCommand.Execute(null);
+
+        Assert.Equal(AppSettings.IntelligenceProviderGemini, dialog.DefaultProvider);
+        Assert.Contains(gemini, dialog.IntelligenceProviders.Listed);
+        Assert.False(dialog.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public async Task Removing_every_provider_leaves_no_default_and_survives_a_restart()
+    {
+        var directory = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(directory.FullName, "settings.json");
+            var store = new SettingsStore(NullLogger<SettingsStore>.Instance, path);
+            store.Load();
+            var dialog = await CreateCheckedDialog(store);
+            foreach (var entry in dialog.IntelligenceProviders.Listed.ToList()) entry.RemoveCommand.Execute(null);
+
+            Assert.False(dialog.IntelligenceProviders.HasProviders);
+            Assert.Equal(string.Empty, dialog.DefaultProvider);
+
+            var applied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            dialog.Applied += (_, _) => applied.TrySetResult();
+            dialog.SaveCommand.Execute(null);
+            await applied.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+            var restarted = new SettingsStore(NullLogger<SettingsStore>.Instance, path);
+            restarted.Load();
+            var reopened = await CreateCheckedDialog(restarted);
+            Assert.Empty(reopened.IntelligenceProviders.Listed);
+            Assert.Equal(string.Empty, restarted.Current.IntelligenceProvider);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(AppSettings.IntelligenceProviderChatGpt)]
+    public async Task New_chats_and_dashboard_requests_start_on_the_first_ready_provider_without_a_usable_default(string saved)
+    {
+        var dialog = await CreateCheckedDialog(new MemorySettingsStore(new AppSettings { IntelligenceEnabled = false, IntelligenceProvider = saved }));
+
+        // DashboardIntelligence asks DefaultModel(null) too, so both follow the same fallback.
+        Assert.Equal(AppSettings.IntelligenceProviderClaudeCode, dialog.Intelligence.DefaultModel(null)?.Provider);
+    }
+
+    /// <summary>Settings with Claude Code and Gemini found installed and ready, and nothing signed in to ChatGPT.</summary>
+    private static async Task<SettingsViewModel> CreateCheckedDialog(ISettingsStore store)
+    {
+        var dialog = CreateDialog(store, true,
+            new IntelligenceProvidersSettingsTests.FakeAgent(AppSettings.IntelligenceProviderClaudeCode),
+            new IntelligenceProvidersSettingsTests.FakeAgent(AppSettings.IntelligenceProviderGemini));
+        await dialog.Intelligence.CheckAgentsAsync();
+        return dialog;
+    }
+
+    [Fact]
+    public async Task Reading_provider_details_and_undoing_a_visibility_change_leave_no_changes()
+    {
+        var store = new MemorySettingsStore(new AppSettings { IntelligenceEnabled = false });
+        var agent = new IntelligenceProvidersSettingsTests.FakeAgent(AppSettings.IntelligenceProviderClaudeCode);
+        var dialog = CreateDialog(store, true, agent);
+        await dialog.Intelligence.CheckAgentsAsync();
+        var entry = dialog.IntelligenceProviders.Listed.Single(item => item.Id == agent.Id);
+        Assert.Null(entry.Agent!.ExecutablePath);
+        var model = entry.Models[0];
+        model.IsShown = false;
+        Assert.True(dialog.HasUnsavedChanges);
+        model.IsShown = true;
+        Assert.False(dialog.HasUnsavedChanges);
+        Assert.Empty(store.Current.IntelligenceProviders);
+    }
+
+    [Fact]
+    public async Task Revert_restores_the_removed_selection_not_a_provider_already_added_back()
+    {
+        const string id = AppSettings.IntelligenceProviderClaudeCode;
+        var store = new MemorySettingsStore(new AppSettings { IntelligenceEnabled = false });
+        store.Current.IntelligenceProviders[AppSettings.IntelligenceProviderChatGpt] = new() { Added = true };
+        var dialog = CreateDialog(store, true, new IntelligenceProvidersSettingsTests.FakeAgent(id));
+        await dialog.Intelligence.CheckAgentsAsync();
+        var providers = dialog.IntelligenceProviders;
+        var agent = providers.Listed.Single(item => item.Id == id);
+        var chat = providers.Listed.Single(item => item.IsChatGpt);
+        providers.Selected = agent;
+        agent.RemoveCommand.Execute(null);
+        providers.AddProviderCommand.Execute(agent);
+        providers.Selected = chat;
+        chat.RemoveCommand.Execute(null);
+        dialog.RevertCommand.Execute(null);
+        Assert.Same(chat, providers.Selected);
+    }
+
+    [Theory]
+    [InlineData("add")]
+    [InlineData("remove")]
+    [InlineData("connection")]
+    [InlineData("path")]
+    [InlineData("model")]
+    [InlineData("effort")]
+    [InlineData("visibility")]
+    public async Task Provider_edits_alone_enable_revert_and_survive_save(string edit)
+    {
+        const string id = AppSettings.IntelligenceProviderClaudeCode;
+        var store = new MemorySettingsStore(new AppSettings { IntelligenceEnabled = false });
+        store.Current.IntelligenceProviders[AppSettings.IntelligenceProviderChatGpt] = new() { Added = true };
+        if (edit == "add") store.Current.IntelligenceProviders[id] = new() { Added = false };
+        var agent = new IntelligenceProvidersSettingsTests.FakeAgent(id);
+        var dialog = CreateDialog(store, true, agent);
+        await dialog.Intelligence.CheckAgentsAsync();
+        var providers = dialog.IntelligenceProviders;
+        var entry = providers.All.Single(item => item.Id == id);
+        var chat = providers.All.Single(item => item.IsChatGpt);
+        if (edit == "remove") providers.Selected = entry;
+        void Change()
+        {
+            switch (edit)
+            {
+                case "add": providers.AddProviderCommand.Execute(entry); break;
+                case "remove": entry.RemoveCommand.Execute(null); break;
+                case "connection": chat.UseCodexCommand.Execute(null); break;
+                case "path": entry.Agent!.ExecutablePath = "custom-agent"; break;
+                case "model": entry.Agent!.DefaultModel = "second"; break;
+                case "effort": entry.Agent!.DefaultEffort = "high"; break;
+                case "visibility": entry.Models[0].IsShown = false; break;
+            }
+        }
+
+        Assert.False(dialog.HasUnsavedChanges);
+        Change();
+        Assert.True(dialog.SaveCommand.CanExecute(null));
+        Assert.True(dialog.RevertCommand.CanExecute(null));
+        dialog.RevertCommand.Execute(null);
+        Assert.Equal(edit != "add", entry.IsListed);
+        if (edit == "remove") Assert.Same(entry, providers.Selected);
+        Assert.True(chat.UsesSignIn);
+        Assert.Null(entry.Agent!.ExecutablePath);
+        Assert.Equal("first", entry.Agent.DefaultModel);
+        Assert.Equal(0, entry.Agent.DefaultEffortIndex);
+        Assert.True(entry.Models[0].IsShown);
+        Assert.False(dialog.HasUnsavedChanges);
+
+        Change();
+        var applied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Applied += (_, _) => applied.TrySetResult();
+        dialog.SaveCommand.Execute(null);
+        await applied.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        Assert.False(dialog.HasUnsavedChanges);
+        var saved = store.Current.IntelligenceProviders[edit == "connection" ? chat.Id : id];
+        switch (edit)
+        {
+            case "add": Assert.True(saved.Added); break;
+            case "remove": Assert.False(saved.Added); break;
+            case "connection": Assert.Equal(AppSettings.IntelligenceConnectionCodex, saved.Connection); break;
+            case "path": Assert.Equal("custom-agent", saved.ExecutablePath); break;
+            case "model": Assert.Equal("second", saved.Model); break;
+            case "effort": Assert.Equal("high", saved.Effort); break;
+            case "visibility": Assert.Contains("first", saved.HiddenModels); break;
+        }
+    }
+
+    private static SettingsViewModel CreateDialog(ISettingsStore store, bool connected, params IAgentProvider[] agents)
     {
         var devices = Proxy<IDeviceCache>((method, _) => method.Name == "get_All" ? Array.Empty<Device>() : null);
         var client = Proxy<ILibreNmsClient>();
@@ -173,7 +378,7 @@ public sealed class SettingsSaveAndSearchTests
             store,
             new AlertMonitor(client, null!, store, null!, devices, NullLogger<AlertMonitor>.Instance),
             Proxy<IIntelligenceChatStore>(),
-            NullLogger<IntelligenceViewModel>.Instance);
+            NullLogger<IntelligenceViewModel>.Instance, agents: agents);
 
         return new SettingsViewModel(
             store,

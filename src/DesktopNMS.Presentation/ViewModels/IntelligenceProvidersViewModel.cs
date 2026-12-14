@@ -18,9 +18,10 @@ namespace DesktopNMS.ViewModels;
 /// <remarks>
 /// ChatGPT is one entry with two connections - DashyNMS's own sign-in or Codex
 /// on this computer. A provider is listed once it's added, or until it's
-/// removed when it's found installed (ChatGPT always, until removed). Removing
-/// takes it out of the model picker; only ChatGPT's own sign-in is disconnected,
-/// as the agents' sign-ins belong to their command-line tools.
+/// removed when it's found: an agent installed, ChatGPT signed in or Codex
+/// installed (#759) - never just because it exists. Removing takes it out of
+/// the model picker; only ChatGPT's own sign-in is disconnected, as the agents'
+/// sign-ins belong to their command-line tools.
 /// </remarks>
 public sealed class IntelligenceProvidersViewModel : ObservableObject
 {
@@ -28,6 +29,7 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
     private readonly IntelligenceViewModel _intelligence;
     private readonly Services.IWindowService? _windows;
     private IntelligenceProviderEntryViewModel? _selected;
+    private IntelligenceProviderEntryViewModel? _removedSelection;
     private bool _isAdding;
 
     internal IntelligenceProvidersViewModel(IntelligenceViewModel intelligence, AppSettings draft, Services.IWindowService? windows = null)
@@ -43,6 +45,7 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
         }
 
         foreach (var provider in intelligence.Providers) ((INotifyPropertyChanged)provider).PropertyChanged += OnProviderChanged;
+        intelligence.PropertyChanged += OnIntelligenceChanged;
 
         AddCommand = new RelayCommand(() => IsAdding = true);
         CancelAddCommand = new RelayCommand(() => IsAdding = false);
@@ -50,7 +53,8 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
         {
             // One of each: a provider already in the list can't be added again.
             if (p is not IntelligenceProviderEntryViewModel entry || Listed.Contains(entry)) return;
-            Chosen(entry.Id).Added = true;
+            if (_removedSelection == entry) _removedSelection = null;
+            Edit(entry.Id, chosen => chosen.Added = true);
             IsAdding = false;
             Refresh();
             Selected = entry;
@@ -70,6 +74,18 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
     public IReadOnlyList<IntelligenceProviderEntryViewModel> Addable => All.Where(e => !Listed.Contains(e)).ToList();
 
     public bool HasAddable => Addable.Count > 0;
+
+    /// <summary>At least one provider is listed; with none, the page says so and offers Add provider (#759).</summary>
+    public bool HasProviders => Listed.Count > 0;
+
+    /// <summary>
+    /// The provider new chats start with, as Settings shows it: the saved
+    /// choice while it's listed, else the first listed - the same fallback new
+    /// chats use - or empty with none. A preference left from when ChatGPT was
+    /// listed by default no longer shows ChatGPT once it isn't (#759).
+    /// </summary>
+    internal string EffectiveDefault(string preferred)
+        => Listed.FirstOrDefault(e => e.Id == preferred)?.Id ?? Listed.FirstOrDefault()?.Id ?? string.Empty;
 
     public RelayCommand AddCommand { get; }
 
@@ -102,6 +118,12 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
         if (e.PropertyName == nameof(IntelligenceProviderViewModel.Status)) Refresh();
     }
 
+    /// <summary>Signing in to ChatGPT, or out of it, lists or unlists it while Settings is open.</summary>
+    private void OnIntelligenceChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(IntelligenceViewModel.IsSignedIn)) Refresh();
+    }
+
     /// <summary>
     /// Settings is closing: stops following the live providers - Settings is
     /// opened afresh each time, and the providers outlive it - and puts back
@@ -111,6 +133,7 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
     internal void Detach(AppSettings saved)
     {
         foreach (var provider in _intelligence.Providers) ((INotifyPropertyChanged)provider).PropertyChanged -= OnProviderChanged;
+        _intelligence.PropertyChanged -= OnIntelligenceChanged;
         foreach (var entry in All) entry.Detach(saved);
     }
 
@@ -119,8 +142,12 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
 
     internal AppSettings Draft => _draft;
 
-    /// <summary>A provider's draft settings, created when first needed.</summary>
-    internal IntelligenceProviderSettings Chosen(string id)
+    internal event Action? DraftChanged;
+
+    /// <summary>The list changed - a provider added, removed or found - so the default shown may have too.</summary>
+    internal event Action? ListedChanged;
+
+    internal void Edit(string id, Action<IntelligenceProviderSettings> change)
     {
         if (!_draft.IntelligenceProviders.TryGetValue(id, out var chosen))
         {
@@ -128,19 +155,28 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
             _draft.IntelligenceProviders[id] = chosen;
         }
 
-        return chosen;
+        change(chosen);
+        DraftChanged?.Invoke();
     }
 
-    /// <summary>Lists every provider added, or not removed and found installed - ChatGPT unless removed - in a fixed order.</summary>
+    internal void AcceptChanges() => _removedSelection = null;
+
+    internal void Revert()
+    {
+        IsAdding = false;
+        foreach (var entry in All) entry.ResetAgents();
+        Refresh();
+        if (_removedSelection is { } previous && Listed.Contains(previous)) Selected = previous;
+        _removedSelection = null;
+    }
+
+    /// <summary>Lists every provider added, or not removed and found, in a fixed order.</summary>
     internal void Refresh()
     {
         var listed = All.Where(e =>
         {
             var added = _draft.IntelligenceProviders.TryGetValue(e.Id, out var chosen) ? chosen.Added : null;
-            // A provider being checked again stays where it was until the check says otherwise.
-            return added ?? (e.Id == AppSettings.IntelligenceProviderChatGpt
-                             || e.Route?.State is AgentProviderState.Ready or AgentProviderState.SignedOut or AgentProviderState.Unavailable
-                             || e.Route?.State is AgentProviderState.Checking && Listed.Contains(e));
+            return added ?? IsFound(e);
         }).ToList();
         for (var i = Listed.Count - 1; i >= 0; i--)
         {
@@ -154,8 +190,29 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
         }
         OnPropertyChanged(nameof(Addable));
         OnPropertyChanged(nameof(HasAddable));
+        OnPropertyChanged(nameof(HasProviders));
         AddCommand.RaiseCanExecuteChanged();
         if (Selected is null || !Listed.Contains(Selected)) Selected = Listed.FirstOrDefault();
+        ListedChanged?.Invoke();
+    }
+
+    /// <summary>
+    /// Found on this computer without being added: an agent installed, or for
+    /// ChatGPT a live sign-in or Codex installed. A provider being checked
+    /// again stays where it was until the check says otherwise.
+    /// </summary>
+    private bool IsFound(IntelligenceProviderEntryViewModel entry)
+    {
+        static bool Installed(IntelligenceProviderViewModel? provider)
+            => provider?.State is AgentProviderState.Ready or AgentProviderState.SignedOut or AgentProviderState.Unavailable;
+
+        if (entry.IsChatGpt)
+        {
+            var codex = _intelligence.Providers.FirstOrDefault(p => p.Id == AppSettings.IntelligenceProviderCodex);
+            return _intelligence.IsSignedIn || Installed(codex) || codex?.State is AgentProviderState.Checking && Listed.Contains(entry);
+        }
+
+        return Installed(entry.Route) || entry.Route?.State is AgentProviderState.Checking && Listed.Contains(entry);
     }
 
     /// <summary>
@@ -164,7 +221,17 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
     /// </summary>
     internal void Remove(IntelligenceProviderEntryViewModel entry)
     {
-        Chosen(entry.Id).Added = false;
+        if (Selected == entry) _removedSelection ??= entry;
+
+        // Removing the default hands it to the next listed provider, or none (#759); Revert puts both back.
+        // That happens first, so the default list never loses the item it has selected - a ComboBox then
+        // clears its selection and shows nothing, though the default is set.
+        if (EffectiveDefault(_draft.IntelligenceProvider) == entry.Id)
+        {
+            _draft.IntelligenceProvider = Listed.FirstOrDefault(e => e != entry)?.Id ?? string.Empty;
+        }
+
+        Edit(entry.Id, chosen => chosen.Added = false);
         Refresh();
     }
 
@@ -275,7 +342,7 @@ public sealed class IntelligenceProviderEntryViewModel : ObservableObject
         set
         {
             if (!IsChatGpt || value == Connection) return;
-            _owner.Chosen(Id).Connection = value;
+            _owner.Edit(Id, chosen => chosen.Connection = value);
             Raise();
         }
     }
@@ -340,16 +407,23 @@ public sealed class IntelligenceProviderEntryViewModel : ObservableObject
 
     internal void SetShown(IntelligenceModelOption model, bool shown)
     {
-        if (Route is not { } route) return;
-        var hidden = _owner.Chosen(route.Id).HiddenModels;
-        if (shown) hidden.Remove(model.Id);
-        else if (!hidden.Contains(model.Id)) hidden.Add(model.Id);
+        if (Route is not { } route || shown == IsShown(model)) return;
+        _owner.Edit(route.Id, chosen =>
+        {
+            if (shown) chosen.HiddenModels.Remove(model.Id);
+            else chosen.HiddenModels.Add(model.Id);
+        });
         OnPropertyChanged(nameof(ModelsSummary));
     }
 
     internal bool IsShown(IntelligenceModelOption model) => !Hidden.Contains(model.Id);
 
     private readonly Dictionary<string, IntelligenceAgentSettingsViewModel> _agents = new(StringComparer.Ordinal);
+
+    internal void ResetAgents()
+    {
+        foreach (var agent in _agents.Values) agent.Revert();
+    }
 
     internal void Detach(AppSettings saved)
     {
@@ -363,7 +437,7 @@ public sealed class IntelligenceProviderEntryViewModel : ObservableObject
     {
         if (!_agents.TryGetValue(route.Id, out var agent))
         {
-            agent = new IntelligenceAgentSettingsViewModel(route, _owner.Draft);
+            agent = new IntelligenceAgentSettingsViewModel(route, _owner);
             _agents[route.Id] = agent;
         }
 

@@ -1027,7 +1027,7 @@
                         <TextBlock Grid.Row="1" Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,14"
                                    Text="Who answers your Intelligence questions, each with your own plan. Removing one takes it out of the model picker and keeps its chats." />
 
-                        <DockPanel Grid.Row="2" Margin="0,0,0,12">
+                        <DockPanel Grid.Row="2" Margin="0,0,0,12" IsVisible="{Binding IntelligenceProviders.HasProviders}">
                             <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding IntelligenceProviders.Listed}" SelectedValue="{Binding DefaultProvider, Mode=TwoWay}"
                                       SelectedValueBinding="{ReflectionBinding Id}" DisplayMemberBinding="{ReflectionBinding Name}"
                                       Width="200" AutomationProperties.Name="Default provider" />
@@ -1078,6 +1078,17 @@
                                         </Border>
                                     </StackPanel>
                                 </Border>
+
+                                <!-- No provider listed yet (#759): say what's needed, with the button that adds one. -->
+                                <StackPanel Grid.Column="1" Name="NoProvidersState" Margin="24,28" Spacing="6" MaxWidth="420"
+                                            HorizontalAlignment="Left" VerticalAlignment="Top"
+                                            IsVisible="{Binding !IntelligenceProviders.HasProviders}">
+                                    <TextBlock Text="No providers yet" FontSize="16" FontWeight="SemiBold" />
+                                    <TextBlock Classes="subtle" TextWrapping="Wrap"
+                                               Text="Add ChatGPT or an agent installed on this computer, such as Claude Code, Copilot or Gemini, to start asking Intelligence. Each uses your own plan." />
+                                    <Button Classes="primary" Content="Add provider" Margin="0,8,0,0" HorizontalAlignment="Left" Padding="14,6"
+                                            Command="{Binding IntelligenceProviders.AddCommand}" />
+                                </StackPanel>
 
                                 <!-- The chosen provider's details: one panel per provider, so its lists keep their own selections. -->
                                 <ItemsControl Grid.Column="1" ItemsSource="{Binding IntelligenceProviders.Listed}">
