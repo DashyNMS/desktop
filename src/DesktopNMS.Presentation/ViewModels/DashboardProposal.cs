@@ -172,11 +172,12 @@ internal sealed record WidgetSuggestion(string? Kind, string? Title, int? Target
     int[]? SensorIds, string? Search)
 {
     public WidgetDraft Draft(IReadOnlyList<DashboardWidget> current, IReadOnlyList<DashboardWidget> library,
-        IReadOnlyList<Sensor> sensors, IReadOnlyList<string> kinds)
+        IReadOnlyList<Sensor> sensors, IReadOnlyList<string> kinds, DashboardWidget? replacing = null)
     {
         if (Target is < 0 || Target >= current.Count || Library is < 0 || Library >= library.Count || Reason?.Length > 600)
             throw new FormatException("The proposal refers to a widget that isn't available.");
-        var target = Target is int index ? current[index] : null;
+        // A single-widget reply is always an addition; when the builder is replacing a widget it takes that widget's place.
+        var target = replacing ?? (Target is int index ? current[index] : null);
         if (Remove && target != null) return new WidgetDraft(target, target, true, Reason);
         var saved = Library is int position ? library[position] : null;
         if (Width is < 6 or > 30 || Height is < 4 or > 16)

@@ -24,17 +24,27 @@ A useful first layout pairs **Alert totals** and **Device status** near the top 
 
 For one widget, choose **Add widgets** → **Create widget…**. Switch between **Describe** and **Build** without losing your prompt or edits.
 
-On an empty dashboard, choose **Generate dashboard**. Intelligence can combine built-in widgets, saved widgets and custom views. For example, it can pair the fleet's **Active alerts** with a temperature honeycomb for one group. DashyNMS arranges the widgets for your window immediately. Choose **Undo** to remove the whole layout in one step.
+On an empty dashboard, choose **Generate dashboard**. Intelligence can combine built-in widgets, saved widgets and custom views. For example, it can pair the fleet's **Active alerts** with a temperature honeycomb for one group. Blue hexagons fill the empty dashboard while Intelligence works. When the layout is ready, each widget's frame and title appear where it will stay, then the animation fades into the real widgets, which load one by one. DashyNMS arranges the widgets for your window immediately. Choose **Undo** to remove the whole layout in one step.
 
 To resize and rearrange an existing layout, choose **Edit dashboard** → **Fit to canvas**. If the widgets cannot fit at their minimum size, the dashboard scrolls. **Undo** restores the previous sizes and positions.
 
 On a dashboard with widgets:
 
-1. Choose **Ask Intelligence** or press **Ctrl+Enter**. Select a proposed change to inspect it. Edit its settings and choose **Update preview**. Uncheck changes you want to skip.
-2. To revise the proposal, describe what to change and choose **Refine proposal**. Intelligence receives the original goal and the selected changes, including your edits.
+1. Choose **Ask Intelligence** or press **Ctrl+Enter**. The proposal opens beside the dashboard. New widgets are outlined where they will go. Widgets to be replaced show their new size and position, and labels say which widgets will be removed or move. Select a proposed change to inspect it. Edit its settings and choose **Update preview**. Uncheck changes you want to skip.
+2. To revise the proposal, describe what to change and choose **Refine proposal**. Intelligence receives the original goal and the selected changes, including your edits. While it works, only the widgets it may replace are animated.
 3. Choose **Apply selected changes** or **Cancel**. The dashboard stays unchanged until you apply the proposal.
 
-**Pause animation** stops the motion without interrupting the request. **Stop request** returns to your draft and keeps your edits.
+**Pause animation** stops the motion without interrupting the request. On Windows it starts paused when **Animation effects** are off. **Stop request** returns to your draft and keeps your edits. If you change a draft while Intelligence is working, its reply is set aside so it can't overwrite your edits. Refine again to include them.
+
+### One widget at a time
+
+Creating a widget, or choosing **⋯** → **Set up…** on a custom widget, opens the builder beside the dashboard. The other widgets stay visible, keep refreshing and can still be moved, resized or opened.
+
+1. Describe the widget and choose **Ask Intelligence**. The animation runs only where the widget will go. To redesign a custom widget, choose **Describe**, then **Refine widget**. Only that widget is animated.
+2. The live preview appears in place at its proposed size. **Refine** takes you to the request box and **Edit** to the widget's settings. The builder stays open while Intelligence refines it, so you can keep typing your next request. The buttons to accept or discard the preview stay at the bottom of the builder.
+3. Nothing is saved until you choose **Add widget** or **Apply changes**. **Discard** removes the preview and leaves a redesigned widget as it was. Switching to another dashboard stops the request and discards the preview.
+
+If there isn't room on screen for the new widget, its preview stays in the builder rather than moving other widgets. **Add widget** then places it below them.
 
 The first time you send a request after opening the builder, choose **Allow and send** to share your request, widget draft, dashboard layout, saved widget definitions and a sample of network data with your provider. The sample can include names, sensor details, alert rules and recent alert activity. Sensor warning counts cover this session only. Cancel to keep editing without sending anything.
 

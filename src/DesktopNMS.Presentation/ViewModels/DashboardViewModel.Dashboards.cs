@@ -249,6 +249,8 @@ public sealed partial class DashboardViewModel
     private void ShowedAnotherDashboard()
     {
         _shownDashboardId = _layout.Current.Id;
+        // A builder belongs to the dashboard it was opened on: switching stops its request and drops its preview (#771).
+        CloseBuilder();
         SetUpWidget = null;
         CloseWidgetPicker();
         DismissToast();

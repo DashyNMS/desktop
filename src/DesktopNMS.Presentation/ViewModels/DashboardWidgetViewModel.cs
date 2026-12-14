@@ -9,6 +9,9 @@ internal interface IWidgetActions
 {
     void SetUp(DashboardWidgetViewModel widget);
 
+    /// <summary>Why Set up… is unavailable right now, or null when it can open.</summary>
+    string? SetUpUnavailableReason { get; }
+
     void Remove(DashboardWidgetViewModel widget);
 
     void Duplicate(DashboardWidgetViewModel widget);
@@ -59,7 +62,7 @@ public abstract class DashboardWidgetViewModel : ObservableObject
         _columnSpan = model.ColumnSpan;
         _rowSpan = model.RowSpan;
 
-        SetUpCommand = new RelayCommand(() => Actions?.SetUp(this));
+        SetUpCommand = new RelayCommand(() => Actions?.SetUp(this), () => SetUpUnavailableReason is null);
         RemoveCommand = new RelayCommand(() =>
         {
             if (Actions is { } actions)
@@ -176,6 +179,16 @@ public abstract class DashboardWidgetViewModel : ObservableObject
     public virtual object? HeaderOptions => null;
 
     public RelayCommand SetUpCommand { get; }
+
+    /// <summary>Shown and spoken on a disabled Set up…, so it never looks broken while the builder holds that side of the dashboard (#771).</summary>
+    public string? SetUpUnavailableReason => Actions?.SetUpUnavailableReason;
+
+    /// <summary>Called by the dashboard when the builder opens or closes.</summary>
+    internal void SetUpAvailabilityChanged()
+    {
+        SetUpCommand.RaiseCanExecuteChanged();
+        OnPropertyChanged(nameof(SetUpUnavailableReason));
+    }
 
     public RelayCommand RemoveCommand { get; }
 
