@@ -222,23 +222,25 @@ public sealed class GraphExploringTests
     }
 
     [Fact]
-    public void The_port_panel_moves_all_four_graphs_and_revisits_from_its_cache()
+    public void The_port_panel_moves_all_its_graphs_and_revisits_from_its_cache()
     {
+        // Traffic, both packet graphs, errors and PoE (#756).
+        var count = PortGraphsPanelViewModel.AllTypes.Count;
         var graphs = new FakeGraphs(canCompare: true);
         var panel = new PortGraphsPanelViewModel(Client(graphs), Settings(), NullLogger.Instance);
         panel.Show(7, "1/1/5", "1/1/5", string.Empty);
-        Assert.Equal(4, graphs.Requests.Count);
+        Assert.Equal(count, graphs.Requests.Count);
 
         panel.TimeRange.Step(-1);
 
-        Assert.Equal(8, graphs.Requests.Count);
-        Assert.Single(graphs.Requests.Skip(4).Select(r => r.Range).Distinct());
+        Assert.Equal(2 * count, graphs.Requests.Count);
+        Assert.Single(graphs.Requests.Skip(count).Select(r => r.Range).Distinct());
         Assert.All(graphs.Requests, r => Assert.Equal(GraphComparison.None, r.Comparison));
         Assert.All(panel.Graphs, g => Assert.NotEqual(GraphPlotArea.Whole, g.PlotArea));
 
         panel.TimeRange.Back();
 
-        Assert.Equal(8, graphs.Requests.Count);
+        Assert.Equal(2 * count, graphs.Requests.Count);
     }
 
     private static async Task<(FakeGraphs Graphs, GraphsSectionViewModel ViewModel)> GraphsOnPortAsync(bool canCompare)

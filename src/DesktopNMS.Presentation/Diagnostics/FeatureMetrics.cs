@@ -35,6 +35,7 @@ public sealed class FeatureMetrics(IAppMetrics? metrics)
         DashboardWidgetTypes.TopDevices => MetricArea.WidgetTopDevices,
         DashboardWidgetTypes.EventLog => MetricArea.WidgetEventLog,
         DashboardWidgetTypes.Graylog => MetricArea.WidgetGraylog,
+        ViewModels.PoeBudgetsWidgetViewModel.Kind => MetricArea.WidgetPoeBudgets,
         _ => (MetricArea?)null,
     });
 

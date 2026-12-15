@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using DesktopNMS.Core.Api;
 using DesktopNMS.Core.Configuration;
+using DesktopNMS.Core.Graphs;
 using DesktopNMS.Core.Models;
 using DesktopNMS.Infrastructure;
 using Microsoft.Extensions.Logging;
@@ -18,7 +19,9 @@ namespace DesktopNMS.ViewModels;
 /// legends (a click opens one full size in Graphs, legend and all), with a time range,
 /// and a chevron that folds it down to its header line so the table gets
 /// the full height (remembered, shared by both). LibreNMS draws the graphs
-/// itself - see <see cref="IGraphsApi.GetPortSvgAsync"/>.
+/// itself - see <see cref="IGraphsApi.GetPortSvgAsync"/>. The port's PoE
+/// draw joins them only where the switch keeps it per port, and its discards
+/// are read once, under the errors graph (#756) - never for the port list.
 /// </summary>
 public sealed class PortGraphsPanelViewModel : ObservableObject
 {
@@ -37,6 +40,8 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
     private bool _hasPort;
     private int _version;
     private (int DeviceId, string IfName)? _shown;
+    private int? _portId;
+    private int _discardsVersion;
 
     public PortGraphsPanelViewModel(ILibreNmsClient client, ISettingsStore settings, ILogger logger)
     {
@@ -45,7 +50,28 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
         _logger = logger;
 
         Graphs = new ObservableCollection<PortGraphViewModel>(
-            Types.Select(t => new PortGraphViewModel(t.Name, t.Description, Open, AddToDashboard)));
+            AllTypes.Select(t => new PortGraphViewModel(t.Name, t.Description, Open, AddToDashboard, isOffered: t != PoeGraph)));
+        Poe = Graphs.Single(g => g.GraphType == PoeGraph.Name);
+        ShownGraphs = new ObservableCollection<PortGraphViewModel>(Graphs.Where(g => g.IsOffered));
+        Poe.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(PortGraphViewModel.IsOffered))
+            {
+                return;
+            }
+
+            if (Poe.IsOffered && !ShownGraphs.Contains(Poe))
+            {
+                ShownGraphs.Add(Poe);
+            }
+            else if (!Poe.IsOffered)
+            {
+                ShownGraphs.Remove(Poe);
+            }
+
+            OnPropertyChanged(nameof(ColumnCount));
+        };
+        Graphs.Single(g => g.GraphType == "port_errors").Discards = Discards;
 
         TimeRange = new GraphTimeRangeViewModel(navigable: true);
         TimeRange.Changed += (_, _) => _ = LoadAsync();
@@ -62,7 +88,29 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
         new() { Name = "port_errors", Description = "Errors" },
     ];
 
+    /// <summary>
+    /// A port's Power over Ethernet draw - consumption, peak, allocated and
+    /// available watts. Most switches don't keep it per port (LibreNMS has no
+    /// data for it), so it's offered beside <see cref="Types"/> rather than in them.
+    /// </summary>
+    public static GraphType PoeGraph { get; } = new() { Name = GraphSeriesNames.PortPoeGraph, Description = "PoE draw" };
+
+    /// <summary>Every port graph a port can have: <see cref="Types"/>, then <see cref="PoeGraph"/>.</summary>
+    public static IReadOnlyList<GraphType> AllTypes { get; } = [.. Types, PoeGraph];
+
     public ObservableCollection<PortGraphViewModel> Graphs { get; }
+
+    /// <summary>The PoE graph's tile - shown only once the switch turns out to keep PoE history for the port.</summary>
+    public PortGraphViewModel Poe { get; }
+
+    /// <summary>The port's inbound and outbound discards, read when the port is picked and shown under the errors graph.</summary>
+    public PortDiscardsViewModel Discards { get; } = new();
+
+    /// <summary>The graphs the panel shows: <see cref="Graphs"/> without PoE on a port that has no PoE history.</summary>
+    public ObservableCollection<PortGraphViewModel> ShownGraphs { get; }
+
+    /// <summary>Four graphs across, or five when the port has PoE history.</summary>
+    public int ColumnCount => ShownGraphs.Count;
 
     /// <summary>A graph clicked: open it full size in Graphs, with its legend - (device, ifName, graph type).</summary>
     public event EventHandler<PortGraphOpenRequest>? OpenRequested;
@@ -173,26 +221,71 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
     /// port's not known to LibreNMS - <paramref name="problem"/> says so in
     /// place of the graphs.
     /// </summary>
-    public void Show(int deviceId, string? ifName, string title, string subtitle, string? problem = null)
+    /// <param name="portId">The port's LibreNMS ID, for its discards; null when it isn't known.</param>
+    public void Show(int deviceId, string? ifName, string title, string subtitle, string? problem = null, int? portId = null)
     {
+        var name = string.IsNullOrWhiteSpace(ifName) ? null : ifName;
+        var samePort = HasPort && _deviceId == deviceId && _ifName == name && _portId == portId;
         _deviceId = deviceId;
-        _ifName = string.IsNullOrWhiteSpace(ifName) ? null : ifName;
+        _portId = portId;
+        _ifName = name;
         _problem = problem;
         Title = title;
         Subtitle = subtitle;
         HasPort = true;
         _ = LoadAsync();
+        if (!samePort)
+        {
+            _ = LoadDiscardsAsync();
+        }
     }
 
     public void Clear()
     {
         _version++;
+        _discardsVersion++;
         _shown = null;
         HasPort = false;
         _ifName = null;
+        _portId = null;
+        Discards.Clear();
         foreach (var graph in Graphs)
         {
             graph.Show(null, null);
+        }
+
+        Poe.IsOffered = false;
+    }
+
+    /// <summary>
+    /// The port's discards: one request for this one port when it's picked,
+    /// not with each time window - LibreNMS keeps only its latest poll's.
+    /// </summary>
+    private async Task LoadDiscardsAsync()
+    {
+        var version = ++_discardsVersion;
+        if (_portId is not { } portId)
+        {
+            Discards.ShowUnavailable("LibreNMS doesn't know this port.");
+            return;
+        }
+
+        Discards.BeginLoad();
+        try
+        {
+            var discards = await _client.Ports.GetDiscardsAsync(portId).ConfigureAwait(true);
+            if (version == _discardsVersion)
+            {
+                Discards.Show(discards ?? PortDiscards.Unreported);
+            }
+        }
+        catch (LibreNmsApiException ex)
+        {
+            _logger.LogDebug(ex, "Could not read the discards of port {PortId}", portId);
+            if (version == _discardsVersion)
+            {
+                Discards.ShowUnavailable(ex.IsPermissionDenied ? "This account can't read this port's discards." : "Couldn't read discards.");
+            }
         }
     }
 
@@ -224,6 +317,12 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
         var samePort = _shown == (deviceId, ifName);
         _shown = (deviceId, ifName);
 
+        // A new port's PoE tile stays away until its graph turns out to exist.
+        if (!samePort)
+        {
+            Poe.IsOffered = false;
+        }
+
         async Task LoadOne(PortGraphViewModel graph)
         {
             graph.BeginLoad(keepImage: samePort);
@@ -235,6 +334,18 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
                 if (version == _version)
                 {
                     graph.Show(GraphSvgTheming.ApplyCurrentTheme(image.Svg), null, GraphPlotArea.Find(image.Svg));
+                    graph.IsOffered = true;
+                }
+            }
+            catch (LibreNmsApiException ex) when (graph == Poe)
+            {
+                // No PoE history (LibreNMS's "No Data files"), or none this account may see:
+                // the tile stays away rather than taking a fifth of the row to say so.
+                _logger.LogDebug(ex, "No PoE graph for port {IfName} on device {DeviceId}", ifName, deviceId);
+                if (version == _version)
+                {
+                    graph.Show(null, null);
+                    graph.IsOffered = false;
                 }
             }
             catch (LibreNmsApiException ex)
@@ -259,10 +370,14 @@ public sealed class PortGraphViewModel : ObservableObject
     private string? _errorMessage;
     private GraphPlotArea _plotArea = GraphPlotArea.Whole;
 
-    public PortGraphViewModel(string graphType, string title, Action<PortGraphViewModel>? open = null, Action<PortGraphViewModel>? addToDashboard = null)
+    private bool _isOffered;
+    private PortDiscardsViewModel? _discards;
+
+    public PortGraphViewModel(string graphType, string title, Action<PortGraphViewModel>? open = null, Action<PortGraphViewModel>? addToDashboard = null, bool isOffered = true)
     {
         GraphType = graphType;
         Title = title;
+        _isOffered = isOffered;
         OpenCommand = new RelayCommand(() => open?.Invoke(this), () => open is not null && Svg is not null);
         AddToDashboardCommand = new RelayCommand(() => addToDashboard?.Invoke(this), () => addToDashboard is not null);
     }
@@ -275,6 +390,28 @@ public sealed class PortGraphViewModel : ObservableObject
 
     /// <summary>LibreNMS's graph name, e.g. "port_errors".</summary>
     public string GraphType { get; }
+
+    /// <summary>Whether the panel shows this graph at all - false for PoE on a port without PoE history.</summary>
+    public bool IsOffered
+    {
+        get => _isOffered;
+        set => SetProperty(ref _isOffered, value);
+    }
+
+    /// <summary>The port's discards, shown under this graph - set on the errors graph only.</summary>
+    public PortDiscardsViewModel? Discards
+    {
+        get => _discards;
+        set
+        {
+            if (SetProperty(ref _discards, value))
+            {
+                OnPropertyChanged(nameof(HasDiscards));
+            }
+        }
+    }
+
+    public bool HasDiscards => _discards is not null;
 
     public string Title { get; }
 

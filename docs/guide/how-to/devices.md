@@ -46,6 +46,10 @@ Search, **Group by**, export and the graphs under the list work the same with ca
 
 A graph shows the history collected by LibreNMS. An empty graph can mean the device or measurement is new, or that LibreNMS has no samples for the selected period.
 
+Under the errors graph, **Discards** shows the packets the port dropped without errors, usually because a queue was full. Each direction shows the total, the change since the poll before (highlighted when it rose) and the rate. LibreNMS stores the rate as a whole number, so a slow trickle can show **0/s** while **Last poll** still shows the change. **–** means LibreNMS doesn't report that value, and **reset** means the counter went back since the last poll, after a restart or a cleared counter. Discards are read when you pick the port, so the port list doesn't wait for them.
+
+A fifth graph, **PoE draw**, appears where the switch keeps Power over Ethernet history for the port: consumption, peak, allocated and available watts. Most switches don't, so most ports show four graphs. A switch's own PoE budget is under **Resources**, and the **PoE budgets** dashboard widget compares switches.
+
 ## Compare sensor history
 
 1. Open the device's graphs and choose the sensor or graph type you need.
@@ -66,7 +70,7 @@ Under a device's graphs, and the graphs under its ports, the bar beside the grap
 
 You can also work on the graph itself:
 
-- Drag across the graph to zoom to that stretch. Under the ports, all four graphs follow.
+- Drag across the graph to zoom to that stretch. Under the ports, all the graphs follow.
 - Hold Shift and drag, or drag with the middle mouse button, to move earlier or later.
 - Hold Ctrl and turn the mouse wheel to zoom around the pointer. Hold Shift and turn it to move earlier or later.
 - Select the graph with Tab, then use the arrow keys to move, Shift and an arrow to step a whole period, + and - to zoom, Home to reset, and Alt and an arrow to go back or forward.

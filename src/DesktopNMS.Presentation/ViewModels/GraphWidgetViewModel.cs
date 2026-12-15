@@ -154,7 +154,7 @@ public sealed class GraphWidgetViewModel : DashboardWidgetViewModel, IDisposable
     {
         _selectedGraph = null;
         AvailableGraphs.Clear();
-        foreach (var type in source.IsPort ? PortGraphsPanelViewModel.Types : _deviceGraphs)
+        foreach (var type in source.IsPort ? PortGraphsPanelViewModel.AllTypes : _deviceGraphs)
         {
             AvailableGraphs.Add(type);
         }

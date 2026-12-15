@@ -335,7 +335,7 @@ public sealed class NeighboursViewModel : ObservableObject, IDisposable
             return;
         }
 
-        PortGraphs.Show(item.SwitchDeviceId, item.PortIfName, item.Name, $" - port {item.PortText} on {item.SwitchName}", "LibreNMS doesn't know this neighbour's switch port.");
+        PortGraphs.Show(item.SwitchDeviceId, item.PortIfName, item.Name, $" - port {item.PortText} on {item.SwitchName}", "LibreNMS doesn't know this neighbour's switch port.", item.Port?.PortId);
     }
 
     /// <summary>

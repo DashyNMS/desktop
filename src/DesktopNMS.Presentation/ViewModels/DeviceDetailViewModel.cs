@@ -2163,7 +2163,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             }
 
             var subtitle = value.SecondaryName is { } alias ? " - " + alias : string.Empty;
-            PortGraphs.Show(_deviceId, value.Model.IfName, value.DisplayName, subtitle);
+            PortGraphs.Show(_deviceId, value.Model.IfName, value.DisplayName, subtitle, portId: value.Model.PortId);
         }
     }
 
@@ -6217,6 +6217,12 @@ public sealed class PoeBudgetItemViewModel
     public string Label => _row.Label ?? "Budget";
 
     public double UsagePercent => _row.Percent ?? 0;
+
+    /// <summary>Used against a known total; null when the switch reports only one of the two (#756).</summary>
+    public double? Percent => _row.Percent;
+
+    /// <summary>A bar only where there's a total to fill: an unknown one isn't drawn as empty.</summary>
+    public bool HasPercent => _row.Percent is not null;
 
     public string PercentText => _row.Percent is { } p ? p.ToString("0", CultureInfo.CurrentCulture) + "%" : "-";
 

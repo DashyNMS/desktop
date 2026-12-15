@@ -239,7 +239,7 @@ public sealed class GraphsSectionViewModel : ObservableObject
             events.PortId = source.IsPort ? (source.Port is { PortId: > 0 } port ? port.PortId : 0) : null;
         }
 
-        IReadOnlyList<GraphType> graphs = source.IsPort ? PortGraphsPanelViewModel.Types : _deviceGraphs;
+        IReadOnlyList<GraphType> graphs = source.IsPort ? PortGraphsPanelViewModel.AllTypes : _deviceGraphs;
         _switchingSource = true;
         try
         {
@@ -841,7 +841,8 @@ public sealed class GraphsSectionViewModel : ObservableObject
             // A port's graph: named from LibreNMS's port graphs, its values the port's own, as of now.
             if (GraphSeriesNames.Resolve(graph.Name, legendColours) is { } portNames)
             {
-                return GraphLegend.ForPort(graph.Name, portNames, await FreshPortAsync(port).ConfigureAwait(true));
+                var discards = graph.Name == "port_errors" ? await DiscardsAsync(port).ConfigureAwait(true) : null;
+                return GraphLegend.ForPort(graph.Name, portNames, await FreshPortAsync(port).ConfigureAwait(true), discards);
             }
 
             return legendColours.Count == 1 ? [new GraphLegendEntry(graph.Description, null, null)] : null;
@@ -887,6 +888,25 @@ public sealed class GraphsSectionViewModel : ObservableObject
         }
 
         return null;
+    }
+
+    /// <summary>The port's discards for the errors graph's legend (#756); null, so they read as LibreNMS's own, when they can't be read.</summary>
+    private async Task<PortDiscards?> DiscardsAsync(Port port)
+    {
+        if (port.PortId <= 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await _client.Ports.GetDiscardsAsync(port.PortId).ConfigureAwait(true);
+        }
+        catch (LibreNmsApiException ex)
+        {
+            _logger.LogDebug(ex, "Could not read port {PortId}'s discards on device {DeviceId}", port.PortId, _deviceId);
+            return null;
+        }
     }
 
     /// <summary>The port as LibreNMS has it now - for its current rates; as listed when that fails.</summary>

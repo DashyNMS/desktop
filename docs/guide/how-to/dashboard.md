@@ -102,9 +102,13 @@ To use a dashboard someone has shared, open the switcher, choose **Import dashbo
 
 If a sensor cannot be found, check whether it appears in Health. DashyNMS can only offer readings that LibreNMS supplies.
 
+## Watch PoE budgets
+
+Add **PoE budgets** to see how much of its Power over Ethernet budget each switch is using, fullest first. A stack or a switch with several power supplies has a bar for each, and the count of powered devices shows where the switch reports it. A switch that reports only the power it uses shows its watts without a bar. Switches without PoE readings aren't listed. The widget uses the sensors the dashboard already reads, so it adds no load on LibreNMS. Select a switch to open it.
+
 ## Focus a widget on a site
 
-Keep a widget to some devices, a group or a location with its Spotlight. **Device status**, **Active alerts**, **Alert totals**, **Top interfaces**, **Top errors**, **Top devices**, **Wireless**, **Sensors**, **Event log** and **Graylog** each have their own, so you can put two **Device status** widgets side by side to compare two sites.
+Keep a widget to some devices, a group or a location with its Spotlight. **Device status**, **Active alerts**, **Alert totals**, **Top interfaces**, **Top errors**, **Top devices**, **Wireless**, **PoE budgets**, **Sensors**, **Event log** and **Graylog** each have their own, so you can put two **Device status** widgets side by side to compare two sites.
 
 1. Open the widget's **⋯** menu and choose **Set up…**.
 2. Under **Spotlight**, choose **Add**.

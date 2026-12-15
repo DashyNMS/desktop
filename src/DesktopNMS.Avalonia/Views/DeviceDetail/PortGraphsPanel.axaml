@@ -6,11 +6,12 @@
              x:Class="DesktopNMS.Views.DeviceDetail.PortGraphsPanel"
              x:DataType="vm:PortGraphsPanelViewModel">
 
-    <!-- The picked port's graphs (#8): traffic, packets and errors, four across;
-         the chevron folds it to this header so the table has the height. A click
-         opens one full size in Graphs; right-click adds it to the dashboard. A
-         drag across any of them zooms all four, Shift-drag pans, and the buttons
-         beside the range do the same (#749). -->
+    <!-- The picked port's graphs (#8): traffic, packets and errors, four across,
+         and PoE draw as a fifth where the switch keeps it per port (#756); the
+         port's discards sit under the errors graph. The chevron folds it to this
+         header so the table has the height. A click opens one full size in Graphs;
+         right-click adds it to the dashboard. A drag across any of them zooms them
+         all, Shift-drag pans, and the buttons beside the range do the same (#749). -->
     <UserControl.Styles>
         <Style Selector="Border.portGraph">
             <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
@@ -19,9 +20,16 @@
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="10,8" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <!-- The errors graph is taller with its discards; the others keep their own height. -->
+            <Setter Property="VerticalAlignment" Value="Top" />
         </Style>
         <Style Selector="Border.portGraph:pointerover">
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <!-- Discards that rose since the last poll (#756): warning text, readable in both themes, as TextBlock.warning. -->
+        <Style Selector="TextBlock.rising">
+            <Setter Property="Foreground" Value="{DynamicResource WarningTagForegroundBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
         </Style>
         <Style Selector="Border.portGraph Button.maximise">
             <Setter Property="Opacity" Value="0.5" />
@@ -58,11 +66,11 @@
                 </WrapPanel>
             </Grid>
 
-            <!-- Without their legends, four fit across. -->
-            <ItemsControl Grid.Row="1" Margin="0,10,0,0" ItemsSource="{Binding Graphs}" IsVisible="{Binding !IsCollapsed}">
+            <!-- Without their legends, four fit across - five with PoE. -->
+            <ItemsControl Grid.Row="1" Margin="0,10,0,0" ItemsSource="{Binding ShownGraphs}" IsVisible="{Binding !IsCollapsed}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <UniformGrid Columns="4" />
+                        <UniformGrid Columns="{Binding $parent[ItemsControl].((vm:PortGraphsPanelViewModel)DataContext).ColumnCount}" />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
@@ -76,7 +84,7 @@
                                     </MenuItem>
                                 </ContextMenu>
                             </Border.ContextMenu>
-                            <Grid RowDefinitions="Auto,150">
+                            <Grid RowDefinitions="Auto,150,Auto">
                                 <DockPanel Margin="0,0,0,6">
                                     <Button Classes="icon small maximise" DockPanel.Dock="Right" Width="24" Height="24" Command="{Binding OpenCommand}"
                                             ToolTip.Tip="Open in Graphs" AutomationProperties.Name="{Binding Title, StringFormat='Open {0} in Graphs'}">
@@ -88,7 +96,7 @@
                                     <!-- A click opens it in Graphs; a drag zooms all four (#749). -->
                                     <views:GraphGestureSurface TimeRange="{Binding $parent[UserControl].((vm:PortGraphsPanelViewModel)DataContext).TimeRange}"
                                                                PlotArea="{Binding PlotArea}" ClickCommand="{Binding OpenCommand}"
-                                                               ToolTip.Tip="Click to open in Graphs. Drag to zoom all four, Shift-drag to pan. Right-click to add it to the dashboard"
+                                                               ToolTip.Tip="Click to open in Graphs. Drag to zoom them all, Shift-drag to pan. Right-click to add it to the dashboard"
                                                                AutomationProperties.Name="{Binding Title}"
                                                                AutomationProperties.HelpText="Enter opens it in Graphs. Arrow keys pan, Shift and an arrow steps an interval, plus and minus zoom, Home resets.">
                                         <Image Source="{Binding Svg, Converter={x:Static views:Converters.SvgToImage}}" Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Top" />
@@ -96,6 +104,52 @@
                                     <TextBlock Text="Loading graph…" Classes="widgetState" IsVisible="{Binding IsLoading}" IsHitTestVisible="False" />
                                     <TextBlock Text="{Binding ErrorMessage}" Classes="widgetState" IsVisible="{Binding HasError}" />
                                 </Panel>
+
+                                <!-- Under the errors graph: the port's discards as of the last poll (#756) -
+                                     total, the change since the poll before (flagged when it rose) and rate. -->
+                                <Border Grid.Row="2" Margin="0,4,0,0" Padding="0,6,0,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderBrush}"
+                                        IsVisible="{Binding HasDiscards}">
+                                    <!-- Columns shared by the heading and both lines, so they line up however narrow the tile. -->
+                                    <StackPanel DataContext="{Binding Discards}" x:DataType="vm:PortDiscardsViewModel" Spacing="2" Grid.IsSharedSizeScope="True">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" SharedSizeGroup="discardLabel" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" SharedSizeGroup="discardChange" />
+                                                <ColumnDefinition Width="Auto" SharedSizeGroup="discardRate" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Discards" Classes="widgetHeading" />
+                                            <TextBlock Grid.Column="1" Text="Total" Classes="widgetHeading" TextAlignment="Right" Margin="8,0,0,0" IsVisible="{Binding HasLines}" />
+                                            <TextBlock Grid.Column="2" Text="Last poll" Classes="widgetHeading" TextAlignment="Right" Margin="12,0,0,0" IsVisible="{Binding HasLines}" />
+                                            <TextBlock Grid.Column="3" Text="Rate" Classes="widgetHeading" TextAlignment="Right" Margin="12,0,0,0" IsVisible="{Binding HasLines}" />
+                                        </Grid>
+                                        <TextBlock Text="Reading discards…" Classes="subtle" FontSize="12" IsVisible="{Binding IsLoading}" />
+                                        <TextBlock Text="{Binding Message}" Classes="subtle" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" />
+                                        <StackPanel Spacing="2" IsVisible="{Binding HasLines}">
+                                            <StackPanel.DataTemplates>
+                                                <DataTemplate x:DataType="vm:PortDiscardLineViewModel">
+                                                    <Grid Background="Transparent" ToolTip.Tip="{Binding ToolTip}" AutomationProperties.Name="{Binding AccessibleName}">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto" SharedSizeGroup="discardLabel" />
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="Auto" SharedSizeGroup="discardChange" />
+                                                            <ColumnDefinition Width="Auto" SharedSizeGroup="discardRate" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding TotalText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextAlignment="Right" VerticalAlignment="Center"
+                                                                   Margin="8,0,0,0" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Grid.Column="2" Text="{Binding ChangeText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextAlignment="Right" VerticalAlignment="Center"
+                                                                   Margin="12,0,0,0" Classes.rising="{Binding IsRising}" />
+                                                        <TextBlock Grid.Column="3" Text="{Binding RateText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextAlignment="Right" VerticalAlignment="Center"
+                                                                   Margin="12,0,0,0" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </StackPanel.DataTemplates>
+                                            <ContentControl Content="{Binding In}" />
+                                            <ContentControl Content="{Binding Out}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
                             </Grid>
                         </Border>
                     </DataTemplate>
