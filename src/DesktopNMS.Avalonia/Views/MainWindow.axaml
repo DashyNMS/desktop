@@ -191,6 +191,7 @@
                                             <Button Content="All devices" Classes="flyoutItem" Classes.selected="{Binding IsDevicesTabSelected}" Command="{Binding SelectDevicesTabCommand}" />
                                             <Button Content="Groups" Classes="flyoutItem" Classes.selected="{Binding IsGroupsTabSelected}" Command="{Binding SelectGroupsTabCommand}" />
                                             <Button Content="Locations" Classes="flyoutItem" Classes.selected="{Binding IsLocationsTabSelected}" Command="{Binding SelectLocationsTabCommand}" />
+                                            <Button Content="Vulnerabilities" Classes="flyoutItem" Classes.selected="{Binding IsVulnerabilitiesTabSelected}" Command="{Binding SelectVulnerabilitiesTabCommand}" />
                                         </StackPanel>
                                     </Flyout>
                                 </FlyoutBase.AttachedFlyout>
@@ -205,6 +206,7 @@
                                 <Button Content="All devices" Classes="railSub" Classes.selected="{Binding IsDevicesTabSelected}" Command="{Binding SelectDevicesTabCommand}" />
                                 <Button Content="Groups" Classes="railSub" Classes.selected="{Binding IsGroupsTabSelected}" Command="{Binding SelectGroupsTabCommand}" />
                                 <Button Content="Locations" Classes="railSub" Classes.selected="{Binding IsLocationsTabSelected}" Command="{Binding SelectLocationsTabCommand}" />
+                                <Button Content="Vulnerabilities" Classes="railSub" Classes.selected="{Binding IsVulnerabilitiesTabSelected}" Command="{Binding SelectVulnerabilitiesTabCommand}" />
                             </StackPanel>
 
                             <!-- Neighbours (#55): its own click shows every neighbour; its sub-pages are the neighbourhoods (#221). -->
@@ -408,6 +410,7 @@
                     <views:TemplatesView DataContext="{Binding Templates}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsTemplatesTabSelected}" />
                     <views:GroupsView Name="GroupsViewControl" DataContext="{Binding Groups}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsGroupsTabSelected}" />
                     <views:LocationsView Name="LocationsViewControl" DataContext="{Binding Locations}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsLocationsTabSelected}" />
+                    <views:VulnerabilitiesView Name="VulnerabilitiesViewControl" DataContext="{Binding Vulnerabilities}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsVulnerabilitiesTabSelected}" />
                     <views:HealthView Name="HealthViewControl" DataContext="{Binding Health}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsHealthTabSelected}" />
                     <views:NeighboursView Name="NeighboursViewControl" DataContext="{Binding Neighbours}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsNeighboursTabSelected}" />
                     <views:LogsView Name="LogsViewControl" DataContext="{Binding Logs}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsLogsFamilyTabSelected}" />

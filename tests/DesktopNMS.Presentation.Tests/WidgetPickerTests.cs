@@ -17,7 +17,7 @@ public sealed class WidgetPickerTests
     public void WidgetPicker_defaults_to_All_category_with_all_widgets_visible()
     {
         var context = new WidgetPickerContext(
-            OnDashboard: [DashboardWidgetTypes.Alerts],
+            OnDashboard: [DashboardWidgetTypes.RecentlyViewed],
             PinnedDevicesEnabled: true,
             PinnedDeviceCount: 2,
             GraylogConfigured: true);
@@ -64,13 +64,13 @@ public sealed class WidgetPickerTests
     public void WidgetPicker_cards_have_at_most_one_status_tag_and_recessed_unavailable_state()
     {
         var context = new WidgetPickerContext(
-            OnDashboard: [DashboardWidgetTypes.Alerts, DashboardWidgetTypes.TopInterfaces],
+            OnDashboard: [DashboardWidgetTypes.RecentlyViewed, DashboardWidgetTypes.TopInterfaces],
             PinnedDevicesEnabled: true,
             PinnedDeviceCount: 3,
             GraylogConfigured: false);
         var catalog = WidgetPickerViewModel.DefaultCatalog(context);
 
-        var alerts = catalog.Single(e => e.WidgetType == DashboardWidgetTypes.Alerts);
+        var alerts = catalog.Single(e => e.WidgetType == DashboardWidgetTypes.RecentlyViewed);
         Assert.False(alerts.IsAvailable);
         Assert.True(alerts.IsRecessed);
         Assert.Equal("On dashboard", alerts.StatusTagText);

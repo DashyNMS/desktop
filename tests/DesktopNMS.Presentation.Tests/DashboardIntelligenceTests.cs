@@ -31,7 +31,11 @@ public sealed class DashboardIntelligenceTests
     [Fact]
     public async Task Samples_relevant_targets_without_credentials_queries_notes_or_failed_lookups()
     {
-        var json = await DashboardNetworkEvidence.ReadAsync(Client(), new AppSettings(), "router-100", true, false, default);
+        var evidence = await DashboardNetworkEvidence.ReadAsync(Client(), new AppSettings(), "router-100", true, false, default);
+        var json = evidence.Json;
+        Assert.Equal(100, evidence.Devices!.Count);
+        Assert.Null(evidence.Locations);
+        Assert.Equal(["device_bits", "device_temperature"], evidence.Graphs[100].Graphs);
         Assert.DoesNotContain("secret", json);
         Assert.DoesNotContain("</data>", json);
         var snapshot = JsonNode.Parse(json)!;

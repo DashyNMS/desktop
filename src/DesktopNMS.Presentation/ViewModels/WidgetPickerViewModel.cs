@@ -360,29 +360,19 @@ public sealed class WidgetPickerViewModel : ObservableObject
     {
         int Count(string type) => context.OnDashboard.Count(t => t == type);
 
-        WidgetCatalogEntry Entry(string type, string name, string description, string category, WidgetPreviewKind preview, string? unavailable = null, bool several = false, string? suggested = null)
-            => new(type, name, description, category, preview, unavailable, several, Count(type), Count(type) == 0 && unavailable is null ? suggested : null);
-
-        return new[]
+        // Names, filing and repeatability come from the capability table, so the picker and Intelligence agree (#763).
+        return WidgetCapability.All.Select(capability => capability.Feature switch
         {
-            Entry(DashboardWidgetTypes.Alerts, "Active alerts", "A live feed of active alerts", "Alerts", WidgetPreviewKind.List),
-            Entry(DashboardWidgetTypes.AlertsGauge, "Alert totals", "Critical and warning counts at a glance", "Alerts", WidgetPreviewKind.Gauges),
-            Entry(DashboardWidgetTypes.DeviceStatus, "Device status", "Up, down, maintenance and disabled counts", "Devices", WidgetPreviewKind.Tiles),
-            Entry(DashboardWidgetTypes.PinnedDevices, "Pinned devices", "Devices you've starred on the Devices tab", "Devices", WidgetPreviewKind.List,
+            WidgetCapability.PinnedDevicesFeature => Entry(capability,
                 context.PinnedDevicesEnabled ? null : "Turn on pinned devices in Settings, Devices first",
-                suggested: context.PinnedDeviceCount > 0 ? $"You've pinned {context.PinnedDeviceCount.ToString(CultureInfo.CurrentCulture)} device{(context.PinnedDeviceCount == 1 ? string.Empty : "s")}" : null),
-            Entry(DashboardWidgetTypes.RecentlyViewed, "Recently viewed", "A quick way back into devices you just looked at", "Devices", WidgetPreviewKind.List),
-            Entry(DashboardWidgetTypes.Wireless, "Wireless", "APs and clients on each wireless controller", "Devices", WidgetPreviewKind.Ranked),
-            Entry(DashboardWidgetTypes.TopInterfaces, "Top interfaces", "The busiest ports in the fleet, in and out", "Traffic", WidgetPreviewKind.Ranked, several: true),
-            Entry(DashboardWidgetTypes.TopErrors, "Top errors", "The ports with the most errors per second", "Traffic", WidgetPreviewKind.RankedWarning, several: true),
-            Entry(DashboardWidgetTypes.TopDevices, "Top devices", "The devices moving the most traffic", "Traffic", WidgetPreviewKind.Ranked, several: true),
-            Entry(DashboardWidgetTypes.EventLog, "Event log", "The newest LibreNMS events across every device", "Logs", WidgetPreviewKind.List, several: true),
-            Entry(DashboardWidgetTypes.Graylog, "Graylog", "The newest Graylog messages, by stream or search", "Logs", WidgetPreviewKind.List,
-                context.GraylogConfigured ? null : "Set up Graylog in Settings first", several: true,
-                suggested: "Graylog is connected"),
-            Entry(DashboardWidgetTypes.Sensors, "Sensors", "Track dBm, signal, temperature or fan speed readings", "Sensors and graphs", WidgetPreviewKind.List, several: true),
-            Entry(DashboardWidgetTypes.Graph, "Graph", "Any device or port graph, over a time range you pick", "Sensors and graphs", WidgetPreviewKind.Graph, several: true),
-        };
+                context.PinnedDeviceCount > 0 ? $"You've pinned {context.PinnedDeviceCount.ToString(CultureInfo.CurrentCulture)} device{(context.PinnedDeviceCount == 1 ? string.Empty : "s")}" : null),
+            WidgetCapability.GraylogFeature => Entry(capability, context.GraylogConfigured ? null : "Set up Graylog in Settings first", "Graylog is connected"),
+            _ => Entry(capability),
+        }).ToArray();
+
+        WidgetCatalogEntry Entry(WidgetCapability capability, string? unavailable = null, string? suggested = null)
+            => new(capability.Kind, capability.Name, capability.Description, capability.Category, capability.Preview, unavailable, capability.AllowsSeveral,
+                Count(capability.Kind), Count(capability.Kind) == 0 && unavailable is null ? suggested : null);
     }
 
     private void Refilter()

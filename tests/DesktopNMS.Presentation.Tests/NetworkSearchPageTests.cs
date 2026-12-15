@@ -289,6 +289,7 @@ public sealed class NetworkSearchPageTests
         public void ShowDevicePort(int deviceId, int portId) { }
         public void ShowDeviceEventLog(int deviceId, int? eventId = null) { }
         public void ShowDeviceAlerts(int deviceId, int? alertLogId = null) { }
+        public void ShowDeviceVulnerabilities(int deviceId, string? cveId = null) { }
         public void AddPortGraphToDashboard(int deviceId, string ifName, string graphType, string title) { }
         public void ShowDeviceGraylog(int deviceId, GraylogMessage? message = null) { }
         public void ShowGraylogMessage(GraylogMessage message) { }

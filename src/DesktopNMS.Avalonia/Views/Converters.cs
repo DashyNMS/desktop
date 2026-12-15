@@ -76,6 +76,35 @@ public static class Converters
             : DarkOnLightBrush;
     });
 
+    private static readonly IBrush HighAdvisoryBrush = new ImmutableSolidColorBrush(Color.Parse("#D96B27"));
+
+    /// <summary>An advisory severity's colour: critical red, high orange, medium amber, low blue, unknown muted.</summary>
+    public static readonly IValueConverter AdvisorySeverityToBrush = new FuncValueConverter<AdvisorySeverityLevel, IBrush>(level => level switch
+    {
+        AdvisorySeverityLevel.Critical => CriticalBrush,
+        AdvisorySeverityLevel.High => HighAdvisoryBrush,
+        AdvisorySeverityLevel.Medium => WarningBrush,
+        AdvisorySeverityLevel.Low => MaintenanceBrush,
+        _ => UnknownBrush,
+    });
+
+    /// <summary>AA-accessible foreground ink for filled advisory severity pills.</summary>
+    public static readonly IValueConverter AdvisorySeverityToForegroundBrush = new FuncValueConverter<AdvisorySeverityLevel, IBrush>(level =>
+    {
+        var brush = level switch
+        {
+            AdvisorySeverityLevel.Critical => CriticalBrush,
+            AdvisorySeverityLevel.High => HighAdvisoryBrush,
+            AdvisorySeverityLevel.Medium => WarningBrush,
+            AdvisorySeverityLevel.Low => MaintenanceBrush,
+            _ => UnknownBrush,
+        };
+        var background = brush is ISolidColorBrush solid ? solid.Color : Colors.Black;
+        return ThemeSetup.ContrastRatio(Colors.White, background) >= ThemeSetup.ContrastRatio(DarkOnLightColor, background)
+            ? Brushes.White
+            : DarkOnLightBrush;
+    });
+
     /// <summary>A routing session's health as its dot: fine, worth a look, down, or shut down on purpose.</summary>
     public static readonly IValueConverter RoutingHealthToBrush = new FuncValueConverter<RoutingHealth, IBrush>(health => health switch
     {

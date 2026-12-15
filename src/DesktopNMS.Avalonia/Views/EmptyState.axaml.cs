@@ -27,6 +27,9 @@ public partial class EmptyState : UserControl
     public static readonly StyledProperty<ICommand?> ActionCommandProperty =
         AvaloniaProperty.Register<EmptyState, ICommand?>(nameof(ActionCommand));
 
+    public static readonly StyledProperty<string?> ActionUnavailableReasonProperty =
+        AvaloniaProperty.Register<EmptyState, string?>(nameof(ActionUnavailableReason));
+
     public EmptyState()
     {
         InitializeComponent();
@@ -74,10 +77,17 @@ public partial class EmptyState : UserControl
         set => SetValue(ActionCommandProperty, value);
     }
 
+    /// <summary>Why the CTA is disabled, shown as its tooltip and help text so a disabled button still explains itself.</summary>
+    public string? ActionUnavailableReason
+    {
+        get => GetValue(ActionUnavailableReasonProperty);
+        set => SetValue(ActionUnavailableReasonProperty, value);
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
-        if (change.Property == ActionTextProperty || change.Property == ActionCommandProperty)
+        if (change.Property == ActionTextProperty || change.Property == ActionCommandProperty || change.Property == ActionUnavailableReasonProperty)
         {
             UpdateActionButton();
         }
@@ -105,6 +115,9 @@ public partial class EmptyState : UserControl
         button.Content = ActionText;
         button.Command = ActionCommand;
         AutomationProperties.SetName(button, ActionText);
+        AutomationProperties.SetHelpText(button, ActionUnavailableReason);
+        ToolTip.SetTip(button, ActionUnavailableReason);
+        ToolTip.SetShowOnDisabled(button, true);
 
         ActionHost.Content = button;
         ActionHost.IsVisible = true;

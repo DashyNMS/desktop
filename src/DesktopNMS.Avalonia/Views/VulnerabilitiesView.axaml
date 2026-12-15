@@ -1,0 +1,603 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:views="using:DesktopNMS.Views"
+             xmlns:fi="using:FluentIcons.Avalonia"
+             x:Class="DesktopNMS.Views.VulnerabilitiesView"
+             x:DataType="vm:VulnerabilitiesViewModel">
+
+    <Grid RowDefinitions="Auto,*">
+
+        <!-- ======================== Page header ======================== -->
+        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Vulnerabilities" Classes="pageTitle" />
+                    <TextBlock Text="{Binding SummaryText}" Classes="subtle" Margin="0,2,0,0" />
+                </StackPanel>
+
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"
+                            IsVisible="{Binding ShowEnabledWorkspace}">
+                    <Button Command="{Binding RefreshCommand}"
+                            AutomationProperties.Name="Refresh vulnerability data"
+                            ToolTip.Tip="Fetch latest NVD and CISA KEV advisory data">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="ArrowClockwise" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Refresh" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+
+                    <Button AutomationProperties.Name="Export filtered findings as CSV"
+                            ToolTip.Tip="Export the currently filtered vulnerability rows to CSV">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="ArrowDownload" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Export CSV" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                <MenuItem Header="Copy as CSV" Command="{Binding CsvExport.CopyCommand}" />
+                                <MenuItem Header="Save as CSV…" Command="{Binding CsvExport.SaveCommand}" />
+                            </MenuFlyout>
+                        </Button.Flyout>
+                    </Button>
+
+                    <Border Width="1" Height="18" Background="{DynamicResource BorderBrush}" VerticalAlignment="Center" Margin="2,0" />
+
+                    <Button Content="Disable…" Command="{Binding DisableCommand}"
+                            AutomationProperties.Name="Disable vulnerability checks"
+                            ToolTip.Tip="Stop firmware vulnerability checks and clear cached advisory results" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ======================== Opt-in disclosure ======================== -->
+        <ScrollViewer Grid.Row="1" IsVisible="{Binding ShowConsentCard}"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Border MaxWidth="640" Margin="24,28" HorizontalAlignment="Center" VerticalAlignment="Top"
+                    Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                    CornerRadius="12" Padding="28,24">
+                <StackPanel Spacing="14">
+                    <StackPanel Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                        <fi:SymbolIcon Symbol="Shield" FontSize="22" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" />
+                        <TextBlock Text="Enable firmware vulnerability checks" FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <TextBlock Text="{Binding ConsentDisclosureText}" TextWrapping="Wrap" LineHeight="21" />
+                    <TextBlock Text="{Binding PublicIpDisclosureText}" TextWrapping="Wrap" LineHeight="21" />
+                    <TextBlock Text="{Binding ScopeDisclosureText}" TextWrapping="Wrap" Classes="subtle" LineHeight="20" />
+
+                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0"
+                            Padding="0,12,0,0" Margin="0,2,0,0">
+                        <StackPanel Spacing="4">
+                            <TextBlock Text="What stays local" FontWeight="SemiBold" FontSize="12" />
+                            <TextBlock Text="Device names, IP addresses, locations, and LibreNMS API tokens are never sent to NVD. Matching runs locally against cached NVD and CISA KEV feeds."
+                                       Classes="subtle" TextWrapping="Wrap" FontSize="12" LineHeight="18" />
+                        </StackPanel>
+                    </Border>
+
+                    <StackPanel Orientation="Horizontal" Spacing="10" Margin="0,6,0,0">
+                        <Button Name="EnableAdvisoriesButton" Classes="primary"
+                                Command="{Binding EnableCommand}"
+                                AutomationProperties.Name="Enable vulnerability checks">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <fi:SymbolIcon Symbol="ShieldCheckmark" FontSize="14" VerticalAlignment="Center" />
+                                <TextBlock Text="Enable vulnerability checks" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Name="DeclineAdvisoriesButton" Content="Not now"
+                                Command="{Binding DeclineCommand}"
+                                AutomationProperties.Name="Decline vulnerability checks" />
+                    </StackPanel>
+
+                    <TextBlock Text="Vulnerability checks remain off. No requests have been sent to NVD or CISA."
+                               IsVisible="{Binding WasDeclined}" Classes="subtle" FontSize="12"
+                               AutomationProperties.LiveSetting="Polite" />
+
+                    <StackPanel Spacing="2" Margin="0,4,0,0">
+                        <TextBlock Text="{Binding NvdNoticeText}" Classes="subtle" FontSize="12" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding KevNoticeText}" Classes="subtle" FontSize="12" TextWrapping="Wrap" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+        </ScrollViewer>
+
+        <!-- ======================== Enabled workspace ======================== -->
+        <Grid Grid.Row="1" RowDefinitions="Auto,Auto,Auto,*" IsVisible="{Binding ShowEnabledWorkspace}">
+
+            <!-- Compact reconciled summary strip -->
+            <Border Grid.Row="0" Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,1"
+                    Padding="20,10">
+                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,20,2">
+                        <TextBlock Text="Affected devices" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
+                        <TextBlock Name="AffectedDevicesMetric" Text="{Binding AffectedDeviceCount}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,20,2">
+                        <TextBlock Text="Distinct CVEs" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
+                        <TextBlock Name="DistinctCvesMetric" Text="{Binding DistinctCveCount}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,20,2"
+                                ToolTip.Tip="{Binding KevDisclaimerText}">
+                        <TextBlock Text="KEV flagged" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
+                        <TextBlock Name="KevMetric" Text="{Binding KevFindingCount}" FontWeight="SemiBold" FontSize="13"
+                                   Foreground="{DynamicResource CriticalBrush}" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,20,2"
+                                ToolTip.Tip="Devices assessed against NVD out of devices in the current Manufacturer/OS/Location filter">
+                        <TextBlock Text="Assessed" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
+                        <TextBlock Name="AssessedCoverageMetric" Text="{Binding AssessedCoverageText}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
+                        <Border CornerRadius="4" Padding="6,1" Background="{DynamicResource SurfaceHoverBrush}"
+                                BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                                IsVisible="{Binding HasPartialCoverage}"
+                                ToolTip.Tip="{Binding PartialCoverageTooltip}">
+                            <TextBlock Text="Partial" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,20,2"
+                                ToolTip.Tip="{Binding UnsupportedTooltip}">
+                        <TextBlock Text="Unsupported" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
+                        <TextBlock Name="UnsupportedMetric" Text="{Binding UnsupportedCountDisplay}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
+                    </StackPanel>
+
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,0,2"
+                                ToolTip.Tip="{Binding LastSuccessfulUpdateTooltip}">
+                        <TextBlock Text="Last update" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
+                        <TextBlock Name="LastUpdateMetric" Text="{Binding LastSuccessfulUpdateText}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
+                        <Border CornerRadius="4" Padding="6,1" Background="{DynamicResource WarningBrush}" IsVisible="{Binding IsStale}">
+                            <TextBlock Text="Stale" FontSize="11" FontWeight="SemiBold" Foreground="#11141A" />
+                        </Border>
+                    </StackPanel>
+                </WrapPanel>
+            </Border>
+
+            <!-- Filter toolbar -->
+            <Border Grid.Row="1" Background="{DynamicResource BackgroundBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                    Padding="20,10">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <WrapPanel VerticalAlignment="Center" Orientation="Horizontal">
+                        <ToggleButton Classes="statusFilter" IsChecked="{Binding IsAllSeveritiesSelected, Mode=OneWay}"
+                                      Click="OnAllSeveritiesClick"
+                                      AutomationProperties.Name="All severities"
+                                      ToolTip.Tip="Show findings of every severity" Margin="0,0,6,4">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{Binding TotalSeverityScopeCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Text="All" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+
+                        <ToggleButton Classes="statusFilter" Tag="Critical"
+                                      IsChecked="{Binding IsCriticalFilterActive, Mode=OneWay}"
+                                      Click="OnSeverityFilterClick"
+                                      AutomationProperties.Name="Critical severity findings"
+                                      ToolTip.Tip="Filter to Critical CVEs (Ctrl-click to combine)" Margin="0,0,6,4">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Ellipse Width="8" Height="8" Fill="{DynamicResource CriticalBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding CriticalCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Text="Critical" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+
+                        <ToggleButton Classes="statusFilter" Tag="High"
+                                      IsChecked="{Binding IsHighFilterActive, Mode=OneWay}"
+                                      Click="OnSeverityFilterClick"
+                                      AutomationProperties.Name="High severity findings"
+                                      ToolTip.Tip="Filter to High CVEs (Ctrl-click to combine)" Margin="0,0,6,4">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Ellipse Width="8" Height="8" Fill="#D96B27" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding HighCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Text="High" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+
+                        <ToggleButton Classes="statusFilter" Tag="Medium"
+                                      IsChecked="{Binding IsMediumFilterActive, Mode=OneWay}"
+                                      Click="OnSeverityFilterClick"
+                                      AutomationProperties.Name="Medium severity findings"
+                                      ToolTip.Tip="Filter to Medium CVEs (Ctrl-click to combine)" Margin="0,0,6,4">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Ellipse Width="8" Height="8" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding MediumCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Text="Medium" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+
+                        <ToggleButton Classes="statusFilter" Tag="Low"
+                                      IsChecked="{Binding IsLowFilterActive, Mode=OneWay}"
+                                      Click="OnSeverityFilterClick"
+                                      AutomationProperties.Name="Low severity findings"
+                                      ToolTip.Tip="Filter to Low CVEs (Ctrl-click to combine)" Margin="0,0,6,4">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <Ellipse Width="8" Height="8" Fill="{DynamicResource MaintenanceBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding LowCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Text="Low" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+
+                        <Border Width="1" Height="18" Background="{DynamicResource BorderBrush}" VerticalAlignment="Center" Margin="2,0,8,4" />
+
+                        <ToggleButton Classes="statusFilter" IsChecked="{Binding UncertainOnly}"
+                                      AutomationProperties.Name="Uncertain findings only"
+                                      ToolTip.Tip="Show only findings with incomplete or ambiguous firmware evidence" Margin="0,0,6,4">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{Binding UncertainCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Text="Uncertain" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+
+                        <ToggleButton Classes="statusFilter" IsChecked="{Binding KevOnly}"
+                                      AutomationProperties.Name="CISA KEV only"
+                                      ToolTip.Tip="Show only CVEs listed in CISA's Known Exploited Vulnerabilities catalog" Margin="0,0,6,4">
+                            <TextBlock Text="KEV only" VerticalAlignment="Center" />
+                        </ToggleButton>
+
+                        <Button Classes="icon" Width="28" Height="28" Margin="0,0,0,4"
+                                Command="{Binding ClearFiltersCommand}"
+                                ToolTip.Tip="Clear all filters and search"
+                                AutomationProperties.Name="Clear filters"
+                                IsVisible="{Binding HasAnyFilter}">
+                            <fi:SymbolIcon Symbol="Dismiss" FontSize="13" />
+                        </Button>
+                    </WrapPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <TextBox Name="SearchBox" Width="220" Classes="search"
+                                 PlaceholderText="Search CVE, device, firmware"
+                                 AutomationProperties.Name="Search vulnerabilities"
+                                 Text="{Binding SearchText, Delay=200}" />
+
+                        <Button Name="FiltersButton" Padding="10,6"
+                                AutomationProperties.Name="Filter by manufacturer, OS or location"
+                                ToolTip.Tip="Filter by manufacturer, OS or location">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <fi:SymbolIcon Symbol="Filter" FontSize="14" VerticalAlignment="Center" />
+                                <TextBlock Text="Filters" VerticalAlignment="Center" />
+                                <Border Classes="countPill" IsVisible="{Binding IsFiltersActive}">
+                                    <TextBlock Text="{Binding ActiveFilterCount}" />
+                                </Border>
+                            </StackPanel>
+                            <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedRight" Opening="OnFiltersFlyoutOpening">
+                                    <Grid Width="340" Height="390" RowDefinitions="*,Auto">
+                                        <TabControl Grid.Row="0" Classes="compactTabs" Margin="4,0,4,0">
+                                            <TabItem Header="{Binding FilterPopover.Manufacturer.HeaderText}">
+                                                <views:DeviceFilterFacetSection DataContext="{Binding FilterPopover.Manufacturer}" />
+                                            </TabItem>
+                                            <TabItem Header="{Binding FilterPopover.Os.HeaderText}">
+                                                <views:DeviceFilterFacetSection DataContext="{Binding FilterPopover.Os}" />
+                                            </TabItem>
+                                            <TabItem Header="{Binding FilterPopover.Location.HeaderText}">
+                                                <views:DeviceFilterFacetSection DataContext="{Binding FilterPopover.Location}" />
+                                            </TabItem>
+                                        </TabControl>
+
+                                        <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="12,10">
+                                            <Grid ColumnDefinitions="Auto,*,Auto">
+                                                <Button Content="Reset all" Command="{Binding FilterPopover.ResetCommand}" />
+                                                <Button Grid.Column="2" Content="Apply" Command="{Binding FilterPopover.ApplyCommand}" Classes="primary" />
+                                            </Grid>
+                                        </Border>
+                                    </Grid>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Progress / Error strip -->
+            <StackPanel Grid.Row="2">
+                <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                        Padding="20,8" IsVisible="{Binding IsRefreshing}">
+                    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <views:HeartbeatLogo Width="14" Height="14" IsBeating="{Binding IsRefreshing}" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding ProgressText}" Classes="subtle" VerticalAlignment="Center"
+                                   AutomationProperties.LiveSetting="Polite" />
+                    </StackPanel>
+                </Border>
+                <Border Background="{DynamicResource CriticalSoftBrush}" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1"
+                        Padding="20,10" IsVisible="{Binding HasError}">
+                    <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+                </Border>
+            </StackPanel>
+
+            <!-- Main content area -->
+            <Panel Grid.Row="3">
+                <!-- Initial loading -->
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12"
+                            IsVisible="{Binding ShowInitialProgress}">
+                    <views:HeartbeatLogo Width="48" Height="48" IsBeating="{Binding ShowInitialProgress}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Checking NVD and CISA KEV advisory feeds…" Classes="subtle" HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <!-- Data unavailable (never treated as zero findings) -->
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Spacing="10"
+                            IsVisible="{Binding IsDataUnavailable}">
+                    <fi:SymbolIcon Symbol="CloudOff" FontSize="28" Foreground="{DynamicResource WarningBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Advisory data unavailable" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    <TextBlock Text="No completed NVD lookups are available for the devices in view. Unavailable data is never counted as zero vulnerabilities."
+                               Classes="subtle" TextWrapping="Wrap" TextAlignment="Center" />
+                    <Button Content="Retry refresh" Classes="primary" Command="{Binding RefreshCommand}" HorizontalAlignment="Center" Margin="0,4,0,0" />
+                </StackPanel>
+
+                <!-- No supported devices assessed (all unsupported or missing version) -->
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Spacing="10"
+                            IsVisible="{Binding ShowNoAssessedDevicesState}">
+                    <fi:SymbolIcon Symbol="Shield" FontSize="28" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Text="No supported devices assessed" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    <TextBlock Text="Every device in the current view is either in an unsupported product family or missing a reported firmware version."
+                               Classes="subtle" TextWrapping="Wrap" TextAlignment="Center" />
+                </StackPanel>
+
+                <!-- Assessed, no matches -->
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Spacing="10"
+                            IsVisible="{Binding ShowNoMatchesState}">
+                    <fi:SymbolIcon Symbol="ShieldCheckmark" FontSize="28" Foreground="{DynamicResource OkBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Text="No known CVE matches" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    <TextBlock Text="None of the assessed devices matched known NVD advisories for their reported firmware. Check the Assessed and Unsupported counts above for coverage."
+                               Classes="subtle" TextWrapping="Wrap" TextAlignment="Center" />
+                </StackPanel>
+
+                <!-- Filtered empty -->
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Spacing="10"
+                            IsVisible="{Binding ShowFilteredEmptyState}">
+                    <fi:SymbolIcon Symbol="Filter" FontSize="26" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Text="No findings match the current filters" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                    <Button Content="Clear filters" Command="{Binding ClearFiltersCommand}" HorizontalAlignment="Center" />
+                </StackPanel>
+
+                <!-- Findings table + detail inspector -->
+                <Grid IsVisible="{Binding ShowFindingsTable}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MinWidth="460" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="360" MinWidth="300" />
+                    </Grid.ColumnDefinitions>
+
+                    <DataGrid Name="FindingsGrid" Grid.Column="0"
+                              ItemsSource="{Binding FindingsView}"
+                              SelectedItem="{Binding SelectedFinding}"
+                              SelectionMode="Single"
+                              IsReadOnly="True"
+                              DoubleTapped="OnFindingDoubleTapped">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="Severity" Width="96" MinWidth="92" SortMemberPath="Severity">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:VulnerabilityFindingItemViewModel">
+                                        <Border CornerRadius="4" Padding="7,2" Margin="10,0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                                                Background="{Binding Severity, Converter={x:Static views:Converters.AdvisorySeverityToBrush}}">
+                                            <TextBlock Text="{Binding SeverityLabel}" FontSize="11" FontWeight="SemiBold"
+                                                       Foreground="{Binding Severity, Converter={x:Static views:Converters.AdvisorySeverityToForegroundBrush}}" />
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+
+                            <DataGridTemplateColumn Header="CVE" Width="196" MinWidth="184" SortMemberPath="CveId">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:VulnerabilityFindingItemViewModel">
+                                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="10,0" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding CveId}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <Border CornerRadius="4" Padding="5,1"
+                                                    Background="{DynamicResource CriticalSoftBrush}"
+                                                    BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="1"
+                                                    IsVisible="{Binding IsKev}">
+                                                <TextBlock Text="KEV" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource CriticalTagForegroundBrush}" />
+                                            </Border>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+
+                            <DataGridTemplateColumn Header="Device" Width="1.3*" MinWidth="130" SortMemberPath="DeviceName">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:VulnerabilityFindingItemViewModel">
+                                        <TextBlock Text="{Binding DeviceName}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Firmware" Width="116" MinWidth="105" SortMemberPath="InstalledFirmware">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:VulnerabilityFindingItemViewModel">
+                                        <TextBlock Text="{Binding InstalledFirmware}" Margin="10,0" VerticalAlignment="Center" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="OS" Width="120" MinWidth="105" SortMemberPath="OsDisplay">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:VulnerabilityFindingItemViewModel">
+                                        <TextBlock Text="{Binding OsDisplay}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Manufacturer" Width="140" MinWidth="135" SortMemberPath="Manufacturer">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:VulnerabilityFindingItemViewModel">
+                                        <TextBlock Text="{Binding Manufacturer}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Location" Width="1*" MinWidth="130" SortMemberPath="Location">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:VulnerabilityFindingItemViewModel">
+                                        <TextBlock Text="{Binding Location}" Margin="10,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="CVSS" Width="88" MinWidth="84" SortMemberPath="CvssScore">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:VulnerabilityFindingItemViewModel">
+                                        <TextBlock Text="{Binding CvssDisplay}" Margin="10,0" VerticalAlignment="Center" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Published" Width="120" MinWidth="116" SortMemberPath="Published">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:VulnerabilityFindingItemViewModel">
+                                        <TextBlock Text="{Binding PublishedDisplay}" Margin="10,0" VerticalAlignment="Center" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Status" Width="132" MinWidth="124" SortMemberPath="StatusSummary">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:VulnerabilityFindingItemViewModel">
+                                        <TextBlock Text="{Binding StatusSummary}" Margin="10,0" VerticalAlignment="Center" Classes="subtle" TextTrimming="CharacterEllipsis" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <GridSplitter Grid.Column="1" Width="4" Background="Transparent" ResizeDirection="Columns" />
+
+                    <!-- Detail inspector -->
+                    <Border Grid.Column="2" Background="{DynamicResource SurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
+                        <Panel>
+                            <TextBlock Text="Select a finding to inspect details."
+                                       Classes="subtle" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       IsVisible="{Binding !HasSelection}" />
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                          IsVisible="{Binding HasSelection}">
+                                <StackPanel Margin="18,16" Spacing="14"
+                                            DataContext="{Binding SelectedFinding}">
+                                <!-- Header -->
+                                <StackPanel Spacing="6">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="{Binding CveId}" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" />
+                                        <Border CornerRadius="4" Padding="8,2" VerticalAlignment="Center"
+                                                Background="{Binding Severity, Converter={x:Static views:Converters.AdvisorySeverityToBrush}}">
+                                            <TextBlock Text="{Binding SeverityLabel}" FontSize="11" FontWeight="SemiBold"
+                                                       Foreground="{Binding Severity, Converter={x:Static views:Converters.AdvisorySeverityToForegroundBrush}}" />
+                                        </Border>
+                                        <Border CornerRadius="4" Padding="6,2" VerticalAlignment="Center"
+                                                Background="{DynamicResource CriticalSoftBrush}"
+                                                BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="1"
+                                                IsVisible="{Binding IsKev}">
+                                            <TextBlock Text="KEV" FontSize="11" FontWeight="Bold" Foreground="{DynamicResource CriticalTagForegroundBrush}" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding CvssWithVersion}" Classes="subtle" FontSize="12" FontFamily="{DynamicResource MonoFont}" />
+                                </StackPanel>
+
+                                <!-- Uncertainty callout -->
+                                <Border CornerRadius="8" Padding="12,10"
+                                        Background="{DynamicResource BackgroundBrush}"
+                                        BorderBrush="{DynamicResource WarningBrush}" BorderThickness="1"
+                                        IsVisible="{Binding IsUncertain}">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Uncertain match" FontWeight="SemiBold" FontSize="12" />
+                                        <TextBlock Text="{Binding MissingEvidence}" Classes="subtle" FontSize="12" TextWrapping="Wrap"
+                                                   IsVisible="{Binding HasMissingEvidence}" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Stale data callout -->
+                                <Border CornerRadius="8" Padding="12,10"
+                                        Background="{DynamicResource BackgroundBrush}"
+                                        BorderBrush="{DynamicResource WarningBrush}" BorderThickness="1"
+                                        IsVisible="{Binding IsStale}">
+                                    <TextBlock Text="Cached advisory data is stale. Refresh to re-check NVD and CISA KEV."
+                                               Classes="subtle" FontSize="12" TextWrapping="Wrap" />
+                                </Border>
+
+                                <!-- KEV note -->
+                                <Border CornerRadius="8" Padding="12,10"
+                                        Background="{DynamicResource BackgroundBrush}"
+                                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                                        IsVisible="{Binding IsKev}">
+                                    <StackPanel Spacing="3">
+                                        <TextBlock Text="{Binding KevDisplay}" FontWeight="SemiBold" FontSize="12" />
+                                        <TextBlock Text="{Binding $parent[UserControl].((vm:VulnerabilitiesViewModel)DataContext).KevDisclaimerText}"
+                                                   Classes="subtle" FontSize="12" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- Primary navigation action -->
+                                <Button Classes="primary" HorizontalAlignment="Left"
+                                        Command="{Binding $parent[UserControl].((vm:VulnerabilitiesViewModel)DataContext).OpenSelectedDeviceCommand}"
+                                        AutomationProperties.Name="Open device details">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <fi:SymbolIcon Symbol="Open" FontSize="14" VerticalAlignment="Center" />
+                                        <TextBlock Text="Open device details" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+
+                                <!-- Structured details -->
+                                <Grid ColumnDefinitions="120,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="7" ColumnSpacing="8">
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Device" Classes="subtle" FontSize="12" />
+                                    <TextBlock Grid.Row="0" Grid.Column="1" Text="{Binding DeviceName}" FontWeight="SemiBold" FontSize="12" TextWrapping="Wrap" />
+
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Installed firmware" Classes="subtle" FontSize="12" />
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding InstalledFirmware}" FontWeight="SemiBold" FontSize="12" FontFamily="{DynamicResource MonoFont}" TextWrapping="Wrap" />
+
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Applicable range" Classes="subtle" FontSize="12" />
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding ApplicableRange}" FontSize="12" FontFamily="{DynamicResource MonoFont}" TextWrapping="Wrap" />
+
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Manufacturer" Classes="subtle" FontSize="12" />
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding Manufacturer}" FontSize="12" />
+
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="OS" Classes="subtle" FontSize="12" />
+                                    <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding OsDisplay}" FontSize="12" />
+
+                                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Hardware" Classes="subtle" FontSize="12" />
+                                    <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding Hardware}" FontSize="12" TextWrapping="Wrap" />
+
+                                    <TextBlock Grid.Row="6" Grid.Column="0" Text="Location" Classes="subtle" FontSize="12" />
+                                    <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding Location}" FontSize="12" TextWrapping="Wrap" />
+
+                                    <TextBlock Grid.Row="7" Grid.Column="0" Text="Published" Classes="subtle" FontSize="12" />
+                                    <TextBlock Grid.Row="7" Grid.Column="1" Text="{Binding PublishedDisplay}" FontSize="12" FontFamily="{DynamicResource MonoFont}" />
+
+                                    <TextBlock Grid.Row="8" Grid.Column="0" Text="Data status" Classes="subtle" FontSize="12" />
+                                    <TextBlock Grid.Row="8" Grid.Column="1" Text="{Binding DataFreshnessLabel}" FontSize="12" ToolTip.Tip="{Binding SourceRetrievedTooltip}" />
+                                </Grid>
+
+                                <!-- CVE Summary -->
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Summary" FontWeight="SemiBold" FontSize="12" />
+                                    <TextBlock Text="{Binding Summary}" TextWrapping="Wrap" FontSize="12.5" LineHeight="19" />
+                                </StackPanel>
+
+                                <!-- Source links -->
+                                <StackPanel Spacing="4">
+                                    <TextBlock Text="Sources" FontWeight="SemiBold" FontSize="12" />
+                                    <ItemsControl ItemsSource="{Binding SourceLinks}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:AdvisorySourceLink">
+                                                <Button Classes="link" Margin="0,2"
+                                                        Command="{Binding $parent[UserControl].((vm:VulnerabilitiesViewModel)DataContext).OpenSourceLinkCommand}"
+                                                        CommandParameter="{Binding}"
+                                                        ToolTip.Tip="{Binding Url}">
+                                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                                        <fi:SymbolIcon Symbol="Link" FontSize="12" VerticalAlignment="Center" />
+                                                        <TextBlock Text="{Binding Label}" FontSize="12" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+
+                                <!-- Attribution -->
+                                <StackPanel Spacing="2" Margin="0,8,0,0">
+                                    <TextBlock Text="{Binding $parent[UserControl].((vm:VulnerabilitiesViewModel)DataContext).NvdNoticeText}"
+                                               Classes="subtle" FontSize="12" TextWrapping="Wrap" />
+                                    <TextBlock Text="{Binding $parent[UserControl].((vm:VulnerabilitiesViewModel)DataContext).KevNoticeText}"
+                                               Classes="subtle" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </StackPanel>
+                        </ScrollViewer>
+                        </Panel>
+                    </Border>
+                </Grid>
+            </Panel>
+        </Grid>
+    </Grid>
+</UserControl>

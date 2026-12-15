@@ -14,6 +14,10 @@ public enum DeviceDetailSection
 
     /// <summary>Both this device's currently active alerts and its historical alert log - see <see cref="Views.DeviceView"/>.</summary>
     Alerts,
+
+    /// <summary>Opt-in firmware CVE matches and assessment status for this device (#748).</summary>
+    Vulnerabilities,
+
     EventLog,
 
     /// <summary>Editable fields plus device-management actions (Rediscover now, Delete eventually) - a home for "change this device" rather than "view its data".</summary>

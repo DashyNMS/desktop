@@ -18,10 +18,12 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using DesktopNMS.Core.Api;
 using DesktopNMS.Core.Configuration;
+using DesktopNMS.Core.Intelligence;
 using DesktopNMS.Core.Models;
 using DesktopNMS.Core.Services;
 using DesktopNMS.Infrastructure;
 using DesktopNMS.Services;
+using DesktopNMS.Services.Intelligence;
 using DesktopNMS.ViewModels;
 using DesktopNMS.Views;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -409,9 +411,9 @@ public sealed class DashboardViewTests
 
             foreach (var (name, expectedLabel) in new[]
             {
-                ("UndoEditButton", "Undo"),
-                ("TidyUpEditButton", "Tidy up"),
                 ("AddWidgetsEditButton", "Add widgets"),
+                ("ArrangeEditButton", "Arrange"),
+                ("UndoEditButton", "Undo"),
             })
             {
                 var button = view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == name);
@@ -421,6 +423,12 @@ public sealed class DashboardViewTests
                     button.GetVisualDescendants().OfType<TextBlock>(),
                     tb => tb.Text == expectedLabel);
             }
+
+            var arrangeButton = view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ArrangeEditButton");
+            var flyout = Assert.IsType<Flyout>(arrangeButton.Flyout);
+            var menuContent = Assert.IsAssignableFrom<Panel>(flyout.Content);
+            var menuButtons = menuContent.Children.OfType<Button>().ToArray();
+            Assert.Equal(["TidyUpEditButton", "FitToCanvasEditButton"], menuButtons.Select(b => b.Name ?? "").ToArray());
 
             var hint = view.GetVisualDescendants().OfType<TextBlock>().Single(tb => tb.Name == "EditBannerHint");
             Assert.Equal(TextWrapping.Wrap, hint.TextWrapping);
@@ -544,6 +552,340 @@ public sealed class DashboardViewTests
         }
     }
 
+    [AvaloniaFact]
+    public void Single_widget_builder_docks_beside_a_usable_dashboard_and_animates_only_its_slot()
+    {
+        var reply = new PendingReply("""{"mode":"edit","changes":[{"kind":"AlertsGauge","title":"Alert totals","width":12,"height":6}]}""");
+        using var harness = CreateDashboard(DemoWidgets().Take(3).ToList(), reply);
+        var vm = harness.ViewModel;
+        var view = new DashboardView { DataContext = vm };
+        var window = HostWithTheme(view, 1600, 960);
+        window.Show();
+        try
+        {
+            vm.EditCommand.Execute(null);
+            vm.OpenBuilderCommand.Execute("widget");
+            Dispatcher.UIThread.RunJobs();
+            var panel = view.FindControl<DashboardBuilderView>("BuilderPanel")!;
+            var hexField = view.FindControl<GenerationField>("HexField")!;
+            var widgets = view.FindControl<ItemsControl>("WidgetsHost")!;
+            Assert.True(panel.IsEffectivelyVisible);
+            Assert.False(view.FindControl<DashboardBuilderView>("BuilderView")!.IsEffectivelyVisible);
+            Assert.True(widgets.IsEffectivelyEnabled);
+
+            vm.Builder!.Request = "Alert totals";
+            vm.Builder.AskCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(hexField.IsVisible);
+            Assert.True(widgets.IsEffectivelyEnabled);
+            var layer = view.FindControl<ItemsControl>("ProposalLayer")!;
+            var slot = Assert.Single(layer.GetRealizedContainers());
+            Assert.Contains(slot.GetVisualDescendants().OfType<GenerationField>(), field => field.IsEffectivelyVisible);
+            Assert.True(panel.FindControl<TextBox>("RequestBox")!.IsEffectivelyEnabled);
+            Assert.Equal("Stop request", panel.FindControl<Button>("CloseButton")!.Content);
+            vm.PauseAnimations = true;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Null(slot.Transitions);
+            Assert.True(panel.FindControl<Button>("CloseButton")!.IsEffectivelyVisible);
+
+            reply.Pending.SetResult(reply.Json);
+            Dispatcher.UIThread.RunJobs();
+            Assert.DoesNotContain(slot.GetVisualDescendants().OfType<GenerationField>(), field => field.IsEffectivelyVisible);
+            var actions = slot.GetVisualDescendants().OfType<Button>().Where(button => button.IsEffectivelyVisible).Select(button => button.Content).OfType<string>().ToArray();
+            Assert.Equal(new[] { "Refine", "Edit" }, actions);
+            Assert.True(panel.FindControl<Button>("CloseButton")!.IsEffectivelyVisible);
+            Assert.Equal("Add widget", panel.FindControl<Button>("ConfirmButton")!.Content);
+            vm.PauseAnimations = false;
+            Assert.NotNull(slot.Transitions);
+
+            widgets.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+            Assert.True(vm.IsBuilderOpen);
+            panel.FindControl<TextBox>("RequestBox")!.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+            Assert.False(vm.IsBuilderOpen);
+            Assert.Equal(3, vm.Widgets.Count);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void First_generation_reveals_at_the_real_widget_frames_or_shows_them_at_once_when_paused(bool paused)
+    {
+        var reply = new PendingReply("""{"mode":"edit","changes":[{"kind":"Alerts"},{"kind":"DeviceStatus"},{"kind":"AlertsGauge"}]}""");
+        using var harness = CreateDashboard([], reply);
+        var vm = harness.ViewModel;
+        vm.PauseAnimations = paused;
+        var view = new DashboardView { DataContext = vm };
+        var window = HostWithTheme(view, 1600, 960);
+        window.Show();
+        try
+        {
+            vm.OpenBuilderCommand.Execute("dashboard");
+            vm.Builder!.Request = "Fleet overview";
+            vm.Builder.AskCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            var hexField = view.FindControl<GenerationField>("HexField")!;
+            Assert.True(hexField.IsVisible);
+            Assert.True(view.FindControl<Button>("StopGeneration")!.IsEffectivelyVisible);
+
+            reply.Pending.SetResult(reply.Json);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(3, vm.Widgets.Count);
+            Assert.Contains("Added 3 widgets", view.FindControl<TextBlock>("GenerationAnnouncement")!.Text);
+            if (paused)
+            {
+                Assert.False(hexField.IsVisible);
+                return;
+            }
+
+            Assert.True(hexField.IsRevealing);
+            var host = view.FindControl<ItemsControl>("WidgetsHost")!;
+            var expected = vm.Widgets.Select(widget =>
+            {
+                var chrome = host.ContainerFromItem(widget)!.GetVisualDescendants().OfType<Border>().First(border => border.Classes.Contains("chrome"));
+                return (new Rect(chrome.TranslatePoint(default, hexField)!.Value, chrome.Bounds.Size), widget.Title);
+            });
+            Assert.Equal(expected, hexField.RevealFrames);
+            vm.UndoCommand.Execute(null);
+            Assert.Empty(vm.Widgets);
+            Assert.False(hexField.IsRevealing);
+            Assert.False(hexField.IsVisible);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Single_widget_builder_lets_tab_leave_keeps_its_own_mode_highlight_and_previews_built_ins_inertly()
+    {
+        var reply = new PendingReply("""{"mode":"edit","changes":[{"kind":"Alerts","title":"Alerts preview","width":12,"height":6}]}""");
+        using var harness = CreateDashboard(DemoWidgets().Take(2).ToList(), reply);
+        var vm = harness.ViewModel;
+        var view = new DashboardView { DataContext = vm };
+        var window = HostWithTheme(view, 1600, 960);
+        window.Show();
+        try
+        {
+            vm.OpenBuilderCommand.Execute("widget");
+            Dispatcher.UIThread.RunJobs();
+            var dock = view.FindControl<Border>("BuilderDock")!;
+            var panel = view.FindControl<DashboardBuilderView>("BuilderPanel")!;
+            var dialog = view.FindControl<DashboardBuilderView>("BuilderView")!;
+            Assert.Equal(KeyboardNavigationMode.Continue, KeyboardNavigation.GetTabNavigation(dock));
+            Assert.Equal(KeyboardNavigationMode.Cycle, KeyboardNavigation.GetTabNavigation((InputElement)dialog.Parent!));
+            Assert.Equal(460, dock.Width);
+
+            // Both views are mounted on the same builder; each keeps its own highlighted mode.
+            Assert.True(panel.FindControl<RadioButton>("DescribeMode")!.IsChecked);
+            Assert.True(dialog.FindControl<RadioButton>("DescribeMode")!.IsChecked);
+            vm.Builder!.BuildCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(panel.FindControl<RadioButton>("BuildMode")!.IsChecked);
+            Assert.False(panel.FindControl<RadioButton>("DescribeMode")!.IsChecked);
+            vm.Builder.DescribeCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(panel.FindControl<RadioButton>("DescribeMode")!.IsChecked);
+
+            vm.Builder.Request = "Alerts";
+            vm.Builder.AskCommand.Execute(null);
+            reply.Pending.SetResult(reply.Json);
+            Dispatcher.UIThread.RunJobs();
+            var slot = Assert.Single(view.FindControl<ItemsControl>("ProposalLayer")!.GetRealizedContainers());
+            var preview = slot.GetVisualDescendants().OfType<ContentControl>().Single(control => control.Classes.Contains("builtin"));
+            Assert.All(preview.GetVisualDescendants().OfType<Button>(), button => Assert.False(button.Focusable || button.IsHitTestVisible));
+
+            window.Width = 900;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(360, dock.Width);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Replacement_actions_stay_in_view_when_the_widget_extends_below_the_viewport()
+    {
+        var target = new CustomWidgetDefinition("devices", "honeycomb", "status", "any", "", "", "", "", 18).Create("Device states");
+        (target.Row, target.ColumnSpan, target.RowSpan) = (8, 20, 8);
+        using var harness = CreateDashboard([.. DemoWidgets().Take(3), target], new PendingReply("{}"));
+        var vm = harness.ViewModel;
+        var view = new DashboardView { DataContext = vm };
+        var window = HostWithTheme(view, 900, 640);
+        window.Show();
+        try
+        {
+            vm.SetUp(vm.Widgets.Single(widget => widget.Title == "Device states"));
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.Builder!.PreviewOnCanvas);
+            var panel = view.FindControl<DashboardBuilderView>("BuilderPanel")!;
+            foreach (var name in new[] { "CloseButton", "ConfirmButton" })
+            {
+                var button = panel.FindControl<Button>(name)!;
+                Assert.True(button.IsEffectivelyVisible && button.IsEffectivelyEnabled);
+                var bounds = new Rect(button.TranslatePoint(default, window)!.Value, button.Bounds.Size);
+                Assert.True(new Rect(window.ClientSize).Contains(bounds));
+            }
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Applying_a_wider_widget_keeps_the_preview_scale_until_resize()
+    {
+        var target = new CustomWidgetDefinition("devices", "table", "status", "any", "", "", "", "", 10).Create("Devices");
+        (target.ColumnSpan, target.RowSpan) = (12, 8);
+        using var harness = CreateDashboard([target], new PendingReply("{}"));
+        var vm = harness.ViewModel;
+        var view = new DashboardView { DataContext = vm };
+        var window = HostWithTheme(view, 1000, 800);
+        window.Show();
+        try
+        {
+            vm.SetUp(Assert.Single(vm.Widgets));
+            Dispatcher.UIThread.RunJobs();
+            var scale = view.CellWidth;
+            vm.Builder!.Selected!.Model.ColumnSpan = 60;
+            vm.Builder.RefreshPreviewCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(60, Assert.Single(vm.Builder.Slots).ColumnSpan);
+            Assert.Equal(scale, view.CellWidth);
+            vm.Builder.ApplyCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(60, Assert.Single(vm.Widgets).ColumnSpan);
+            Assert.Equal(scale, view.CellWidth);
+            window.Width = 850;
+            window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(view.CellWidth < scale);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Review_slots_extend_the_canvas_without_moving_widgets_and_leave_the_editor_room()
+    {
+        var reply = new PendingReply("""{"mode":"edit","changes":[{"kind":"TopInterfaces","title":"Busiest ports","width":30,"height":16}]}""");
+        using var harness = CreateDashboard(DemoWidgets(), reply);
+        var vm = harness.ViewModel;
+        var view = new DashboardView { DataContext = vm };
+        var window = HostWithTheme(view, 1600, 560);
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var canvas = (Canvas)view.FindControl<ItemsControl>("WidgetsHost")!.ItemsPanelRoot!;
+            var columns = vm.Widgets.Select(widget => widget.Column).ToArray();
+            vm.EditCommand.Execute(null);
+            vm.OpenBuilderCommand.Execute("dashboard");
+            vm.Builder!.Request = "Totals";
+            vm.Builder.AskCommand.Execute(null);
+            reply.Pending.SetResult(reply.Json);
+            Dispatcher.UIThread.RunJobs();
+
+            var dock = view.FindControl<Border>("BuilderDock")!;
+            Assert.True(dock.IsEffectivelyVisible);
+            Assert.Equal(KeyboardNavigationMode.Cycle, KeyboardNavigation.GetTabNavigation(dock));
+            var slot = Assert.Single(vm.Builder.Slots);
+            var cellWidth = view.CellWidth;
+            var extended = canvas.Height;
+            Assert.True(extended >= (slot.Row + slot.RowSpan) * DashboardWidget.CellSize);
+
+            // Unchecking the change takes its slot, and the extra scroll room, away; widgets stay put throughout.
+            vm.Builder.Drafts[0].Included = false;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Empty(vm.Builder.Slots);
+            Assert.True(canvas.Height < extended);
+            Assert.Equal(cellWidth, view.CellWidth);
+            vm.Builder.Drafts[0].Included = true;
+            Dispatcher.UIThread.RunJobs();
+            Assert.Equal(extended, canvas.Height);
+            Assert.Equal(columns, vm.Widgets.Select(widget => widget.Column));
+
+            var panel = view.FindControl<DashboardBuilderView>("BuilderPanel")!;
+            var scroll = panel.FindControl<ScrollViewer>("DockScroll")!;
+            Assert.True(scroll.Extent.Height > scroll.Viewport.Height);
+            Assert.True(panel.FindControl<ScrollViewer>("Editor")!.Bounds.Height > 0);
+            Assert.True(panel.FindControl<Button>("ConfirmButton")!.IsEffectivelyVisible);
+
+            vm.Builder.CloseCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(canvas.Height < extended);
+            Assert.Equal(columns, vm.Widgets.Select(widget => widget.Column));
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
+    public void Ask_dialog_uses_standard_chrome_and_replaces_itself_with_one_time_sharing_confirmation()
+    {
+        var reply = new PendingReply("""{"mode":"edit","changes":[]}""");
+        using var harness = CreateDashboard(DemoWidgets().Take(2).ToList(), reply, sharingAllowed: false);
+        var vm = harness.ViewModel;
+        var view = new DashboardView { DataContext = vm };
+        var window = HostWithTheme(view, 1280, 800);
+        window.Show();
+        try
+        {
+            vm.OpenBuilderCommand.Execute("dashboard");
+            Dispatcher.UIThread.RunJobs();
+            var dialog = view.FindControl<DashboardBuilderView>("BuilderView")!;
+            Assert.True(dialog.IsEffectivelyVisible);
+            Assert.Equal(560, dialog.Width);
+            Assert.Contains("dialogSurface", dialog.FindControl<Border>("SurfaceBorder")!.Classes);
+            Assert.Contains("dialogHeader", dialog.FindControl<Border>("HeaderBorder")!.Classes);
+            Assert.Contains("dialogFooter", dialog.FindControl<Border>("FooterBorder")!.Classes);
+            Assert.True(dialog.FindControl<Button>("PrimaryAskButton")!.IsEffectivelyVisible);
+            Assert.False(dialog.FindControl<StackPanel>("SharingConfirmPanel")!.IsVisible);
+            var requestBox = dialog.FindControl<TextBox>("RequestBox")!;
+            Assert.Equal(global::Avalonia.Layout.VerticalAlignment.Top, requestBox.VerticalContentAlignment);
+
+            vm.Builder!.Request = "Check for gaps";
+            vm.Builder.AskCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.Builder.ConfirmingSharing);
+            Assert.True(dialog.FindControl<StackPanel>("SharingConfirmPanel")!.IsVisible);
+            Assert.False(dialog.FindControl<Grid>("BodyHost")!.IsVisible);
+            Assert.True(dialog.FindControl<Button>("AllowSharingButton")!.IsEffectivelyVisible);
+            Assert.True(dialog.FindControl<Button>("CancelSharingButton")!.IsEffectivelyVisible);
+
+            // Escape returns to the request box without losing the typed prompt.
+            dialog.FindControl<Button>("AllowSharingButton")!.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.Builder.ConfirmingSharing);
+            Assert.True(dialog.FindControl<Grid>("BodyHost")!.IsVisible);
+            Assert.Equal("Check for gaps", vm.Builder.Request);
+
+            // Confirming once sends the request immediately and skips the prompt on future sessions.
+            vm.Builder.AskCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            vm.Builder.ConfirmSharingCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.Builder.ConfirmingSharing);
+            Assert.True(vm.IsGenerating);
+            reply.Pending.SetResult(reply.Json);
+            Dispatcher.UIThread.RunJobs();
+            vm.Builder.CloseCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+
+            vm.OpenBuilderCommand.Execute("dashboard");
+            vm.Builder!.Request = "Second request";
+            vm.Builder.AskCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(vm.Builder.ConfirmingSharing);
+            Assert.Equal("No changes suggested.", vm.Builder.Explanation);
+            var overview = dialog.FindControl<ScrollViewer>("Overview")!;
+            var bodyHost = dialog.FindControl<Grid>("BodyHost")!;
+            Assert.True(overview.Bounds.Width >= bodyHost.Bounds.Width - 2);
+        }
+        finally { window.Close(); }
+    }
+
+    private sealed class PendingReply(string json) : IDashboardIntelligence
+    {
+        public TaskCompletionSource<string> Pending { get; } = new();
+        public string Json { get; } = json;
+        public Task<string> AskAsync(string instructions, string request, string dashboardContext, System.Threading.CancellationToken cancellationToken) => Pending.Task;
+    }
+
     private static List<DashboardWidget> DemoWidgets() =>
     [
         new() { WidgetType = DashboardWidgetTypes.Alerts, Title = "Active alerts", Column = 0, Row = 0, ColumnSpan = 20, RowSpan = 8 },
@@ -554,9 +896,10 @@ public sealed class DashboardViewTests
         new() { WidgetType = DashboardWidgetTypes.TopDevices, Title = "Top devices", Column = 16, Row = 8, ColumnSpan = 16, RowSpan = 8 },
     ];
 
-    private static DashboardHarness CreateDashboard(List<DashboardWidget> widgets)
+    private static DashboardHarness CreateDashboard(List<DashboardWidget> widgets, IDashboardIntelligence? intelligence = null, bool sharingAllowed = true)
     {
-        var settings = new AppSettings { PollIntervalSeconds = 15, DashboardWidgets = widgets };
+        var settings = new AppSettings { PollIntervalSeconds = 15, DashboardWidgets = widgets, IntelligenceEnabled = intelligence != null };
+        if (intelligence != null) IntelligenceConsent.Accept(settings);
         var store = Proxy<ISettingsStore>((method, _) => method.Name == "get_Current" ? settings : null);
         var session = Proxy<ISessionService>((method, _) => method.Name == "get_IsConnected" ? true : null);
         var activity = Proxy<IAppActivity>((method, _) => method.Name == "get_IsInBackground" ? false : null);
@@ -566,7 +909,7 @@ public sealed class DashboardViewTests
             "get_IsLoaded" => false,
             _ => null,
         });
-        var windows = Proxy<IWindowService>((_, _) => null);
+        var windows = Proxy<IWindowService>((method, _) => method.Name == nameof(IWindowService.Confirm) ? true : null);
         var layout = new DashboardLayoutService(store);
         var fleetPorts = Proxy<IFleetPorts>((method, _) => method.Name == "GetAsync" ? Task.FromResult<IReadOnlyList<Port>>(Array.Empty<Port>()) : null);
         var graylog = Proxy<IGraylogApi>((method, _) => method.Name == "get_IsConfigured" ? false : null);
@@ -577,22 +920,28 @@ public sealed class DashboardViewTests
         var alertMonitor = new AlertMonitor(client, session, store, notifications, cache, NullLogger<AlertMonitor>.Instance);
         var deviceMonitor = new DeviceMonitor(client, session, store, cache, alertMonitor, activity, NullLogger<DeviceMonitor>.Instance);
         var sensorMonitor = new SensorMonitor(client, session, store, cache, alertMonitor, activity, NullLogger<SensorMonitor>.Instance);
-        var vm = new DashboardViewModel(sensorMonitor, session, store, cache, windows, layout, alertMonitor, deviceMonitor, client, fleetPorts, graylog, unimus, NullLogger<DashboardViewModel>.Instance);
+        var sharingPath = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        var vm = new DashboardViewModel(sensorMonitor, session, store, cache, windows, layout, alertMonitor, deviceMonitor, client, fleetPorts, graylog, unimus, NullLogger<DashboardViewModel>.Instance, intelligence: intelligence, groups: Proxy<IDeviceGroupMembershipService>((_, _) => null))
+        {
+            SharingPreference = new DashboardSharingPreference(sharingPath, sharingAllowed),
+        };
 
-        return new DashboardHarness(vm, sensorMonitor, alertMonitor, deviceMonitor);
+        return new DashboardHarness(vm, sensorMonitor, alertMonitor, deviceMonitor, sharingPath);
     }
 
     private sealed class DashboardHarness(
         DashboardViewModel viewModel,
         SensorMonitor sensorMonitor,
         AlertMonitor alertMonitor,
-        DeviceMonitor deviceMonitor) : IDisposable
+        DeviceMonitor deviceMonitor,
+        string sharingPath) : IDisposable
     {
         public DashboardViewModel ViewModel { get; } = viewModel;
 
         public void Dispose()
         {
             ViewModel.Dispose();
+            if (File.Exists(sharingPath)) File.Delete(sharingPath);
             sensorMonitor.Dispose();
             alertMonitor.Dispose();
             deviceMonitor.Dispose();

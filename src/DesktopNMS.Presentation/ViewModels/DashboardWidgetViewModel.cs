@@ -9,6 +9,9 @@ internal interface IWidgetActions
 {
     void SetUp(DashboardWidgetViewModel widget);
 
+    /// <summary>Why Set up… is unavailable right now, or null when it can open.</summary>
+    string? SetUpUnavailableReason { get; }
+
     void Remove(DashboardWidgetViewModel widget);
 
     void Duplicate(DashboardWidgetViewModel widget);
@@ -30,13 +33,6 @@ internal interface IWidgetActions
 /// </summary>
 public abstract class DashboardWidgetViewModel : ObservableObject
 {
-    /// <summary>The kinds a dashboard can hold several of - and so the ones Duplicate is offered for (#279).</summary>
-    private static readonly HashSet<string> Several = new(StringComparer.Ordinal)
-    {
-        DashboardWidgetTypes.Sensors, DashboardWidgetTypes.Graph, DashboardWidgetTypes.TopInterfaces, DashboardWidgetTypes.TopErrors,
-        DashboardWidgetTypes.TopDevices, DashboardWidgetTypes.EventLog, DashboardWidgetTypes.Graylog, CustomWidgetDefinition.Kind,
-    };
-
     private readonly IDashboardLayoutService _layout;
     private string _title;
     private int _column;
@@ -59,7 +55,7 @@ public abstract class DashboardWidgetViewModel : ObservableObject
         _columnSpan = model.ColumnSpan;
         _rowSpan = model.RowSpan;
 
-        SetUpCommand = new RelayCommand(() => Actions?.SetUp(this));
+        SetUpCommand = new RelayCommand(() => Actions?.SetUp(this), () => SetUpUnavailableReason is null);
         RemoveCommand = new RelayCommand(() =>
         {
             if (Actions is { } actions)
@@ -81,6 +77,63 @@ public abstract class DashboardWidgetViewModel : ObservableObject
                 Actions?.Resize(this, size);
             }
         });
+
+        // The Spotlight line and title-bar button: the set-up panel, with the
+        // picker already open when there's nothing spotlighted yet.
+        ChooseSpotlightCommand = new RelayCommand(() =>
+        {
+            SetUpCommand.Execute(null);
+            if (Spotlight is { HasAny: false } spotlight)
+            {
+                spotlight.Picker.OpenCommand.Execute(null);
+            }
+        }, () => Spotlight is not null && SetUpCommand.CanExecute(null));
+        SetUpCommand.CanExecuteChanged += (_, _) =>
+        {
+            ChooseSpotlightCommand.RaiseCanExecuteChanged();
+            OnPropertyChanged(nameof(SpotlightToolTip));
+        };
+    }
+
+    /// <summary>
+    /// The devices, groups and locations this widget is kept to (#552, #762),
+    /// or null for a kind that shows something other than the fleet (a graph,
+    /// pinned devices). Each widget has its own, so two can compare sites.
+    /// </summary>
+    public WidgetSpotlight? Spotlight { get; private set; }
+
+    public bool SupportsSpotlight => Spotlight is not null;
+
+    public bool HasSpotlight => Spotlight?.HasAny == true;
+
+    public RelayCommand ChooseSpotlightCommand { get; }
+
+    public string SpotlightToolTip => SetUpUnavailableReason ?? (HasSpotlight
+        ? "Spotlight: " + Spotlight!.Summary
+        : "Spotlight devices, a group or a location");
+
+    /// <summary>
+    /// Gives the widget a Spotlight. <paramref name="changed"/> runs once a
+    /// change is saved, to fetch again. Without <paramref name="services"/>
+    /// (a test, or a preview) the widget shows the whole network as before.
+    /// </summary>
+    protected void EnableSpotlight(DashboardWidget model, WidgetSpotlightServices? services, Action changed)
+    {
+        if (services is null)
+        {
+            return;
+        }
+
+        Spotlight = new WidgetSpotlight(_layout, model, services, changed);
+        Spotlight.PropertyChanged += (_, args) =>
+        {
+            if (args.PropertyName is nameof(WidgetSpotlight.HasAny) or nameof(WidgetSpotlight.Summary))
+            {
+                OnPropertyChanged(nameof(HasSpotlight));
+                OnPropertyChanged(nameof(SpotlightToolTip));
+            }
+        };
+        ChooseSpotlightCommand.RaiseCanExecuteChanged();
     }
 
     /// <summary>Set by the dashboard: where the ⋯ menu's actions go.</summary>
@@ -94,8 +147,11 @@ public abstract class DashboardWidgetViewModel : ObservableObject
     /// <summary>The <see cref="DashboardWidget.WidgetType"/> - which kind of widget this is.</summary>
     public string WidgetType { get; }
 
-    /// <summary>A dashboard can hold several of this kind, so it can be duplicated (#279).</summary>
-    public bool AllowsSeveral => Several.Contains(WidgetType);
+    /// <summary>
+    /// A dashboard can hold several of this kind, so it can be duplicated
+    /// (#279) - each with its own Spotlight (#762), so two sites can sit side by side.
+    /// </summary>
+    public bool AllowsSeveral => WidgetCapability.AllowsSeveralOf(WidgetType);
 
     public string Title
     {
@@ -177,6 +233,17 @@ public abstract class DashboardWidgetViewModel : ObservableObject
 
     public RelayCommand SetUpCommand { get; }
 
+    /// <summary>Shown and spoken on a disabled Set up…, so it never looks broken while the builder holds that side of the dashboard (#771).</summary>
+    public string? SetUpUnavailableReason => Actions?.SetUpUnavailableReason;
+
+    /// <summary>Called by the dashboard when the builder opens or closes.</summary>
+    internal void SetUpAvailabilityChanged()
+    {
+        SetUpCommand.RaiseCanExecuteChanged();
+        OnPropertyChanged(nameof(SetUpUnavailableReason));
+        OnPropertyChanged(nameof(SpotlightToolTip));
+    }
+
     public RelayCommand RemoveCommand { get; }
 
     public RelayCommand DuplicateCommand { get; }
@@ -222,6 +289,10 @@ public abstract class DashboardWidgetViewModel : ObservableObject
     /// <summary>Lets a subclass reset any set-up-only state (e.g. an open picker) when the panel closes.</summary>
     protected virtual void OnEditingClosed()
     {
+        if (Spotlight is { } spotlight)
+        {
+            spotlight.Picker.IsOpen = false;
+        }
     }
 
     /// <summary>Refreshes the local copies from the layout's model, e.g. after an external change.</summary>
@@ -232,5 +303,6 @@ public abstract class DashboardWidgetViewModel : ObservableObject
         Row = model.Row;
         ColumnSpan = model.ColumnSpan;
         RowSpan = model.RowSpan;
+        Spotlight?.SyncFrom(model);
     }
 }

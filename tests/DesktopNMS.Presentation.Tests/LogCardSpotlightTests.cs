@@ -61,7 +61,7 @@ public sealed class LogCardSpotlightTests
         using var card = fixture.EventLog();
         await fixture.Settled();
 
-        card.ClearSpotlightCommand.Execute(null);
+        card.Spotlight!.ClearCommand.Execute(null);
         await fixture.Settled();
 
         Assert.Empty(fixture.Widget.Spotlight);
@@ -128,7 +128,7 @@ public sealed class LogCardSpotlightTests
         Assert.True(card.AddSpotlight(new SpotlightOption(SpotlightKind.Location, 7, "London")));
         Assert.True(card.AddSpotlight(new SpotlightOption(SpotlightKind.Location, 7, "London")));
 
-        Assert.Single(card.Spotlight);
+        Assert.Single(card.Spotlight!.Entries);
     }
 
     private sealed class Fixture

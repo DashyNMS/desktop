@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
 using DesktopNMS.Core.Api;
 using DesktopNMS.Core.Configuration;
 using DesktopNMS.Core.Models;
@@ -18,9 +20,17 @@ namespace DesktopNMS.ViewModels;
 /// <see cref="DashboardViewModel"/> after each fetch with every sensor across
 /// the fleet, from which this widget picks out just its own members and the
 /// candidates offered by its "Add sensor" picker.
+/// A Spotlight (#762) adds every reading of one class - or of all supported
+/// classes - on the devices it covers, as the fleet changes, alongside any
+/// added by hand; the class is saved with the widget.
 /// </summary>
 public sealed class SensorWidgetViewModel : DashboardWidgetViewModel
 {
+    /// <summary>The most readings a Spotlight adds, so a large group can't flood the widget.</summary>
+    public const int MaxFollowed = 100;
+
+    private const string ClassKey = "sensorClass";
+
     private readonly Dictionary<int, SensorItemViewModel> _index = new();
     private readonly RelayCommand _openDeviceCommand;
 
@@ -31,12 +41,18 @@ public sealed class SensorWidgetViewModel : DashboardWidgetViewModel
     private AppSettings? _settings;
     private bool _isPickerOpen;
     private string _pickerSearchText = string.Empty;
+    private string _sensorClass;
+    private Core.Spotlights.SpotlightScope? _followScope;
+    private int _followVersion;
 
-    public SensorWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, RelayCommand openDeviceCommand)
+    public SensorWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, RelayCommand openDeviceCommand,
+        WidgetSpotlightServices? spotlight = null)
         : base(layout, model)
     {
         _openDeviceCommand = openDeviceCommand;
         _ownedSensorIds = model.Sensors.Select(s => s.SensorId).ToHashSet();
+        _sensorClass = ReadClass(model);
+        EnableSpotlight(model, spotlight, () => _ = FollowAsync());
 
         Sensors = new ObservableCollection<SensorItemViewModel>();
         PickerResults = new ObservableCollection<SensorPickerItem>();
@@ -68,6 +84,11 @@ public sealed class SensorWidgetViewModel : DashboardWidgetViewModel
     }
 
     public ObservableCollection<SensorItemViewModel> Sensors { get; }
+
+    /// <summary>The readings added by hand - what set-up lists with Remove. Those a Spotlight follows come and go with it.</summary>
+    public IReadOnlyList<SensorItemViewModel> AddedSensors => Sensors.Where(sensor => _ownedSensorIds.Contains(sensor.SensorId)).ToList();
+
+    public bool HasAddedSensors => Sensors.Any(sensor => _ownedSensorIds.Contains(sensor.SensorId));
 
     /// <summary>
     /// Drives the loading/empty/no-matches split on this widget (issue #16).
@@ -114,12 +135,64 @@ public sealed class SensorWidgetViewModel : DashboardWidgetViewModel
 
     public ObservableCollection<SensorPickerItem> PickerResults { get; }
 
+    /// <summary>The classes a Spotlight can follow: every supported class, then each on its own.</summary>
+    public IReadOnlyList<SensorClassChoice> SensorClassChoices { get; } = SensorCategoryRegistry.KnownClasses.Prepend(string.Empty)
+        .Select(key => new SensorClassChoice(key, CustomWidgetDefinition.Label(key))).ToList();
+
+    /// <summary>Which readings the Spotlight adds; saved with the widget. Blank is every supported class.</summary>
+    public SensorClassChoice SelectedSensorClass
+    {
+        get => SensorClassChoices.FirstOrDefault(choice => choice.Key == _sensorClass) ?? SensorClassChoices[0];
+        set
+        {
+            if (value is null || value.Key == _sensorClass)
+            {
+                return;
+            }
+
+            _sensorClass = value.Key;
+            OnPropertyChanged();
+            var widgets = Layout.Snapshot();
+            if (widgets.FirstOrDefault(widget => widget.Id == Id) is { } saved)
+            {
+                WriteClass(saved, _sensorClass);
+                Layout.Restore(widgets);
+            }
+
+            Render();
+        }
+    }
+
+    /// <summary>The saved class a Spotlight follows - "" for every supported class.</summary>
+    internal static string ReadClass(DashboardWidget widget)
+        => widget.Extra?.TryGetValue(ClassKey, out var value) == true && value.ValueKind == JsonValueKind.String
+            ? value.GetString() ?? string.Empty
+            : string.Empty;
+
+    internal static void WriteClass(DashboardWidget widget, string sensorClass)
+    {
+        if (string.IsNullOrEmpty(sensorClass))
+        {
+            widget.Extra?.Remove(ClassKey);
+            return;
+        }
+
+        widget.Extra ??= new();
+        widget.Extra[ClassKey] = JsonSerializer.SerializeToElement(sensorClass);
+    }
+
     public bool HasPickerResults => PickerResults.Count > 0;
 
     public override void SyncFrom(DashboardWidget model)
     {
         base.SyncFrom(model);
         _ownedSensorIds = model.Sensors.Select(s => s.SensorId).ToHashSet();
+        if (ReadClass(model) is var sensorClass && sensorClass != _sensorClass)
+        {
+            _sensorClass = sensorClass;
+            OnPropertyChanged(nameof(SelectedSensorClass));
+        }
+
         ApplyFleet(_fleet, _deviceNameFor, _connection, _settings);
 
         if (IsPickerOpen)
@@ -129,7 +202,11 @@ public sealed class SensorWidgetViewModel : DashboardWidgetViewModel
     }
 
     /// <summary>Closing the widget's edit mode always returns to the plain sensor list next time.</summary>
-    protected override void OnEditingClosed() => IsPickerOpen = false;
+    protected override void OnEditingClosed()
+    {
+        base.OnEditingClosed();
+        IsPickerOpen = false;
+    }
 
     /// <summary>
     /// Called by <see cref="DashboardViewModel"/> after each fetch with every
@@ -142,15 +219,59 @@ public sealed class SensorWidgetViewModel : DashboardWidgetViewModel
         _deviceNameFor = deviceNameFor;
         _connection = connection;
         _settings = settings;
+        Render();
+        if (HasSpotlight)
+        {
+            _ = FollowAsync();
+        }
+    }
 
+    /// <summary>Works the Spotlight out again, then shows what it covers. One that can't be worked out keeps the readings already shown.</summary>
+    private async Task FollowAsync()
+    {
+        var version = ++_followVersion;
+        var scope = Spotlight is { } spotlight ? await spotlight.TryResolveAsync().ConfigureAwait(true) : null;
+        if (version != _followVersion || (scope is null && Spotlight?.HasFailure == true))
+        {
+            return;
+        }
+
+        _followScope = scope is { IsWholeNetwork: false } ? scope : null;
+        Render();
+    }
+
+    /// <summary>The readings added by hand, then those the Spotlight follows.</summary>
+    private HashSet<int> Shown(IReadOnlyList<Sensor> fleet)
+    {
+        var shown = new HashSet<int>(_ownedSensorIds);
+        if (_followScope is { } scope && HasSpotlight)
+        {
+            shown.UnionWith(fleet
+                .Where(s => scope.Includes(s.DeviceId)
+                    && SensorCategoryRegistry.Resolve(s.SensorClass) is not null
+                    && (_sensorClass.Length == 0 || string.Equals(s.SensorClass, _sensorClass, StringComparison.OrdinalIgnoreCase)))
+                .Select(s => s.SensorId)
+                .Take(MaxFollowed));
+        }
+
+        return shown;
+    }
+
+    private void Render()
+    {
+        var fleet = _fleet;
+        var deviceNameFor = _deviceNameFor;
+        var connection = _connection;
+        var settings = _settings;
         if (settings is null)
         {
             LoadState.CompleteLoad(_ownedSensorIds.Count, Sensors.Count);
             return;
         }
 
+        var shownIds = Shown(fleet);
         var owned = fleet
-            .Where(s => _ownedSensorIds.Contains(s.SensorId))
+            .Where(s => shownIds.Contains(s.SensorId))
             .OrderBy(s => deviceNameFor(s.DeviceId), StringComparer.OrdinalIgnoreCase)
             .ThenBy(s => s.Description, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -196,7 +317,9 @@ public sealed class SensorWidgetViewModel : DashboardWidgetViewModel
             }
         }
 
-        LoadState.CompleteLoad(_ownedSensorIds.Count, Sensors.Count);
+        LoadState.CompleteLoad(shownIds.Count, Sensors.Count);
+        OnPropertyChanged(nameof(AddedSensors));
+        OnPropertyChanged(nameof(HasAddedSensors));
     }
 
     /// <summary>Re-evaluates every row's severity, e.g. after the thresholds changed in Settings.</summary>
@@ -256,3 +379,6 @@ public sealed class SensorPickerItem
         DeviceName.Contains(term, StringComparison.OrdinalIgnoreCase)
         || Description.Contains(term, StringComparison.OrdinalIgnoreCase);
 }
+
+/// <summary>A sensor class a Sensors widget's Spotlight can follow, with its readable name.</summary>
+public sealed record SensorClassChoice(string Key, string Label);

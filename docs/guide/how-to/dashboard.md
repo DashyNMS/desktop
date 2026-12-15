@@ -14,7 +14,7 @@ On your first run, the Welcome card offers **Use the starter dashboard** for a r
 4. Drag a widget's title bar to move it, or drag its bottom-right corner to resize it. With a widget selected, use the arrow keys to move it and **Shift+Arrow** keys to resize it.
 5. Choose **Done** to finish editing.
 
-Use **Undo** while editing to reverse a change, or **Cancel** to abandon the editing session. **Tidy up** closes gaps in the layout. Each widget's **⋯** menu lets you choose **Set up…**, **Rename** (**F2**), **Size**, **Duplicate** (**Ctrl+D**) or **Remove** (**Delete**), whether or not edit mode is on.
+Use **Undo** while editing to reverse a change, or **Cancel** to abandon the editing session. **Arrange** → **Tidy up** closes gaps in the layout without resizing widgets. Each widget's **⋯** menu lets you choose **Set up…**, **Rename** (**F2**), **Size**, **Duplicate** (**Ctrl+D**) or **Remove** (**Delete**), whether or not edit mode is on.
 
 A useful first layout pairs **Alert totals** and **Device status** near the top with **Active alerts** and a traffic graph underneath. Leave room for the event log so you can compare an alert with recent changes.
 
@@ -24,19 +24,43 @@ A useful first layout pairs **Alert totals** and **Device status** near the top 
 
 For one widget, choose **Add widgets** → **Create widget…**. Switch between **Describe** and **Build** without losing your prompt or edits.
 
-On an empty dashboard, choose **Generate dashboard**. Intelligence can combine built-in widgets, saved widgets and custom views. For example, it can pair the fleet's **Active alerts** with a temperature honeycomb for one group. DashyNMS arranges the widgets for your window immediately. Choose **Undo** to remove the whole layout in one step.
+On an empty dashboard, choose **Generate dashboard**. Intelligence is told how much of your screen the dashboard has and what each built-in widget can show, so it uses a built-in widget whenever one fits, keeps it to a group or location if you name one, and builds a custom view only for something no built-in can show, such as a honeycomb you ask for. For example, it can pair the fleet's **Active alerts** with **Alert totals** for one group. Describe how it should look in your own words, such as "compact", "large graphs", "make alerts prominent" or "readable across the room".
 
-To resize and rearrange an existing layout, choose **Edit dashboard** → **Fit to canvas**. If the widgets cannot fit at their minimum size, the dashboard scrolls. **Undo** restores the previous sizes and positions.
+Blue hexagons fill the empty dashboard while Intelligence works. DashyNMS then works out each widget's size from what it shows: counts stay compact, graphs wide, and lists, rankings and logs tall enough to read. It gives your main goal the most room, keeps related widgets together and uses the whole width of your screen. When the layout is ready, each widget's frame and title appear where it will stay, then the animation fades into the real widgets, which load one by one. Choose **Undo** to remove the whole layout in one step.
+
+If Intelligence couldn't cover part of your request, a widget needs checking, or the widgets can't all stay readable on one screen, the layout opens for review instead of being applied. Nothing is added until you choose **Apply selected changes**.
+
+To resize and rearrange an existing layout, choose **Edit dashboard** → **Arrange** → **Fit to canvas**. It uses the same sizing as generation. If the widgets can't fit at a readable size, they keep it, the dashboard scrolls and a message says how far it runs. **Undo** restores the previous sizes and positions. Resizing the window never rearranges your widgets.
 
 On a dashboard with widgets:
 
-1. Choose **Ask Intelligence** or press **Ctrl+Enter**. Select a proposed change to inspect it. Edit its settings and choose **Update preview**. Uncheck changes you want to skip.
-2. To revise the proposal, describe what to change and choose **Refine proposal**. Intelligence receives the original goal and the selected changes, including your edits.
-3. Choose **Apply selected changes** or **Cancel**. The dashboard stays unchanged until you apply the proposal.
+1. Choose **Ask Intelligence** or press **Ctrl+Enter**. The proposal opens beside the dashboard. New widgets are outlined where they will go. Widgets to be replaced show their new size and position, and labels say which widgets will be removed or move. Select a proposed change to inspect it. Edit its settings and choose **Update preview**. Uncheck changes you want to skip.
+2. To revise the proposal, describe what to change and choose **Refine proposal**. Intelligence receives the original goal and the selected changes, including your edits. While it works, only the widgets it may replace are animated.
+3. Choose **Apply selected changes** or **Cancel**. The dashboard stays unchanged until you apply the proposal, and **Undo** reverses all of it in one step.
 
-**Pause animation** stops the motion without interrupting the request. **Stop request** returns to your draft and keeps your edits.
+You can ask for changes to what a widget shows, where it sits, its size, its scope or its priority, for example "make optical readings prominent", "move alerts right", "restrict only alerts to North site" or "use the available space". Your other widgets keep their positions, graph ranges and filters. When a widget grows or moves, only the widgets in its way move, straight down, and they're labelled. "Use the available space" or "rearrange" lays the whole dashboard out again.
 
-The first time you send a request after opening the builder, choose **Allow and send** to share your request, widget draft, dashboard layout, saved widget definitions and a sample of network data with your provider. The sample can include names, sensor details, alert rules and recent alert activity. Sensor warning counts cover this session only. Cancel to keep editing without sending anything.
+Before you see a proposal, DashyNMS checks it against LibreNMS:
+
+- A change marked **Needs attention** refers to a device, group, location or graph LibreNMS doesn't have, or one it couldn't check. It starts unselected and says why. DashyNMS never keeps such a widget to the whole network instead.
+- A note under a change says what DashyNMS corrected, such as a built-in widget used in place of a matching custom one, a widget reused from your Library, or a size changed to fit the screen. A note also tells you if a group has no devices yet, so the widget will start empty.
+- **Requests Intelligence couldn't cover** lists anything it couldn't provide, and widgets left out because the dashboard already shows them. Choose it to see the list.
+
+If a refinement fails or you stop it, your proposal and edits stay as they were.
+
+**Pause animation** stops the motion without interrupting the request. On Windows it starts paused when **Animation effects** are off. **Stop request** returns to your draft and keeps your edits. If you change a draft while Intelligence is working, its reply is set aside so it can't overwrite your edits. Refine again to include them.
+
+### One widget at a time
+
+Creating a widget, or choosing **⋯** → **Set up…** on a custom widget, opens the builder beside the dashboard. The other widgets stay visible, keep refreshing and can still be moved, resized or opened.
+
+1. Describe the widget and choose **Ask Intelligence**. The animation runs only where the widget will go. To redesign a custom widget, choose **Describe**, then **Refine widget**. Only that widget is animated.
+2. The live preview appears in place at its proposed size. **Refine** takes you to the request box and **Edit** to the widget's settings. The builder stays open while Intelligence refines it, so you can keep typing your next request. The buttons to accept or discard the preview stay at the bottom of the builder.
+3. Nothing is saved until you choose **Add widget** or **Apply changes**. **Discard** removes the preview and leaves a redesigned widget as it was. Switching to another dashboard stops the request and discards the preview.
+
+If there isn't room on screen for the new widget, its preview stays in the builder rather than moving other widgets. **Add widget** then places it below them.
+
+The first time you send a request from the builder, it asks you to confirm sharing your request, widget draft, dashboard layout, saved widget definitions and a sample of network data with your provider. The sample can include names, sensor details, alert rules and recent alert activity. Sensor warning counts cover this session only. Choose **Allow and send** once and future requests send directly, or choose **Back** to return to your request without sending anything.
 
 ## Build and reuse a custom widget
 
@@ -78,14 +102,20 @@ To use a dashboard someone has shared, open the switcher, choose **Import dashbo
 
 If a sensor cannot be found, check whether it appears in Health. DashyNMS can only offer readings that LibreNMS supplies.
 
-## Focus a log widget on a site
+## Focus a widget on a site
 
-1. Add an Event log or Graylog widget, or open an existing one's **⋯** menu and choose **Set up…**.
+Keep a widget to some devices, a group or a location with its Spotlight. **Device status**, **Active alerts**, **Alert totals**, **Top interfaces**, **Top errors**, **Top devices**, **Wireless**, **Sensors**, **Event log** and **Graylog** each have their own, so you can put two **Device status** widgets side by side to compare two sites.
+
+1. Open the widget's **⋯** menu and choose **Set up…**.
 2. Under **Spotlight**, choose **Add**.
-3. Select the devices, group or location you want the card to cover.
-4. Check the summary of what the card will show, then choose **Done**.
+3. Select the devices, group or location you want the widget to cover. Add more to cover several.
+4. Check the summary of what the widget will show, then choose **Done**.
 
-Choose **Show the whole network** in the widget's setup to remove that focus. Graylog widgets need a working [Graylog connection](integrations.md#connect-graylog).
+The widget shows **Spotlight:** and what it covers under its title. Counts, rankings and limits apply within the Spotlight, so **Top 5** is the five busiest ports there. Group members are read again when you refresh the dashboard. If a group has no devices, the widget says so. If LibreNMS can't be reached to work out the Spotlight, the widget keeps what it last showed and says so, rather than showing the whole network.
+
+A **Sensors** widget with a Spotlight also shows every reading of one kind on those devices, such as optical power, as devices come and go. Choose the kind under **From the Spotlight**.
+
+Choose **Show the whole network** in the widget's setup to remove the Spotlight. Graylog widgets need a working [Graylog connection](integrations.md#connect-graylog).
 
 ## Keep favourite devices nearby
 

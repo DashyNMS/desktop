@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
@@ -15,6 +16,63 @@ namespace DesktopNMS.Views;
 public partial class DashboardBuilderView : UserControl
 {
     public static readonly FuncValueConverter<string?, string> Label = new(CustomWidgetDefinition.Label);
+
+    /// <summary>Docked beside the canvas (#771): one column, full height, so the dashboard stays in view and usable.</summary>
+    public static readonly StyledProperty<bool> IsDockedProperty = AvaloniaProperty.Register<DashboardBuilderView, bool>(nameof(IsDocked));
+
+    public bool IsDocked
+    {
+        get => GetValue(IsDockedProperty);
+        set => SetValue(IsDockedProperty, value);
+    }
+
+    private DashboardBuilderViewModel? _builder;
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == DataContextProperty)
+        {
+            if (_builder != null) _builder.PropertyChanged -= OnBuilderPropertyChanged;
+            _builder = DataContext as DashboardBuilderViewModel;
+            if (_builder != null) _builder.PropertyChanged += OnBuilderPropertyChanged;
+            UpdateBodyLayout();
+            return;
+        }
+
+        if (change.Property != IsDockedProperty) return;
+        DockScroll.VerticalScrollBarVisibility = IsDocked ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled;
+        Overview.VerticalScrollBarVisibility = Editor.VerticalScrollBarVisibility = IsDocked ? ScrollBarVisibility.Disabled : ScrollBarVisibility.Auto;
+        SurfaceBorder.Classes.Set("dialogSurface", !IsDocked);
+        SurfaceBorder.Classes.Set("dockedSurface", IsDocked);
+        UpdateBodyLayout();
+    }
+
+    private void UpdateBodyLayout()
+    {
+        var twoColumns = !IsDocked && _builder?.HasDrafts == true;
+        Body.ColumnDefinitions = new ColumnDefinitions(twoColumns ? "*,*" : "*");
+        Body.RowDefinitions = new RowDefinitions(twoColumns ? "*" : "Auto,Auto");
+        Grid.SetColumn(Editor, twoColumns ? 1 : 0);
+        Grid.SetRow(Editor, twoColumns ? 0 : 1);
+        OverviewContent.Margin = twoColumns || IsDocked ? new Thickness(0, 0, 14, 0) : new Thickness(0);
+    }
+
+    private void OnBuilderPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs args)
+    {
+        if (args.PropertyName == nameof(DashboardBuilderViewModel.HasDrafts))
+        {
+            UpdateBodyLayout();
+            return;
+        }
+        if (args.PropertyName != nameof(DashboardBuilderViewModel.ConfirmingSharing) || !IsEffectivelyVisible || _builder is null)
+            return;
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_builder?.ConfirmingSharing == true) AllowSharingButton.Focus();
+            else FocusEditor();
+        }, DispatcherPriority.Input);
+    }
 
     public DashboardBuilderView()
     {
@@ -38,40 +96,68 @@ public partial class DashboardBuilderView : UserControl
 
     public void FocusEditor()
     {
-        if (DataContext is DashboardBuilderViewModel { CanAsk: true }) RequestBox.Focus();
-        else
-        {
-            TitleBox.Focus();
-            TitleBox.SelectAll();
-        }
+        if (DataContext is DashboardBuilderViewModel { CanAsk: true }) FocusRequest();
+        else FocusSettings();
+    }
+
+    public void FocusRequest() => RequestBox.Focus();
+
+    public void FocusSettings()
+    {
+        TitleBox.Focus();
+        TitleBox.SelectAll();
     }
 }
 
+/// <summary>
+/// Scattered: blue hexagon outlines that trace in and pulse while Intelligence
+/// works. One covers the whole canvas for a new dashboard; smaller ones fill
+/// only a slot for a replacement or a single widget (#770, #771). The timer
+/// stops whenever the field is hidden, detached or paused.
+/// </summary>
 public sealed class GenerationField : Control
 {
+    public static readonly StyledProperty<bool> PausedProperty = AvaloniaProperty.Register<GenerationField, bool>(nameof(Paused));
+
+    /// <summary>Stagger between surfaces when revealing a generated dashboard, capped so many widgets still finish within the budget.</summary>
+    private const double RevealStagger = .07, RevealSpread = .36, RevealSurface = .22, RevealFade = .26, RevealMinimum = .35;
+
     private readonly Stopwatch _clock = new();
     private readonly DispatcherTimer _timer;
     private readonly StreamGeometry[] _paths = new StreamGeometry[13];
     private readonly (IBrush Fill, Pen Stroke)[] _palette = new (IBrush, Pen)[24];
     private double _radius;
-    private double? _fadeStart;
+    private IReadOnlyList<(Rect Bounds, string Title)>? _reveal;
+    private double _revealStart;
 
     public GenerationField()
     {
-        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(33) };
+        _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
         _timer.Tick += (_, _) =>
         {
-            if (!IsEffectivelyVisible) { StopMotion(); return; }
-            if (_fadeStart is double start)
+            if (!IsEffectivelyVisible) { FinishReveal(); StopMotion(); return; }
+            if (_reveal != null && RevealProgress() >= 1) FinishReveal();
+            else
             {
-                Opacity = Math.Pow(Math.Max(0, 1 - (_clock.Elapsed.TotalSeconds - start) / 1.1), 3);
-                if (Opacity == 0) SetGenerating(false, false);
+                if (_reveal != null) Opacity = 1 - Math.Clamp((RevealElapsed - (RevealDuration - RevealFade)) / RevealFade, 0, 1);
+                InvalidateVisual();
             }
-            else InvalidateVisual();
         };
-        DetachedFromVisualTree += (_, _) => StopMotion();
+        DetachedFromVisualTree += (_, _) => { FinishReveal(); StopMotion(); };
         AttachedToVisualTree += (_, _) => UpdatePalette();
         ActualThemeVariantChanged += (_, _) => UpdatePalette();
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == PausedProperty)
+        {
+            if (Paused) { FinishReveal(); StopMotion(); }
+            else StartMotion();
+            InvalidateVisual();
+        }
+        else if (change.Property == IsVisibleProperty && IsVisible) InvalidateVisual();
     }
 
     private void UpdatePalette()
@@ -90,23 +176,58 @@ public sealed class GenerationField : Control
 
     public bool Paused
     {
-        get;
-        set { field = value; if (value) StopMotion(); else StartMotion(); InvalidateVisual(); }
+        get => GetValue(PausedProperty);
+        set => SetValue(PausedProperty, value);
     }
 
-    public void SetGenerating(bool active, bool reveal)
+    /// <summary>True from the end of a request until the reveal has faded into the real widgets.</summary>
+    public bool IsRevealing => _reveal != null;
+
+    /// <summary>The frames being revealed, in this field's coordinates; empty when not revealing.</summary>
+    public IReadOnlyList<(Rect Bounds, string Title)> RevealFrames => _reveal ?? [];
+
+    public void SetGenerating(bool active)
     {
-        if (!active && reveal && IsVisible && !Paused && IsEffectivelyVisible)
-        {
-            _fadeStart = _clock.Elapsed.TotalSeconds;
-            return;
-        }
+        FinishReveal();
         StopMotion();
         _clock.Reset();
-        _fadeStart = null;
         IsVisible = active;
-        Opacity = 1;
         InvalidateVisual();
+    }
+
+    /// <summary>
+    /// Turns the canvas-wide field into the generated dashboard (#770): each
+    /// widget's surface and heading appear at its final bounds in a short
+    /// stagger, then the field fades into the real widgets underneath, which
+    /// have the same bounds, so nothing jumps. About 600–900 ms in all, with
+    /// no wait before it starts. Paused or hidden, the widgets show at once.
+    /// </summary>
+    public void Reveal(IReadOnlyList<(Rect Bounds, string Title)> widgets)
+    {
+        FinishReveal();
+        if (widgets.Count == 0 || Paused || !IsEffectivelyVisible || VisualRoot == null)
+        {
+            SetGenerating(false);
+            return;
+        }
+        _reveal = widgets;
+        _clock.Start();
+        _revealStart = _clock.Elapsed.TotalSeconds;
+        _timer.Start();
+        InvalidateVisual();
+    }
+
+    private double RevealStep => Math.Min(RevealStagger, RevealSpread / Math.Max(1, _reveal!.Count - 1));
+    private double RevealDuration => Math.Max(RevealMinimum, RevealStep * (_reveal!.Count - 1) + RevealSurface) + RevealFade;
+    private double RevealElapsed => _clock.Elapsed.TotalSeconds - _revealStart;
+    private double RevealProgress() => RevealElapsed / RevealDuration;
+
+    private void FinishReveal()
+    {
+        if (_reveal == null) return;
+        _reveal = null;
+        Opacity = 1;
+        SetGenerating(false);
     }
 
     private void StartMotion()
@@ -146,11 +267,52 @@ public sealed class GenerationField : Control
         return value - Math.Floor(value);
     }
 
+    private IBrush? Resource(string key) => this.TryFindResource(key, ActualThemeVariant, out var found) ? found as IBrush : null;
+
     public override void Render(DrawingContext context)
     {
         if (!_timer.IsEnabled) StartMotion();
-        if (this.TryFindResource("BackgroundBrush", ActualThemeVariant, out var background) && background is IBrush brush)
+        if (Resource("BackgroundBrush") is { } brush)
             context.FillRectangle(brush, new Rect(Bounds.Size));
+        if (_reveal == null) RenderField(context);
+        else RenderReveal(context);
+    }
+
+    /// <summary>The field dims under the surfaces as they arrive, then everything fades out over the real widgets.</summary>
+    internal double TitleInset { get; set; } = 12;
+
+    private void RenderReveal(DrawingContext context)
+    {
+        var elapsed = RevealElapsed;
+        var fadeStart = RevealDuration - RevealFade;
+        using (context.PushOpacity(Math.Max(0, 1 - elapsed / fadeStart)))
+            RenderField(context);
+        var surface = Resource("SurfaceBrush") ?? Brushes.White;
+        var border = new Pen(Resource("BorderBrush") ?? Brushes.Gray, 1);
+        var accent = new Pen(Resource("AccentBrush") ?? Brushes.DodgerBlue, 1.5);
+        var text = Resource("TextPrimaryBrush") ?? Brushes.Black;
+        for (var index = 0; index < _reveal!.Count; index++)
+        {
+            var (bounds, title) = _reveal[index];
+            var progress = Math.Clamp((elapsed - index * RevealStep) / RevealSurface, 0, 1);
+            if (progress == 0) continue;
+            var eased = 1 - Math.Pow(1 - progress, 3);
+            using (context.PushOpacity(eased))
+            {
+                var box = new RoundedRect(bounds, 8);
+                context.DrawRectangle(surface, progress < 1 ? accent : border, box);
+                context.DrawLine(border, new Point(bounds.Left, bounds.Top + 44), new Point(bounds.Right, bounds.Top + 44));
+                var heading = new FormattedText(title, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight,
+                    new Typeface(FontFamily.Default, FontStyle.Normal, FontWeight.SemiBold), 14, text)
+                { MaxTextWidth = Math.Max(1, bounds.Width - 48), MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis };
+                using (context.PushClip(bounds))
+                    context.DrawText(heading, new Point(bounds.Left + TitleInset, bounds.Top + 22 - heading.Height / 2));
+            }
+        }
+    }
+
+    private void RenderField(DrawingContext context)
+    {
         var radius = Math.Clamp(Bounds.Width / 27, 15, 25);
         if (_radius != radius) PreparePaths(radius);
         var pitch = Math.Sqrt(3) * radius;

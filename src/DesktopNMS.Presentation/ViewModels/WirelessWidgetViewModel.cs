@@ -25,7 +25,8 @@ namespace DesktopNMS.ViewModels;
 /// calls per refresh rather than one per device. APs aren't totalled: a
 /// clustered pair of controllers both report the same APs.
 /// Refreshes with each device poll, on showing the Dashboard and on its
-/// refresh button.
+/// refresh button. A Spotlight (#762) keeps it to the controllers among the
+/// devices it covers; only those are asked for their readings.
 /// </summary>
 public sealed class WirelessWidgetViewModel : DashboardWidgetViewModel, IDisposable
 {
@@ -47,9 +48,16 @@ public sealed class WirelessWidgetViewModel : DashboardWidgetViewModel, IDisposa
     private int _loadVersion;
 
     /// <param name="openDevice">Opens a device's Device Details on its Wireless section.</param>
-    public WirelessWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, DeviceMonitor deviceMonitor, ILibreNmsClient client, ILogger logger, Action<int> openDevice)
+    public WirelessWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, DeviceMonitor deviceMonitor, ILibreNmsClient client, ILogger logger, Action<int> openDevice,
+        WidgetSpotlightServices? spotlight = null)
         : base(layout, model)
     {
+        EnableSpotlight(model, spotlight, () =>
+        {
+            // The old scope's controllers would be wrong for the new one; show none until it's worked out.
+            Apply(Array.Empty<(Device, WirelessControllerSummary)>());
+            Reload();
+        });
         _deviceMonitor = deviceMonitor;
         _client = client;
         _logger = logger;
@@ -170,7 +178,15 @@ public sealed class WirelessWidgetViewModel : DashboardWidgetViewModel, IDisposa
                 }
             }
 
-            var devices = WirelessFleet.DevicesToPoll(_fleet, _wirelessOses);
+            var scope = Spotlight is { } spotlight ? await spotlight.TryResolveAsync().ConfigureAwait(true) : Core.Spotlights.SpotlightScope.WholeNetwork;
+
+            // A Spotlight that couldn't be worked out keeps the last rows rather than asking every controller.
+            if (scope is null)
+            {
+                return;
+            }
+
+            var devices = WirelessFleet.DevicesToPoll(_fleet.Where(device => scope.Includes(device.DeviceId)).ToList(), _wirelessOses);
             var readings = await FetchAsync(devices).ConfigureAwait(true);
 
             if (version != _loadVersion)
