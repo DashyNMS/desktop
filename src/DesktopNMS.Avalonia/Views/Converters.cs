@@ -7,6 +7,7 @@ using Avalonia.Media.Immutable;
 using DesktopNMS.Infrastructure;
 using Avalonia.Svg.Skia;
 using DesktopNMS.Core.Configuration;
+using DesktopNMS.Core.Graphs;
 using DesktopNMS.Core.Models;
 using DesktopNMS.ViewModels;
 using FluentIcons.Common;
@@ -134,6 +135,27 @@ public static class Converters
 
     /// <summary>A device's state as a status dot's colour.</summary>
     public static readonly IValueConverter DeviceStateToBrush = new FuncValueConverter<DeviceState?, IBrush>(StateBrush);
+
+    /// <summary>A graph event's kind as its marker's icon (#753), so a marker never relies on colour alone; null for a mix of kinds.</summary>
+    public static readonly IValueConverter GraphEventIcon = new FuncValueConverter<GraphEventCategory?, Symbol>(category => category switch
+    {
+        GraphEventCategory.Availability => Symbol.Pulse,
+        GraphEventCategory.Reboot => Symbol.ArrowClockwise,
+        GraphEventCategory.Interface => Symbol.PlugConnected,
+        GraphEventCategory.Sensor => Symbol.TopSpeed,
+        GraphEventCategory.Alert => Symbol.Alert,
+        GraphEventCategory.Recovery => Symbol.Checkmark,
+        GraphEventCategory.Acknowledgement => Symbol.Eye,
+        GraphEventCategory.ConfigChange => Symbol.Edit,
+        GraphEventCategory.ConfigBackup => Symbol.Archive,
+        GraphEventCategory.Log => Symbol.TextBulletList,
+        GraphEventCategory.Other => Symbol.Info,
+        _ => Symbol.MoreHorizontal,
+    });
+
+    /// <summary>True when a graph event's severity is the one named in the parameter ("Critical", "Warning", "Ok"), for style classes that follow the theme.</summary>
+    public static readonly IValueConverter GraphEventSeverityIs = new FuncValueConverter<GraphEventSeverity, string?, bool>(
+        (severity, name) => string.Equals(severity.ToString(), name, StringComparison.OrdinalIgnoreCase));
 
     /// <summary>A device's state as its status-tag icon so status never relies on colour alone (#667).</summary>
     public static readonly IValueConverter DeviceStateToIcon = new FuncValueConverter<DeviceState?, Symbol>(state => state switch

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Linq;
 using Avalonia;
@@ -60,6 +61,7 @@ public partial class UnimusSection : UserControl
         {
             _viewModel.ScrollToConfigLineRequested -= OnScrollToLineRequested;
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
+            _viewModel.SelectConfigBackupsRequested -= OnSelectBackupsRequested;
         }
 
         _viewModel = DataContext as DeviceDetailViewModel;
@@ -70,7 +72,23 @@ public partial class UnimusSection : UserControl
         {
             _viewModel.ScrollToConfigLineRequested += OnScrollToLineRequested;
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
+            _viewModel.SelectConfigBackupsRequested += OnSelectBackupsRequested;
         }
+    }
+
+    /// <summary>A config change opened from a graph (#753): its backups selected as a click would, so the grid shows what's compared.</summary>
+    private void OnSelectBackupsRequested(IReadOnlyList<UnimusBackupItemViewModel> backups)
+    {
+        _suppressSelectionForward = true;
+        BackupsGrid.SelectedItems.Clear();
+        foreach (var backup in backups)
+        {
+            BackupsGrid.SelectedItems.Add(backup);
+        }
+
+        _suppressSelectionForward = false;
+        ForwardSelection();
+        BackupsGrid.ScrollIntoView(backups[0], null);
     }
 
     private void ForwardSelection() =>
