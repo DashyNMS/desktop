@@ -145,6 +145,24 @@ public sealed class GraphExploringTests
     }
 
     [Fact]
+    public async Task A_failure_for_a_window_left_behind_leaves_the_current_graph()
+    {
+        var (graphs, vm) = await GraphsOnPortAsync(canCompare: true);
+        var slow = new TaskCompletionSource<string>();
+        graphs.Next = slow.Task;
+        vm.TimeRange.Step(-1);
+        vm.TimeRange.Step(-1);
+        var shown = vm.CurrentSvg;
+
+        slow.SetException(new LibreNmsApiException("Timed out.", HttpStatusCode.GatewayTimeout));
+        await Task.Yield();
+
+        Assert.Equal(shown, vm.CurrentSvg);
+        Assert.False(vm.HasError);
+        Assert.NotEmpty(vm.Legend);
+    }
+
+    [Fact]
     public async Task Going_back_to_a_window_needs_no_new_request()
     {
         var (graphs, vm) = await GraphsOnPortAsync(canCompare: true);

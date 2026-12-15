@@ -514,7 +514,7 @@ public sealed class GraphsSectionViewModel : ObservableObject
                 StringComparer.Ordinal);
             await RenderAsync(version).ConfigureAwait(true);
         }
-        catch (LibreNmsApiException ex)
+        catch (LibreNmsApiException ex) when (version == _loadVersion)
         {
             _logger.LogWarning(ex, "Could not load graph {GraphName} for device {DeviceId}", graph.Name, _deviceId);
             ErrorMessage = GraphErrors.Describe(ex);
@@ -522,7 +522,12 @@ public sealed class GraphsSectionViewModel : ObservableObject
             Legend.Clear();
             RaiseLegendChanged();
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (LibreNmsApiException ex)
+        {
+            // A failure for a window, graph or comparison since left behind: the current one stands.
+            _logger.LogDebug(ex, "A graph no longer shown failed to load for device {DeviceId}", _deviceId);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException && version == _loadVersion)
         {
             _logger.LogWarning(ex, "Could not display graph {GraphName} for device {DeviceId}", graph.Name, _deviceId);
             ErrorMessage = "This graph couldn't be displayed. Try refreshing it or opening it in LibreNMS.";
@@ -671,6 +676,12 @@ public sealed class GraphsSectionViewModel : ObservableObject
             catch (LibreNmsApiException ex)
             {
                 _logger.LogDebug(ex, "Could not load sensor {SensorId}'s own graph - keeping the shared scale", sensorId);
+            }
+
+            // The sensor's graph failed after the window, graph or series changed: what's shown now stands.
+            if (version != _loadVersion || !_hidden.SetEquals(entries.Where(e => e != only).Select(e => e.Name)))
+            {
+                return;
             }
         }
 
