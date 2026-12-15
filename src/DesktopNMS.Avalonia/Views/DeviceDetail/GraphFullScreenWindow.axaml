@@ -9,6 +9,28 @@
         Title="{Binding GraphTitle}" WindowState="FullScreen" ShowInTaskbar="False"
         Background="{DynamicResource BackgroundBrush}">
 
+    <!-- Device Details' card styles, which live in DeviceView: this window isn't inside it. -->
+    <Window.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="16,14" />
+        </Style>
+        <Style Selector="TextBlock.cardTitle">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,12" />
+        </Style>
+        <Style Selector="TextBlock.cardNote">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+    </Window.Styles>
+
     <!-- One device graph filling the screen (#749): its range, window and legend,
          and the same gestures. Esc or F, or the button, brings it back. -->
     <Grid Margin="24" RowDefinitions="Auto,*">

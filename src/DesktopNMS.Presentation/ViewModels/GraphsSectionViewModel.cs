@@ -646,8 +646,8 @@ public sealed class GraphsSectionViewModel : ObservableObject
             return;
         }
 
-        // The values are each series' reading now: beside a window explored into the past they'd be read as its own.
-        SyncLegend(TimeRange.IsExplored ? entries.Select(e => e with { Value = null }).ToList() : entries, styled.SeriesColours, styled.ComparisonSeries);
+        // The values are each series' reading now: beside a window in the past they'd be read as its own.
+        SyncLegend(!TimeRange.ShowsPresent ? entries.Select(e => e with { Value = null }).ToList() : entries, styled.SeriesColours, styled.ComparisonSeries);
 
         var shown = entries.Where(e => !_hidden.Contains(e.Name)).ToList();
         if (shown is [{ SensorId: { } sensorId } only] && entries.Count > 1 && SelectedGraph is { } graph)
@@ -872,8 +872,17 @@ public sealed class GraphLegendItemViewModel : ObservableObject
     public bool IsShown
     {
         get => _isShown;
-        set => SetProperty(ref _isShown, value);
+        set
+        {
+            if (SetProperty(ref _isShown, value))
+            {
+                OnPropertyChanged(nameof(AccessibleName));
+            }
+        }
     }
+
+    /// <summary>"Previous in, hidden" - the name and whether it's drawn, for a screen reader.</summary>
+    public string AccessibleName => $"{Name}, {(IsShown ? "shown" : "hidden")}";
 
     public RelayCommand ToggleCommand { get; }
 

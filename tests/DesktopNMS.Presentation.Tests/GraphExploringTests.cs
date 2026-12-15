@@ -77,6 +77,11 @@ public sealed class GraphExploringTests
         Assert.All(vm.Legend, item => Assert.Null(item.Value));
         vm.TimeRange.Reset();
         Assert.NotNull(vm.Legend[0].Value);
+
+        // A custom range in the past isn't explored, but it isn't now either.
+        vm.TimeRange.SetCustomCommand.Execute(null);
+        vm.TimeRange.CustomTo = vm.TimeRange.CustomFrom.AddHours(6);
+        Assert.All(vm.Legend, item => Assert.Null(item.Value));
     }
 
     [Fact]

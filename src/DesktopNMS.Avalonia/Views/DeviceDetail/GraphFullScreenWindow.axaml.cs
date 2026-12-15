@@ -26,7 +26,8 @@ public partial class GraphFullScreenWindow : Window
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (!e.Handled && e.Key == Key.Escape)
+        // Esc, or F as on the graph - but not while typing a custom time.
+        if (!e.Handled && (e.Key == Key.Escape || (e.Key == Key.F && e.KeyModifiers == KeyModifiers.None && e.Source is not TextBox)))
         {
             Close();
             e.Handled = true;

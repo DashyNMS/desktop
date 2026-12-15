@@ -112,17 +112,18 @@ public sealed class GraphTimeRangeViewModel : ObservableObject
     public bool IsCustom => Preset == GraphTimeRangePreset.Custom;
 
     /// <summary>Drives each preset button's "selected" look - plain Buttons rather than ToggleButtons/RadioButtons, since these are read-only/derived, not something the control itself should be able to set.</summary>
-    public bool IsHourSelected => Preset == GraphTimeRangePreset.Hour;
+    /// <remarks>None is shown selected once the window has been explored away from it, so "1d" never labels a six-hour zoom.</remarks>
+    public bool IsHourSelected => Preset == GraphTimeRangePreset.Hour && !IsExplored;
 
-    public bool IsDaySelected => Preset == GraphTimeRangePreset.Day;
+    public bool IsDaySelected => Preset == GraphTimeRangePreset.Day && !IsExplored;
 
-    public bool IsWeekSelected => Preset == GraphTimeRangePreset.Week;
+    public bool IsWeekSelected => Preset == GraphTimeRangePreset.Week && !IsExplored;
 
-    public bool IsMonthSelected => Preset == GraphTimeRangePreset.Month;
+    public bool IsMonthSelected => Preset == GraphTimeRangePreset.Month && !IsExplored;
 
-    public bool IsYearSelected => Preset == GraphTimeRangePreset.Year;
+    public bool IsYearSelected => Preset == GraphTimeRangePreset.Year && !IsExplored;
 
-    public bool IsCustomSelected => Preset == GraphTimeRangePreset.Custom;
+    public bool IsCustomSelected => Preset == GraphTimeRangePreset.Custom && !IsExplored;
 
     /// <summary>A custom range's start, as a wall-clock time where the person is.</summary>
     public DateTime CustomFrom
@@ -263,6 +264,13 @@ public sealed class GraphTimeRangeViewModel : ObservableObject
 
     /// <summary>Moved away from the range chosen with the pills or custom times.</summary>
     public bool IsExplored => _history.Current != _history.Initial;
+
+    /// <summary>
+    /// The window reaches the present - within a poll or so of now - so
+    /// readings taken now belong beside it. A window in the past, explored
+    /// to or picked as a custom range, doesn't.
+    /// </summary>
+    public bool ShowsPresent => ToFixedRange().End >= WholeSeconds(Now) - TimeSpan.FromMinutes(15);
 
     /// <summary>
     /// The window shown, where the person is: "8 Oct 2026, 00:00 – 15 Oct
@@ -460,6 +468,12 @@ public sealed class GraphTimeRangeViewModel : ObservableObject
     private void Refresh()
     {
         OnPropertyChanged(nameof(IsExplored));
+        OnPropertyChanged(nameof(IsHourSelected));
+        OnPropertyChanged(nameof(IsDaySelected));
+        OnPropertyChanged(nameof(IsWeekSelected));
+        OnPropertyChanged(nameof(IsMonthSelected));
+        OnPropertyChanged(nameof(IsYearSelected));
+        OnPropertyChanged(nameof(IsCustomSelected));
         OnPropertyChanged(nameof(WindowText));
         OnPropertyChanged(nameof(WindowDescription));
         PreviousCommand.RaiseCanExecuteChanged();

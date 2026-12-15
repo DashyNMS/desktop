@@ -58,6 +58,8 @@ public sealed class GraphTimeRangeNavigationTests
 
         Assert.Equal(latest.Step(-1, Start), range.ToFixedRange());
         Assert.True(range.IsExplored);
+        Assert.False(range.IsDaySelected);
+        Assert.False(range.ShowsPresent);
         Assert.Equal("13 Dec, 09:30 – 14 Dec, 09:30", range.WindowText);
         Assert.True(range.NextCommand.CanExecute(null));
 

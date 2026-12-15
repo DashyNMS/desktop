@@ -19,11 +19,11 @@
                 <StackPanel Orientation="Horizontal" Margin="0,0,14,6">
                     <TextBlock Text="SHOW" Classes="cardTitle" Margin="0,0,14,0" VerticalAlignment="Center" />
                     <ComboBox ItemsSource="{Binding Graphs.Sources}" SelectedItem="{Binding Graphs.SelectedSource}" DisplayMemberBinding="{ReflectionBinding Name}"
-                              IsTextSearchEnabled="True" MaxDropDownHeight="420" Width="240" ToolTip.Tip="The device's own graphs, or one of its ports - type a port's name to jump to it" />
+                              IsTextSearchEnabled="True" MaxDropDownHeight="420" Width="240" AutomationProperties.Name="Show the graphs of" ToolTip.Tip="The device's own graphs, or one of its ports - type a port's name to jump to it" />
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
                     <TextBlock Text="GRAPH" Classes="cardTitle" Margin="0,0,14,0" VerticalAlignment="Center" />
-                    <ComboBox ItemsSource="{Binding Graphs.AvailableGraphs}" SelectedItem="{Binding Graphs.SelectedGraph}" DisplayMemberBinding="{ReflectionBinding Description}" Width="280" />
+                    <ComboBox ItemsSource="{Binding Graphs.AvailableGraphs}" SelectedItem="{Binding Graphs.SelectedGraph}" DisplayMemberBinding="{ReflectionBinding Description}" Width="280" AutomationProperties.Name="Graph" />
                 </StackPanel>
             </WrapPanel>
         </Border>

@@ -34,14 +34,14 @@
 
     <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,8,18,12" IsVisible="{Binding HasPort}">
         <Grid RowDefinitions="Auto,Auto">
-            <Grid ColumnDefinitions="Auto,*,Auto">
-                <Button Classes="icon small" Width="30" Height="30" Command="{Binding ToggleCommand}" ToolTip.Tip="Show or hide the port graphs" VerticalAlignment="Center" Margin="0,0,8,0">
+            <Grid ColumnDefinitions="Auto,Auto,*">
+                <Button Classes="icon small" Width="30" Height="30" Command="{Binding ToggleCommand}" ToolTip.Tip="Show or hide the port graphs" AutomationProperties.Name="Show or hide the port graphs" VerticalAlignment="Center" Margin="0,0,8,0">
                     <Panel>
                         <fi:SymbolIcon Symbol="ChevronDown" FontSize="13" IsVisible="{Binding !IsCollapsed}" />
                         <fi:SymbolIcon Symbol="ChevronRight" FontSize="13" IsVisible="{Binding IsCollapsed}" />
                     </Panel>
                 </Button>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" MaxWidth="420" Margin="0,0,16,0">
                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                     <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
@@ -50,10 +50,12 @@
                         Background="{DynamicResource AccentSubtleBrush}" IsVisible="{Binding HasNotice}">
                     <TextBlock Text="{Binding Notice}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LinkBrush}" />
                 </Border>
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center" IsVisible="{Binding !IsCollapsed}">
-                    <views:GraphNavigationBar DataContext="{Binding TimeRange}" VerticalAlignment="Center" />
+                <!-- Wraps under itself rather than squeezing the port's name, as Custom's date and time boxes need room. -->
+                <WrapPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding !IsCollapsed}">
+                    <views:GraphNavigationBar DataContext="{Binding TimeRange}" VerticalAlignment="Center" Margin="0,0,0,4" />
+                    <Border Width="1" Height="22" Margin="10,0,10,4" VerticalAlignment="Center" Background="{DynamicResource BorderBrush}" />
                     <views:GraphTimeRangePicker DataContext="{Binding TimeRange}" VerticalAlignment="Center" />
-                </StackPanel>
+                </WrapPanel>
             </Grid>
 
             <!-- Without their legends, four fit across. -->

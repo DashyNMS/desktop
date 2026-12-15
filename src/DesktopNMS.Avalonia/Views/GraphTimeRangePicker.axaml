@@ -21,7 +21,7 @@
             <TextBlock Text="to" Classes="subtle" VerticalAlignment="Center" />
             <CalendarDatePicker SelectedDate="{Binding CustomToDate}" Width="132" AutomationProperties.Name="Custom range end date" />
             <TextBox Text="{Binding CustomToTime}" Width="64" AutomationProperties.Name="Custom range end time" ToolTip.Tip="24-hour, such as 09:00 or 17:30" />
-            <TextBlock Text="{Binding CustomError}" Foreground="{DynamicResource CriticalBrush}" VerticalAlignment="Center" FontSize="12"
+            <TextBlock Text="{Binding CustomError}" Classes="error" VerticalAlignment="Center"
                        IsVisible="{Binding HasCustomError}" AutomationProperties.LiveSetting="Assertive" />
         </StackPanel>
     </WrapPanel>

@@ -13,8 +13,10 @@
                 ToolTip.Tip="Previous interval (Shift+Left)" AutomationProperties.Name="Previous interval">
             <fi:SymbolIcon Symbol="ChevronLeft" FontSize="14" />
         </Button>
-        <TextBlock Text="{Binding WindowText}" VerticalAlignment="Center" Margin="6,0" MinWidth="150" TextAlignment="Center"
-                   FontFamily="{DynamicResource MonoFont}" FontSize="12.5" AutomationProperties.Name="{Binding WindowDescription}" />
+        <!-- Wide enough for "14 Dec, 18:29 – 15 Dec, 02:53", so the buttons after it don't move; read out as it changes. -->
+        <TextBlock Text="{Binding WindowText}" VerticalAlignment="Center" Margin="6,0" MinWidth="215" TextAlignment="Center"
+                   FontFamily="{DynamicResource MonoFont}" FontSize="12.5" AutomationProperties.Name="{Binding WindowDescription}"
+                   AutomationProperties.LiveSetting="Polite" />
         <Button Classes="icon small" Width="30" Height="30" Command="{Binding NextCommand}"
                 ToolTip.Tip="Next interval (Shift+Right)" AutomationProperties.Name="Next interval">
             <fi:SymbolIcon Symbol="ChevronRight" FontSize="14" />
