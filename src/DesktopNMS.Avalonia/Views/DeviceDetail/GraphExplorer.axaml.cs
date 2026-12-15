@@ -114,11 +114,19 @@ public partial class GraphExplorer : UserControl
     {
         base.OnKeyDown(e);
 
-        // Esc closes a marker's details, once nothing nearer has used it.
-        if (!e.Handled && e.Key == Key.Escape && _events is { HasSelection: true } events)
+        // Esc closes a marker's details first, then the list and notes - once nothing nearer has used it.
+        if (!e.Handled && e.Key == Key.Escape && _events is { } events)
         {
-            events.SelectedMarker = null;
-            e.Handled = true;
+            if (events.HasSelection)
+            {
+                events.SelectedMarker = null;
+                e.Handled = true;
+            }
+            else if (events.CanClosePanel)
+            {
+                events.ClosePanelCommand.Execute(null);
+                e.Handled = true;
+            }
         }
     }
 

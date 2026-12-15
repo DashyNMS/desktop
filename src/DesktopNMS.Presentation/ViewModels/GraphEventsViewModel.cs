@@ -38,8 +38,8 @@ namespace DesktopNMS.ViewModels;
 /// </remarks>
 public sealed class GraphEventsViewModel : ObservableObject, IDisposable
 {
-    /// <summary>Markers closer than this many pixels share one.</summary>
-    public const double MarkerSpacing = 18;
+    /// <summary>Markers closer than this many pixels share one: a marker is 28 wide, so nearer than this they'd overlap.</summary>
+    public const double MarkerSpacing = 32;
 
     private static readonly CultureInfo Culture = CultureInfo.GetCultureInfo("en-GB");
 
@@ -70,6 +70,7 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
     private double _plotWidth;
     private int? _portId;
     private GraphEventMarkerViewModel? _selectedMarker;
+    private bool _notesDismissed;
 
     public GraphEventsViewModel(
         Func<Device> device,
@@ -93,20 +94,16 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
         Categories = new ReadOnlyCollection<GraphEventCategoryFilter>(
         [
             new("Availability", "Down and back up", [GraphEventCategory.Availability], this),
-            new("Reboots", "Uptime went back", [GraphEventCategory.Reboot], this),
+            new("Reboots", "Uptime reset", [GraphEventCategory.Reboot], this),
             new("Interfaces", "Port changes", [GraphEventCategory.Interface], this),
             new("Sensors", "Sensors added or changed", [GraphEventCategory.Sensor], this),
             new("Alerts", "Raised, acknowledged and recovered", [GraphEventCategory.Alert, GraphEventCategory.Recovery, GraphEventCategory.Acknowledgement], this),
-            new("Config changes", "From Unimus", [GraphEventCategory.ConfigChange, GraphEventCategory.ConfigBackup], this),
-            new("Logs", "Graylog messages", [GraphEventCategory.Log], this),
+            new("Config changes", "From Unimus", [GraphEventCategory.ConfigChange, GraphEventCategory.ConfigBackup], this, appliesTo: () => CanShowUnimus),
+            new("Logs", "Graylog messages", [GraphEventCategory.Log], this, appliesTo: () => CanShowGraylog),
             new("Other", "Everything else in the event log", [GraphEventCategory.Other], this, isShown: false),
         ]);
 
-        ClosePanelCommand = new RelayCommand(() =>
-        {
-            SelectedMarker = null;
-            IsListShown = false;
-        });
+        ClosePanelCommand = new RelayCommand(ClosePanel);
     }
 
     /// <summary>Asks Device Details to show an event where it came from - the event log, alert history, Graylog or Config.</summary>
@@ -166,8 +163,21 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
     /// <summary>The kinds of event to mark, each turned on or off.</summary>
     public IReadOnlyList<GraphEventCategoryFilter> Categories { get; }
 
+    /// <summary>The kinds offered: Graylog's and Unimus's only once they're set up.</summary>
+    public IReadOnlyList<GraphEventCategoryFilter> OfferedCategories => Categories.Where(c => c.Applies).ToList();
+
     /// <summary>"6 of 8 kinds" - for the categories button.</summary>
-    public string CategoriesText => $"{Categories.Count(c => c.IsShown)} of {Categories.Count} kinds";
+    public string CategoriesText
+    {
+        get
+        {
+            var offered = OfferedCategories;
+            return $"{offered.Count(c => c.IsShown)} of {offered.Count} kinds";
+        }
+    }
+
+    /// <summary>"Kinds of event shown, 6 of 8 kinds" - the button's name, with its count.</summary>
+    public string CategoriesAccessibleName => "Kinds of event shown, " + CategoriesText;
 
     /// <summary>The events are listed in time order under the graph, as well as marked on it.</summary>
     public bool IsListShown
@@ -179,6 +189,7 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
             {
                 OnPropertyChanged(nameof(ShowsList));
                 OnPropertyChanged(nameof(HasPanel));
+                OnPropertyChanged(nameof(CanClosePanel));
             }
         }
     }
@@ -265,8 +276,15 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
     /// <summary>"12 events" or "No events in this window" - beside the controls.</summary>
     public string SummaryText => !IsEnabled ? string.Empty
         : IsLoading && Listed.Count == 0 ? "Loading events…"
-        : Listed.Count == 0 ? (NoSourceOn ? "Turn on a source to see events" : "No events in this window")
+        : Listed.Count == 0 ? NothingShownText
         : (Listed.Count == 1 ? "1 event" : $"{Listed.Count.ToString("N0", Culture)} events") + (IsLoading ? " · loading more…" : string.Empty);
+
+    /// <summary>Why nothing is marked: no source or kind on, every event filtered out, or a quiet window.</summary>
+    private string NothingShownText
+        => NoSourceOn ? "Turn on a source to see events"
+        : !OfferedCategories.Any(c => c.IsShown) ? "Turn on a kind to see events"
+        : _batch?.Events.Count > 0 ? "No events of the kinds chosen"
+        : "No events in this window";
 
     private bool NoSourceOn => !_showLibreNms && !(_showGraylog && CanShowGraylog) && !(_showUnimus && CanShowUnimus);
 
@@ -298,6 +316,8 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
 
                 OnPropertyChanged(nameof(HasSelection));
                 OnPropertyChanged(nameof(HasPanel));
+                OnPropertyChanged(nameof(CanClosePanel));
+                OnPropertyChanged(nameof(ShowsSelectionTitle));
                 OnPropertyChanged(nameof(SelectedMarkers));
                 OnPropertyChanged(nameof(SelectedEvents));
                 OnPropertyChanged(nameof(SelectionTitle));
@@ -315,11 +335,36 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
     /// <summary>"3 events, 14:02 – 14:09" - the selected marker's heading.</summary>
     public string SelectionTitle => _selectedMarker?.Title ?? string.Empty;
 
+    /// <summary>A group's heading is shown; one event's would only repeat it.</summary>
+    public bool ShowsSelectionTitle => _selectedMarker?.IsGroup == true;
+
     /// <summary>Closes a marker's details and the list.</summary>
     public RelayCommand ClosePanelCommand { get; }
 
     /// <summary>The events card beside the graph has something to show: a marker's events, the list, or what wasn't read.</summary>
-    public bool HasPanel => IsEnabled && (HasSelection || ShowsList || HasNotes);
+    public bool HasPanel => IsEnabled && (HasSelection || ShowsList || ShowsNotes);
+
+    /// <summary>The notes on what wasn't read are shown: until closed, and again for the next window.</summary>
+    public bool ShowsNotes => HasNotes && !_notesDismissed;
+
+    /// <summary>Close does something: there's a selection, the list, or notes to put away. A list shown because markers can't be placed stays.</summary>
+    public bool CanClosePanel => HasSelection || _isListShown || ShowsNotes;
+
+    /// <summary>Closes a marker's details, the list and the notes - Esc closes the details first.</summary>
+    private void ClosePanel()
+    {
+        SelectedMarker = null;
+        IsListShown = false;
+        _notesDismissed = true;
+        RaisePanel();
+    }
+
+    private void RaisePanel()
+    {
+        OnPropertyChanged(nameof(ShowsNotes));
+        OnPropertyChanged(nameof(HasPanel));
+        OnPropertyChanged(nameof(CanClosePanel));
+    }
 
     // --------------------------------------------------------------- loading
 
@@ -332,6 +377,7 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
         }
 
         Cancel();
+        _notesDismissed = false;
         _request = new GraphEventRequest(_device(), window.Start!.Value.UtcDateTime, window.End!.Value.UtcDateTime);
         if (!IsEnabled)
         {
@@ -534,9 +580,11 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(SummaryText));
         OnPropertyChanged(nameof(ShowsList));
         OnPropertyChanged(nameof(ShowsMarkers));
-        OnPropertyChanged(nameof(HasPanel));
         OnPropertyChanged(nameof(UnplacedText));
         OnPropertyChanged(nameof(CategoriesText));
+        OnPropertyChanged(nameof(CategoriesAccessibleName));
+        OnPropertyChanged(nameof(OfferedCategories));
+        RaisePanel();
     }
 
     private List<GraphEvent> Visible()
@@ -663,11 +711,11 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
             {
                 case GraphEventSourceState.Partial when source.Source == GraphEventSource.Graylog:
                     yield return source.Gap == GraphEventGap.OldestSample
-                        ? $"Graylog: the oldest {Count(source.Events.Count)} of {Count(source.Total ?? 0)} messages are shown - the newest are too far back to page to."
+                        ? $"Graylog: only the oldest {Count(source.Events.Count)} of {Count(source.Total ?? 0)} messages could be read. Narrow the window to see its newest."
                         : $"Graylog: the newest {Count(source.Events.Count)} of {Count(source.Total ?? 0)} messages are shown.";
                     break;
                 case GraphEventSourceState.Partial when source.Source == GraphEventSource.Unimus:
-                    yield return "Unimus: older backups weren't read, so the earliest change shown may only be a backup time.";
+                    yield return "Unimus: older backups weren't read, so the earliest change shown may only be a backup.";
                     break;
                 case GraphEventSourceState.Partial:
                     yield return source.CoveredSince is { } since
@@ -675,7 +723,7 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
                         : $"{name}: not read in full{GapReason(source.Gap)}.";
                     break;
                 case GraphEventSourceState.Denied:
-                    yield return $"{name}: {(source.Source is GraphEventSource.Graylog or GraphEventSource.Unimus ? name : "LibreNMS")} doesn't let this account read it.";
+                    yield return $"{name}: this account isn't allowed to read it.";
                     break;
                 case GraphEventSourceState.Failed:
                     yield return $"{name} couldn't be read: {ErrorText(source.Error)}";
@@ -686,7 +734,7 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
                         : "Unimus: no device there matches this one.";
                     break;
                 case GraphEventSourceState.AmbiguousDevice:
-                    yield return "Unimus: several devices there match this one, so none is shown.";
+                    yield return "Unimus: several devices match this one, so none is used.";
                     break;
             }
         }
@@ -694,7 +742,7 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
 
     private static string GapReason(GraphEventGap? gap) => gap switch
     {
-        GraphEventGap.ReadLimit => " (more than one read takes)",
+        GraphEventGap.ReadLimit => " (too many events to read at once)",
         GraphEventGap.TimeLimit => " (reading further took too long)",
         GraphEventGap.SourceFailed => " (LibreNMS stopped answering)",
         GraphEventGap.DepthLimit => " (this server can't be read further back)",
@@ -736,8 +784,11 @@ public sealed class GraphEventCategoryFilter : ObservableObject
     private readonly GraphEventsViewModel _owner;
     private bool _isShown;
 
-    internal GraphEventCategoryFilter(string label, string detail, IReadOnlyList<GraphEventCategory> members, GraphEventsViewModel owner, bool isShown = true)
+    private readonly Func<bool>? _appliesTo;
+
+    internal GraphEventCategoryFilter(string label, string detail, IReadOnlyList<GraphEventCategory> members, GraphEventsViewModel owner, bool isShown = true, Func<bool>? appliesTo = null)
     {
+        _appliesTo = appliesTo;
         Label = label;
         Detail = detail;
         Members = members;
@@ -750,6 +801,9 @@ public sealed class GraphEventCategoryFilter : ObservableObject
     public string Detail { get; }
 
     public IReadOnlyList<GraphEventCategory> Members { get; }
+
+    /// <summary>Its source is set up, so it's offered.</summary>
+    public bool Applies => _appliesTo?.Invoke() ?? true;
 
     public bool IsShown
     {
@@ -802,7 +856,13 @@ public sealed class GraphEventMarkerViewModel : ObservableObject
     public bool IsSelected
     {
         get => _isSelected;
-        set => SetProperty(ref _isSelected, value);
+        set
+        {
+            if (SetProperty(ref _isSelected, value))
+            {
+                OnPropertyChanged(nameof(AccessibleName));
+            }
+        }
     }
 
     /// <summary>"Rebooted, 14:02" or "3 events, 14:02 – 14:09".</summary>
@@ -831,12 +891,13 @@ public sealed class GraphEventMarkerViewModel : ObservableObject
         {
             var severity = Severity is GraphEventSeverity.Unknown ? string.Empty : $", {Severity.ToString().ToLowerInvariant()}";
             var shown = string.Join("; ", Events.Take(3).Select(e => e.Title));
-            return Events.Count == 1 ? Title + severity : $"{Title}{severity}: {shown}{(Events.Count > 3 ? "; and more" : string.Empty)}";
+            var selected = _isSelected ? ", selected" : string.Empty;
+            return Events.Count == 1 ? Title + severity + selected : $"{Title}{severity}{selected}: {shown}{(Events.Count > 3 ? "; and more" : string.Empty)}";
         }
     }
 
     /// <summary>The tooltip: up to five events, one a line.</summary>
-    public string ToolTipText => string.Join(Environment.NewLine, Events.Take(5).Select(e => $"{e.TimeText}  {e.Title}"))
+    public string ToolTipText => string.Join(Environment.NewLine, Events.Take(5).Select(e => $"{e.TimeText}  {e.Title}{e.SeverityLabel}"))
         + (Events.Count > 5 ? $"{Environment.NewLine}and {Events.Count - 5} more" : string.Empty);
 
     public RelayCommand SelectCommand { get; }
@@ -873,6 +934,18 @@ public sealed class GraphEventItemViewModel
 
     /// <summary>"Event log", "Graylog" - where it came from.</summary>
     public string SourceText => GraphEventsViewModel.SourceName(Event.Source);
+
+    /// <summary>"15 Dec, 14:02:38 · Event log · Critical" - so severity is read, not only seen in colour.</summary>
+    public string MetaText => $"{TimeText} · {SourceText}{(Severity is GraphEventSeverity.Unknown ? string.Empty : " · " + SeverityText)}";
+
+    /// <summary>"Critical", "OK" - the severity as the rest of the app writes it.</summary>
+    public string SeverityText => Severity is GraphEventSeverity.Ok ? "OK" : Severity.ToString();
+
+    /// <summary>" (critical)" after a title in a tooltip; empty when it isn't known.</summary>
+    internal string SeverityLabel => Severity is GraphEventSeverity.Unknown ? string.Empty : $" ({Severity.ToString().ToLowerInvariant()})";
+
+    /// <summary>"Show in event log: Rebooted, 15 Dec, 14:02:38" - which event the button is for, read aloud.</summary>
+    public string OpenAccessibleName => $"{OpenText}: {Title}, {TimeText}";
 
     /// <summary>Where it can be opened: every source has a place in Device Details except outages.</summary>
     public bool CanOpen => Event.Source != GraphEventSource.Outages;

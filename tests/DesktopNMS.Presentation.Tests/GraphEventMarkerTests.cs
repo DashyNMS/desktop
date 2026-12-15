@@ -118,7 +118,7 @@ public sealed class GraphEventMarkerTests
 
         var note = Assert.Single(events.Notes);
         Assert.StartsWith("Event log: only read back to ", note, StringComparison.Ordinal);
-        Assert.Contains("(more than one read takes)", note, StringComparison.Ordinal);
+        Assert.Contains("(too many events to read at once)", note, StringComparison.Ordinal);
     }
 
     [Fact]
