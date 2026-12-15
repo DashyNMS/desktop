@@ -24,6 +24,8 @@ public partial class GraphsSection : UserControl
             _graphs.PropertyChanged -= OnGraphsChanged;
         }
 
+        // Another device in this window: the last one's full screen goes with it.
+        _fullScreen?.Close();
         _graphs = (DataContext as DeviceDetailViewModel)?.Graphs;
         if (_graphs is not null)
         {

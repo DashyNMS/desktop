@@ -69,7 +69,8 @@ You can also work on the graph itself:
 - Drag across the graph to zoom to that stretch. Under the ports, all four graphs follow.
 - Hold Shift and drag, or drag with the middle mouse button, to move earlier or later.
 - Hold Ctrl and turn the mouse wheel to zoom around the pointer. Hold Shift and turn it to move earlier or later.
-- Select the graph with Tab, then use the arrow keys to move, Shift and an arrow to step a whole period, + and - to zoom, Home to reset, and Alt and an arrow to go back or forward. Press F for full screen and Esc to leave it.
+- Select the graph with Tab, then use the arrow keys to move, Shift and an arrow to step a whole period, + and - to zoom, Home to reset, and Alt and an arrow to go back or forward.
+- On a device's graphs, press F for full screen and Esc to leave it. Under the ports, press Enter to open the graph there first.
 
 Choose **Custom** for an exact period: pick a date and type a 24-hour time, such as 09:00, at each end. Times are in your computer's time zone. Once the period is in the past, the series list stops showing current readings, so they aren't read as values from that time.
 

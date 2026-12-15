@@ -171,6 +171,34 @@ public sealed class GraphTimeRangeNavigationTests
     }
 
     [Fact]
+    public void Picking_the_same_preset_again_returns_to_it()
+    {
+        var (range, _, _, loads) = Create();
+        range.Step(-1);
+
+        range.SetDayCommand.Execute(null);
+
+        Assert.False(range.IsExplored);
+        Assert.True(range.IsDaySelected);
+        Assert.Equal(2, loads.Count);
+    }
+
+    [Fact]
+    public void A_gesture_moves_the_window_at_once_so_old_replies_can_be_dropped()
+    {
+        var (range, _, timer, loads) = Create();
+        var moves = 0;
+        range.Moved += (_, _) => moves++;
+
+        range.Pan(-0.2);
+
+        Assert.Equal(1, moves);
+        Assert.Empty(loads);
+        timer.Fire();
+        Assert.Single(loads);
+    }
+
+    [Fact]
     public void A_dashboard_widgets_picker_doesnt_navigate()
     {
         var (range, _, _, loads) = Create(navigable: false);
@@ -228,6 +256,12 @@ public sealed class GraphTimeRangeNavigationTests
 
         range.CustomFromTime = "25:00";
         Assert.Equal("Use a 24-hour time, such as 09:00 or 17:30.", range.CustomError);
+
+        // Put right to the time it already had: the error goes, and the good range is kept.
+        range.CustomTo = range.CustomFrom.AddHours(2);
+        range.CustomFromTime = "26:00";
+        range.CustomFromTime = range.CustomFrom.ToString("HH:mm", System.Globalization.CultureInfo.InvariantCulture);
+        Assert.False(range.HasCustomError);
     }
 
     [Fact]

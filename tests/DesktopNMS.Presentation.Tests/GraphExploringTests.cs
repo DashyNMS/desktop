@@ -128,6 +128,23 @@ public sealed class GraphExploringTests
     }
 
     [Fact]
+    public async Task A_reply_still_loading_when_a_gesture_moves_the_window_is_dropped()
+    {
+        var (graphs, vm) = await GraphsOnPortAsync(canCompare: true);
+        var slow = new TaskCompletionSource<string>();
+        graphs.Next = slow.Task;
+        vm.TimeRange.Step(-1);
+        var shown = vm.CurrentSvg;
+
+        // A drag whose load waits for the pause: the reply for the stepped window is now stale.
+        vm.TimeRange.Pan(-0.25);
+        slow.SetResult(Traffic(compared: false, "stale"));
+        await Task.Yield();
+
+        Assert.Equal(shown, vm.CurrentSvg);
+    }
+
+    [Fact]
     public async Task Going_back_to_a_window_needs_no_new_request()
     {
         var (graphs, vm) = await GraphsOnPortAsync(canCompare: true);

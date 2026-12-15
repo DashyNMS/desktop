@@ -53,6 +53,9 @@ public sealed class GraphsSectionViewModel : ObservableObject
         AvailableGraphs = new ObservableCollection<GraphType>();
         TimeRange = new GraphTimeRangeViewModel(navigable: true);
         TimeRange.Changed += (_, _) => _ = LoadSelectedGraphAsync();
+
+        // A graph still loading for the window just left is dropped when it comes.
+        TimeRange.Moved += (_, _) => _loadVersion++;
         TimeRange.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(GraphTimeRangeViewModel.WindowText))

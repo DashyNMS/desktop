@@ -49,6 +49,7 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
 
         TimeRange = new GraphTimeRangeViewModel(navigable: true);
         TimeRange.Changed += (_, _) => _ = LoadAsync();
+        TimeRange.Moved += (_, _) => _version++;
         ToggleCommand = new RelayCommand(() => IsCollapsed = !IsCollapsed);
     }
 

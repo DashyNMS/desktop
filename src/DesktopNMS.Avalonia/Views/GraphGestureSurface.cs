@@ -44,6 +44,7 @@ public sealed class GraphGestureSurface : Panel
 
     private readonly Overlay _overlay;
     private readonly TranslateTransform _panShift = new();
+    // In this surface's own coordinates, which don't move while a pan shifts the image.
     private Point? _pressed;
     private double _current;
     private bool _panning;
@@ -116,7 +117,7 @@ public sealed class GraphGestureSurface : Panel
         }
 
         Focus(NavigationMethod.Pointer);
-        _pressed = e.GetPosition(graph);
+        _pressed = e.GetPosition(this);
         _current = _pressed.Value.X;
         _panning = point.Properties.IsMiddleButtonPressed || e.KeyModifiers.HasFlag(KeyModifiers.Shift);
         _dragging = false;
@@ -132,7 +133,7 @@ public sealed class GraphGestureSurface : Panel
             return;
         }
 
-        _current = e.GetPosition(graph).X;
+        _current = e.GetPosition(this).X;
         if (!_dragging && Math.Abs(_current - start.X) < DragThreshold)
         {
             return;
@@ -164,15 +165,17 @@ public sealed class GraphGestureSurface : Panel
             return;
         }
 
-        e.Pointer.Capture(null);
+        // Read before releasing capture: losing it cancels the gesture, at once.
         var dragged = _dragging;
         var panning = _panning;
+        var current = _current;
         _pressed = null;
         _dragging = false;
         _panShift.X = 0;
         graph.RenderTransform = null;
         Cursor = new Cursor(StandardCursorType.Cross);
         _overlay.InvalidateVisual();
+        e.Pointer.Capture(null);
         e.Handled = true;
 
         if (!dragged)
@@ -193,12 +196,12 @@ public sealed class GraphGestureSurface : Panel
         if (panning)
         {
             // Dragged right shows earlier times.
-            range.Pan(-(_current - start.X) / plotWidth, settle: false);
+            range.Pan(-(current - start.X) / plotWidth, settle: false);
             return;
         }
 
-        var from = WindowShare(graph, Math.Min(start.X, _current));
-        var to = WindowShare(graph, Math.Max(start.X, _current));
+        var from = WindowShare(graph, Math.Min(start.X, current) - graph.Bounds.X);
+        var to = WindowShare(graph, Math.Max(start.X, current) - graph.Bounds.X);
         if (to > from)
         {
             range.ZoomTo(from, to);
@@ -346,8 +349,8 @@ public sealed class GraphGestureSurface : Panel
                 // Kept to the plot, so the band shows exactly the stretch that will be zoomed to.
                 var left = graph.Bounds.X + (graph.Bounds.Width * owner.Area.Left);
                 var right = graph.Bounds.X + (graph.Bounds.Width * owner.Area.Right);
-                var x1 = Math.Clamp(graph.Bounds.X + Math.Min(start.X, owner._current), left, right);
-                var x2 = Math.Clamp(graph.Bounds.X + Math.Max(start.X, owner._current), left, right);
+                var x1 = Math.Clamp(Math.Min(start.X, owner._current), left, right);
+                var x2 = Math.Clamp(Math.Max(start.X, owner._current), left, right);
                 var band = new Rect(x1, graph.Bounds.Y, Math.Max(0, x2 - x1), graph.Bounds.Height);
                 var colour = accent is ISolidColorBrush solid ? solid.Color : Colors.DodgerBlue;
                 context.FillRectangle(new SolidColorBrush(colour, 0.18), band);

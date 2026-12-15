@@ -60,12 +60,12 @@ public sealed class GraphTimeRangeViewModel : ObservableObject
         _customTo = WholeMinutes(initialCustomTo ?? now);
         _history = new GraphTimeRangeHistory(BaseRange());
 
-        SetHourCommand = new RelayCommand(() => Preset = GraphTimeRangePreset.Hour);
-        SetDayCommand = new RelayCommand(() => Preset = GraphTimeRangePreset.Day);
-        SetWeekCommand = new RelayCommand(() => Preset = GraphTimeRangePreset.Week);
-        SetMonthCommand = new RelayCommand(() => Preset = GraphTimeRangePreset.Month);
-        SetYearCommand = new RelayCommand(() => Preset = GraphTimeRangePreset.Year);
-        SetCustomCommand = new RelayCommand(() => Preset = GraphTimeRangePreset.Custom);
+        SetHourCommand = new RelayCommand(() => SelectPreset(GraphTimeRangePreset.Hour));
+        SetDayCommand = new RelayCommand(() => SelectPreset(GraphTimeRangePreset.Day));
+        SetWeekCommand = new RelayCommand(() => SelectPreset(GraphTimeRangePreset.Week));
+        SetMonthCommand = new RelayCommand(() => SelectPreset(GraphTimeRangePreset.Month));
+        SetYearCommand = new RelayCommand(() => SelectPreset(GraphTimeRangePreset.Year));
+        SetCustomCommand = new RelayCommand(() => SelectPreset(GraphTimeRangePreset.Custom));
 
         PreviousCommand = new RelayCommand(() => Step(-1));
         NextCommand = new RelayCommand(() => Step(1), () => !EndsNow);
@@ -86,6 +86,13 @@ public sealed class GraphTimeRangeViewModel : ObservableObject
     /// model reloads on this. After a gesture, only once gestures pause.
     /// </summary>
     public event EventHandler? Changed;
+
+    /// <summary>
+    /// Raised as soon as the window shown moves, before <see cref="Changed"/>
+    /// when a gesture's load waits for a pause - so a graph still loading for
+    /// the old window can be dropped rather than shown under the new one.
+    /// </summary>
+    public event EventHandler? Moved;
 
     /// <summary>Offers the navigation controls and gestures.</summary>
     public bool IsNavigable { get; }
@@ -172,7 +179,14 @@ public sealed class GraphTimeRangeViewModel : ObservableObject
         {
             if (ParseTime(value) is { } time)
             {
-                CustomFrom = CustomFrom.Date + time;
+                var next = CustomFrom.Date + time;
+                if (next == CustomFrom)
+                {
+                    // The same time again, after a mistyped one: clear the error it left.
+                    CustomChanged();
+                }
+
+                CustomFrom = next;
             }
         }
     }
@@ -198,7 +212,13 @@ public sealed class GraphTimeRangeViewModel : ObservableObject
         {
             if (ParseTime(value) is { } time)
             {
-                CustomTo = CustomTo.Date + time;
+                var next = CustomTo.Date + time;
+                if (next == CustomTo)
+                {
+                    CustomChanged();
+                }
+
+                CustomTo = next;
             }
         }
     }
@@ -411,6 +431,18 @@ public sealed class GraphTimeRangeViewModel : ObservableObject
         Changed?.Invoke(this, EventArgs.Empty);
     }
 
+    /// <summary>A preset picked - again, after exploring away from it, to go back to it.</summary>
+    private void SelectPreset(GraphTimeRangePreset preset)
+    {
+        if (Preset == preset)
+        {
+            Restart();
+            return;
+        }
+
+        Preset = preset;
+    }
+
     /// <summary>A new range chosen: history starts again from it.</summary>
     private void Restart()
     {
@@ -467,6 +499,7 @@ public sealed class GraphTimeRangeViewModel : ObservableObject
 
     private void Refresh()
     {
+        Moved?.Invoke(this, EventArgs.Empty);
         OnPropertyChanged(nameof(IsExplored));
         OnPropertyChanged(nameof(IsHourSelected));
         OnPropertyChanged(nameof(IsDaySelected));
