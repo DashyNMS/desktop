@@ -108,7 +108,7 @@
                                 <!-- Under the errors graph: the port's discards as of the last poll (#756) -
                                      total, the change since the poll before (flagged when it rose) and rate. -->
                                 <Border Grid.Row="2" Margin="0,4,0,0" Padding="0,6,0,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderBrush}"
-                                        IsVisible="{Binding HasDiscards}">
+                                        IsVisible="{Binding HasDiscards}" ClipToBounds="True">
                                     <!-- Columns shared by the heading and both lines, so they line up however narrow the tile. -->
                                     <StackPanel DataContext="{Binding Discards}" x:DataType="vm:PortDiscardsViewModel" Spacing="2" Grid.IsSharedSizeScope="True">
                                         <Grid>

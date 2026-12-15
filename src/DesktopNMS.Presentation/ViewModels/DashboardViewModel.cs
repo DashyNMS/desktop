@@ -94,6 +94,9 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
     /// <summary>Every sensor of the last poll, for the PoE budgets widgets (#756); null before the first.</summary>
     private IReadOnlyList<Sensor>? _lastPoeSensors;
 
+    /// <summary>Whether the last sensor poll failed, and if so whether it was refused; null after a success or before the first.</summary>
+    private bool? _lastPoeFailure;
+
     public DashboardViewModel(
         SensorMonitor sensorMonitor,
         ISessionService session,
@@ -818,6 +821,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
             ErrorMessage = result.IsPermissionDenied ? null : SensorRefreshStatus.Failure(result, _lastSensorReadingsAt);
             StatusMessage = result.IsPermissionDenied ? string.Empty : "Last refresh failed.";
             foreach (var widget in Widgets.OfType<SensorWidgetViewModel>()) widget.CompleteFailedRefresh();
+            _lastPoeFailure = result.IsPermissionDenied;
             foreach (var widget in Widgets.OfType<PoeBudgetsWidgetViewModel>()) widget.ShowFailure(result.IsPermissionDenied);
             return;
         }
@@ -850,6 +854,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
 
         // Every sensor, not just the classes with thresholds: PoE budgets are power readings (#756).
         _lastPoeSensors = result.Sensors;
+        _lastPoeFailure = null;
         foreach (var widget in Widgets.OfType<PoeBudgetsWidgetViewModel>())
         {
             widget.ApplySensors(_lastPoeSensors, _lastDeviceNameFor);
@@ -892,6 +897,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
             CloseBuilder();
             _sensorObservations.Clear();
             _lastFleet = [];
+            _lastPoeSensors = null;
+            _lastPoeFailure = null;
             _lastSensorReadingsAt = null;
             SyncWidgets();
             TidyUpCommand.RaiseCanExecuteChanged();
@@ -1152,6 +1159,12 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         if (_lastPoeSensors is { } sensors)
         {
             widget.ApplySensors(sensors, _lastDeviceNameFor);
+        }
+
+        // Added after a failed poll: say why, as the widgets already there do.
+        if (_lastPoeFailure is { } denied)
+        {
+            widget.ShowFailure(denied);
         }
 
         return widget;

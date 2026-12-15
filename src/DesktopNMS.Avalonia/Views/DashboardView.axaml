@@ -669,7 +669,7 @@
                                                         </StackPanel>
                                                         <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Classes="usage" MinWidth="0" Value="{Binding UsagePercent}"
                                                                      Foreground="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" IsVisible="{Binding HasPercent}" />
-                                                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="Total not reported" Classes="subtle" FontSize="12" IsVisible="{Binding !HasPercent}" />
+                                                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding MissingText}" Classes="subtle" FontSize="12" IsVisible="{Binding !HasPercent}" />
                                                     </Grid>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>

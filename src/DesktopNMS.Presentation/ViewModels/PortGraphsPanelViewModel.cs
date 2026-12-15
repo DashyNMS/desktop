@@ -302,6 +302,7 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
 
         if (_ifName is not { } ifName)
         {
+            Poe.IsOffered = false;
             foreach (var graph in Graphs)
             {
                 graph.Show(null, _problem ?? "LibreNMS doesn't know this port.");

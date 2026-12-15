@@ -6224,6 +6224,9 @@ public sealed class PoeBudgetItemViewModel
     /// <summary>A bar only where there's a total to fill: an unknown one isn't drawn as empty.</summary>
     public bool HasPercent => _row.Percent is not null;
 
+    /// <summary>In place of the bar: which of the two figures the switch doesn't report.</summary>
+    public string MissingText => _row.TotalWatts is null ? "Total not reported" : "Use not reported";
+
     public string PercentText => _row.Percent is { } p ? p.ToString("0", CultureInfo.CurrentCulture) + "%" : "-";
 
     /// <summary>"17 W of 1,440 W" - or whichever of the two is known.</summary>

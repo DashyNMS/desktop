@@ -32,6 +32,7 @@ public sealed class PoeBudgetsWidgetViewModel : DashboardWidgetViewModel
     private IReadOnlyList<Sensor> _sensors = Array.Empty<Sensor>();
     private Func<int, string> _deviceNameFor = id => $"device {id}";
     private bool _hasLoaded;
+    private bool _scopeUnknown;
     private string? _errorMessage;
     private int _version;
 
@@ -60,7 +61,8 @@ public sealed class PoeBudgetsWidgetViewModel : DashboardWidgetViewModel
     /// <summary>Only before the first poll - later ones update in place.</summary>
     public bool ShowLoading => !_hasLoaded;
 
-    public bool ShowEmptyMessage => _hasLoaded && !HasSwitches && !HasError;
+    /// <summary>Not while a Spotlight can't be worked out: its own message says why, and the switches it covers aren't known.</summary>
+    public bool ShowEmptyMessage => _hasLoaded && !HasSwitches && !HasError && !_scopeUnknown;
 
     public string? ErrorMessage
     {
@@ -113,9 +115,18 @@ public sealed class PoeBudgetsWidgetViewModel : DashboardWidgetViewModel
         var version = ++_version;
         var scope = Spotlight is { } spotlight ? await spotlight.TryResolveAsync().ConfigureAwait(true) : Core.Spotlights.SpotlightScope.WholeNetwork;
 
-        // A Spotlight that couldn't be worked out keeps the last rows; a newer poll wins.
-        if (scope is null || version != _version)
+        // A newer poll or Spotlight wins.
+        if (version != _version)
         {
+            return;
+        }
+
+        // A Spotlight that couldn't be worked out keeps the last rows, and stops loading.
+        _scopeUnknown = scope is null;
+        if (scope is null)
+        {
+            _hasLoaded = true;
+            RaiseStateChanged();
             return;
         }
 
@@ -187,5 +198,5 @@ public sealed class PoeSwitchItemViewModel
 
     /// <summary>"sw-access-01: PoE budget Unit 1 42% used, 312 W of 740 W; Unit 2 total not reported, 80 W used".</summary>
     public string AccessibleName => Name + ": PoE budget " + string.Join("; ", Budgets.Select(b =>
-        (HasSeveral ? b.Label + " " : string.Empty) + (b.HasPercent ? b.PercentText + " used, " : "total not reported, ") + b.UsageText));
+        (HasSeveral ? b.Label + " " : string.Empty) + (b.HasPercent ? b.PercentText + " used, " : b.MissingText.ToLowerInvariant() + ", ") + b.UsageText));
 }

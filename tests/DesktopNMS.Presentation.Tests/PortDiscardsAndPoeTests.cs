@@ -79,7 +79,7 @@ public sealed class PortDiscardsAndPoeTests
 
         Assert.Equal([1005], ports.DiscardRequests);
         Assert.True(panel.Discards.IsRising);
-        Assert.Equal("48,213", panel.Discards.In!.TotalText);
+        Assert.Equal(48_213.ToString("N0", System.Globalization.CultureInfo.CurrentCulture), panel.Discards.In!.TotalText);
         Assert.Equal("+300", panel.Discards.In.ChangeText);
         Assert.Equal("1/s", panel.Discards.In.RateText);
         Assert.True(panel.Discards.In.IsRising);
@@ -144,6 +144,32 @@ public sealed class PortDiscardsAndPoeTests
 
         Assert.Empty(ports.DiscardRequests);
         Assert.Equal("LibreNMS doesn't know this port.", panel.Discards.Message);
+    }
+
+    [Fact]
+    public void A_neighbour_on_an_unknown_port_hides_the_last_ports_PoE_graph()
+    {
+        var panel = Panel(new Graphs(), new Ports());
+        panel.Show(7, "1/1/5", "1/1/5", string.Empty, portId: 1005);
+        Assert.Equal(5, panel.ColumnCount);
+
+        panel.Show(8, null, "neighbour", string.Empty, "LibreNMS doesn't know this neighbour's switch port.");
+
+        Assert.Equal(4, panel.ColumnCount);
+        Assert.DoesNotContain(panel.Poe, panel.ShownGraphs);
+    }
+
+    [Fact]
+    public void A_budget_with_only_a_total_says_its_use_is_not_reported()
+    {
+        var widget = Widget();
+
+        widget.ApplySensors([new Sensor { SensorId = 1, DeviceId = 2, SensorClass = "power", Description = "PoE Power Total", Index = "pethMainPsePower.1", Current = 370 }], Name);
+
+        var budget = Assert.Single(Assert.Single(widget.Switches).Budgets);
+        Assert.False(budget.HasPercent);
+        Assert.Equal("Use not reported", budget.MissingText);
+        Assert.Equal("370 W available", budget.UsageText);
     }
 
     [Fact]

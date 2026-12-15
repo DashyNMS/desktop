@@ -103,7 +103,7 @@
                                     <Grid Margin="0,0,0,8" ColumnDefinitions="*,200,55,150" Background="Transparent" ToolTip.Tip="{Binding RemainingText}">
                                         <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="0,0,10,0" />
                                         <ProgressBar Grid.Column="1" Classes="usage" Value="{Binding UsagePercent}" Foreground="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" IsVisible="{Binding HasPercent}" />
-                                        <TextBlock Grid.Column="1" Text="Total not reported" Classes="subtle" VerticalAlignment="Center" IsVisible="{Binding !HasPercent}" />
+                                        <TextBlock Grid.Column="1" Text="{Binding MissingText}" Classes="subtle" VerticalAlignment="Center" IsVisible="{Binding !HasPercent}" />
                                         <TextBlock Grid.Column="2" Text="{Binding PercentText}" VerticalAlignment="Center" TextAlignment="Right" Margin="10,0,0,0" />
                                         <TextBlock Grid.Column="3" Text="{Binding UsageText}" Classes="subtle" VerticalAlignment="Center" TextAlignment="Right" Margin="10,0,0,0" />
                                     </Grid>
