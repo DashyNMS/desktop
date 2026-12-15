@@ -535,6 +535,11 @@ public sealed class GraphsSectionViewModel : ObservableObject
             Legend.Clear();
             RaiseLegendChanged();
         }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            // Any other failure for a graph no longer shown: noted, and the current one stands.
+            _logger.LogDebug(ex, "A graph no longer shown couldn't be displayed for device {DeviceId}", _deviceId);
+        }
         finally
         {
             if (version == _loadVersion)
@@ -612,6 +617,11 @@ public sealed class GraphsSectionViewModel : ObservableObject
     private async Task RenderAsync(int version)
     {
         try { await RenderCoreAsync(version).ConfigureAwait(true); }
+        catch (Exception ex) when (ex is not OperationCanceledException && version != _loadVersion)
+        {
+            // A render for a window or graph since left: the current one stands.
+            _logger.LogDebug(ex, "A graph no longer shown couldn't be rendered for device {DeviceId}", _deviceId);
+        }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
             _logger.LogWarning(ex, "Could not render a graph for device {DeviceId}", _deviceId);
