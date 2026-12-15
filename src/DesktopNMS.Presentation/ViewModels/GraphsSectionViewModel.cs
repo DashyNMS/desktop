@@ -41,11 +41,25 @@ public sealed class GraphsSectionViewModel : ObservableObject
     private bool _isComparing;
     private bool _isFullScreen;
     private GraphPlotArea _plotArea = GraphPlotArea.Whole;
+    private GraphPlotArea? _aggregateAxis;
+    private GraphTimeRange? _shownRange;
     private GraphTimeRange? _comparedWith;
 
-    public GraphsSectionViewModel(int deviceId, ILibreNmsClient client, ISettingsStore settings, ILogger logger)
+    /// <param name="events">The device's events to mark on its graphs (#753); null where there are none to mark.</param>
+    public GraphsSectionViewModel(int deviceId, ILibreNmsClient client, ISettingsStore settings, ILogger logger, GraphEventsViewModel? events = null)
     {
         _deviceId = deviceId;
+        Events = events;
+        if (events is not null)
+        {
+            events.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(GraphEventsViewModel.HasPanel))
+                {
+                    OnPropertyChanged(nameof(HasSidePanel));
+                }
+            };
+        }
         _settings = settings;
         _client = client;
         _logger = logger;
@@ -65,6 +79,17 @@ public sealed class GraphsSectionViewModel : ObservableObject
         };
         FullScreenCommand = new RelayCommand(() => IsFullScreen = !IsFullScreen);
     }
+
+    /// <summary>What happened to the device, marked along the graph (#753).</summary>
+    public GraphEventsViewModel? Events { get; }
+
+    public bool HasEvents => Events is not null;
+
+    /// <summary>The column beside the graph: the legend, the events card, or both.</summary>
+    public bool HasSidePanel => HasLegend || Events?.HasPanel == true;
+
+    /// <summary>The window the events were last asked for - a new graph for the same window asks for none.</summary>
+    private GraphTimeRange? _eventsWindow;
 
     // --------------------------------------------------------------- comparison and full screen
 
@@ -208,6 +233,11 @@ public sealed class GraphsSectionViewModel : ObservableObject
     {
         _selectedSource = source;
         OnPropertyChanged(nameof(SelectedSource));
+        if (Events is { } events)
+        {
+            // A port graph whose port ID isn't known (port list failed to load) uses 0 so other ports' interface events stay excluded.
+            events.PortId = source.IsPort ? (source.Port is { PortId: > 0 } port ? port.PortId : 0) : null;
+        }
 
         IReadOnlyList<GraphType> graphs = source.IsPort ? PortGraphsPanelViewModel.Types : _deviceGraphs;
         _switchingSource = true;
@@ -386,6 +416,13 @@ public sealed class GraphsSectionViewModel : ObservableObject
                 Sources.Add(new GraphSource(PortLabel(port), port));
             }
 
+            if (Events is { } events)
+            {
+                // An interface event names its port by ID; the ports listed say which that is.
+                var names = portsTask.Result.GroupBy(p => p.PortId).ToDictionary(g => g.Key, g => g.First().IfName);
+                events.PortName = id => names.GetValueOrDefault(id);
+            }
+
             if (selectPortGraph is { } portGraph)
             {
                 SelectPortGraph(portGraph);
@@ -473,6 +510,13 @@ public sealed class GraphsSectionViewModel : ObservableObject
         IsLoading = true;
         ErrorMessage = null;
 
+        // The events are read alongside the graph, once for each window.
+        if (Events is { } events && !Equals(range, _eventsWindow))
+        {
+            _eventsWindow = range;
+            _ = events.LoadAsync(range);
+        }
+
         try
         {
             // LibreNMS draws its legend; its entries (a colour square each)
@@ -507,7 +551,11 @@ public sealed class GraphsSectionViewModel : ObservableObject
             OnPropertyChanged(nameof(IsCompared));
             OnPropertyChanged(nameof(ComparedText));
             OnPropertyChanged(nameof(CanCompare));
-            PlotArea = GraphPlotArea.Find(raw) ?? GraphPlotArea.Whole;
+            var axis = GraphPlotArea.Find(raw);
+            _aggregateAxis = axis;
+            _shownRange = range;
+            PlotArea = axis ?? GraphPlotArea.Whole;
+            Events?.SetGraph(range, axis);
             _entries = entries;
             _hidden = new HashSet<string>(
                 entries is null ? Enumerable.Empty<string>() : HiddenSetting(GraphKey(graph, source)).Where(n => entries.Any(e => e.Name == n)),
@@ -674,12 +722,16 @@ public sealed class GraphsSectionViewModel : ObservableObject
             try
             {
                 var colour = styled.SeriesColours[entries.ToList().IndexOf(only)];
-                var single = await SensorRawAsync(graph.Name, sensorId, TimeRange.ToFixedRange()).ConfigureAwait(true);
+                var singleRange = TimeRange.ToFixedRange();
+                var single = await SensorRawAsync(graph.Name, sensorId, singleRange).ConfigureAwait(true);
                 if (version != _loadVersion || !_hidden.SetEquals(entries.Where(e => e != only).Select(e => e.Name)))
                 {
                     return;
                 }
 
+                var singleAxis = GraphPlotArea.Find(single);
+                PlotArea = singleAxis ?? GraphPlotArea.Whole;
+                Events?.SetGraph(singleRange, singleAxis);
                 CurrentSvg = GraphSvgTheming.Restyle(single, mainColour: colour).Svg;
                 return;
             }
@@ -693,6 +745,12 @@ public sealed class GraphsSectionViewModel : ObservableObject
             {
                 return;
             }
+        }
+
+        PlotArea = _aggregateAxis ?? GraphPlotArea.Whole;
+        if (_shownRange is { } shownRange)
+        {
+            Events?.SetGraph(shownRange, _aggregateAxis);
         }
 
         CurrentSvg = styled.Svg;
@@ -722,6 +780,7 @@ public sealed class GraphsSectionViewModel : ObservableObject
     private void RaiseLegendChanged()
     {
         OnPropertyChanged(nameof(HasLegend));
+        OnPropertyChanged(nameof(HasSidePanel));
         OnPropertyChanged(nameof(HasHiddenSeries));
         OnPropertyChanged(nameof(ShownText));
     }

@@ -78,6 +78,20 @@ Choose **Custom** for an exact period: pick a date and type a 24-hour time, such
 
 On LibreNMS 26.12 or later, traffic graphs offer **Previous period**. It draws the period of the same length just before the one shown as dashed lines, in the colour of the line each one repeats. The series list names them **Previous in** and **Previous out** with the dates they cover, and you can hide them like any other series. Other graphs, and older LibreNMS versions, don't offer the comparison.
 
+### See what happened on a graph
+
+Under a device's graph, markers show what happened during the period on screen: the device going down and coming back, reboots, port and sensor changes, and alerts raised, acknowledged and recovered. Each marker sits at its time on the graph and stays there as you zoom, move or resize. Markers too close to tell apart become one, with a count.
+
+![A traffic graph with event markers under it, one selected, and the events listed beside it](../../screenshots/device-graphs-events.png)
+
+- **Events** turns the markers on or off.
+- **LibreNMS** shows the event log, alert history and outages. **Graylog** and **Unimus** appear once they're set up in Settings, and add the device's log messages and the configuration changes Unimus saw. Each is read on its own, so a slow or failing one doesn't hold up the rest.
+- The kinds button, such as **7 of 8 kinds**, chooses what to mark. Everything else in the event log, under **Other**, is off until you turn it on.
+- Select a marker, or Tab to the markers and use the arrow keys, to see its events beside the graph. A line through the graph shows exactly when. **Show in event log**, **Show in alert history**, **Open Graylog** and **Compare in Config** take you to where each one came from.
+- **List** shows every event in time order. The list also appears by itself when DashyNMS can't find a graph's time axis to place markers on.
+
+On a port's graph, other ports' changes are left out. If a source couldn't be read in full, a note says how far back it reached and why, so a gap isn't mistaken for a quiet spell. A Unimus change is only called a change when an earlier backup is known; the first backup found is marked as a backup time.
+
 ## Follow the connection to another device
 
 Open the device's **Neighbours** section to see the links LibreNMS knows about, or open **Neighbours** in the main sidebar for a network-wide list. Use **New view** to save a filtered neighbourhood view, expand a row's description chevron to read multi-line vendor banners in full, or copy a neighbour's MAC address directly from the table. Selecting a neighbouring device opens it in the same window; use the breadcrumbs or **Alt+Left** and **Alt+Right** to move back and forward. Switch to the network map for a wider view. Missing neighbours usually need checking in LibreNMS discovery and the devices' neighbour protocols.

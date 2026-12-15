@@ -10,7 +10,8 @@
          screen: its window and buttons, the previous period when the graph can
          show it, gestures over the graph, and our own legend beside it
          (LibreNMS's is cut off the graph) - click a series to hide or show it,
-         shift-click for only that one. -->
+         shift-click for only that one. What happened to the device is marked
+         along it (#753). -->
     <UserControl.Styles>
         <Style Selector="Button.legendItem">
             <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
@@ -44,7 +45,110 @@
         <Style Selector="Button.legendItem.hidden TextBlock.seriesName">
             <Setter Property="TextDecorations" Value="Strikethrough" />
         </Style>
+
+        <!-- An event marker (#753): its kind's icon, a count for a group, and its
+             severity in colour as well as in its tooltip and name, so it never
+             relies on colour alone. -->
+        <Style Selector="Button.eventMarker">
+            <Setter Property="MinWidth" Value="28" />
+            <Setter Property="Height" Value="28" />
+            <Setter Property="Padding" Value="6,0" />
+            <Setter Property="CornerRadius" Value="14" />
+            <Setter Property="BorderThickness" Value="1.5" />
+            <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="HorizontalContentAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Button.eventMarker.critical">
+            <Setter Property="Background" Value="{DynamicResource CriticalSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource CriticalBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource CriticalTagForegroundBrush}" />
+        </Style>
+        <Style Selector="Button.eventMarker.warning">
+            <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource WarningTagForegroundBrush}" />
+        </Style>
+        <Style Selector="Button.eventMarker.ok">
+            <Setter Property="Background" Value="{DynamicResource OkSoftBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource OkBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OkTagForegroundBrush}" />
+        </Style>
+        <Style Selector="Button.eventMarker:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <!-- Hovering keeps a marker's severity: only its border turns to the accent. -->
+        <Style Selector="Button.eventMarker.critical:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource CriticalSoftBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource CriticalTagForegroundBrush}" />
+        </Style>
+        <Style Selector="Button.eventMarker.warning:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource WarningTagForegroundBrush}" />
+        </Style>
+        <Style Selector="Button.eventMarker.ok:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource OkSoftBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource OkTagForegroundBrush}" />
+        </Style>
+        <Style Selector="Button.eventMarker.selected">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+            <Setter Property="BorderThickness" Value="2.5" />
+        </Style>
+
+        <!-- An event's icon in the details and the list, in its severity's colour. -->
+        <Style Selector="fi|SymbolIcon.eventIcon">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <!-- The tags' text colours, which keep their contrast on light surfaces as well as dark. -->
+        <Style Selector="fi|SymbolIcon.eventIcon.critical">
+            <Setter Property="Foreground" Value="{DynamicResource CriticalTagForegroundBrush}" />
+        </Style>
+        <Style Selector="fi|SymbolIcon.eventIcon.warning">
+            <Setter Property="Foreground" Value="{DynamicResource WarningTagForegroundBrush}" />
+        </Style>
+        <Style Selector="fi|SymbolIcon.eventIcon.ok">
+            <Setter Property="Foreground" Value="{DynamicResource OkTagForegroundBrush}" />
+        </Style>
+        <!-- With events open beside it, the legend keeps to the top of the column; otherwise it fills it. -->
+        <Style Selector="Border.legendCard">
+            <Setter Property="Grid.RowSpan" Value="2" />
+        </Style>
+        <Style Selector="Border.legendCard.withEvents">
+            <Setter Property="Grid.RowSpan" Value="1" />
+            <Setter Property="MaxHeight" Value="320" />
+            <Setter Property="Margin" Value="0,0,0,14" />
+        </Style>
+        <Style Selector="Border.eventPanel">
+            <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="12,10" />
+        </Style>
     </UserControl.Styles>
+
+    <UserControl.Resources>
+        <!-- One event, in a marker's details and in the list. -->
+        <DataTemplate x:Key="GraphEventItem" x:DataType="vm:GraphEventItemViewModel">
+            <Grid ColumnDefinitions="Auto,*" Margin="0,4" AutomationProperties.Name="{Binding AccessibleName}">
+                <fi:SymbolIcon Classes="eventIcon" FontSize="16" VerticalAlignment="Top" Margin="0,1,10,0"
+                               Classes.critical="{Binding Severity, Converter={x:Static views:Converters.GraphEventSeverityIs}, ConverterParameter=Critical}"
+                               Classes.warning="{Binding Severity, Converter={x:Static views:Converters.GraphEventSeverityIs}, ConverterParameter=Warning}"
+                               Classes.ok="{Binding Severity, Converter={x:Static views:Converters.GraphEventSeverityIs}, ConverterParameter=Ok}"
+                               Symbol="{Binding Category, Converter={x:Static views:Converters.GraphEventIcon}}" />
+                <StackPanel Grid.Column="1" Spacing="2">
+                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding MetaText}" Classes="subtle" FontSize="12" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" MaxLines="3" TextTrimming="CharacterEllipsis" FontSize="12.5" IsVisible="{Binding HasMessage}" />
+                    <Button Content="{Binding OpenText}" Command="{Binding OpenCommand}" IsVisible="{Binding CanOpen}"
+                            AutomationProperties.Name="{Binding OpenAccessibleName}"
+                            Padding="10,3" Margin="0,4,0,0" HorizontalAlignment="Left" FontSize="12" />
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
 
     <!-- The graph takes the width the legend leaves - all of it when LibreNMS's own legend is in the graph. -->
     <Grid ColumnDefinitions="*,Auto">
@@ -73,22 +177,126 @@
                     <TextBlock Text="{Binding ComparedText}" Classes="cardNote" VerticalAlignment="Center" Margin="0,0,0,4" IsVisible="{Binding IsCompared}" />
                 </WrapPanel>
 
+                <!-- What happened to the device, and from where (#753). Graylog and Unimus
+                     only show once they're set up, and are off until turned on. -->
+                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6" IsVisible="{Binding HasEvents}">
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding Events.IsEnabled}" Margin="0,0,10,4"
+                                  ToolTip.Tip="Mark what happened to the device along the graph" AutomationProperties.Name="Show events on the graph">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Tag" FontSize="13" />
+                            <TextBlock Text="Events" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,4" IsVisible="{Binding Events.IsEnabled, FallbackValue=False}">
+                        <Rectangle Classes="toolbarSeparator" Margin="0,4,4,4" />
+                        <ToggleButton Classes="statusFilter" Content="LibreNMS" IsChecked="{Binding Events.ShowLibreNms}"
+                                      ToolTip.Tip="The event log, alert history and outages" AutomationProperties.Name="Events from LibreNMS" />
+                        <ToggleButton Classes="statusFilter" Content="Graylog" IsChecked="{Binding Events.ShowGraylog}" IsVisible="{Binding Events.CanShowGraylog, FallbackValue=False}"
+                                      ToolTip.Tip="The device's Graylog messages" AutomationProperties.Name="Events from Graylog" />
+                        <ToggleButton Classes="statusFilter" Content="Unimus" IsChecked="{Binding Events.ShowUnimus}" IsVisible="{Binding Events.CanShowUnimus, FallbackValue=False}"
+                                      ToolTip.Tip="Configuration changes Unimus saw" AutomationProperties.Name="Events from Unimus" />
+                        <Rectangle Classes="toolbarSeparator" Margin="4,4" />
+                        <Button Padding="10,0" Height="28" CornerRadius="14" FontSize="12"
+                                AutomationProperties.Name="{Binding Events.CategoriesAccessibleName}" ToolTip.Tip="Choose which kinds of event are marked">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <fi:SymbolIcon Symbol="Filter" FontSize="13" />
+                                <TextBlock Text="{Binding Events.CategoriesText}" VerticalAlignment="Center" />
+                                <fi:SymbolIcon Symbol="ChevronDown" FontSize="11" />
+                            </StackPanel>
+                            <Button.Flyout>
+                                <Flyout Placement="BottomEdgeAlignedLeft">
+                                    <StackPanel MinWidth="240" Spacing="2" Margin="4">
+                                        <TextBlock Text="KINDS OF EVENT" Classes="flyoutHeader" Margin="0,2,0,6" />
+                                        <ItemsControl ItemsSource="{Binding Events.OfferedCategories}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:GraphEventCategoryFilter">
+                                                    <CheckBox IsChecked="{Binding IsShown}" Margin="0,2" AutomationProperties.Name="{Binding Label}" AutomationProperties.HelpText="{Binding Detail}">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Label}" />
+                                                            <TextBlock Text="{Binding Detail}" Classes="subtle" FontSize="11.5" />
+                                                        </StackPanel>
+                                                    </CheckBox>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Flyout>
+                            </Button.Flyout>
+                        </Button>
+                        <ToggleButton Classes="statusFilter" IsChecked="{Binding Events.IsListShown}"
+                                      ToolTip.Tip="List the events in time order beside the graph" AutomationProperties.Name="List events">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <fi:SymbolIcon Symbol="TextBulletList" FontSize="13" />
+                                <TextBlock Text="List" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+                    </StackPanel>
+                    <TextBlock Text="{Binding Events.SummaryText}" Classes="cardNote" VerticalAlignment="Center" Margin="10,0,0,4"
+                               AutomationProperties.LiveSetting="Polite" />
+                </WrapPanel>
+
                 <TextBlock DockPanel.Dock="Bottom" Classes="cardNote" HorizontalAlignment="Left" Margin="0,8,0,0" TextWrapping="Wrap"
                            Text="Drag across the graph to zoom, Shift-drag to pan, Ctrl and the wheel to zoom. With the graph focused, use the arrow keys, + and -, and Home." />
 
-                <Panel>
-                    <views:GraphGestureSurface TimeRange="{Binding TimeRange}" PlotArea="{Binding PlotArea}" FullScreenCommand="{Binding FullScreenCommand}"
-                                               AutomationProperties.Name="{Binding GraphTitle}"
-                                               AutomationProperties.HelpText="Drag to zoom, Shift-drag to pan. Arrow keys pan, Shift and an arrow steps an interval, plus and minus zoom, Home resets.">
-                        <Image Classes="graph" Classes.centred="{Binding IsFullScreen}" Source="{Binding CurrentSvg, Converter={x:Static views:Converters.SvgToImage}}" Stretch="Uniform" VerticalAlignment="Top" />
-                    </views:GraphGestureSurface>
-                    <views:LoadingOverlay Text="Loading graph…" IsVisible="{Binding IsLoading}" />
-                    <TextBlock Text="{Binding ErrorMessage}" Classes="widgetState" MaxWidth="480" IsVisible="{Binding HasError}" />
-                </Panel>
+                <Grid RowDefinitions="*,Auto">
+                    <Panel>
+                        <views:GraphGestureSurface TimeRange="{Binding TimeRange}" PlotArea="{Binding PlotArea}" FullScreenCommand="{Binding FullScreenCommand}"
+                                                   AutomationProperties.Name="{Binding GraphTitle}"
+                                                   AutomationProperties.HelpText="Drag to zoom, Shift-drag to pan. Arrow keys pan, Shift and an arrow steps an interval, plus and minus zoom, Home resets.">
+                            <Image Name="GraphImage" Classes="graph" Classes.centred="{Binding IsFullScreen}" Source="{Binding CurrentSvg, Converter={x:Static views:Converters.SvgToImage}}" Stretch="Uniform" VerticalAlignment="Top" />
+                        </views:GraphGestureSurface>
+
+                        <!-- The selected marker's time, drawn up through the graph, so what happened lines up with the plot. -->
+                        <ItemsControl Name="EventGuide" ItemsSource="{Binding Events.SelectedMarkers}" IsHitTestVisible="False" IsVisible="{Binding Events.ShowsMarkers, FallbackValue=False}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <views:GraphEventPanel FillHeight="True" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:GraphEventMarkerViewModel">
+                                    <Rectangle Width="2" Fill="{DynamicResource AccentBrush}" Opacity="0.7" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <views:LoadingOverlay Text="Loading graph…" IsVisible="{Binding IsLoading}" />
+                        <TextBlock Text="{Binding ErrorMessage}" Classes="widgetState" MaxWidth="480" IsVisible="{Binding HasError}" />
+                    </Panel>
+
+                    <!-- The markers, each under its time on the plot (#753). Tab to them; the arrow keys move between them. -->
+                    <ItemsControl Grid.Row="1" Name="EventStrip" ItemsSource="{Binding Events.Markers}" Margin="0,6,0,0" MinHeight="30"
+                                  KeyboardNavigation.TabNavigation="Once"
+                                  IsVisible="{Binding Events.ShowsMarkers, FallbackValue=False}" AutomationProperties.Name="Events along the graph">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <views:GraphEventPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:GraphEventMarkerViewModel">
+                                <Button Classes="eventMarker" Command="{Binding SelectCommand}" Classes.selected="{Binding IsSelected}"
+                                        Classes.critical="{Binding Severity, Converter={x:Static views:Converters.GraphEventSeverityIs}, ConverterParameter=Critical}"
+                                        Classes.warning="{Binding Severity, Converter={x:Static views:Converters.GraphEventSeverityIs}, ConverterParameter=Warning}"
+                                        Classes.ok="{Binding Severity, Converter={x:Static views:Converters.GraphEventSeverityIs}, ConverterParameter=Ok}"
+                                        ToolTip.Tip="{Binding ToolTipText}" AutomationProperties.Name="{Binding AccessibleName}">
+                                    <StackPanel Orientation="Horizontal" Spacing="3">
+                                        <fi:SymbolIcon Symbol="{Binding Category, Converter={x:Static views:Converters.GraphEventIcon}}" FontSize="14"
+                                                       IsVisible="{Binding Category, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                        <TextBlock Text="{Binding CountText}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" IsVisible="{Binding IsGroup}" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </Grid>
             </DockPanel>
         </Border>
 
-        <Border Grid.Column="1" Classes="card" Width="300" Margin="14,0,0,0" Padding="12,14" IsVisible="{Binding HasLegend}">
+        <!-- The legend, and under it what happened (#753): a marker's events, the list, and what
+             wasn't read - beside the graph, so opening them never shrinks it. -->
+        <Grid Grid.Column="1" Width="300" Margin="14,0,0,0" RowDefinitions="Auto,*" IsVisible="{Binding HasSidePanel}">
+        <Border Grid.Row="0" Classes="card legendCard" Classes.withEvents="{Binding Events.HasPanel, FallbackValue=False}" Padding="12,14" IsVisible="{Binding HasLegend}">
             <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="4,0">
                     <TextBlock DockPanel.Dock="Right" Text="{Binding ShownText}" Classes="cardNote" VerticalAlignment="Top" />
@@ -130,5 +338,49 @@
                 </ScrollViewer>
             </DockPanel>
         </Border>
+        <Border Grid.Row="1" Classes="card" Padding="12,14" IsVisible="{Binding Events.HasPanel, FallbackValue=False}">
+            <DockPanel>
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="4,0,0,6">
+                    <TextBlock Text="EVENTS" Classes="cardTitle" Margin="0" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="icon small" Width="30" Height="30" Command="{Binding Events.ClosePanelCommand}"
+                            IsVisible="{Binding Events.CanClosePanel, FallbackValue=False}"
+                            ToolTip.Tip="Close (Esc)" AutomationProperties.Name="Close the event details and list">
+                        <fi:SymbolIcon Symbol="Dismiss" FontSize="12" />
+                    </Button>
+                </Grid>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="10" Margin="4,0">
+                        <ItemsControl ItemsSource="{Binding Events.Notes}" IsVisible="{Binding Events.ShowsNotes, FallbackValue=False}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="x:String">
+                                    <Grid ColumnDefinitions="Auto,*" Margin="0,1">
+                                        <fi:SymbolIcon Symbol="Warning" FontSize="13" Foreground="{DynamicResource WarningTagForegroundBrush}" VerticalAlignment="Top" Margin="0,1,6,0" />
+                                        <TextBlock Grid.Column="1" Text="{Binding}" Classes="subtle" FontSize="12" TextWrapping="Wrap" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="{Binding Events.UnplacedText}" Classes="subtle" FontSize="12" TextWrapping="Wrap"
+                                   IsVisible="{Binding Events.UnplacedText, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
+
+                        <Border Classes="eventPanel" IsVisible="{Binding Events.HasSelection, FallbackValue=False}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding Events.SelectionTitle}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,0,4"
+                                           IsVisible="{Binding Events.ShowsSelectionTitle, FallbackValue=False}" />
+                                <ItemsControl ItemsSource="{Binding Events.SelectedEvents}" ItemTemplate="{StaticResource GraphEventItem}" />
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel IsVisible="{Binding Events.ShowsList, FallbackValue=False}">
+                            <TextBlock Text="IN THIS WINDOW" Classes="cardTitle" Margin="0,0,0,4" />
+                            <TextBlock Text="{Binding Events.SummaryText}" Classes="subtle" FontSize="12" TextWrapping="Wrap"
+                                       IsVisible="{Binding !Events.HasEvents, FallbackValue=False}" />
+                            <ItemsControl ItemsSource="{Binding Events.Listed}" ItemTemplate="{StaticResource GraphEventItem}" />
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+        </Grid>
     </Grid>
 </UserControl>

@@ -6,6 +6,7 @@
 - **Spotlight any widget on a site.** Keep status, alerts, top talkers, wireless or sensors to a group or location, and put two sites side by side. {grid}
 - **Several dashboards.** Keep a dashboard for each job and switch between them from the title, or export one to share. {grid}
 - **Zoom, pan and compare a previous period.** Drag across a graph to zoom, step back a period at a time, and see last week's traffic dashed beside this week's on LibreNMS 26.12 or later. {chart}
+- **See what happened on a graph.** Outages, reboots, port changes and alerts are marked along a device's graphs, with Graylog and Unimus changes where you use them. {chart}
 
 ## Improved
 - **See how long a device has been down.** A down device's Overview leads with its down time and alerts, ready to acknowledge in place. {device}

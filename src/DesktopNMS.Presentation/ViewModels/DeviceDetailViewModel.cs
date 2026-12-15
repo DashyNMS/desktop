@@ -171,6 +171,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     private bool _hasLoadedEventLog;
     private int? _eventLogEntryToShow;
     private int? _alertLogEntryToShow;
+    private (int BackupId, int? PreviousId)? _configBackupsToShow;
     private EventLogItemViewModel? _selectedEventLogEntry;
     private AlertLogItemViewModel? _selectedAlertLogEntry;
 
@@ -238,7 +239,11 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         EventLog = new BatchObservableCollection<EventLogItemViewModel>();
         ConfigBackups = new ObservableCollection<UnimusBackupItemViewModel>();
         PollerGroups = new ObservableCollection<PollerGroup> { DefaultPollerGroup };
-        Graphs = new GraphsSectionViewModel(deviceId, client, settings, logger);
+        // What happened to the device, marked on its graphs (#753) - the window's own copy
+        // of the device once it's loaded, for Graylog's and Unimus's matching.
+        var graphEvents = new GraphEventsViewModel(() => _device ?? deviceCache.Get(deviceId) ?? new Device { DeviceId = deviceId }, client, graylog, unimus, settings, logger);
+        graphEvents.OpenRequested += (_, e) => OpenGraphEvent(e);
+        Graphs = new GraphsSectionViewModel(deviceId, client, settings, logger, graphEvents);
         PortGraphs = new PortGraphsPanelViewModel(client, settings, logger);
         PortGraphs.OpenRequested += (_, request) =>
         {
@@ -824,6 +829,68 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         SelectPendingEventLogEntry();
     }
 
+    /// <summary>
+    /// Shows a graph's event where it came from (#753): its row in the event
+    /// log or alert history, the Graylog tab, or the two Unimus backups
+    /// compared. Outages have no place of their own beyond Overview's timeline.
+    /// </summary>
+    private void OpenGraphEvent(DesktopNMS.Core.Graphs.GraphEvent e)
+    {
+        Graphs.IsFullScreen = false;
+        var id = int.TryParse(e.Id[(e.Id.LastIndexOf(':') + 1)..], System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var parsed) ? parsed : (int?)null;
+        switch (e.Source)
+        {
+            case DesktopNMS.Core.Graphs.GraphEventSource.EventLog:
+                SelectedSection = DeviceDetailSection.EventLog;
+                if (id is { } eventId)
+                {
+                    ShowEventLogEntry(eventId);
+                }
+
+                break;
+            case DesktopNMS.Core.Graphs.GraphEventSource.AlertLog:
+                SelectedSection = DeviceDetailSection.Alerts;
+                if (id is { } alertLogId)
+                {
+                    ShowAlertLogEntry(alertLogId);
+                }
+
+                break;
+            case DesktopNMS.Core.Graphs.GraphEventSource.Graylog when ShowGraylogSection:
+                SelectedSection = DeviceDetailSection.Graylog;
+                break;
+            case DesktopNMS.Core.Graphs.GraphEventSource.Unimus when e.UnimusBackupId is { } backupId:
+                SelectedSection = DeviceDetailSection.Config;
+                ShowConfigBackups(backupId, e.PreviousUnimusBackupId);
+                break;
+        }
+    }
+
+    /// <summary>Asks the Config tab's grid to select these backups - one to view it, two to compare them - as if clicked.</summary>
+    public event Action<IReadOnlyList<UnimusBackupItemViewModel>>? SelectConfigBackupsRequested;
+
+    /// <summary>Selects a backup, and the one before it when there is one, in the Config tab - once its list has them.</summary>
+    private void ShowConfigBackups(int backupId, int? previousId)
+    {
+        _configBackupsToShow = (backupId, previousId);
+        SelectPendingConfigBackups();
+    }
+
+    private void SelectPendingConfigBackups()
+    {
+        if (_configBackupsToShow is not { } pending || IsLoadingConfig || !HasCheckedUnimusMatch)
+        {
+            return;
+        }
+
+        var wanted = ConfigBackups.Where(b => b.Id == pending.BackupId || b.Id == pending.PreviousId).ToList();
+        _configBackupsToShow = null;
+        if (wanted.Count > 0)
+        {
+            SelectConfigBackupsRequested?.Invoke(wanted);
+        }
+    }
+
     /// <summary>Selects one alert history entry - one clicked on the Logs tab's alert log (#304) - once the history has loaded.</summary>
     public void ShowAlertLogEntry(int alertLogId)
     {
@@ -1342,6 +1409,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         {
             IsLoadingConfig = false;
             HasCheckedUnimusMatch = true;
+            SelectPendingConfigBackups();
         }
     }
 
@@ -5012,6 +5080,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     {
         _screenLoad.Complete(MetricOutcome.Cancelled);
         Vulnerabilities?.Dispose();
+        Graphs.Events?.Dispose();
         Graylog.PropertyChanged -= OnGraylogPropertyChanged;
         Inventory.PropertyChanged -= OnInventoryPropertyChanged;
         Routing.PropertyChanged -= OnRoutingPropertyChanged;

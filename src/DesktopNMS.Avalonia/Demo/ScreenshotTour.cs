@@ -71,6 +71,23 @@ internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowS
             await SectionAsync(deviceWindow, () => device.SelectedSection = DeviceDetailSection.Overview, "device-overview").ConfigureAwait(true);
             await SectionAsync(deviceWindow, () => device.SelectedSection = DeviceDetailSection.Ports, "device-ports").ConfigureAwait(true);
             await SectionAsync(deviceWindow, () => device.ShowGraph("device_bits"), "device-graphs").ConfigureAwait(true);
+            if (device.Graphs.Events is { } events)
+            {
+                // Events along the graph (#753): every kind, one marker's details open, and the list.
+                await SectionAsync(deviceWindow, () =>
+                {
+                    foreach (var kind in events.Categories)
+                    {
+                        kind.IsShown = true;
+                    }
+
+                    events.IsListShown = true;
+                    events.SelectedMarker = events.Markers.LastOrDefault();
+                }, "device-graphs-events").ConfigureAwait(true);
+                events.IsListShown = false;
+                events.SelectedMarker = null;
+            }
+
             await SectionAsync(deviceWindow, () => device.ShowGraph("device_temperature"), "device-graphs-temperature").ConfigureAwait(true);
             await SectionAsync(deviceWindow, () => { device.Graphs.Toggle("PSU 1"); device.Graphs.Toggle("PSU 2"); }, "device-graphs-legend").ConfigureAwait(true);
             await SectionAsync(deviceWindow, () => device.SelectedSection = DeviceDetailSection.Neighbours, "device-neighbours").ConfigureAwait(true);
