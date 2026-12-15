@@ -1,0 +1,49 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:fi="using:FluentIcons.Avalonia"
+             x:Class="DesktopNMS.Views.GraphNavigationBar"
+             x:DataType="vm:GraphTimeRangeViewModel">
+
+    <!-- The buttons for everything a gesture over the graph does (#749): the
+         window shown, previous and next interval, zoom, back, forward and
+         reset. Each says its shortcut, which works with the graph focused. -->
+    <StackPanel Orientation="Horizontal" Spacing="2" IsVisible="{Binding IsNavigable}">
+        <Button Classes="icon small" Width="30" Height="30" Command="{Binding PreviousCommand}"
+                ToolTip.Tip="Previous interval (Shift+Left)" AutomationProperties.Name="Previous interval">
+            <fi:SymbolIcon Symbol="ChevronLeft" FontSize="14" />
+        </Button>
+        <TextBlock Text="{Binding WindowText}" VerticalAlignment="Center" Margin="6,0" MinWidth="150" TextAlignment="Center"
+                   FontFamily="{DynamicResource MonoFont}" FontSize="12.5" AutomationProperties.Name="{Binding WindowDescription}" />
+        <Button Classes="icon small" Width="30" Height="30" Command="{Binding NextCommand}"
+                ToolTip.Tip="Next interval (Shift+Right)" AutomationProperties.Name="Next interval">
+            <fi:SymbolIcon Symbol="ChevronRight" FontSize="14" />
+        </Button>
+
+        <Border Width="1" Margin="6,6" Background="{DynamicResource BorderBrush}" />
+
+        <Button Classes="icon small" Width="30" Height="30" Command="{Binding ZoomOutCommand}"
+                ToolTip.Tip="Zoom out (-)" AutomationProperties.Name="Zoom out">
+            <fi:SymbolIcon Symbol="ZoomOut" FontSize="14" />
+        </Button>
+        <Button Classes="icon small" Width="30" Height="30" Command="{Binding ZoomInCommand}"
+                ToolTip.Tip="Zoom in (+). Or drag across the graph to zoom to that stretch" AutomationProperties.Name="Zoom in">
+            <fi:SymbolIcon Symbol="ZoomIn" FontSize="14" />
+        </Button>
+
+        <Border Width="1" Margin="6,6" Background="{DynamicResource BorderBrush}" />
+
+        <Button Classes="icon small" Width="30" Height="30" Command="{Binding BackCommand}"
+                ToolTip.Tip="Back to the last window (Alt+Left)" AutomationProperties.Name="Back">
+            <fi:SymbolIcon Symbol="ArrowUndo" FontSize="14" />
+        </Button>
+        <Button Classes="icon small" Width="30" Height="30" Command="{Binding ForwardCommand}"
+                ToolTip.Tip="Forward (Alt+Right)" AutomationProperties.Name="Forward">
+            <fi:SymbolIcon Symbol="ArrowRedo" FontSize="14" />
+        </Button>
+        <Button Classes="icon small" Width="30" Height="30" Command="{Binding ResetCommand}"
+                ToolTip.Tip="Reset to the range chosen (Home)" AutomationProperties.Name="Reset range">
+            <fi:SymbolIcon Symbol="ArrowReset" FontSize="14" />
+        </Button>
+    </StackPanel>
+</UserControl>

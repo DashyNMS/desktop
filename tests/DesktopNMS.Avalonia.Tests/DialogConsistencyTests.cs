@@ -89,7 +89,7 @@ public sealed class DialogConsistencyTests
     [Fact]
     public void Every_dialog_window_in_the_app_uses_the_shared_dialog_style()
     {
-        string[] topLevel = ["MainWindow", "DeviceView", "HelpWindow", "TrayFlyoutWindow"];
+        string[] topLevel = ["MainWindow", "DeviceView", "HelpWindow", "TrayFlyoutWindow", "GraphFullScreenWindow"];
         var views = FindViewsFolder();
         var dialogs = Directory.EnumerateFiles(views, "*.axaml", SearchOption.AllDirectories)
             .Select(path => (Name: Path.GetFileNameWithoutExtension(path), Root: XDocument.Load(path).Root!))

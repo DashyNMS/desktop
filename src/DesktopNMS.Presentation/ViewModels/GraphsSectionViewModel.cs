@@ -28,8 +28,8 @@ public sealed class GraphsSectionViewModel : ObservableObject
     private readonly ILibreNmsClient _client;
     private readonly ILogger _logger;
 
-    /// <summary>LibreNMS's SVG as sent, per graph, range and legend, kept for exactly this view model's lifetime - the Device Details window's (issue #20) - so turning series on and off needs no new request. Re-opening the same device later is a fresh, deliberate re-fetch.</summary>
-    private readonly Dictionary<(string GraphName, GraphTimeRange Range, bool Legend), string> _cache = new();
+    /// <summary>LibreNMS's graphs as sent, per graph, window, size and comparison, kept for this view model's lifetime - the Device Details window's (issue #20) - so going back to a window needs no new request (#749). Re-opening the same device later is a fresh, deliberate re-fetch.</summary>
+    private readonly GraphImageCache _images = new();
     private readonly ISettingsStore _settings;
 
     private bool _hasLoadedOnce;
@@ -38,6 +38,10 @@ public sealed class GraphsSectionViewModel : ObservableObject
     private bool _isLoading;
     private string? _errorMessage;
     private string? _currentSvg;
+    private bool _isComparing;
+    private bool _isFullScreen;
+    private GraphPlotArea _plotArea = GraphPlotArea.Whole;
+    private GraphTimeRange? _comparedWith;
 
     public GraphsSectionViewModel(int deviceId, ILibreNmsClient client, ISettingsStore settings, ILogger logger)
     {
@@ -47,13 +51,68 @@ public sealed class GraphsSectionViewModel : ObservableObject
         _logger = logger;
 
         AvailableGraphs = new ObservableCollection<GraphType>();
-        TimeRange = new GraphTimeRangeViewModel();
-        TimeRange.Changed += (_, _) =>
+        TimeRange = new GraphTimeRangeViewModel(navigable: true);
+        TimeRange.Changed += (_, _) => _ = LoadSelectedGraphAsync();
+        TimeRange.PropertyChanged += (_, e) =>
         {
-            OnPropertyChanged(nameof(GraphTitle));
-            _ = LoadSelectedGraphAsync();
+            if (e.PropertyName == nameof(GraphTimeRangeViewModel.WindowText))
+            {
+                OnPropertyChanged(nameof(GraphTitle));
+            }
         };
+        FullScreenCommand = new RelayCommand(() => IsFullScreen = !IsFullScreen);
     }
+
+    // --------------------------------------------------------------- comparison and full screen
+
+    /// <summary>
+    /// Draws the interval of the same length before the window alongside it
+    /// (#749) - where <see cref="CanCompare"/> says LibreNMS can. Kept while
+    /// moving between windows and graphs, so a comparison can be followed.
+    /// </summary>
+    public bool IsComparing
+    {
+        get => _isComparing;
+        set
+        {
+            if (SetProperty(ref _isComparing, value))
+            {
+                _ = LoadSelectedGraphAsync();
+            }
+        }
+    }
+
+    /// <summary>
+    /// The selected graph can show the previous period on this server -
+    /// traffic graphs on LibreNMS 26.12 and later (DashyNMS/core#152). Older
+    /// servers and other graphs are drawn as before, with no comparison offered.
+    /// </summary>
+    public bool CanCompare => SelectedGraph is { } graph && _client.Graphs.SupportsComparison(TargetOf(graph, SelectedSource));
+
+    /// <summary>The graph shown has its previous period drawn in it.</summary>
+    public bool IsCompared => _comparedWith is not null;
+
+    /// <summary>"Dashed: 1 Oct, 00:00 – 8 Oct, 00:00" - what the dashed lines show.</summary>
+    public string ComparedText => _comparedWith is { } previous ? "Dashed: " + TimeRange.Describe(previous) : string.Empty;
+
+    /// <summary>The graph fills the screen, with its range, navigation and legend.</summary>
+    public bool IsFullScreen
+    {
+        get => _isFullScreen;
+        set => SetProperty(ref _isFullScreen, value);
+    }
+
+    public RelayCommand FullScreenCommand { get; }
+
+    /// <summary>Where the time axis runs across the graph, for gestures over it.</summary>
+    public GraphPlotArea PlotArea
+    {
+        get => _plotArea;
+        private set => SetProperty(ref _plotArea, value);
+    }
+
+    private GraphTarget TargetOf(GraphType graph, GraphSource? source)
+        => source?.IfName is { } ifName ? GraphTarget.Port(_deviceId, ifName, graph.Name) : GraphTarget.Device(_deviceId, graph.Name);
 
     public ObservableCollection<GraphType> AvailableGraphs { get; }
 
@@ -67,7 +126,9 @@ public sealed class GraphsSectionViewModel : ObservableObject
             if (SetProperty(ref _selectedGraph, value))
             {
                 OnPropertyChanged(nameof(GraphTitle));
+                OnPropertyChanged(nameof(GraphHeading));
                 OnPropertyChanged(nameof(LegendTitle));
+                OnPropertyChanged(nameof(CanCompare));
 
                 // Mid-switch between the device and a port, the picker's list is refilled - one load once it's done.
                 if (!_switchingSource)
@@ -165,7 +226,9 @@ public sealed class GraphsSectionViewModel : ObservableObject
         }
 
         OnPropertyChanged(nameof(GraphTitle));
+        OnPropertyChanged(nameof(GraphHeading));
         OnPropertyChanged(nameof(LegendTitle));
+        OnPropertyChanged(nameof(CanCompare));
         _ = LoadSelectedGraphAsync();
     }
 
@@ -185,19 +248,17 @@ public sealed class GraphsSectionViewModel : ObservableObject
     {
         get
         {
-            var range = TimeRange.Preset switch
-            {
-                GraphTimeRangePreset.Hour => "LAST HOUR",
-                GraphTimeRangePreset.Day => "LAST 24 HOURS",
-                GraphTimeRangePreset.Week => "LAST 7 DAYS",
-                GraphTimeRangePreset.Month => "LAST 30 DAYS",
-                GraphTimeRangePreset.Year => "LAST YEAR",
-                _ => "CUSTOM RANGE",
-            };
+            var range = TimeRange.WindowText.ToUpperInvariant();
             var port = _selectedSource?.IfName is { } ifName ? ifName.ToUpperInvariant() + " · " : string.Empty;
             return _selectedGraph is { } graph ? $"{port}{graph.Description.ToUpperInvariant()} · {range}" : range;
         }
     }
+
+    /// <summary>The graph card's heading, "TE1/1/1 · TRAFFIC" - the window it shows is in the navigation bar under it.</summary>
+    public string GraphHeading
+        => _selectedGraph is { } graph
+            ? (_selectedSource?.IfName is { } ifName ? ifName.ToUpperInvariant() + " · " : string.Empty) + graph.Description.ToUpperInvariant()
+            : "GRAPH";
 
     /// <summary>The series card's heading.</summary>
     public string LegendTitle => _selectedSource?.IsPort == true ? "SERIES" : _selectedGraph?.Name switch
@@ -403,7 +464,7 @@ public sealed class GraphsSectionViewModel : ObservableObject
         }
 
         var source = SelectedSource;
-        var range = TimeRange.ToTimeRange();
+        var range = TimeRange.ToFixedRange();
         var version = ++_loadVersion;
 
         IsLoading = true;
@@ -417,12 +478,20 @@ public sealed class GraphsSectionViewModel : ObservableObject
             // (sensors, processors, traffic, with values), from LibreNMS's own
             // graph definitions (GraphSeriesNames), or the graph's own name
             // for a lone series - and LibreNMS's stays otherwise.
-            var raw = await RawAsync(graph, source, range).ConfigureAwait(true);
-            var legendColours = GraphSvgTheming.Restyle(raw).LegendColours;
-            var entries = await NameSeriesAsync(graph, source, legendColours).ConfigureAwait(true);
+            var image = await ImageAsync(graph, source, range).ConfigureAwait(true);
+
+            // A reply for a window, graph or comparison since left behind.
+            if (version != _loadVersion)
+            {
+                return;
+            }
+
+            var raw = image.Svg;
+            var styled = GraphSvgTheming.Restyle(raw, comparison: image.ComparedWith is not null);
+            var entries = await NameSeriesAsync(graph, source, styled, image.ComparedWith).ConfigureAwait(true);
             if (entries is null)
             {
-                _logger.LogDebug("Can't name the {Count} series of {GraphName} for device {DeviceId} - showing LibreNMS's legend", legendColours.Count, graph.Name, _deviceId);
+                _logger.LogDebug("Can't name the {Count} series of {GraphName} for device {DeviceId} - showing LibreNMS's legend", styled.LegendColours.Count, graph.Name, _deviceId);
             }
 
             if (version != _loadVersion)
@@ -431,6 +500,11 @@ public sealed class GraphsSectionViewModel : ObservableObject
             }
 
             _raw = raw;
+            _comparedWith = image.ComparedWith;
+            OnPropertyChanged(nameof(IsCompared));
+            OnPropertyChanged(nameof(ComparedText));
+            OnPropertyChanged(nameof(CanCompare));
+            PlotArea = GraphPlotArea.Find(raw) ?? GraphPlotArea.Whole;
             _entries = entries;
             _hidden = new HashSet<string>(
                 entries is null ? Enumerable.Empty<string>() : HiddenSetting(GraphKey(graph, source)).Where(n => entries.Any(e => e.Name == n)),
@@ -547,16 +621,17 @@ public sealed class GraphsSectionViewModel : ObservableObject
             return;
         }
 
+        var compared = IsCompared;
         if (_entries is not { } entries)
         {
             Legend.Clear();
-            CurrentSvg = GraphSvgTheming.Restyle(raw).Svg;
+            CurrentSvg = GraphSvgTheming.Restyle(raw, comparison: compared).Svg;
             RaiseLegendChanged();
             return;
         }
 
         var hiddenIndexes = entries.Select((e, i) => (e, i)).Where(x => _hidden.Contains(x.e.Name)).Select(x => x.i).ToHashSet();
-        var styled = GraphSvgTheming.Restyle(raw, hiddenIndexes, cropLegend: true);
+        var styled = GraphSvgTheming.Restyle(raw, hiddenIndexes, cropLegend: true, comparison: compared);
 
         if (styled.SeriesColours.Count != entries.Count)
         {
@@ -566,12 +641,12 @@ public sealed class GraphsSectionViewModel : ObservableObject
             _entries = null;
             _hidden.Clear();
             Legend.Clear();
-            CurrentSvg = GraphSvgTheming.Restyle(raw).Svg;
+            CurrentSvg = GraphSvgTheming.Restyle(raw, comparison: compared).Svg;
             RaiseLegendChanged();
             return;
         }
 
-        SyncLegend(entries, styled.SeriesColours);
+        SyncLegend(entries, styled.SeriesColours, styled.ComparisonSeries);
 
         var shown = entries.Where(e => !_hidden.Contains(e.Name)).ToList();
         if (shown is [{ SensorId: { } sensorId } only] && entries.Count > 1 && SelectedGraph is { } graph)
@@ -580,7 +655,7 @@ public sealed class GraphsSectionViewModel : ObservableObject
             try
             {
                 var colour = styled.SeriesColours[entries.ToList().IndexOf(only)];
-                var single = await SensorRawAsync(graph.Name, sensorId, TimeRange.ToTimeRange()).ConfigureAwait(true);
+                var single = await SensorRawAsync(graph.Name, sensorId, TimeRange.ToFixedRange()).ConfigureAwait(true);
                 if (version != _loadVersion || !_hidden.SetEquals(entries.Where(e => e != only).Select(e => e.Name)))
                 {
                     return;
@@ -598,14 +673,16 @@ public sealed class GraphsSectionViewModel : ObservableObject
         CurrentSvg = styled.Svg;
     }
 
-    private void SyncLegend(IReadOnlyList<GraphLegendEntry> entries, IReadOnlyList<string> colours)
+    private void SyncLegend(IReadOnlyList<GraphLegendEntry> entries, IReadOnlyList<string> colours, IReadOnlySet<int> comparison)
     {
-        if (Legend.Count != entries.Count || Legend.Select(i => i.Name).Zip(entries, (a, b) => a == b.Name).Any(same => !same))
+        // Rebuilt when anything shown changes - a new window changes a comparison's dates.
+        if (Legend.Count != entries.Count
+            || Legend.Select((item, i) => item.Name != entries[i].Name || item.Detail != entries[i].Detail || item.Colour != colours[i]).Any(changed => changed))
         {
             Legend.Clear();
             for (var i = 0; i < entries.Count; i++)
             {
-                Legend.Add(new GraphLegendItemViewModel(entries[i], colours[i], this));
+                Legend.Add(new GraphLegendItemViewModel(entries[i], colours[i], this, comparison.Contains(i)));
             }
         }
 
@@ -631,6 +708,43 @@ public sealed class GraphsSectionViewModel : ObservableObject
     /// graph definitions, then the graph's own name for a lone series. Null
     /// when none of them fits, so LibreNMS's legend stays.
     /// </summary>
+    /// <remarks>
+    /// With the previous period drawn (#749), its entries are "Previous in"
+    /// and "Previous out", by the side of the axis LibreNMS draws them on - a
+    /// device's traffic compares its totals, not each port - and the rest are
+    /// named as without it.
+    /// </remarks>
+    private async Task<IReadOnlyList<GraphLegendEntry>?> NameSeriesAsync(GraphType graph, GraphSource? source, StyledGraph styled, GraphTimeRange? comparedWith)
+    {
+        var legendColours = styled.LegendColours;
+        if (comparedWith is null || styled.ComparisonSeries.Count == 0)
+        {
+            return await NameSeriesAsync(graph, source, legendColours).ConfigureAwait(true);
+        }
+
+        var own = legendColours.Where((_, i) => !styled.ComparisonSeries.Contains(i)).ToList();
+        if (own.Count == 0 || await NameSeriesAsync(graph, source, own).ConfigureAwait(true) is not { } ownEntries || ownEntries.Count != own.Count)
+        {
+            return null;
+        }
+
+        var window = TimeRange.Describe(comparedWith);
+        var entries = new List<GraphLegendEntry>(legendColours.Count);
+        var next = 0;
+        for (var i = 0; i < legendColours.Count; i++)
+        {
+            entries.Add(styled.ComparisonSeries.Contains(i)
+                ? new GraphLegendEntry(IsAboveAxis(legendColours[i]) ? "Previous in" : "Previous out", window, null)
+                : ownEntries[next++]);
+        }
+
+        return entries;
+    }
+
+    /// <summary>LibreNMS 26.12 draws the previous period's inbound line above the axis in #333300 (#C8C870 dark), outbound below it.</summary>
+    private static bool IsAboveAxis(string legendColour)
+        => legendColour.Equals("#333300", StringComparison.OrdinalIgnoreCase) || legendColour.Equals("#C8C870", StringComparison.OrdinalIgnoreCase);
+
     private async Task<IReadOnlyList<GraphLegendEntry>?> NameSeriesAsync(GraphType graph, GraphSource? source, IReadOnlyList<string> legendColours)
     {
         if (legendColours.Count == 0)
@@ -706,32 +820,15 @@ public sealed class GraphsSectionViewModel : ObservableObject
         }
     }
 
-    /// <summary>LibreNMS's SVG with its legend - the device's graph, or the port's.</summary>
-    private async Task<string> RawAsync(GraphType graph, GraphSource? source, GraphTimeRange range)
+    /// <summary>LibreNMS's graph with its legend - the device's, or the port's - and its previous period when comparing.</summary>
+    private Task<GraphImage> ImageAsync(GraphType graph, GraphSource? source, GraphTimeRange range)
     {
-        var key = (GraphKey(graph, source), range, true);
-        if (!_cache.TryGetValue(key, out var raw))
-        {
-            raw = source?.IfName is { } ifName
-                ? await _client.Graphs.GetPortSvgAsync(_deviceId, ifName, graph.Name, range, GraphWidth, GraphHeight).ConfigureAwait(true)
-                : await _client.Graphs.GetSvgAsync(_deviceId, graph.Name, range, GraphWidth, GraphHeight, legend: true).ConfigureAwait(true);
-            _cache[key] = raw;
-        }
-
-        return raw;
+        var comparison = IsComparing && CanCompare ? GraphComparison.PreviousPeriod : GraphComparison.None;
+        return _images.GetAsync(_client, new GraphImageRequest(TargetOf(graph, source), range, GraphWidth, GraphHeight, Legend: true, Comparison: comparison));
     }
 
     private async Task<string> SensorRawAsync(string graphName, int sensorId, GraphTimeRange range)
-    {
-        var key = (graphName + "/" + sensorId.ToString(System.Globalization.CultureInfo.InvariantCulture), range, false);
-        if (!_cache.TryGetValue(key, out var raw))
-        {
-            raw = await _client.Graphs.GetSensorSvgAsync(_deviceId, graphName, sensorId, range, GraphWidth, GraphHeight, legend: false).ConfigureAwait(true);
-            _cache[key] = raw;
-        }
-
-        return raw;
-    }
+        => (await _images.GetAsync(_client, new GraphImageRequest(GraphTarget.Sensor(_deviceId, graphName, sensorId), range, GraphWidth, GraphHeight, Legend: false)).ConfigureAwait(true)).Svg;
 
     private string HiddenKey(string graphName) => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{_deviceId}:{graphName}");
 
@@ -745,9 +842,10 @@ public sealed class GraphLegendItemViewModel : ObservableObject
     private readonly GraphsSectionViewModel _owner;
     private bool _isShown = true;
 
-    public GraphLegendItemViewModel(GraphLegendEntry entry, string colour, GraphsSectionViewModel owner)
+    public GraphLegendItemViewModel(GraphLegendEntry entry, string colour, GraphsSectionViewModel owner, bool isComparison = false)
     {
         _owner = owner;
+        IsComparison = isComparison;
         Name = entry.Name;
         Detail = entry.Detail;
         Value = entry.Value;
@@ -757,6 +855,9 @@ public sealed class GraphLegendItemViewModel : ObservableObject
     }
 
     public string Name { get; }
+
+    /// <summary>The previous period, drawn dashed - its swatch is dashed too, so it reads without colour.</summary>
+    public bool IsComparison { get; }
 
     public string? Detail { get; }
 

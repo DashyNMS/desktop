@@ -44,16 +44,33 @@ public sealed class GraphLegendFallbackTests
 
     private static GraphsSectionViewModel Create(Func<Task<string>> svg)
     {
-        var graphs = Proxy<IGraphsApi>((_, _) => svg());
+        // Graphs come through GetImageAsync (#749); this server can't compare.
+        var graphs = Proxy<IGraphsApi>((method, args) => method.Name switch
+        {
+            nameof(IGraphsApi.SupportsComparison) => false,
+            nameof(IGraphsApi.GetImageAsync) => Image(svg(), (GraphImageRequest)args![0]!),
+            _ => svg(),
+        });
         var sensors = Proxy<ISensorsApi>((_, _) => Task.FromResult<IReadOnlyList<Sensor>>(new[]
         {
             new Sensor { SensorId = 1, DeviceId = 1, SensorClass = "temperature", Current = 24 },
             new Sensor { SensorId = 2, DeviceId = 1, SensorClass = "temperature", Current = null },
         }));
-        var client = Proxy<ILibreNmsClient>((method, _) => method.Name == "get_Graphs" ? graphs : sensors);
+        var client = Proxy<ILibreNmsClient>((method, _) => method.Name switch
+        {
+            "get_Graphs" => graphs,
+            "get_Connection" => null,
+            _ => sensors,
+        });
         var settings = Proxy<ISettingsStore>((method, _) => method.Name == "get_Current" ? new AppSettings() : null);
         return new(1, client, settings, NullLogger.Instance);
     }
+
+    // Completed at once, as the fake's SVG is, so the view model settles before the asserts.
+    private static Task<GraphImage> Image(Task<string> svg, GraphImageRequest request)
+        => svg.IsFaulted
+            ? Task.FromException<GraphImage>(svg.Exception!.InnerException!)
+            : Task.FromResult(new GraphImage(request, svg.Result, request.Range, null));
 
     public class Stub : DispatchProxy
     {

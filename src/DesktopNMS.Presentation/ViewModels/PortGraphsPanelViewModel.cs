@@ -26,6 +26,9 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
     private readonly ISettingsStore _settings;
     private readonly ILogger _logger;
 
+    /// <summary>The graphs fetched for this panel, so going back to a window or port is instant (#749).</summary>
+    private readonly GraphImageCache _images = new(capacity: 96);
+
     private int _deviceId;
     private string? _ifName;
     private string? _problem;
@@ -33,6 +36,7 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
     private string _subtitle = string.Empty;
     private bool _hasPort;
     private int _version;
+    private (int DeviceId, string IfName)? _shown;
 
     public PortGraphsPanelViewModel(ILibreNmsClient client, ISettingsStore settings, ILogger logger)
     {
@@ -43,7 +47,7 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
         Graphs = new ObservableCollection<PortGraphViewModel>(
             Types.Select(t => new PortGraphViewModel(t.Name, t.Description, Open, AddToDashboard)));
 
-        TimeRange = new GraphTimeRangeViewModel();
+        TimeRange = new GraphTimeRangeViewModel(navigable: true);
         TimeRange.Changed += (_, _) => _ = LoadAsync();
         ToggleCommand = new RelayCommand(() => IsCollapsed = !IsCollapsed);
     }
@@ -182,6 +186,7 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
     public void Clear()
     {
         _version++;
+        _shown = null;
         HasPort = false;
         _ifName = null;
         foreach (var graph in Graphs)
@@ -212,17 +217,23 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
         }
 
         var deviceId = _deviceId;
-        var range = TimeRange.ToTimeRange();
+        var range = TimeRange.ToFixedRange();
+
+        // Another window of the same port: keep its graphs up until the new ones come.
+        var samePort = _shown == (deviceId, ifName);
+        _shown = (deviceId, ifName);
 
         async Task LoadOne(PortGraphViewModel graph)
         {
-            graph.BeginLoad();
+            graph.BeginLoad(keepImage: samePort);
             try
             {
-                var svg = await _client.Graphs.GetPortSvgAsync(deviceId, ifName, graph.GraphType, range, width: 560, height: 150, legend: false).ConfigureAwait(true);
+                var image = await _images.GetAsync(_client, new GraphImageRequest(GraphTarget.Port(deviceId, ifName, graph.GraphType), range, 560, 150, Legend: false)).ConfigureAwait(true);
+
+                // A newer port or window has been asked for since: this reply is stale.
                 if (version == _version)
                 {
-                    graph.Show(GraphSvgTheming.ApplyCurrentTheme(svg), null);
+                    graph.Show(GraphSvgTheming.ApplyCurrentTheme(image.Svg), null, GraphPlotArea.Find(image.Svg));
                 }
             }
             catch (LibreNmsApiException ex)
@@ -245,6 +256,7 @@ public sealed class PortGraphViewModel : ObservableObject
     private string? _svg;
     private bool _isLoading;
     private string? _errorMessage;
+    private GraphPlotArea _plotArea = GraphPlotArea.Whole;
 
     public PortGraphViewModel(string graphType, string title, Action<PortGraphViewModel>? open = null, Action<PortGraphViewModel>? addToDashboard = null)
     {
@@ -297,17 +309,31 @@ public sealed class PortGraphViewModel : ObservableObject
 
     public bool HasError => !string.IsNullOrEmpty(_errorMessage);
 
-    public void BeginLoad()
+    /// <summary>Where the time axis runs across the graph, for a drag or wheel over it.</summary>
+    public GraphPlotArea PlotArea
     {
-        Svg = null;
+        get => _plotArea;
+        private set => SetProperty(ref _plotArea, value);
+    }
+
+    /// <summary>Starts loading a new port's graph, or another window of this one.</summary>
+    /// <param name="keepImage">Another window of the same port: the old image stays until the new one comes, so moving through windows doesn't flash the graph empty.</param>
+    public void BeginLoad(bool keepImage = false)
+    {
+        if (!keepImage)
+        {
+            Svg = null;
+        }
+
         ErrorMessage = null;
         IsLoading = true;
     }
 
-    public void Show(string? svg, string? error)
+    public void Show(string? svg, string? error, GraphPlotArea? plotArea = null)
     {
         Svg = svg;
         ErrorMessage = error;
+        PlotArea = plotArea ?? GraphPlotArea.Whole;
         IsLoading = false;
     }
 }

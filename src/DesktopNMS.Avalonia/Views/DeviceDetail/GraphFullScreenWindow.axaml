@@ -1,0 +1,30 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DesktopNMS.ViewModels"
+        xmlns:views="using:DesktopNMS.Views"
+        xmlns:detail="using:DesktopNMS.Views.DeviceDetail"
+        xmlns:fi="using:FluentIcons.Avalonia"
+        x:Class="DesktopNMS.Views.DeviceDetail.GraphFullScreenWindow"
+        x:DataType="vm:GraphsSectionViewModel"
+        Title="{Binding GraphTitle}" WindowState="FullScreen" ShowInTaskbar="False"
+        Background="{DynamicResource BackgroundBrush}">
+
+    <!-- One device graph filling the screen (#749): its range, window and legend,
+         and the same gestures. Esc or F, or the button, brings it back. -->
+    <Grid Margin="24" RowDefinitions="Auto,*">
+        <Border Classes="card" Padding="16,12" Margin="0,0,0,14">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Text="RANGE" Classes="cardTitle" Margin="0,0,14,0" VerticalAlignment="Center" />
+                <views:GraphTimeRangePicker Grid.Column="1" DataContext="{Binding TimeRange}" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Command="{Binding FullScreenCommand}" Padding="10,5" VerticalAlignment="Center"
+                        ToolTip.Tip="Leave full screen (Esc)" AutomationProperties.Name="Leave full screen">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <fi:SymbolIcon Symbol="FullScreenMinimize" FontSize="14" />
+                        <TextBlock Text="Leave full screen" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+        <detail:GraphExplorer Grid.Row="1" />
+    </Grid>
+</Window>

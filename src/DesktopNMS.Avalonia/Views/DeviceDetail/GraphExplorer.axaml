@@ -1,0 +1,124 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:views="using:DesktopNMS.Views"
+             xmlns:fi="using:FluentIcons.Avalonia"
+             x:Class="DesktopNMS.Views.DeviceDetail.GraphExplorer"
+             x:DataType="vm:GraphsSectionViewModel">
+
+    <!-- One graph to explore (#749), in Device Details' Graphs section and full
+         screen: its window and buttons, the previous period when the graph can
+         show it, gestures over the graph, and our own legend beside it
+         (LibreNMS's is cut off the graph) - click a series to hide or show it,
+         shift-click for only that one. -->
+    <UserControl.Styles>
+        <Style Selector="Button.legendItem">
+            <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="10,7" />
+            <Setter Property="Margin" Value="0,0,0,6" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="Button.legendItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <!-- A hidden series: faded, its swatch hollow, its name struck through. -->
+        <Style Selector="Button.legendItem.hidden">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="Opacity" Value="0.5" />
+        </Style>
+        <Style Selector="Button.legendItem.hidden Border.swatch">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.legendItem.hidden TextBlock.seriesName">
+            <Setter Property="TextDecorations" Value="Strikethrough" />
+        </Style>
+    </UserControl.Styles>
+
+    <!-- The graph takes the width the legend leaves - all of it when LibreNMS's own legend is in the graph. -->
+    <Grid ColumnDefinitions="*,Auto">
+        <Border Classes="card">
+            <DockPanel>
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                    <TextBlock Text="{Binding GraphHeading}" Classes="cardTitle" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                        <ToggleButton Classes="chip" IsChecked="{Binding IsComparing}" IsVisible="{Binding CanCompare}"
+                                      ToolTip.Tip="Draw the interval of the same length before this one, dashed" AutomationProperties.Name="Compare with the previous period">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <fi:SymbolIcon Symbol="History" FontSize="13" />
+                                <TextBlock Text="Previous period" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <Button Classes="icon small" Width="30" Height="30" Command="{Binding FullScreenCommand}"
+                                ToolTip.Tip="Full screen (F)" AutomationProperties.Name="Full screen">
+                            <Panel>
+                                <fi:SymbolIcon Symbol="FullScreenMaximize" FontSize="14" IsVisible="{Binding !IsFullScreen}" />
+                                <fi:SymbolIcon Symbol="FullScreenMinimize" FontSize="14" IsVisible="{Binding IsFullScreen}" />
+                            </Panel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <WrapPanel DockPanel.Dock="Top" Margin="0,0,0,6">
+                    <views:GraphNavigationBar DataContext="{Binding TimeRange}" Margin="0,0,12,4" />
+                    <TextBlock Text="{Binding ComparedText}" Classes="cardNote" VerticalAlignment="Center" Margin="0,0,0,4" IsVisible="{Binding IsCompared}" />
+                </WrapPanel>
+
+                <TextBlock DockPanel.Dock="Bottom" Classes="cardNote" Margin="0,8,0,0" TextWrapping="Wrap"
+                           Text="Drag across the graph to zoom, Shift-drag to pan, Ctrl and the wheel to zoom. With the graph focused, use the arrow keys, + and -, and Home." />
+
+                <Panel>
+                    <views:GraphGestureSurface TimeRange="{Binding TimeRange}" PlotArea="{Binding PlotArea}" FullScreenCommand="{Binding FullScreenCommand}"
+                                               AutomationProperties.Name="{Binding GraphTitle}"
+                                               AutomationProperties.HelpText="Drag to zoom, Shift-drag to pan. Arrow keys pan, Shift and an arrow steps an interval, plus and minus zoom, Home resets.">
+                        <Image Source="{Binding CurrentSvg, Converter={x:Static views:Converters.SvgToImage}}" Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Top" />
+                    </views:GraphGestureSurface>
+                    <views:LoadingOverlay Text="Loading graph…" IsVisible="{Binding IsLoading}" />
+                    <TextBlock Text="{Binding ErrorMessage}" Classes="widgetState" MaxWidth="480" IsVisible="{Binding HasError}" />
+                </Panel>
+            </DockPanel>
+        </Border>
+
+        <Border Grid.Column="1" Classes="card" Width="300" Margin="14,0,0,0" Padding="12,14" IsVisible="{Binding HasLegend}">
+            <DockPanel>
+                <DockPanel DockPanel.Dock="Top" Margin="4,0">
+                    <TextBlock DockPanel.Dock="Right" Text="{Binding ShownText}" Classes="cardNote" VerticalAlignment="Top" />
+                    <TextBlock Text="{Binding LegendTitle}" Classes="cardTitle" />
+                </DockPanel>
+                <Button DockPanel.Dock="Bottom" Content="Show all" Command="{Binding ShowAllCommand}" Margin="0,10,0,0" Padding="10,5" IsVisible="{Binding HasHiddenSeries}" />
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl ItemsSource="{Binding Legend}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:GraphLegendItemViewModel">
+                                <Button Classes="legendItem" Classes.hidden="{Binding !IsShown}" Command="{Binding ToggleCommand}"
+                                        ToolTip.Tip="Show/hide (shift-click to show only this one)" AutomationProperties.Name="{Binding Name}">
+                                    <Grid ColumnDefinitions="Auto,*,Auto">
+                                        <!-- The previous period's swatch is a dashed line, as it's drawn: told apart without colour. -->
+                                        <Panel Width="14" VerticalAlignment="Center">
+                                            <Border Classes="swatch" Width="12" Height="12" CornerRadius="3" BorderThickness="2" HorizontalAlignment="Left"
+                                                    BorderBrush="{Binding Colour, Converter={x:Static views:Converters.HexToBrush}}"
+                                                    Background="{Binding Colour, Converter={x:Static views:Converters.HexToBrush}}"
+                                                    IsVisible="{Binding !IsComparison}" />
+                                            <Line StartPoint="0,6" EndPoint="14,6" StrokeThickness="2.5" StrokeDashArray="2,1.2"
+                                                  Stroke="{Binding Colour, Converter={x:Static views:Converters.HexToBrush}}" IsVisible="{Binding IsComparison}" />
+                                        </Panel>
+                                        <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
+                                            <TextBlock Classes="seriesName" Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Detail}" FontSize="11.5" TextTrimming="CharacterEllipsis" Classes="subtle"
+                                                       IsVisible="{Binding Detail, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                        </StackPanel>
+                                        <TextBlock Grid.Column="2" Text="{Binding Value}" FontFamily="{DynamicResource MonoFont}" VerticalAlignment="Center" />
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+    </Grid>
+</UserControl>
