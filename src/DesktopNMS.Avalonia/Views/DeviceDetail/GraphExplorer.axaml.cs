@@ -35,6 +35,13 @@ public partial class GraphExplorer : UserControl
                 PlaceEvents();
             }
         };
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty && IsVisible)
+            {
+                PlaceEvents();
+            }
+        };
     }
 
     protected override void OnDataContextChanged(EventArgs e)

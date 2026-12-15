@@ -171,6 +171,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     private bool _hasLoadedEventLog;
     private int? _eventLogEntryToShow;
     private int? _alertLogEntryToShow;
+    private (int BackupId, int? PreviousId)? _configBackupsToShow;
     private EventLogItemViewModel? _selectedEventLogEntry;
     private AlertLogItemViewModel? _selectedAlertLogEntry;
 
@@ -871,7 +872,19 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     /// <summary>Selects a backup, and the one before it when there is one, in the Config tab - once its list has them.</summary>
     private void ShowConfigBackups(int backupId, int? previousId)
     {
-        var wanted = ConfigBackups.Where(b => b.Id == backupId || b.Id == previousId).ToList();
+        _configBackupsToShow = (backupId, previousId);
+        SelectPendingConfigBackups();
+    }
+
+    private void SelectPendingConfigBackups()
+    {
+        if (_configBackupsToShow is not { } pending || IsLoadingConfig || !HasCheckedUnimusMatch)
+        {
+            return;
+        }
+
+        var wanted = ConfigBackups.Where(b => b.Id == pending.BackupId || b.Id == pending.PreviousId).ToList();
+        _configBackupsToShow = null;
         if (wanted.Count > 0)
         {
             SelectConfigBackupsRequested?.Invoke(wanted);
@@ -1396,6 +1409,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         {
             IsLoadingConfig = false;
             HasCheckedUnimusMatch = true;
+            SelectPendingConfigBackups();
         }
     }
 

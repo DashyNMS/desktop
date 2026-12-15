@@ -41,6 +41,8 @@ public sealed class GraphsSectionViewModel : ObservableObject
     private bool _isComparing;
     private bool _isFullScreen;
     private GraphPlotArea _plotArea = GraphPlotArea.Whole;
+    private GraphPlotArea? _aggregateAxis;
+    private GraphTimeRange? _shownRange;
     private GraphTimeRange? _comparedWith;
 
     /// <param name="events">The device's events to mark on its graphs (#753); null where there are none to mark.</param>
@@ -233,7 +235,8 @@ public sealed class GraphsSectionViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedSource));
         if (Events is { } events)
         {
-            events.PortId = source.Port is { PortId: > 0 } port ? port.PortId : null;
+            // A port graph whose port ID isn't known (port list failed to load) uses 0 so other ports' interface events stay excluded.
+            events.PortId = source.IsPort ? (source.Port is { PortId: > 0 } port ? port.PortId : 0) : null;
         }
 
         IReadOnlyList<GraphType> graphs = source.IsPort ? PortGraphsPanelViewModel.Types : _deviceGraphs;
@@ -549,6 +552,8 @@ public sealed class GraphsSectionViewModel : ObservableObject
             OnPropertyChanged(nameof(ComparedText));
             OnPropertyChanged(nameof(CanCompare));
             var axis = GraphPlotArea.Find(raw);
+            _aggregateAxis = axis;
+            _shownRange = range;
             PlotArea = axis ?? GraphPlotArea.Whole;
             Events?.SetGraph(range, axis);
             _entries = entries;
@@ -717,12 +722,16 @@ public sealed class GraphsSectionViewModel : ObservableObject
             try
             {
                 var colour = styled.SeriesColours[entries.ToList().IndexOf(only)];
-                var single = await SensorRawAsync(graph.Name, sensorId, TimeRange.ToFixedRange()).ConfigureAwait(true);
+                var singleRange = TimeRange.ToFixedRange();
+                var single = await SensorRawAsync(graph.Name, sensorId, singleRange).ConfigureAwait(true);
                 if (version != _loadVersion || !_hidden.SetEquals(entries.Where(e => e != only).Select(e => e.Name)))
                 {
                     return;
                 }
 
+                var singleAxis = GraphPlotArea.Find(single);
+                PlotArea = singleAxis ?? GraphPlotArea.Whole;
+                Events?.SetGraph(singleRange, singleAxis);
                 CurrentSvg = GraphSvgTheming.Restyle(single, mainColour: colour).Svg;
                 return;
             }
@@ -736,6 +745,12 @@ public sealed class GraphsSectionViewModel : ObservableObject
             {
                 return;
             }
+        }
+
+        PlotArea = _aggregateAxis ?? GraphPlotArea.Whole;
+        if (_shownRange is { } shownRange)
+        {
+            Events?.SetGraph(shownRange, _aggregateAxis);
         }
 
         CurrentSvg = styled.Svg;

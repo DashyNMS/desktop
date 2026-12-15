@@ -71,6 +71,7 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
     private int? _portId;
     private GraphEventMarkerViewModel? _selectedMarker;
     private bool _notesDismissed;
+    private bool _disposed;
 
     public GraphEventsViewModel(
         Func<Device> device,
@@ -371,7 +372,7 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
     /// <summary>Reads the events for a window - the graph's, as it starts loading.</summary>
     public Task LoadAsync(GraphTimeRange window)
     {
-        if (!window.IsFixed)
+        if (_disposed || !window.IsFixed)
         {
             return Task.CompletedTask;
         }
@@ -391,7 +392,7 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
 
     private void Reload()
     {
-        if (_request is { } request)
+        if (!_disposed && _request is { } request)
         {
             Cancel();
             var cancel = _loading = new CancellationTokenSource();
@@ -449,11 +450,18 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
             try
             {
                 var batch = await done.ConfigureAwait(true);
-                if (!cancellationToken.IsCancellationRequested && Equals(request, _request))
+                if (!_disposed && !cancellationToken.IsCancellationRequested && Equals(request, _request))
                 {
-                    // The first answer for a new window replaces the last window's events.
-                    Merge(batch, replace: first && !Equals(_batch?.Request, request));
-                    first = false;
+                    // A source turned off while its read was in flight stays off, notes and all.
+                    var kept = batch.Sources.Where(s => IsSourceShown(s.Source)).ToList();
+                    var replace = first && !Equals(_batch?.Request, request);
+                    if (kept.Count > 0 || replace)
+                    {
+                        var filtered = kept.Count == batch.Sources.Count ? batch : new GraphEventBatch(batch.Request, kept);
+                        // The first answer for a new window replaces the last window's events.
+                        Merge(filtered, replace);
+                        first = false;
+                    }
                 }
             }
             catch (OperationCanceledException)
@@ -518,13 +526,20 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (IsEnabled && _request is { } request)
+        if (!_disposed && IsEnabled && _request is { } request)
         {
             // On: only it is read, and added to what's there.
             _loading ??= new CancellationTokenSource();
             _ = ReadAsync(request, [sources[0]], _loading.Token);
         }
     }
+
+    private bool IsSourceShown(GraphEventSource source) => source switch
+    {
+        GraphEventSource.Graylog => _showGraylog,
+        GraphEventSource.Unimus => _showUnimus,
+        _ => _showLibreNms,
+    };
 
     private void Cancel()
     {
@@ -600,6 +615,7 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
             : (batch.Request.StartUtc, batch.Request.EndUtc);
 
         return batch.Events
+            .Where(e => IsSourceShown(e.Source))
             .Where(e => categories.Contains(e.Category))
             .Where(e => e.Time >= start && e.Time <= end)
             .Where(e => _portId is not { } port || e.Category != GraphEventCategory.Interface || e.PortId is null || e.PortId == port)
@@ -617,33 +633,52 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
             return markers;
         }
 
-        // Without a width yet, grouping is by share: about a 60th of the plot.
-        var spacing = _plotWidth > 0 ? MarkerSpacing / _plotWidth : 1.0 / 60;
-        var group = new List<GraphEventItemViewModel>();
-        double groupStart = 0;
+        // Without a width yet, grouping is by share: about a 60th of the plot for single markers.
+        var scale = _plotWidth > 0 ? 1.0 / _plotWidth : 1.0 / (60 * MarkerSpacing);
+        var gap = MarkerSpacing - SingleMarkerWidth;
+        var clusters = new List<(List<GraphEventItemViewModel> Items, double Share)>();
+
         foreach (var item in items)
         {
             var share = Math.Clamp((item.Event.Time - start).TotalSeconds / length, 0, 1);
-            if (group.Count > 0 && share - groupStart > spacing)
-            {
-                markers.Add(new GraphEventMarkerViewModel(group, ShareOf(group, start, length), this));
-                group = [];
-            }
+            clusters.Add(([item], share));
 
-            if (group.Count == 0)
+            // Merge against the final centred positions (including group-count width) so markers never overlap.
+            while (clusters.Count >= 2)
             {
-                groupStart = share;
-            }
+                var right = clusters[^1];
+                var left = clusters[^2];
+                var needed = (((MarkerWidth(left.Items.Count) + MarkerWidth(right.Items.Count)) / 2.0) + gap) * scale;
+                if (right.Share - left.Share > needed)
+                {
+                    break;
+                }
 
-            group.Add(item);
+                left.Items.AddRange(right.Items);
+                clusters[^2] = (left.Items, ShareOf(left.Items, start, length));
+                clusters.RemoveAt(clusters.Count - 1);
+            }
         }
 
-        if (group.Count > 0)
+        foreach (var (group, share) in clusters)
         {
-            markers.Add(new GraphEventMarkerViewModel(group, ShareOf(group, start, length), this));
+            markers.Add(new GraphEventMarkerViewModel(group, share, this));
         }
 
         return markers;
+    }
+
+    private const double SingleMarkerWidth = 28;
+
+    private static double MarkerWidth(int count)
+    {
+        if (count <= 1)
+        {
+            return SingleMarkerWidth;
+        }
+
+        var digits = count < 10 ? 1 : count < 100 ? 2 : count < 1000 ? 3 : 4;
+        return 33 + (digits * 7);
     }
 
     private static double ShareOf(List<GraphEventItemViewModel> group, DateTime start, double length)
@@ -775,7 +810,11 @@ public sealed class GraphEventsViewModel : ObservableObject, IDisposable
 
     internal void CategoryChanged() => Rebuild();
 
-    public void Dispose() => Cancel();
+    public void Dispose()
+    {
+        _disposed = true;
+        Cancel();
+    }
 }
 
 /// <summary>A kind of event to mark, and whether it's marked.</summary>

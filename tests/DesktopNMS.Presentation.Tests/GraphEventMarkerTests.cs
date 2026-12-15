@@ -265,6 +265,87 @@ public sealed class GraphEventMarkerTests
         Assert.True(events.CanPlaceMarkers);
     }
 
+    [Fact]
+    public async Task DisablingSourceWhileReadIsPending_IgnoresLateReply()
+    {
+        var gate = new TaskCompletionSource();
+        _logs.Gate = gate.Task;
+        _logs.Events.Add(Event(1, Now.AddHours(-2), "reboot", 4));
+        var vm = Events();
+
+        var load = vm.LoadAsync(Window);
+        vm.ShowLibreNms = false;
+        gate.SetResult();
+        await load;
+
+        Assert.Empty(vm.Listed);
+        Assert.Empty(vm.Markers);
+        Assert.Empty(vm.Notes);
+    }
+
+    [Fact]
+    public async Task Grouping_MergesOverlappingFinalMarkerPositions_AndKeepsSeparatedMarkersApart()
+    {
+        // Plot width 600px over 6 hours (100px per hour): points at 100, 131 and 133px
+        // would centre [100,131] at 115.5px — only 17.5px from 133px — so all three merge.
+        var start = Window.Start!.Value;
+        _logs.Events.AddRange([
+            Event(1, start.AddSeconds(3600 * 1.00), "reboot", 4),
+            Event(2, start.AddSeconds(3600 * 1.31), "reboot", 4),
+            Event(3, start.AddSeconds(3600 * 1.33), "reboot", 4),
+        ]);
+        var vm = Events();
+        vm.PlotWidth = 600;
+        await vm.LoadAsync(Window);
+
+        Assert.Single(vm.Markers);
+        Assert.Equal(3, vm.Markers[0].Events.Count);
+
+        // Points at 100, 140 and 180px (40px apart, wider than MarkerSpacing = 32px) stay separate.
+        _logs.Events.Clear();
+        _logs.Events.AddRange([
+            Event(4, start.AddSeconds(3600 * 1.00), "reboot", 4),
+            Event(5, start.AddSeconds(3600 * 1.40), "reboot", 4),
+            Event(6, start.AddSeconds(3600 * 1.80), "reboot", 4),
+        ]);
+        await vm.LoadAsync(Window);
+
+        Assert.Equal(3, vm.Markers.Count);
+    }
+
+    [Fact]
+    public async Task Dispose_PreventsFutureEventReads()
+    {
+        _logs.Events.Add(Event(1, Now.AddHours(-2), "reboot", 4));
+        var vm = Events();
+        vm.Dispose();
+
+        await vm.LoadAsync(Window);
+        vm.ShowGraylog = true;
+
+        Assert.Equal(0, _logs.Reads);
+        Assert.Empty(_graylog.Queries);
+    }
+
+    [Fact]
+    public async Task PortGraph_WithUnknownPortId_ExcludesOtherPortsInterfaceEvents()
+    {
+        _logs.Events.AddRange([
+            Event(1, Now.AddHours(-2), "interface", 4, reference: 42),
+            Event(2, Now.AddHours(-1), "reboot", 4),
+        ]);
+        var events = new GraphEventsViewModel(() => new Device { DeviceId = 7 }, Client(), _graylog.Api, _unimus.Api, Settings(), NullLogger.Instance, new FixedTime(), TimeZoneInfo.Utc);
+        var vm = new GraphsSectionViewModel(7, Client(), Settings(), NullLogger.Instance, events);
+        vm.TimeRange.ShowWindow(Window);
+
+        await vm.ShowPortGraphAsync("eth0", "port_bits");
+        await WaitForAsync(() => (vm.CurrentSvg is not null && !events.IsLoading) || vm.HasError);
+
+        Assert.Equal(0, events.PortId);
+        Assert.Single(events.Listed);
+        Assert.Equal(GraphEventCategory.Reboot, events.Listed[0].Event.Category);
+    }
+
     private static async Task WaitForAsync(Func<bool> done)
     {
         for (var i = 0; i < 200 && !done(); i++)
