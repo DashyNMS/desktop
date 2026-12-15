@@ -45,6 +45,13 @@ public interface IWindowService
     /// <summary>Shows a device's detail window on its Graphs section with one port's graph - a click on one under the Neighbours table.</summary>
     void ShowDevicePortGraph(int deviceId, string ifName, string graphType);
 
+    /// <summary>
+    /// As <see cref="ShowDevicePortGraph(int, string, string)"/>, showing
+    /// <paramref name="window"/> - a window explored to under a ports table (#749).
+    /// </summary>
+    void ShowDevicePortGraph(int deviceId, string ifName, string graphType, DesktopNMS.Core.Models.GraphTimeRange window)
+        => ShowDevicePortGraph(deviceId, ifName, graphType);
+
     /// <summary>Shows a device's detail window on its Wireless section (#55) - the Dashboard Wireless widget's click-through.</summary>
     void ShowDeviceWireless(int deviceId);
 

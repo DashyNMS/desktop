@@ -56,6 +56,28 @@ A graph shows the history collected by LibreNMS. An empty graph can mean the dev
 
 Use [Health](maps-and-health.md#check-readings-across-the-network) when you need to compare sensors on several devices.
 
+## Explore a graph over time
+
+Under a device's graphs, and the graphs under its ports, the bar beside the graph shows the period on screen and moves it:
+
+- **Previous interval** and **Next interval** move by the whole period shown. Next stops at the present.
+- **Zoom in** and **Zoom out** halve or double the period.
+- **Back** and **Forward** return to the periods you looked at before, and **Reset** goes back to the range you chose.
+
+You can also work on the graph itself:
+
+- Drag across the graph to zoom to that stretch. Under the ports, all four graphs follow.
+- Hold Shift and drag, or drag with the middle mouse button, to move earlier or later.
+- Hold Ctrl and turn the mouse wheel to zoom around the pointer. Hold Shift and turn it to move earlier or later.
+- Select the graph with Tab, then use the arrow keys to move, Shift and an arrow to step a whole period, + and - to zoom, Home to reset, and Alt and an arrow to go back or forward.
+- On a device's graphs, press F for full screen and Esc to leave it. Under the ports, press Enter to open the graph there first.
+
+Choose **Custom** for an exact period: pick a date and type a 24-hour time, such as 09:00, at each end. Times are in your computer's time zone. Once the period is in the past, the series list stops showing current readings, so they aren't read as values from that time.
+
+### Compare with the previous period
+
+On LibreNMS 26.12 or later, traffic graphs offer **Previous period**. It draws the period of the same length just before the one shown as dashed lines, in the colour of the line each one repeats. The series list names them **Previous in** and **Previous out** with the dates they cover, and you can hide them like any other series. Other graphs, and older LibreNMS versions, don't offer the comparison.
+
 ## Follow the connection to another device
 
 Open the device's **Neighbours** section to see the links LibreNMS knows about, or open **Neighbours** in the main sidebar for a network-wide list. Use **New view** to save a filtered neighbourhood view, expand a row's description chevron to read multi-line vendor banners in full, or copy a neighbour's MAC address directly from the table. Selecting a neighbouring device opens it in the same window; use the breadcrumbs or **Alt+Left** and **Alt+Right** to move back and forward. Switch to the network map for a wider view. Missing neighbours usually need checking in LibreNMS discovery and the devices' neighbour protocols.

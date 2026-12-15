@@ -240,7 +240,16 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         PollerGroups = new ObservableCollection<PollerGroup> { DefaultPollerGroup };
         Graphs = new GraphsSectionViewModel(deviceId, client, settings, logger);
         PortGraphs = new PortGraphsPanelViewModel(client, settings, logger);
-        PortGraphs.OpenRequested += (_, request) => ShowPortGraph(request.IfName, request.GraphType);
+        PortGraphs.OpenRequested += (_, request) =>
+        {
+            // Opened from a window explored to under the table, it shows the same window (#749).
+            if (PortGraphs.TimeRange.IsExplored)
+            {
+                Graphs.TimeRange.ShowWindow(PortGraphs.TimeRange.ToFixedRange());
+            }
+
+            ShowPortGraph(request.IfName, request.GraphType);
+        };
         PortGraphs.AddToDashboardRequested += (_, request) => _windows.AddPortGraphToDashboard(request.DeviceId, request.IfName, request.GraphType, request.Title);
         // The cached device until this window's own copy loads, so opening
         // straight onto Graylog (from the dashboard widget, #304) can search at once.

@@ -5,20 +5,24 @@
              x:DataType="vm:GraphTimeRangeViewModel">
 
     <!-- A graph's time range: preset pills, the picked one in the accent, and
-         from/to dates for Custom. Plain text boxes rather than a date picker,
-         as in the WPF app. -->
+         for Custom a date and a 24-hour time at each end, as the maintenance
+         window takes them (#749), in the computer's own time zone. -->
     <WrapPanel Orientation="Horizontal">
-        <Button Classes="chip" Classes.selected="{Binding IsHourSelected}" Content="1h" Command="{Binding SetHourCommand}" Margin="0,0,4,4" />
-        <Button Classes="chip" Classes.selected="{Binding IsDaySelected}" Content="1d" Command="{Binding SetDayCommand}" Margin="0,0,4,4" />
-        <Button Classes="chip" Classes.selected="{Binding IsWeekSelected}" Content="1w" Command="{Binding SetWeekCommand}" Margin="0,0,4,4" />
-        <Button Classes="chip" Classes.selected="{Binding IsMonthSelected}" Content="1m" Command="{Binding SetMonthCommand}" Margin="0,0,4,4" />
-        <Button Classes="chip" Classes.selected="{Binding IsYearSelected}" Content="1y" Command="{Binding SetYearCommand}" Margin="0,0,4,4" />
+        <Button Classes="chip" Classes.selected="{Binding IsHourSelected}" Content="1h" Command="{Binding SetHourCommand}" Margin="0,0,4,4" AutomationProperties.Name="Last hour" />
+        <Button Classes="chip" Classes.selected="{Binding IsDaySelected}" Content="1d" Command="{Binding SetDayCommand}" Margin="0,0,4,4" AutomationProperties.Name="Last 24 hours" />
+        <Button Classes="chip" Classes.selected="{Binding IsWeekSelected}" Content="1w" Command="{Binding SetWeekCommand}" Margin="0,0,4,4" AutomationProperties.Name="Last 7 days" />
+        <Button Classes="chip" Classes.selected="{Binding IsMonthSelected}" Content="1m" Command="{Binding SetMonthCommand}" Margin="0,0,4,4" AutomationProperties.Name="Last month" />
+        <Button Classes="chip" Classes.selected="{Binding IsYearSelected}" Content="1y" Command="{Binding SetYearCommand}" Margin="0,0,4,4" AutomationProperties.Name="Last year" />
         <Button Classes="chip" Classes.selected="{Binding IsCustomSelected}" Content="Custom" Command="{Binding SetCustomCommand}" Margin="0,0,4,4" />
 
         <StackPanel Orientation="Horizontal" Spacing="6" Margin="6,0,0,4" VerticalAlignment="Center" IsVisible="{Binding IsCustom}">
-            <TextBox Text="{Binding CustomFrom, StringFormat='{}{0:dd MMM yyyy}'}" Width="110" />
+            <CalendarDatePicker SelectedDate="{Binding CustomFromDate}" Width="132" AutomationProperties.Name="Custom range start date" />
+            <TextBox Text="{Binding CustomFromTime}" Width="64" AutomationProperties.Name="Custom range start time" ToolTip.Tip="24-hour, such as 09:00 or 17:30" />
             <TextBlock Text="to" Classes="subtle" VerticalAlignment="Center" />
-            <TextBox Text="{Binding CustomTo, StringFormat='{}{0:dd MMM yyyy}'}" Width="110" />
+            <CalendarDatePicker SelectedDate="{Binding CustomToDate}" Width="132" AutomationProperties.Name="Custom range end date" />
+            <TextBox Text="{Binding CustomToTime}" Width="64" AutomationProperties.Name="Custom range end time" ToolTip.Tip="24-hour, such as 09:00 or 17:30" />
+            <TextBlock Text="{Binding CustomError}" Classes="error" VerticalAlignment="Center"
+                       IsVisible="{Binding HasCustomError}" AutomationProperties.LiveSetting="Assertive" />
         </StackPanel>
     </WrapPanel>
 </UserControl>

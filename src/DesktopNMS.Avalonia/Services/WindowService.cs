@@ -478,6 +478,12 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
 
     public void ShowDevicePortGraph(int deviceId, string ifName, string graphType) => ShowDevice(deviceId, vm => vm.ShowPortGraph(ifName, graphType));
 
+    public void ShowDevicePortGraph(int deviceId, string ifName, string graphType, DesktopNMS.Core.Models.GraphTimeRange window) => ShowDevice(deviceId, vm =>
+    {
+        vm.Graphs.TimeRange.ShowWindow(window);
+        vm.ShowPortGraph(ifName, graphType);
+    });
+
     public void ShowDeviceWireless(int deviceId) => ShowDevice(deviceId, vm => vm.SelectWirelessCommand.Execute(null));
 
     public void ShowDevicePort(int deviceId, int portId) => ShowDevice(deviceId, vm => vm.ShowPort(portId));

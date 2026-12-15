@@ -120,9 +120,10 @@ public static partial class GraphSvgTheming
     /// <summary>Restyled with some series left out - for the Graphs section's own legend.</summary>
     /// <param name="mainColour">The colour for the first series instead of the accent - a single sensor's own graph, kept in the colour its legend entry shows.</param>
     /// <param name="cropLegend">Cut LibreNMS's legend off - the app draws its own.</param>
-    public static StyledGraph Restyle(string svg, IReadOnlySet<int>? hidden = null, string? mainColour = null, bool cropLegend = false)
+    /// <param name="comparison">The graph has its previous period drawn in it (#749) - only when the image says so, as older graphs share those colours.</param>
+    public static StyledGraph Restyle(string svg, IReadOnlySet<int>? hidden = null, string? mainColour = null, bool cropLegend = false, bool comparison = false)
     {
         var palette = UiPlatform.GraphTheme.Palette;
-        return GraphSvgStyle.Restyle(svg, mainColour is null ? palette : palette with { Accent = mainColour }, hidden, cropLegend);
+        return GraphSvgStyle.Restyle(svg, mainColour is null ? palette : palette with { Accent = mainColour }, hidden, cropLegend, comparison);
     }
 }

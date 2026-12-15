@@ -8,25 +8,25 @@
 
     <!-- The picked port's graphs (#8): traffic, packets and errors, four across;
          the chevron folds it to this header so the table has the height. A click
-         opens one full size in Graphs; right-click adds it to the dashboard. -->
+         opens one full size in Graphs; right-click adds it to the dashboard. A
+         drag across any of them zooms all four, Shift-drag pans, and the buttons
+         beside the range do the same (#749). -->
     <UserControl.Styles>
-        <Style Selector="Button.portGraph">
+        <Style Selector="Border.portGraph">
             <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="10,8" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         </Style>
-        <Style Selector="Button.portGraph:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+        <Style Selector="Border.portGraph:pointerover">
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
         </Style>
-        <Style Selector="Button.portGraph Border.maximise">
+        <Style Selector="Border.portGraph Button.maximise">
             <Setter Property="Opacity" Value="0.5" />
         </Style>
-        <Style Selector="Button.portGraph:pointerover Border.maximise">
+        <Style Selector="Border.portGraph:pointerover Button.maximise">
             <Setter Property="Opacity" Value="1" />
             <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
         </Style>
@@ -34,14 +34,14 @@
 
     <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,8,18,12" IsVisible="{Binding HasPort}">
         <Grid RowDefinitions="Auto,Auto">
-            <Grid ColumnDefinitions="Auto,*,Auto">
-                <Button Classes="icon small" Width="30" Height="30" Command="{Binding ToggleCommand}" ToolTip.Tip="Show or hide the port graphs" VerticalAlignment="Center" Margin="0,0,8,0">
+            <Grid ColumnDefinitions="Auto,Auto,*">
+                <Button Classes="icon small" Width="30" Height="30" Command="{Binding ToggleCommand}" ToolTip.Tip="Show or hide the port graphs" AutomationProperties.Name="Show or hide the port graphs" VerticalAlignment="Center" Margin="0,0,8,0">
                     <Panel>
                         <fi:SymbolIcon Symbol="ChevronDown" FontSize="13" IsVisible="{Binding !IsCollapsed}" />
                         <fi:SymbolIcon Symbol="ChevronRight" FontSize="13" IsVisible="{Binding IsCollapsed}" />
                     </Panel>
                 </Button>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center" MaxWidth="420" Margin="0,0,16,0">
                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
                     <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis" />
                 </StackPanel>
@@ -50,7 +50,12 @@
                         Background="{DynamicResource AccentSubtleBrush}" IsVisible="{Binding HasNotice}">
                     <TextBlock Text="{Binding Notice}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource LinkBrush}" />
                 </Border>
-                <views:GraphTimeRangePicker Grid.Column="2" DataContext="{Binding TimeRange}" VerticalAlignment="Center" IsVisible="{Binding !$parent[UserControl].((vm:PortGraphsPanelViewModel)DataContext).IsCollapsed}" />
+                <!-- Wraps under itself rather than squeezing the port's name, as Custom's date and time boxes need room. -->
+                <WrapPanel Grid.Column="2" HorizontalAlignment="Right" VerticalAlignment="Center" IsVisible="{Binding !IsCollapsed}">
+                    <views:GraphNavigationBar DataContext="{Binding TimeRange}" VerticalAlignment="Center" Margin="0,0,0,4" />
+                    <Border Width="1" Height="22" Margin="10,0,10,4" VerticalAlignment="Center" Background="{DynamicResource BorderBrush}" />
+                    <views:GraphTimeRangePicker DataContext="{Binding TimeRange}" VerticalAlignment="Center" />
+                </WrapPanel>
             </Grid>
 
             <!-- Without their legends, four fit across. -->
@@ -62,30 +67,37 @@
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:PortGraphViewModel">
-                        <Button Classes="portGraph" Command="{Binding OpenCommand}" Margin="0,0,10,0"
-                                ToolTip.Tip="Open in Graphs - right-click to add it to the dashboard" AutomationProperties.Name="{Binding Title}">
-                            <Button.ContextMenu>
+                        <Border Classes="portGraph" Margin="0,0,10,0">
+                            <Border.ContextMenu>
                                 <ContextMenu>
                                     <MenuItem Header="Open in Graphs" Command="{Binding OpenCommand}" FontWeight="SemiBold" />
                                     <MenuItem Header="Add to dashboard" Command="{Binding AddToDashboardCommand}">
                                         <MenuItem.Icon><fi:SymbolIcon Symbol="Add" /></MenuItem.Icon>
                                     </MenuItem>
                                 </ContextMenu>
-                            </Button.ContextMenu>
+                            </Border.ContextMenu>
                             <Grid RowDefinitions="Auto,150">
                                 <DockPanel Margin="0,0,0,6">
-                                    <Border Classes="maximise" DockPanel.Dock="Right" Width="22" Height="22" CornerRadius="5">
-                                        <fi:SymbolIcon Symbol="ArrowMaximize" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
+                                    <Button Classes="icon small maximise" DockPanel.Dock="Right" Width="24" Height="24" Command="{Binding OpenCommand}"
+                                            ToolTip.Tip="Open in Graphs" AutomationProperties.Name="{Binding Title, StringFormat='Open {0} in Graphs'}">
+                                        <fi:SymbolIcon Symbol="ArrowMaximize" FontSize="12" />
+                                    </Button>
                                     <TextBlock Text="{Binding Title}" Classes="section" Margin="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 </DockPanel>
                                 <Panel Grid.Row="1">
-                                    <Image Source="{Binding Svg, Converter={x:Static views:Converters.SvgToImage}}" Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Top" IsHitTestVisible="False" />
-                                    <TextBlock Text="Loading graph…" Classes="widgetState" IsVisible="{Binding IsLoading}" />
+                                    <!-- A click opens it in Graphs; a drag zooms all four (#749). -->
+                                    <views:GraphGestureSurface TimeRange="{Binding $parent[UserControl].((vm:PortGraphsPanelViewModel)DataContext).TimeRange}"
+                                                               PlotArea="{Binding PlotArea}" ClickCommand="{Binding OpenCommand}"
+                                                               ToolTip.Tip="Click to open in Graphs. Drag to zoom all four, Shift-drag to pan. Right-click to add it to the dashboard"
+                                                               AutomationProperties.Name="{Binding Title}"
+                                                               AutomationProperties.HelpText="Enter opens it in Graphs. Arrow keys pan, Shift and an arrow steps an interval, plus and minus zoom, Home resets.">
+                                        <Image Source="{Binding Svg, Converter={x:Static views:Converters.SvgToImage}}" Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Top" />
+                                    </views:GraphGestureSurface>
+                                    <TextBlock Text="Loading graph…" Classes="widgetState" IsVisible="{Binding IsLoading}" IsHitTestVisible="False" />
                                     <TextBlock Text="{Binding ErrorMessage}" Classes="widgetState" IsVisible="{Binding HasError}" />
                                 </Panel>
                             </Grid>
-                        </Button>
+                        </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>

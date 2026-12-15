@@ -1,0 +1,52 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DesktopNMS.ViewModels"
+        xmlns:views="using:DesktopNMS.Views"
+        xmlns:detail="using:DesktopNMS.Views.DeviceDetail"
+        xmlns:fi="using:FluentIcons.Avalonia"
+        x:Class="DesktopNMS.Views.DeviceDetail.GraphFullScreenWindow"
+        x:DataType="vm:GraphsSectionViewModel"
+        Title="{Binding GraphTitle}" WindowState="FullScreen" ShowInTaskbar="False"
+        Background="{DynamicResource BackgroundBrush}">
+
+    <!-- Device Details' card styles, which live in DeviceView: this window isn't inside it. -->
+    <Window.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="12" />
+            <Setter Property="Padding" Value="16,14" />
+        </Style>
+        <Style Selector="TextBlock.cardTitle">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,12" />
+        </Style>
+        <Style Selector="TextBlock.cardNote">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+    </Window.Styles>
+
+    <!-- One device graph filling the screen (#749): its range, window and legend,
+         and the same gestures. Esc or F, or the button, brings it back. -->
+    <Grid Margin="24" RowDefinitions="Auto,*">
+        <Border Classes="card" Padding="16,12" Margin="0,0,0,14">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Text="RANGE" Classes="cardTitle" Margin="0,0,14,0" VerticalAlignment="Center" />
+                <views:GraphTimeRangePicker Grid.Column="1" DataContext="{Binding TimeRange}" VerticalAlignment="Center" />
+                <Button Grid.Column="2" Command="{Binding FullScreenCommand}" Padding="10,5" VerticalAlignment="Center"
+                        ToolTip.Tip="Leave full screen (Esc)" AutomationProperties.Name="Leave full screen">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <fi:SymbolIcon Symbol="FullScreenMinimize" FontSize="14" />
+                        <TextBlock Text="Leave full screen" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </Grid>
+        </Border>
+        <detail:GraphExplorer Grid.Row="1" />
+    </Grid>
+</Window>
