@@ -67,6 +67,19 @@ public sealed class GraphExploringTests
     }
 
     [Fact]
+    public async Task Current_readings_leave_the_legend_once_the_window_is_in_the_past()
+    {
+        var (_, vm) = await GraphsOnPortAsync(canCompare: true);
+        Assert.NotNull(vm.Legend[0].Value);
+
+        vm.TimeRange.Step(-1);
+
+        Assert.All(vm.Legend, item => Assert.Null(item.Value));
+        vm.TimeRange.Reset();
+        Assert.NotNull(vm.Legend[0].Value);
+    }
+
+    [Fact]
     public async Task A_comparison_series_can_be_hidden_like_any_other()
     {
         var (_, vm) = await GraphsOnPortAsync(canCompare: true);
@@ -181,7 +194,7 @@ public sealed class GraphExploringTests
 
     private static ILibreNmsClient Client(FakeGraphs graphs)
     {
-        var ports = Proxy<IPortsApi>((_, _) => Task.FromResult<IReadOnlyList<Port>>([new Port { PortId = 1, DeviceId = 7, IfName = "1/1/5" }]));
+        var ports = Proxy<IPortsApi>((_, _) => Task.FromResult<IReadOnlyList<Port>>([new Port { PortId = 1, DeviceId = 7, IfName = "1/1/5", IfInOctetsRate = 1_000_000, IfOutOctetsRate = 500_000 }]));
         var connection = new LibreNmsConnection(new Uri("https://nms.example.net/"), "token");
         return Proxy<ILibreNmsClient>((method, _) => method.Name switch
         {

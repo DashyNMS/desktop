@@ -73,6 +73,33 @@ internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowS
             await SectionAsync(deviceWindow, () => device.ShowGraph("device_bits"), "device-graphs").ConfigureAwait(true);
             await SectionAsync(deviceWindow, () => device.ShowGraph("device_temperature"), "device-graphs-temperature").ConfigureAwait(true);
             await SectionAsync(deviceWindow, () => { device.Graphs.Toggle("PSU 1"); device.Graphs.Toggle("PSU 2"); }, "device-graphs-legend").ConfigureAwait(true);
+            await SectionAsync(deviceWindow, () => _ = device.Graphs.ShowPortGraphAsync("Te1/1/1", "port_bits"), "review-port-traffic").ConfigureAwait(true);
+            await SectionAsync(deviceWindow, () => device.Graphs.IsComparing = true, "review-compare").ConfigureAwait(true);
+            await SectionAsync(deviceWindow, () => device.Graphs.TimeRange.ZoomTo(0.35, 0.7), "review-compare-zoomed").ConfigureAwait(true);
+            await SectionAsync(deviceWindow, () => device.Graphs.Legend[2].ToggleCommand.Execute(null), "review-compare-hidden").ConfigureAwait(true);
+            await SectionAsync(deviceWindow, () => device.Graphs.TimeRange.SetCustomCommand.Execute(null), "review-custom").ConfigureAwait(true);
+            await SectionAsync(deviceWindow, () => { device.Graphs.TimeRange.SetWeekCommand.Execute(null); _ = device.Graphs.SelectGraphByNameAsync("device_temperature"); }, "review-sensor-no-compare").ConfigureAwait(true);
+            await SectionAsync(deviceWindow, () => { device.SelectedSection = DeviceDetailSection.Ports; device.SelectedPort = device.Ports.FirstOrDefault(); }, "review-port-panel").ConfigureAwait(true);
+            await SectionAsync(deviceWindow, () => device.PortGraphs.TimeRange.ZoomTo(0.5, 0.75), "review-port-panel-zoomed").ConfigureAwait(true);
+            await SectionAsync(deviceWindow, () => { device.SelectedSection = DeviceDetailSection.Graphs; _ = device.Graphs.ShowPortGraphAsync("Te1/1/1", "port_bits"); }, "review-dark-again").ConfigureAwait(true);
+            if (Application.Current is { } app)
+            {
+                app.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Light;
+                await SectionAsync(deviceWindow, () => device.Graphs.IsComparing = !device.Graphs.IsComparing, "review-light-a").ConfigureAwait(true);
+                await SectionAsync(deviceWindow, () => device.Graphs.IsComparing = !device.Graphs.IsComparing, "review-light-compare").ConfigureAwait(true);
+                await SectionAsync(deviceWindow, () => device.SelectedSection = DeviceDetailSection.Ports, "review-light-port-panel").ConfigureAwait(true);
+                app.RequestedThemeVariant = Avalonia.Styling.ThemeVariant.Dark;
+            }
+
+            device.SelectedSection = DeviceDetailSection.Graphs;
+            device.Graphs.IsFullScreen = true;
+            await SettleAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(true);
+            if ((Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Windows.FirstOrDefault(w => w.GetType().Name == "GraphFullScreenWindow") is { } full)
+            {
+                Save(full, "review-full-screen");
+                full.Close();
+            }
+
             await SectionAsync(deviceWindow, () => device.SelectedSection = DeviceDetailSection.Neighbours, "device-neighbours").ConfigureAwait(true);
             await SectionAsync(deviceWindow, () => device.SelectedSection = DeviceDetailSection.Vulnerabilities, "device-vulnerabilities").ConfigureAwait(true);
             deviceWindow.Close();

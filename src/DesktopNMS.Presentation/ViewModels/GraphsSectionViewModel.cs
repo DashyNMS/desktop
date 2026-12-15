@@ -646,7 +646,8 @@ public sealed class GraphsSectionViewModel : ObservableObject
             return;
         }
 
-        SyncLegend(entries, styled.SeriesColours, styled.ComparisonSeries);
+        // The values are each series' reading now: beside a window explored into the past they'd be read as its own.
+        SyncLegend(TimeRange.IsExplored ? entries.Select(e => e with { Value = null }).ToList() : entries, styled.SeriesColours, styled.ComparisonSeries);
 
         var shown = entries.Where(e => !_hidden.Contains(e.Name)).ToList();
         if (shown is [{ SensorId: { } sensorId } only] && entries.Count > 1 && SelectedGraph is { } graph)
@@ -677,7 +678,7 @@ public sealed class GraphsSectionViewModel : ObservableObject
     {
         // Rebuilt when anything shown changes - a new window changes a comparison's dates.
         if (Legend.Count != entries.Count
-            || Legend.Select((item, i) => item.Name != entries[i].Name || item.Detail != entries[i].Detail || item.Colour != colours[i]).Any(changed => changed))
+            || Legend.Select((item, i) => item.Name != entries[i].Name || item.Detail != entries[i].Detail || item.Value != entries[i].Value || item.Colour != colours[i]).Any(changed => changed))
         {
             Legend.Clear();
             for (var i = 0; i < entries.Count; i++)

@@ -1,6 +1,7 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
+using DesktopNMS.Core.Alerting;
 using DesktopNMS.Core.Api;
 using DesktopNMS.Core.Configuration;
 using DesktopNMS.Core.Models;
@@ -88,6 +89,18 @@ public sealed class SessionService : ISessionService
 
     public SystemInfo? ServerInfo { get; private set; }
 
+    /// <summary>
+    /// The server answered the connection test: remember what it said, and
+    /// tell the connection its version, so features that depend on it - a
+    /// graph's previous-period comparison on LibreNMS 26.12 (#749) - work
+    /// from the start rather than once something else happens to ask.
+    /// </summary>
+    private void UseServerInfo(SystemInfo? info)
+    {
+        ServerInfo = info;
+        _client.Permissions.NoteServerVersion(LibreNmsVersion.Parse(info?.LocalVersion));
+    }
+
     public event EventHandler? StateChanged;
 
     public async Task<ConnectionTestResult> SignInAsync(
@@ -139,7 +152,7 @@ public sealed class SessionService : ISessionService
         }
 
         _client.Connect(connection, result.UsedBackupAddress);
-        ServerInfo = result.SystemInfo;
+        UseServerInfo(result.SystemInfo);
 
         settings.ServerUrl = webRoot!.ToString();
         settings.BackupServerAddress = connection.BackupWebRoot?.ToString();
@@ -231,7 +244,7 @@ public sealed class SessionService : ISessionService
         if (result.Succeeded)
         {
             _client.Connect(connection, result.UsedBackupAddress);
-            ServerInfo = result.SystemInfo;
+            UseServerInfo(result.SystemInfo);
             _logger.LogInformation("Restored the saved session for {Host}{Backup}", webRoot, result.UsedBackupAddress ? " through its backup address" : string.Empty);
             StateChanged?.Invoke(this, EventArgs.Empty);
         }
