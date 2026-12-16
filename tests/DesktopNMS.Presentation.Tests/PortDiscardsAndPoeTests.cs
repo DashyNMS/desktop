@@ -68,57 +68,95 @@ public sealed class PortDiscardsAndPoeTests
     }
 
     [Fact]
-    public void Discards_are_read_once_per_port_not_with_each_window()
+    public void Every_graph_gets_its_values_from_one_read_per_port_not_per_window()
     {
-        var ports = new Ports { Discards = Rising() };
+        var ports = new Ports { Statistics = Rising };
         var panel = Panel(new Graphs(), ports);
 
         panel.Show(7, "1/1/5", "1/1/5", string.Empty, portId: 1005);
         panel.TimeRange.Step(-1);
         panel.Show(7, "1/1/5", "1/1/5", string.Empty, portId: 1005);
 
-        Assert.Equal([1005], ports.DiscardRequests);
-        Assert.True(panel.Discards.IsRising);
-        Assert.Equal(48_213.ToString("N0", System.Globalization.CultureInfo.CurrentCulture), panel.Discards.In!.TotalText);
-        Assert.Equal("+300", panel.Discards.In.ChangeText);
-        Assert.Equal("1/s", panel.Discards.In.RateText);
-        Assert.True(panel.Discards.In.IsRising);
-        Assert.Equal("+0", panel.Discards.Out!.ChangeText);
-        Assert.False(panel.Discards.Out.IsRising);
-        Assert.Contains("300 more since the last poll", panel.Discards.In.AccessibleName, StringComparison.Ordinal);
+        Assert.Equal([1005], ports.Requests);
+        var traffic = Facts(panel, "port_bits");
+        Assert.Equal("Now", traffic.FirstHeading);
+        Assert.False(traffic.HasSecond);
+        Assert.Equal("3.2 Gb/s", traffic.In!.First.Text);
+        Assert.Equal("1 Mb/s", traffic.Out!.First.Text);
+        Assert.Equal("840/s", Facts(panel, "port_upkts").In!.First.Text);
+
+        var nupkts = Facts(panel, "port_nupkts");
+        Assert.Equal(("Broadcast", "Multicast"), (nupkts.FirstHeading, nupkts.SecondHeading));
+        Assert.Equal(("2/s", "15/s"), (nupkts.In!.First.Text, nupkts.In.Second!.Text));
+        Assert.Equal(("–", "–"), (nupkts.Out!.First.Text, nupkts.Out.Second!.Text));
 
         panel.Show(7, "1/1/6", "1/1/6", string.Empty, portId: 1006);
 
-        Assert.Equal([1005, 1006], ports.DiscardRequests);
+        Assert.Equal([1005, 1006], ports.Requests);
+    }
+
+    [Fact]
+    public void Discards_sit_beside_errors_and_a_rise_is_flagged()
+    {
+        var panel = Panel(new Graphs(), new Ports { Statistics = Rising });
+
+        panel.Show(7, "1/1/5", "1/1/5", string.Empty, portId: 1005);
+
+        var errors = Facts(panel, "port_errors");
+        Assert.Equal(("Errors", "Discards"), (errors.FirstHeading, errors.SecondHeading));
+        Assert.Equal("0.02/s", errors.In!.First.Text);
+        var discards = errors.In.Second!;
+        Assert.Equal(48_213.ToString("N0", System.Globalization.CultureInfo.CurrentCulture), discards.Text);
+        Assert.Equal("+300", discards.Change);
+        Assert.Equal("1/s", discards.Rate);
+        Assert.True(discards.IsRising);
+        Assert.True(errors.IsRising);
+        Assert.Equal("+0", errors.Out!.Second!.Change);
+        Assert.False(errors.Out.IsRising);
+        Assert.Contains("300 more since the last poll", errors.In.AccessibleName, StringComparison.Ordinal);
     }
 
     [Fact]
     public void A_reset_or_first_poll_is_unknown_not_zero()
     {
-        var ports = new Ports
+        var statistics = Rising with
         {
-            Discards = new PortDiscards(new PortCounter(12, null, null) { WasReset = true }, new PortCounter(0, null, null)),
+            Discards = new PortCounters(new PortCounter(12, null, null) { WasReset = true }, new PortCounter(0, null, null)),
         };
-        var panel = Panel(new Graphs(), ports);
+        var panel = Panel(new Graphs(), new Ports { Statistics = statistics });
 
         panel.Show(7, "1/1/5", "1/1/5", string.Empty, portId: 1005);
 
-        Assert.Equal("reset", panel.Discards.In!.ChangeText);
-        Assert.Equal("–", panel.Discards.In.RateText);
-        Assert.Equal("0", panel.Discards.Out!.TotalText);
-        Assert.Equal("–", panel.Discards.Out.ChangeText);
-        Assert.False(panel.Discards.IsRising);
+        var errors = Facts(panel, "port_errors");
+        Assert.Equal(("12", "reset", "–"), (errors.In!.Second!.Text, errors.In.Second.Change, errors.In.Second.Rate));
+        Assert.Equal(("0", "–"), (errors.Out!.Second!.Text, errors.Out.Second.Change));
+        Assert.False(errors.IsRising);
+    }
+
+    [Fact]
+    public void Unreported_counters_read_as_dashes_not_zero()
+    {
+        var panel = Panel(new Graphs(), new Ports { Statistics = PortStatistics.Unreported(new Port { PortId = 1005, IfName = "1/1/5" }) });
+
+        panel.Show(7, "1/1/5", "1/1/5", string.Empty, portId: 1005);
+
+        Assert.All(panel.Graphs.Where(g => g.GraphType != "port_poe"), g =>
+        {
+            Assert.Equal("–", g.Facts.In!.First.Text);
+            Assert.Equal("–", g.Facts.Out!.First.Text);
+        });
+        Assert.Equal("–", Facts(panel, "port_errors").In!.Second!.Text);
     }
 
     [Theory]
-    [InlineData("unreported", "Not reported by LibreNMS yet.")]
-    [InlineData("denied", "This account can't read this port's discards.")]
-    [InlineData("failed", "Couldn't read discards.")]
-    public void Discards_that_can_not_be_shown_say_why(string state, string message)
+    [InlineData("missing", "LibreNMS no longer has this port.")]
+    [InlineData("denied", "This account can't read this port's current values.")]
+    [InlineData("failed", "Couldn't read current values.")]
+    public void Values_that_can_not_be_read_say_why_under_every_graph(string state, string message)
     {
         var ports = new Ports
         {
-            Discards = PortDiscards.Unreported,
+            Statistics = null,
             Failure = state switch
             {
                 "denied" => new LibreNmsApiException("denied", HttpStatusCode.Forbidden),
@@ -130,20 +168,35 @@ public sealed class PortDiscardsAndPoeTests
 
         panel.Show(7, "1/1/5", "1/1/5", string.Empty, portId: 1005);
 
-        Assert.Equal(message, panel.Discards.Message);
-        Assert.False(panel.Discards.HasLines);
+        Assert.All(panel.Graphs.Where(g => g.GraphType != "port_poe"), g =>
+        {
+            Assert.Equal(message, g.Facts.Message);
+            Assert.False(g.Facts.HasRows);
+        });
     }
 
     [Fact]
-    public void A_port_LibreNMS_does_not_know_asks_for_no_discards()
+    public void PoE_says_its_watts_are_history_only()
+    {
+        var panel = Panel(new Graphs(), new Ports { Statistics = Rising });
+
+        panel.Show(7, "1/1/5", "1/1/5", string.Empty, portId: 1005);
+
+        var poe = Facts(panel, "port_poe");
+        Assert.Equal("Watts", poe.FirstHeading);
+        Assert.Contains("history only", poe.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void A_port_LibreNMS_does_not_know_asks_for_no_values()
     {
         var ports = new Ports();
         var panel = Panel(new Graphs(), ports);
 
         panel.Show(7, null, "neighbour", string.Empty, "LibreNMS doesn't know this neighbour's switch port.");
 
-        Assert.Empty(ports.DiscardRequests);
-        Assert.Equal("LibreNMS doesn't know this port.", panel.Discards.Message);
+        Assert.Empty(ports.Requests);
+        Assert.Equal("LibreNMS doesn't know this port.", Facts(panel, "port_errors").Message);
     }
 
     [Fact]
@@ -171,10 +224,6 @@ public sealed class PortDiscardsAndPoeTests
         Assert.Equal("Use not reported", budget.MissingText);
         Assert.Equal("370 W available", budget.UsageText);
     }
-
-    [Fact]
-    public void Only_the_errors_graph_carries_the_discards()
-        => Assert.Equal(["port_errors"], Panel(new Graphs(), new Ports()).Graphs.Where(g => g.HasDiscards).Select(g => g.GraphType));
 
     // ------------------------------------------------------------ PoE budgets widget
 
@@ -266,7 +315,14 @@ public sealed class PortDiscardsAndPoeTests
 
     // ------------------------------------------------------------ helpers
 
-    private static PortDiscards Rising() => new(new PortCounter(48_213, 300, 1), new PortCounter(0, 0, 0));
+    /// <summary>A busy port: 3.2 Gb/s in, discards rising inbound, broadcast and multicast only inbound reported.</summary>
+    private static PortStatistics Rising { get; } = new(
+        new Port { PortId = 1005, IfName = "1/1/5", IfInOctetsRate = 400_000_000, IfOutOctetsRate = 125_000, IfInUcastPktsRate = 840, IfOutUcastPktsRate = 12, IfInErrorsRate = 0.02, IfOutErrorsRate = 0 },
+        new PortCounters(new PortCounter(48_213, 300, 1), new PortCounter(0, 0, 0)),
+        new PortCounters(new PortCounter(9_000, 600, 2), PortCounter.Unreported),
+        new PortCounters(new PortCounter(70_000, 4_500, 15), PortCounter.Unreported));
+
+    private static PortGraphFactsViewModel Facts(PortGraphsPanelViewModel panel, string graphType) => panel.Graphs.Single(g => g.GraphType == graphType).Facts;
 
     private static string Name(int deviceId) => deviceId switch
     {
@@ -358,19 +414,19 @@ public sealed class PortDiscardsAndPoeTests
         }
     }
 
-    /// <summary>One port's discards; nothing else of the ports API is asked for.</summary>
+    /// <summary>One port's statistics; nothing else of the ports API is asked for.</summary>
     private sealed class Ports : IPortsApi
     {
-        public PortDiscards? Discards { get; set; } = PortDiscards.Unreported;
+        public PortStatistics? Statistics { get; set; } = PortStatistics.Unreported(new Port { PortId = 1005, IfName = "1/1/5" });
 
         public LibreNmsApiException? Failure { get; set; }
 
-        public List<int> DiscardRequests { get; } = new();
+        public List<int> Requests { get; } = new();
 
-        public Task<PortDiscards?> GetDiscardsAsync(int portId, CancellationToken cancellationToken = default)
+        public Task<PortStatistics?> GetStatisticsAsync(int portId, CancellationToken cancellationToken = default)
         {
-            DiscardRequests.Add(portId);
-            return Failure is { } failure ? Task.FromException<PortDiscards?>(failure) : Task.FromResult(Discards);
+            Requests.Add(portId);
+            return Failure is { } failure ? Task.FromException<PortStatistics?>(failure) : Task.FromResult(Statistics);
         }
 
         public Task<IReadOnlyList<Port>> ListForDeviceAsync(int deviceId, CancellationToken cancellationToken = default) => throw new NotSupportedException();

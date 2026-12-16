@@ -7,8 +7,8 @@
              x:DataType="vm:PortGraphsPanelViewModel">
 
     <!-- The picked port's graphs (#8): traffic, packets and errors, four across,
-         and PoE draw as a fifth where the switch keeps it per port (#756); the
-         port's discards sit under the errors graph. The chevron folds it to this
+         and PoE draw as a fifth where the switch keeps it per port (#756); under each,
+         its values as of the last poll, discards with the errors. The chevron folds it to this
          header so the table has the height. A click opens one full size in Graphs;
          right-click adds it to the dashboard. A drag across any of them zooms them
          all, Shift-drag pans, and the buttons beside the range do the same (#749). -->
@@ -20,8 +20,6 @@
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="Padding" Value="10,8" />
             <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <!-- The errors graph is taller with its discards; the others keep their own height. -->
-            <Setter Property="VerticalAlignment" Value="Top" />
         </Style>
         <Style Selector="Border.portGraph:pointerover">
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
@@ -105,56 +103,63 @@
                                     <TextBlock Text="{Binding ErrorMessage}" Classes="widgetState" IsVisible="{Binding HasError}" />
                                 </Panel>
 
-                                <!-- Under the errors graph: the port's discards as of the last poll (#756) -
-                                     total, the change since the poll before (flagged when it rose) and rate. -->
-                                <Border Grid.Row="2" Margin="0,4,0,0" Padding="0,6,0,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderBrush}"
-                                        IsVisible="{Binding HasDiscards}" ClipToBounds="True">
-                                    <!-- Columns shared by the heading and both lines, so they line up however narrow the tile. -->
-                                    <StackPanel DataContext="{Binding Discards}" x:DataType="vm:PortDiscardsViewModel" Spacing="2" Grid.IsSharedSizeScope="True">
+                                <!-- The graph's values as of the last poll (#756): a heading line and In and Out,
+                                     the same three lines on every tile so they stay level. -->
+                                <Border Grid.Row="2" Margin="0,6,0,0" Padding="0,6,0,0" BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderBrush}" ClipToBounds="True">
+                                    <!-- Shared column sizes line the headings up with both rows. -->
+                                    <StackPanel DataContext="{Binding Facts}" x:DataType="vm:PortGraphFactsViewModel" Grid.IsSharedSizeScope="True" Spacing="1">
+                                        <StackPanel.DataTemplates>
+                                            <DataTemplate x:DataType="vm:PortFactCell">
+                                                <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                                    <TextBlock Text="{Binding Text}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Text="{Binding Change}" FontFamily="{DynamicResource MonoFont}" FontSize="12" Classes.rising="{Binding IsRising}" IsVisible="{Binding HasChange}" />
+                                                    <TextBlock Text="{Binding Rate}" FontFamily="{DynamicResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding HasRate}" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </StackPanel.DataTemplates>
                                         <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" SharedSizeGroup="discardLabel" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" SharedSizeGroup="discardChange" />
-                                                <ColumnDefinition Width="Auto" SharedSizeGroup="discardRate" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Discards" Classes="widgetHeading" />
-                                            <TextBlock Grid.Column="1" Text="Total" Classes="widgetHeading" TextAlignment="Right" Margin="8,0,0,0" IsVisible="{Binding HasLines}" />
-                                            <TextBlock Grid.Column="2" Text="Last poll" Classes="widgetHeading" TextAlignment="Right" Margin="12,0,0,0" IsVisible="{Binding HasLines}" />
-                                            <TextBlock Grid.Column="3" Text="Rate" Classes="widgetHeading" TextAlignment="Right" Margin="12,0,0,0" IsVisible="{Binding HasLines}" />
+                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="factLabel" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="factSecond" />
+                                                </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="1" Text="{Binding FirstHeading}" Classes="widgetHeading" TextAlignment="Right" Margin="8,0,0,1" />
+                                            <TextBlock Grid.Column="2" Text="{Binding SecondHeading}" Classes="widgetHeading" TextAlignment="Right" Margin="14,0,0,1" IsVisible="{Binding HasSecond}" />
                                         </Grid>
-                                        <TextBlock Text="Reading discards…" Classes="subtle" FontSize="12" IsVisible="{Binding IsLoading}" />
                                         <TextBlock Text="{Binding Message}" Classes="subtle" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasMessage}" />
-                                        <StackPanel Spacing="2" IsVisible="{Binding HasLines}">
-                                            <StackPanel.DataTemplates>
-                                                <DataTemplate x:DataType="vm:PortDiscardLineViewModel">
-                                                    <Grid Background="Transparent" ToolTip.Tip="{Binding ToolTip}" AutomationProperties.Name="{Binding AccessibleName}">
-                                                        <Grid.ColumnDefinitions>
-                                                            <ColumnDefinition Width="Auto" SharedSizeGroup="discardLabel" />
-                                                            <ColumnDefinition Width="*" />
-                                                            <ColumnDefinition Width="Auto" SharedSizeGroup="discardChange" />
-                                                            <ColumnDefinition Width="Auto" SharedSizeGroup="discardRate" />
-                                                        </Grid.ColumnDefinitions>
-                                                        <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                                                        <TextBlock Grid.Column="1" Text="{Binding TotalText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextAlignment="Right" VerticalAlignment="Center"
-                                                                   Margin="8,0,0,0" TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Grid.Column="2" Text="{Binding ChangeText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextAlignment="Right" VerticalAlignment="Center"
-                                                                   Margin="12,0,0,0" Classes.rising="{Binding IsRising}" />
-                                                        <TextBlock Grid.Column="3" Text="{Binding RateText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextAlignment="Right" VerticalAlignment="Center"
-                                                                   Margin="12,0,0,0" />
-                                                    </Grid>
-                                                </DataTemplate>
-                                            </StackPanel.DataTemplates>
-                                            <ContentControl Content="{Binding In}" />
-                                            <ContentControl Content="{Binding Out}" />
+                                        <StackPanel Spacing="1" IsVisible="{Binding HasRows}">
+                                        <Grid DataContext="{Binding In}" x:DataType="vm:PortFactRowViewModel" Background="Transparent"
+                                              AutomationProperties.Name="{Binding AccessibleName}" ToolTip.Tip="{Binding ToolTip}">
+                                            <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="factLabel" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="factSecond" />
+                                                </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <ContentControl Grid.Column="1" Content="{Binding First}" Margin="8,0,0,0" HorizontalAlignment="Right" />
+                                            <ContentControl Grid.Column="2" Content="{Binding Second}" Margin="14,0,0,0" HorizontalAlignment="Right" IsVisible="{Binding HasSecond}" />
+                                        </Grid>
+                                        <Grid DataContext="{Binding Out}" x:DataType="vm:PortFactRowViewModel" Background="Transparent"
+                                              AutomationProperties.Name="{Binding AccessibleName}" ToolTip.Tip="{Binding ToolTip}">
+                                            <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="factLabel" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" SharedSizeGroup="factSecond" />
+                                                </Grid.ColumnDefinitions>
+                                            <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            <ContentControl Grid.Column="1" Content="{Binding First}" Margin="8,0,0,0" HorizontalAlignment="Right" />
+                                            <ContentControl Grid.Column="2" Content="{Binding Second}" Margin="14,0,0,0" HorizontalAlignment="Right" IsVisible="{Binding HasSecond}" />
+                                        </Grid>
                                         </StackPanel>
                                     </StackPanel>
                                 </Border>
+
                             </Grid>
                         </Border>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
+
         </Grid>
     </Border>
 </UserControl>

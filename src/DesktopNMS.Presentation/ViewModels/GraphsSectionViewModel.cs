@@ -841,8 +841,14 @@ public sealed class GraphsSectionViewModel : ObservableObject
             // A port's graph: named from LibreNMS's port graphs, its values the port's own, as of now.
             if (GraphSeriesNames.Resolve(graph.Name, legendColours) is { } portNames)
             {
-                var discards = graph.Name == "port_errors" ? await DiscardsAsync(port).ConfigureAwait(true) : null;
-                return GraphLegend.ForPort(graph.Name, portNames, await FreshPortAsync(port).ConfigureAwait(true), discards);
+                // Errors and broadcast/multicast take their counters from the port's statistics,
+                // which carry its fresh row too; the other graphs need only the row.
+                if (graph.Name is "port_errors" or "port_nupkts" && await StatisticsAsync(port).ConfigureAwait(true) is { } statistics)
+                {
+                    return GraphLegend.ForPort(graph.Name, portNames, statistics.Port, statistics);
+                }
+
+                return GraphLegend.ForPort(graph.Name, portNames, await FreshPortAsync(port).ConfigureAwait(true));
             }
 
             return legendColours.Count == 1 ? [new GraphLegendEntry(graph.Description, null, null)] : null;
@@ -890,8 +896,8 @@ public sealed class GraphsSectionViewModel : ObservableObject
         return null;
     }
 
-    /// <summary>The port's discards for the errors graph's legend (#756); null, so they read as LibreNMS's own, when they can't be read.</summary>
-    private async Task<PortDiscards?> DiscardsAsync(Port port)
+    /// <summary>The port and its counters for the errors and broadcast/multicast legends (#756); null when they can't be read.</summary>
+    private async Task<PortStatistics?> StatisticsAsync(Port port)
     {
         if (port.PortId <= 0)
         {
@@ -900,11 +906,11 @@ public sealed class GraphsSectionViewModel : ObservableObject
 
         try
         {
-            return await _client.Ports.GetDiscardsAsync(port.PortId).ConfigureAwait(true);
+            return await _client.Ports.GetStatisticsAsync(port.PortId).ConfigureAwait(true);
         }
         catch (LibreNmsApiException ex)
         {
-            _logger.LogDebug(ex, "Could not read port {PortId}'s discards on device {DeviceId}", port.PortId, _deviceId);
+            _logger.LogDebug(ex, "Could not read port {PortId}'s statistics on device {DeviceId}", port.PortId, _deviceId);
             return null;
         }
     }
