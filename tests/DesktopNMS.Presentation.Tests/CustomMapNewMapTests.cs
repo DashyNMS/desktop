@@ -41,8 +41,8 @@ public sealed class CustomMapNewMapTests : IDisposable
         var store = new CustomMapStore(_folder, NullLogger<CustomMapStore>.Instance);
         var alerts = new AlertMonitor(client, session, settingsStore, notifications, cache, NullLogger<AlertMonitor>.Instance);
         var devices = new DeviceMonitor(client, session, settingsStore, cache, alerts, activity, NullLogger<DeviceMonitor>.Instance);
-        var maps = new CustomMapsViewModel(store, devices, client, Proxy<IMapTiles>((_, _) => null), session, settingsStore,
-            Proxy<IWindowService>((method, _) => method.Name == nameof(IWindowService.Confirm) ? true : null), NullLogger<CustomMapsViewModel>.Instance);
+        var maps = new CustomMapsViewModel(store, new CustomMapLiveSource(devices, session), client, Proxy<IMapTiles>((_, _) => null), session, settingsStore,
+            Proxy<IWindowService>((method, _) => method.Name == nameof(IWindowService.Confirm) ? true : null), new DashboardLayoutService(settingsStore), NullLogger<CustomMapsViewModel>.Instance);
         return (maps, store, alerts, devices);
     }
 

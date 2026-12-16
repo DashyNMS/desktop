@@ -28,6 +28,9 @@ public enum WidgetPreviewKind
 
     /// <summary>Ranked rows with amber bars (Top errors).</summary>
     RankedWarning,
+
+    /// <summary>Nodes joined by links (a custom map, #787).</summary>
+    Map,
 }
 
 /// <summary>
@@ -252,7 +255,7 @@ public sealed class WidgetPickerViewModel : ObservableObject
     /// <summary>True to add <see cref="Chosen"/>, false to cancel.</summary>
     public event EventHandler<bool>? RequestClose;
 
-    public static IReadOnlyList<string> CategoryOrder { get; } = new[] { "Library", "Alerts", "Devices", "Traffic", "Logs", "Sensors and graphs" };
+    public static IReadOnlyList<string> CategoryOrder { get; } = new[] { "Library", "Alerts", "Devices", "Traffic", "Logs", "Sensors and graphs", "Maps" };
 
     public IReadOnlyList<WidgetCategory> Categories { get; }
 

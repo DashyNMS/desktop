@@ -16,8 +16,13 @@ using Microsoft.Extensions.Logging;
 
 namespace DesktopNMS.ViewModels;
 
-/// <summary>How a node is drawn right now - its own colours, or the down/disabled styling its device's state calls for.</summary>
-public sealed record CustomMapNodeVisual(string Background, string Border, string Text);
+/// <summary>
+/// How a node is drawn right now: its own colours or its status colours
+/// (#783), the <see cref="Status"/> behind them for the canvas's non-colour
+/// cues, and the <see cref="Label"/> to show - null for the node's own,
+/// empty for none (a compact widget), "Node 3" in screenshot mode.
+/// </summary>
+public sealed record CustomMapNodeVisual(string Background, string Border, string Text, CustomMapNodeStatus Status = CustomMapNodeStatus.None, string? Label = null);
 
 /// <summary>How each half of a link is drawn right now: "from" is node 1 → midpoint, "to" is node 2 → midpoint.</summary>
 public sealed record CustomMapEdgeVisual(string ColourFrom, string ColourTo, double WidthFrom, double WidthTo, string LabelFrom, string LabelTo);
@@ -47,31 +52,15 @@ public enum CustomMapTool
 /// </summary>
 public sealed class CustomMapsViewModel : ObservableObject, IDisposable
 {
-    /// <summary>Port traffic is re-read at most this often while a map with port-linked links is showing.</summary>
-    private static readonly TimeSpan PortRefreshInterval = TimeSpan.FromSeconds(30);
-
-    /// <summary>LibreNMS's network_map_legend "dn" (down) and "di" (disabled) node styling.</summary>
-    private static readonly CustomMapNodeVisual DownStyle = new("#FFDDDD", "#FF5555", "#8B0000");
-    private static readonly CustomMapNodeVisual DisabledStyle = new("#EEEEEE", "#CCCCCC", "#343434");
-
-    /// <summary>Colour of a link with no port - just a line.</summary>
-    private const string PlainLinkColour = "#7D8590";
-
     private readonly ICustomMapStore _store;
-    private readonly DeviceMonitor _deviceMonitor;
+    private readonly CustomMapLiveView _live;
     private readonly ILibreNmsClient _client;
     private readonly ISessionService _session;
     private readonly ISettingsStore _settings;
     private readonly IWindowService _windows;
+    private readonly IDashboardLayoutService _dashboards;
     private readonly ILogger<CustomMapsViewModel> _logger;
     private readonly IUiDispatcher _dispatcher;
-
-    private IReadOnlyList<Device> _devices = Array.Empty<Device>();
-    private IReadOnlySet<int> _maintenanceIds = new HashSet<int>();
-    private readonly Dictionary<int, Port> _ports = new();
-    private readonly Dictionary<int, IReadOnlyList<Port>> _portsByDevice = new();
-    private DateTimeOffset _portsFetchedAt;
-    private bool _isFetchingPorts;
 
     private CustomMapSummary? _selectedSummary;
     private CustomMapDocument? _map;
@@ -88,27 +77,37 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
     private string? _selectedNodeId;
     private string? _selectedEdgeId;
     private object? _editor;
-    private CustomMapVisuals _visuals = CustomMapVisuals.Empty;
     private int _renderVersion;
     private bool _suppressSelectionLoad;
 
     public CustomMapsViewModel(
         ICustomMapStore store,
-        DeviceMonitor deviceMonitor,
+        CustomMapLiveSource liveSource,
         ILibreNmsClient client,
         IMapTiles tiles,
         ISessionService session,
         ISettingsStore settings,
         IWindowService windows,
+        IDashboardLayoutService dashboards,
         ILogger<CustomMapsViewModel> logger)
     {
         _store = store;
-        _deviceMonitor = deviceMonitor;
+        _live = new CustomMapLiveView(liveSource, store, client, logger);
+        _live.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(CustomMapLiveView.Visuals))
+            {
+                OnPropertyChanged(nameof(Visuals));
+                RefreshViewSelection();
+            }
+        };
+        Actions = new CustomMapActions(_live, store, windows, settings, OpenMap, editMap: null);
         _client = client;
         Tiles = tiles;
         _session = session;
         _settings = settings;
         _windows = windows;
+        _dashboards = dashboards;
         _logger = logger;
         _dispatcher = UiThread.Dispatcher;
         _settings.Changed += OnSettingsChanged;
@@ -134,9 +133,9 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         ChooseNodeImageCommand = new RelayCommand(ChooseNodeImage);
         ChooseBackgroundImageCommand = new RelayCommand(ChooseBackgroundImage);
         OpenSelectedCommand = new RelayCommand(OpenSelected);
+        PinToDashboardsCommand = new RelayCommand(PinToDashboards, () => _map is not null && !_isEditing && !_isUnsaved);
 
         _store.Changed += OnStoreChanged;
-        _deviceMonitor.Polled += OnDevicesPolled;
         _session.StateChanged += OnSessionStateChanged;
 
         ReloadList();
@@ -194,6 +193,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _map, value))
             {
+                _live.Map = value;
                 OnPropertyChanged(nameof(HasMap));
                 RaiseCommands();
             }
@@ -211,7 +211,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
             {
                 OnPropertyChanged(nameof(IsViewing));
                 RaiseCommands();
-                RebuildVisuals();
+                _live.IsEditing = value;
             }
         }
     }
@@ -241,6 +241,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _isUnsaved, value))
             {
                 OnPropertyChanged(nameof(TitleText));
+                PinToDashboardsCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -340,11 +341,18 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
 
     public bool HasViewSelection => !_isEditing && ViewSelectionName is not null;
 
-    public CustomMapVisuals Visuals
-    {
-        get => _visuals;
-        private set => SetProperty(ref _visuals, value);
-    }
+    /// <summary>The details panel's button: "Open device", "Open linked map" or "Open port", or null when there's nothing to open.</summary>
+    public string? ViewSelectionOpenText { get; private set; }
+
+    public bool HasViewSelectionOpen => ViewSelectionOpenText is not null;
+
+    public CustomMapVisuals Visuals => _live.Visuals;
+
+    /// <summary>The live map behind the canvas - status, traffic and tooltips (#787).</summary>
+    public CustomMapLiveView Live => _live;
+
+    /// <summary>What double-clicks and right-click menus on the map do (#784).</summary>
+    public CustomMapActions Actions { get; }
 
     public int RenderVersion
     {
@@ -390,16 +398,16 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
 
     public RelayCommand OpenSelectedCommand { get; }
 
+    /// <summary>Adds a dashboard showing this map full-page and opens it (#788) - or opens the one that already does.</summary>
+    public RelayCommand PinToDashboardsCommand { get; }
+
     public void OnShown()
     {
-        _deviceMonitor.Start();
-        if (_devices.Count == 0)
-        {
-            _deviceMonitor.RequestRefresh();
-        }
-
-        _ = RefreshPortsAsync(force: true);
+        _live.IsActive = true;
     }
+
+    /// <summary>Off screen, the map stops reading port traffic until it's shown again.</summary>
+    public void OnHidden() => _live.IsActive = false;
 
     /// <summary>Opens a specific map - the Default map setting, or a node's "links to map".</summary>
     public void OpenMap(string id)
@@ -411,11 +419,24 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Opens a map ready to edit - a dashboard's "Edit in Custom maps" (#788). Unsaved edits to another map are asked about first.</summary>
+    public void EditMap(string id)
+    {
+        if (_map?.Id != id)
+        {
+            OpenMap(id);
+        }
+
+        if (_map?.Id == id && !_isEditing)
+        {
+            StartEditing();
+        }
+    }
+
     public Task RefreshAsync()
     {
         ReloadList();
-        _deviceMonitor.RequestRefresh();
-        return RefreshPortsAsync(force: true);
+        return _live.RefreshAsync();
     }
 
     // ------------------------------------------------------------ canvas input
@@ -501,7 +522,11 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
 
     public void OnEdgeClicked(string edgeId)
     {
-        if (_isEditing && _tool == CustomMapTool.Select)
+        if (!_isEditing)
+        {
+            ShowEdgeSelection(edgeId);
+        }
+        else if (_tool == CustomMapTool.Select)
         {
             Select(null, edgeId);
         }
@@ -510,20 +535,58 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
     /// <summary>Double-click while viewing: open the node's device, or jump to the map it links to.</summary>
     public void OnNodeActivated(string nodeId)
     {
-        if (_isEditing || _map?.Nodes.FirstOrDefault(n => n.Id == nodeId) is not { } node)
+        if (!_isEditing)
         {
-            return;
-        }
-
-        if (node.LinkedMapId is { } linked && Maps.Any(m => m.Id == linked))
-        {
-            OpenMap(linked);
-        }
-        else if (node.DeviceId is { } deviceId)
-        {
-            _windows.ShowDeviceDetail(deviceId);
+            Actions.ActivateNode(nodeId);
         }
     }
+
+    /// <summary>Double-click on a link while viewing: open its port (#784).</summary>
+    public void OnEdgeActivated(string edgeId)
+    {
+        if (!_isEditing)
+        {
+            Actions.ActivateEdge(edgeId);
+        }
+    }
+
+    /// <summary>
+    /// Screenshot mode (#784): device and link names are hidden, so the map
+    /// can be shared without naming anything on the network.
+    /// </summary>
+    public bool IsScreenshotMode
+    {
+        get => _live.MaskLabels;
+        set
+        {
+            if (_live.MaskLabels != value)
+            {
+                _live.MaskLabels = value;
+                OnPropertyChanged();
+                OnPropertyChanged(nameof(ScreenshotModeText));
+                ClearViewSelection();
+            }
+        }
+    }
+
+    /// <summary>The tooltip for a node or link under the pointer (#784) - none while editing, where the panel shows it.</summary>
+    public CustomMapHoverText? Describe(string? nodeId, string? edgeId) =>
+        _isEditing ? null
+        : nodeId is not null ? _live.DescribeNode(nodeId, _settings.Current.DeviceNameStyle)
+        : edgeId is not null ? _live.DescribeEdge(edgeId)
+        : null;
+
+    /// <summary>The screenshot button's words: what pressing it will do.</summary>
+    public string ScreenshotModeText => _live.MaskLabels ? "Show names" : "Hide names";
+
+    public RelayCommand ToggleScreenshotModeCommand => _toggleScreenshotMode ??= new RelayCommand(() => IsScreenshotMode = !IsScreenshotMode);
+
+    private RelayCommand? _toggleScreenshotMode;
+
+    /// <summary>The right-click menu for a node or link (#784) - empty while editing, where a click selects instead.</summary>
+    public IReadOnlyList<CustomMapMenuItem> NodeMenu(string nodeId) => _isEditing ? [] : Actions.NodeMenu(nodeId);
+
+    public IReadOnlyList<CustomMapMenuItem> EdgeMenu(string edgeId) => _isEditing ? [] : Actions.EdgeMenu(edgeId);
 
     /// <summary>After a drag in the editor (node, midpoint or legend) - the canvas has already moved it in the working copy.</summary>
     public void OnMoved() => MarkChanged();
@@ -709,8 +772,6 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         var map = id is null ? null : _store.Load(id);
         _savedMap = map;
         Map = map;
-        RebuildVisuals();
-        _ = RefreshPortsAsync(force: true);
 
         if (map is not null)
         {
@@ -749,7 +810,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         // Nothing's selected yet, so the panel shows the map's own settings -
         // name it first.
         Select(null, null);
-        RebuildVisuals();
+        _live.Rebuild();
         FitToViewRequested?.Invoke(this, EventArgs.Empty);
     }
 
@@ -851,7 +912,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         }
 
         var nameStyle = _settings.Current.DeviceNameStyle;
-        var devices = _devices.ToDictionary(d => d.DeviceId);
+        var devices = _live.Devices;
         var members = memberIds
             .Select(id => (Id: id, Name: devices.TryGetValue(id, out var d) ? nameStyle.Resolve(d, d.Hostname) : $"Device {id}"))
             .OrderBy(m => m.Name, StringComparer.CurrentCultureIgnoreCase)
@@ -1024,7 +1085,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
             IsEditing = false;
             Tool = CustomMapTool.Select;
             Select(null, null);
-            _ = RefreshPortsAsync(force: true);
+            _ = _live.RefreshPortsAsync();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -1211,7 +1272,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         RecentreLinksCommand.RaiseCanExecuteChanged();
         IsDirty = true;
         OnPropertyChanged(nameof(TitleText));
-        RebuildVisuals();
+        _live.Rebuild();
         RenderVersion++;
     }
 
@@ -1219,7 +1280,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
     {
         var nameStyle = _settings.Current.DeviceNameStyle;
         return new[] { new MapDeviceOption(null, "(none)") }
-            .Concat(_devices
+            .Concat(_live.Devices.Values
                 .Select(d => new MapDeviceOption(d.DeviceId, nameStyle.Resolve(d, d.Hostname)))
                 .OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase))
             .ToList();
@@ -1244,7 +1305,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         foreach (var nodeId in new[] { edge.Node1Id, edge.Node2Id })
         {
             if (_map?.Nodes.FirstOrDefault(n => n.Id == nodeId) is { DeviceId: { } deviceId } node
-                && _portsByDevice.TryGetValue(deviceId, out var ports))
+                && _live.PortsOf(deviceId) is { } ports)
             {
                 options.AddRange(ports
                     .Where(p => !p.Deleted)
@@ -1269,7 +1330,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
             .Select(id => _map?.Nodes.FirstOrDefault(n => n.Id == id)?.DeviceId)
             .OfType<int>()
             .Distinct()
-            .Where(id => !_portsByDevice.ContainsKey(id))
+            .Where(id => _live.PortsOf(id) is null)
             .ToList();
 
         if (deviceIds.Count == 0)
@@ -1277,7 +1338,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        await FetchPortsAsync(deviceIds).ConfigureAwait(true);
+        await _live.LoadPortsAsync(deviceIds).ConfigureAwait(true);
 
         if (ReferenceEquals(_editor, editor))
         {
@@ -1287,237 +1348,61 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
 
     // ------------------------------------------------------------------ status
 
-    private void OnDevicesPolled(object? sender, DevicePollResult result)
-    {
-        if (!result.Succeeded)
-        {
-            return;
-        }
-
-        _dispatcher.InvokeAsync(() =>
-        {
-            _devices = result.Devices;
-            _maintenanceIds = result.DeviceIdsUnderMaintenance;
-            RebuildVisuals();
-            _ = RefreshPortsAsync(force: false);
-        });
-    }
-
     private void OnSessionStateChanged(object? sender, EventArgs e) => _dispatcher.InvokeAsync(() =>
     {
-        if (!_session.IsConnected)
-        {
-            _devices = Array.Empty<Device>();
-            _ports.Clear();
-            _portsByDevice.Clear();
-            RebuildVisuals();
-        }
-
         // Another server's groups, or none signed out: fetched again on next open.
         Groups.Clear();
         SetGroupsMessage(null);
     });
 
-    /// <summary>Re-reads traffic for every device with a port-linked link on the current map - at most every <see cref="PortRefreshInterval"/> unless forced.</summary>
-    private async Task RefreshPortsAsync(bool force)
-    {
-        if (_map is null || _isFetchingPorts || !_session.IsConnected)
-        {
-            return;
-        }
-
-        if (!force && DateTimeOffset.Now - _portsFetchedAt < PortRefreshInterval)
-        {
-            return;
-        }
-
-        var nodes = _map.Nodes.ToDictionary(n => n.Id);
-        var deviceIds = _map.Edges
-            .Where(e => e.PortId is not null)
-            .SelectMany(e => new[] { nodes.GetValueOrDefault(e.Node1Id)?.DeviceId, nodes.GetValueOrDefault(e.Node2Id)?.DeviceId })
-            .OfType<int>()
-            .Distinct()
-            .ToList();
-
-        if (deviceIds.Count == 0)
-        {
-            return;
-        }
-
-        await FetchPortsAsync(deviceIds).ConfigureAwait(true);
-        _portsFetchedAt = DateTimeOffset.Now;
-        RebuildVisuals();
-    }
-
-    private async Task FetchPortsAsync(IReadOnlyList<int> deviceIds)
-    {
-        _isFetchingPorts = true;
-        try
-        {
-            // A few at a time - one call per device, like the Ports tab.
-            foreach (var batch in deviceIds.Chunk(4))
-            {
-                var results = await Task.WhenAll(batch.Select(FetchOneAsync)).ConfigureAwait(true);
-
-                foreach (var (id, ports) in results)
-                {
-                    if (ports is null)
-                    {
-                        continue;
-                    }
-
-                    _portsByDevice[id] = ports;
-                    foreach (var port in ports)
-                    {
-                        _ports[port.PortId] = port;
-                    }
-                }
-            }
-        }
-        finally
-        {
-            _isFetchingPorts = false;
-        }
-    }
-
-    private async Task<(int Id, IReadOnlyList<Port>? Ports)> FetchOneAsync(int deviceId)
-    {
-        try
-        {
-            return (deviceId, await _client.Ports.ListForDeviceAsync(deviceId).ConfigureAwait(false));
-        }
-        catch (LibreNmsApiException ex)
-        {
-            _logger.LogWarning(ex, "Could not load ports for device {DeviceId} on a custom map", deviceId);
-            return (deviceId, null);
-        }
-    }
-
-    /// <summary>
-    /// Works out how every node and link should look now, LibreNMS's way:
-    /// a node linked to a down device (or to a map with anything down)
-    /// takes the "down" styling, a disabled one the "disabled" styling; a
-    /// port-linked link colours each half by that direction's utilisation,
-    /// or dark red if its device or port is down. While editing, nodes keep
-    /// their own colours so their styling can be seen and set.
-    /// </summary>
-    private void RebuildVisuals()
-    {
-        if (_map is null)
-        {
-            Visuals = CustomMapVisuals.Empty;
-            return;
-        }
-
-        var devices = _devices.ToDictionary(d => d.DeviceId);
-        var nodeVisuals = new Dictionary<string, CustomMapNodeVisual>();
-
-        foreach (var node in _map.Nodes)
-        {
-            var own = new CustomMapNodeVisual(node.BackgroundColour, node.BorderColour, node.TextColour);
-            if (_isEditing)
-            {
-                nodeVisuals[node.Id] = own;
-                continue;
-            }
-
-            var device = node.DeviceId is { } id ? devices.GetValueOrDefault(id) : null;
-            nodeVisuals[node.Id] =
-                device is { State: DeviceState.Disabled or DeviceState.Ignored } ? DisabledStyle :
-                device is { State: DeviceState.Down } && !_maintenanceIds.Contains(device.DeviceId) ? DownStyle :
-                node.LinkedMapId is { } linked && LinkedMapIsDown(linked, devices) ? DownStyle :
-                own;
-        }
-
-        var edgeVisuals = new Dictionary<string, CustomMapEdgeVisual>();
-        foreach (var edge in _map.Edges)
-        {
-            edgeVisuals[edge.Id] = EdgeVisual(edge, devices);
-        }
-
-        Visuals = new CustomMapVisuals(nodeVisuals, edgeVisuals);
-    }
-
-    private CustomMapEdgeVisual EdgeVisual(CustomMapEdge edge, IReadOnlyDictionary<int, Device> devices)
-    {
-        if (edge.PortId is not { } portId || !_ports.TryGetValue(portId, out var port))
-        {
-            var width = edge.FixedWidth ?? 1.5;
-            var colour = edge.PortId is null ? PlainLinkColour : LinkUtilisation.UnknownColour;
-            return new CustomMapEdgeVisual(colour, colour, width, width, edge.Label, string.Empty);
-        }
-
-        var legend = _map!.Legend.Colours;
-        var speedWidth = edge.FixedWidth ?? LinkUtilisation.Width(port.IfSpeed);
-
-        var deviceDown = devices.TryGetValue(port.DeviceId, out var device) && device.State == DeviceState.Down;
-        if (deviceDown || !port.IsUp)
-        {
-            var down = legend?.GetValueOrDefault("-2") ?? LinkUtilisation.DownColour;
-            return new CustomMapEdgeVisual(down, down, speedWidth, speedWidth, edge.Label, string.Empty);
-        }
-
-        // LibreNMS: "from" (node 1's half) is the port's outbound traffic,
-        // "to" its inbound - swapped when the link is reversed.
-        var outBps = port.IfOutOctetsRate * 8;
-        var inBps = port.IfInOctetsRate * 8;
-        var (fromBps, toBps) = edge.Reverse ? (inBps, outBps) : (outBps, inBps);
-
-        var fromPct = LinkUtilisation.Percent(fromBps, port.IfSpeed);
-        var toPct = LinkUtilisation.Percent(toBps, port.IfSpeed);
-
-        return new CustomMapEdgeVisual(
-            LinkUtilisation.Colour(fromPct, legend),
-            LinkUtilisation.Colour(toPct, legend),
-            speedWidth,
-            speedWidth,
-            HalfLabel(edge, fromPct, fromBps, edge.Label),
-            HalfLabel(edge, toPct, toBps, string.Empty));
-    }
-
-    private static string HalfLabel(CustomMapEdge edge, double percent, double? bps, string extra)
-    {
-        var parts = new List<string>();
-        if (!string.IsNullOrWhiteSpace(extra))
-        {
-            parts.Add(extra);
-        }
-
-        if (edge.ShowPercent && percent >= 0)
-        {
-            parts.Add($"{percent:0}%");
-        }
-
-        if (edge.ShowBps && bps is not null)
-        {
-            parts.Add(LinkUtilisation.Rate(bps));
-        }
-
-        return string.Join("  ", parts);
-    }
-
-    /// <summary>LibreNMS's linkedMapIsDown: any device on the linked map is down.</summary>
-    private bool LinkedMapIsDown(string mapId, IReadOnlyDictionary<int, Device> devices) =>
-        _store.Load(mapId) is { } linked
-        && linked.Nodes.Any(n => n.DeviceId is { } id && devices.TryGetValue(id, out var d) && d.State == DeviceState.Down);
-
     private void ShowViewSelection(string nodeId)
     {
         var node = _map?.Nodes.FirstOrDefault(n => n.Id == nodeId);
-        var device = node?.DeviceId is { } id ? _devices.FirstOrDefault(d => d.DeviceId == id) : null;
+        var hover = _live.DescribeNode(nodeId, _settings.Current.DeviceNameStyle);
 
         SelectedNodeId = nodeId;
-        ViewSelectionName = device is not null
-            ? _settings.Current.DeviceNameStyle.Resolve(device, device.Hostname)
-            : node?.Label;
-        ViewSelectionState = device is null
-            ? node?.LinkedMapId is { } linked ? $"Links to {Maps.FirstOrDefault(m => m.Id == linked)?.Name ?? "a map"}" : "No device"
-            : _maintenanceIds.Contains(device.DeviceId) ? "In maintenance"
-            : device.State switch { DeviceState.Up => "Up", DeviceState.Down => "Down", DeviceState.Disabled => "Disabled", DeviceState.Ignored => "Ignored", _ => string.Empty };
+        SelectedEdgeId = null;
+        ViewSelectionName = hover?.Title;
+        ViewSelectionState = hover?.Detail;
+        ViewSelectionOpenText = node?.LinkedMapId is { } linked && Maps.Any(m => m.Id == linked) ? "Open linked map"
+            : node?.DeviceId is not null ? "Open device"
+            : null;
+        RaiseViewSelection();
+    }
 
-        OnPropertyChanged(nameof(ViewSelectionName));
-        OnPropertyChanged(nameof(ViewSelectionState));
-        OnPropertyChanged(nameof(HasViewSelection));
+    /// <summary>A port-linked link clicked while viewing (#784): its port, speed and traffic in the details panel.</summary>
+    private void ShowEdgeSelection(string edgeId)
+    {
+        if (_live.DescribeEdge(edgeId) is not { } hover)
+        {
+            ClearViewSelection();
+            return;
+        }
+
+        SelectedNodeId = null;
+        SelectedEdgeId = edgeId;
+        ViewSelectionName = hover.Title;
+        ViewSelectionState = hover.Detail;
+        ViewSelectionOpenText = _map?.Edges.FirstOrDefault(e => e.Id == edgeId) is { } edge && _live.PortOf(edge) is not null ? "Open port" : null;
+        RaiseViewSelection();
+    }
+
+    /// <summary>A port that's just loaded, or a new poll: the details panel says what's true now.</summary>
+    private void RefreshViewSelection()
+    {
+        if (_isEditing || ViewSelectionName is null)
+        {
+            return;
+        }
+
+        if (_selectedNodeId is { } nodeId)
+        {
+            ShowViewSelection(nodeId);
+        }
+        else if (_selectedEdgeId is { } edgeId)
+        {
+            ShowEdgeSelection(edgeId);
+        }
     }
 
     private void ClearViewSelection()
@@ -1525,12 +1410,21 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         if (!_isEditing)
         {
             SelectedNodeId = null;
+            SelectedEdgeId = null;
         }
 
         ViewSelectionName = null;
         ViewSelectionState = null;
+        ViewSelectionOpenText = null;
+        RaiseViewSelection();
+    }
+
+    private void RaiseViewSelection()
+    {
         OnPropertyChanged(nameof(ViewSelectionName));
         OnPropertyChanged(nameof(ViewSelectionState));
+        OnPropertyChanged(nameof(ViewSelectionOpenText));
+        OnPropertyChanged(nameof(HasViewSelectionOpen));
         OnPropertyChanged(nameof(HasViewSelection));
     }
 
@@ -1540,10 +1434,28 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         {
             OnNodeActivated(id);
         }
+        else if (_selectedEdgeId is { } edgeId)
+        {
+            Actions.ActivateEdge(edgeId);
+        }
+    }
+
+    private void PinToDashboards()
+    {
+        if (_map is null)
+        {
+            return;
+        }
+
+        var dashboard = _dashboards.Dashboards.FirstOrDefault(d => d.CustomMapId == _map.Id)
+            ?? _dashboards.CreateCustomMapDashboard(_map.Name, _map.Id);
+        _dashboards.Show(dashboard.Id);
+        _windows.ShowMainTab(MainTab.Dashboard);
     }
 
     private void RaiseCommands()
     {
+        PinToDashboardsCommand.RaiseCanExecuteChanged();
         ExportMapCommand.RaiseCanExecuteChanged();
         DuplicateMapCommand.RaiseCanExecuteChanged();
         DeleteMapCommand.RaiseCanExecuteChanged();
@@ -1560,7 +1472,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
     {
         _store.Changed -= OnStoreChanged;
         _settings.Changed -= OnSettingsChanged;
-        _deviceMonitor.Polled -= OnDevicesPolled;
+        _live.Dispose();
         _session.StateChanged -= OnSessionStateChanged;
     }
 }

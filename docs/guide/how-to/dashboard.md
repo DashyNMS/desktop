@@ -93,6 +93,16 @@ The **⋯** menu beside **Edit dashboard** acts on the dashboard you're looking 
 
 To use a dashboard someone has shared, open the switcher, choose **Import dashboard…** and pick the `.dashboard` file. A Sensors or Graph widget from another LibreNMS server may need to be set up again, because sensors and devices are identified by that server's own numbers.
 
+## Show a custom map on a dashboard
+
+You can put any saved [custom map](maps-and-health.md#build-or-import-a-custom-map) on a dashboard. It stays live: nodes show their status, links show their traffic, and editing the map on the Custom maps tab updates the dashboard when you save.
+
+**As a widget:** choose **Custom map** under **Maps** in the widget picker, then pick the map in **Set up…**. **Fit the whole map to the tile** keeps the whole map in view as you resize it. If you zoom, fitting stops until you double-click empty space or press **F**. Turn off **Show names and traffic labels** and **Show the traffic legend** to make a small diagram into a compact status tile. Rest the pointer on a node or link for details, double-click to open it, and right-click for its menu or **Edit map**.
+
+**As a whole dashboard:** open the switcher and choose **New dashboard from custom map…**, then pick a map. You can also choose **Add to dashboards** while viewing the map under Maps, Custom. The map fills the dashboard, with **Fit**, zoom and **Edit in Custom maps** in the page header. Map dashboards show a map icon in the switcher, and can be renamed, reordered, set to open at start, exported or deleted like any other. Deleting the dashboard doesn't delete the map.
+
+If a map is deleted, its widget or dashboard says so instead of going blank. Choose another map from **Set up…**, or from the dashboard itself. An exported map dashboard refers to its map by an ID. If you import it on another computer, import the `.map` file there too, or choose another map.
+
 ## Keep a sensor in view
 
 1. Open **Health** so DashyNMS has loaded the available sensors.

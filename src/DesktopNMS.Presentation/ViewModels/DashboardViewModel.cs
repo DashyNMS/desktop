@@ -111,8 +111,9 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         IGraylogApi graylog,
         IUnimusApi unimus,
         ILogger<DashboardViewModel> logger, IAppMetrics? metrics = null,
-        IDashboardIntelligence? intelligence = null, IDeviceGroupMembershipService? groups = null)
+        IDashboardIntelligence? intelligence = null, IDeviceGroupMembershipService? groups = null, CustomMapViewers? customMaps = null)
     {
+        _customMaps = customMaps;
         _intelligence = intelligence;
         _groups = groups;
         OpenBuilderCommand = new RelayCommand(mode => OpenBuilder(mode as string ?? "manual"));
@@ -177,7 +178,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
 
         _autoRefresh = new AutoRefreshTimer(() => OnPropertyChanged(nameof(NextRefreshText)));
 
-        EditCommand = new RelayCommand(() => IsEditMode = true);
+        // A map dashboard has no grid to edit: its map is edited on the Custom maps tab (#788).
+        EditCommand = new RelayCommand(() => IsEditMode = true, () => !_layout.Current.IsCustomMap);
         DoneCommand = new RelayCommand(() => IsEditMode = false);
         CancelCommand = new RelayCommand(CancelEditing);
         UndoCommand = new RelayCommand(Undo, () => _undo.Count > 0);
@@ -220,7 +222,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
     /// Only while there's a single dashboard: a second, empty one is someone
     /// who already knows the app, so it gets the plain empty state (#93).
     /// </summary>
-    public bool ShowWelcome => _session.IsConnected && Widgets.Count == 0 && !_settings.Current.WelcomeDismissed && _layout.Dashboards.Count == 1;
+    public bool ShowWelcome => _session.IsConnected && Widgets.Count == 0 && !_settings.Current.WelcomeDismissed && _layout.Dashboards.Count == 1 && !IsMapDashboard;
 
     /// <summary>"Add widget": the picker (#204), then the chosen widget is added, scrolled to and briefly highlighted.</summary>
     public RelayCommand AddWidgetCommand { get; }
@@ -694,10 +696,32 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
     /// nothing else has already (e.g. the Health tab), and asks it to poll
     /// right away so this tab is not left empty until the next scheduled tick.
     /// </summary>
-    public void OnHidden() => _screenLoad.Complete(MetricOutcome.Cancelled);
+    public void OnHidden()
+    {
+        _screenLoad.Complete(MetricOutcome.Cancelled);
+        SetMapsActive(false);
+    }
+
+    /// <summary>Live maps on the dashboard only read port traffic while it's on screen (#787).</summary>
+    private void SetMapsActive(bool active)
+    {
+        _mapsActive = active;
+        foreach (var widget in Widgets.OfType<CustomMapWidgetViewModel>())
+        {
+            widget.Viewer.IsActive = active;
+        }
+
+        if (MapDashboard is { } map)
+        {
+            map.IsActive = active;
+        }
+    }
+
+    private bool _mapsActive = true;
 
     public void OnShown()
     {
+        SetMapsActive(true);
         if (_session.IsConnected) _screenLoad.Begin(_hasLoadedOnce);
         _sensorMonitor.Start();
 
@@ -870,7 +894,9 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
     {
         var sensorWidgets = Widgets.OfType<SensorWidgetViewModel>().ToList();
         var shown = sensorWidgets.Sum(w => w.Sensors.Count);
-        StatusMessage = Widgets.Count == 0 ? "No widgets yet."
+        // A map dashboard has no widgets by design (#788), so "No widgets yet" would mislead.
+        StatusMessage = IsMapDashboard ? "Up to date."
+            : Widgets.Count == 0 ? "No widgets yet."
             : sensorWidgets.Count == 0 ? "Up to date."
             : $"{shown} {(shown == 1 ? "sensor" : "sensors")} across {sensorWidgets.Count} {(sensorWidgets.Count == 1 ? "widget" : "widgets")}.";
     }
@@ -914,6 +940,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
             return;
         }
 
+        UpdateMapDashboard();
         RecordChange();
         var previousIds = Widgets.Select(w => w.Id).ToHashSet();
         SyncWidgets();
@@ -1145,6 +1172,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         DashboardWidgetTypes.EventLog => new EventLogWidgetViewModel(_layout, model, _client, _devices, _settings, _deviceMonitor, _windows, _spotlight, _logger),
         DashboardWidgetTypes.Graylog => new GraylogWidgetViewModel(_layout, model, _graylog, _client, _devices, _settings, _deviceMonitor, _windows, _spotlight, _logger),
         "Sensors" => new SensorWidgetViewModel(_layout, model, OpenDeviceCommand, _spotlightServices),
+        DashboardWidgetTypes.CustomMap when _customMaps is not null => new CustomMapWidgetViewModel(_layout, model, _customMaps, preview, _mapsActive),
         PoeBudgetsWidgetViewModel.Kind => CreatePoeBudgets(model),
 
         // A type from DashyNMS Mobile or a newer version: say so, rather than
@@ -1188,6 +1216,12 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         foreach (var widget in Widgets)
         {
             (widget as IDisposable)?.Dispose();
+        }
+
+        MapDashboard?.Dispose();
+        if (_customMaps is not null)
+        {
+            _customMaps.MapsChanged -= OnCustomMapsChanged;
         }
     }
 }

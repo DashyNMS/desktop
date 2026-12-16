@@ -3,6 +3,7 @@
              xmlns:vm="using:DesktopNMS.ViewModels"
              xmlns:models="using:DesktopNMS.Core.Models"
              xmlns:views="using:DesktopNMS.Views"
+             xmlns:maps="using:DesktopNMS.Views.Maps"
              xmlns:fi="using:FluentIcons.Avalonia"
              xmlns:sys="using:System"
              x:Class="DesktopNMS.Views.DashboardView"
@@ -950,6 +951,20 @@
             </Panel>
         </DataTemplate>
 
+        <!-- ======================== Custom map (#787) ======================== -->
+        <!-- A saved custom map, live. Says so when the map has gone, rather than leaving a blank tile. -->
+        <DataTemplate DataType="vm:CustomMapWidgetViewModel">
+            <Panel>
+                <maps:CustomMapViewer DataContext="{Binding Viewer}" IsVisible="{Binding HasMap}" ClipToBounds="True" CornerRadius="4" />
+                <views:EmptyState Icon="Map" Title="No map yet" Hint="Choose one of your custom maps to show here."
+                                  ActionText="Set up…" ActionCommand="{Binding SetUpCommand}" ActionUnavailableReason="{Binding SetUpUnavailableReason}"
+                                  IsVisible="{Binding ShowSetupPrompt}" />
+                <views:EmptyState Icon="Warning" Title="Map deleted" Hint="{Binding MissingText}"
+                                  ActionText="Set up…" ActionCommand="{Binding SetUpCommand}" ActionUnavailableReason="{Binding SetUpUnavailableReason}"
+                                  IsVisible="{Binding Viewer.IsMissing}" />
+            </Panel>
+        </DataTemplate>
+
         <!-- ======================== Graph (#12) ======================== -->
         <!-- A device's graph; clicking it opens it full size in Device Details (#161). -->
         <DataTemplate DataType="vm:GraphWidgetViewModel">
@@ -992,7 +1007,36 @@
                         <Button.Flyout>
                             <Flyout Placement="BottomEdgeAlignedLeft">
                                 <!-- Up and Down move between rows (OnSwitcherKeyDown); a long list scrolls, keeping New and Import in reach. -->
-                                <StackPanel MinWidth="240" MaxWidth="340" Spacing="2" Margin="4" KeyDown="OnSwitcherKeyDown">
+                                <Panel>
+                                <!-- From custom map… (#788): the saved maps, in place of the dashboards. -->
+                                <StackPanel MinWidth="240" MaxWidth="340" Spacing="2" Margin="4" IsVisible="{Binding IsPickingMap}" KeyDown="OnSwitcherKeyDown">
+                                    <Button Classes="flyoutItem" Command="{Binding StopPickingMapCommand}" AutomationProperties.Name="Back to dashboards">
+                                        <Grid ColumnDefinitions="20,*" ColumnSpacing="6">
+                                            <fi:SymbolIcon Symbol="ArrowLeft" FontSize="14" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="Choose a custom map" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                    <Rectangle Height="1" Fill="{DynamicResource BorderBrush}" Margin="8,4" />
+                                    <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto" IsVisible="{Binding HasMapChoices}">
+                                        <ItemsControl ItemsSource="{Binding MapChoices}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:DashboardMapChoice">
+                                                    <Button Classes="flyoutItem" HorizontalContentAlignment="Stretch" Command="{Binding Command}" CommandParameter="{Binding Map}"
+                                                            Click="OnDashboardMenuItemClick" AutomationProperties.Name="{Binding Name, StringFormat='New dashboard from {0}'}">
+                                                        <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="6">
+                                                            <fi:SymbolIcon Symbol="Map" FontSize="14" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                            <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                            <TextBlock Grid.Column="2" Text="{Binding Detail}" Classes="subtle" FontSize="12" FontWeight="Normal" VerticalAlignment="Center" />
+                                                        </Grid>
+                                                    </Button>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                    <TextBlock Text="No custom maps yet. Draw one under Maps, Custom, then come back." Classes="subtle"
+                                               TextWrapping="Wrap" Margin="10,6" IsVisible="{Binding !HasMapChoices}" />
+                                </StackPanel>
+                                <StackPanel MinWidth="240" MaxWidth="340" Spacing="2" Margin="4" KeyDown="OnSwitcherKeyDown" IsVisible="{Binding !IsPickingMap}">
                                     <ScrollViewer MaxHeight="360" VerticalScrollBarVisibility="Auto">
                                     <ItemsControl ItemsSource="{Binding DashboardChoices}">
                                         <ItemsControl.ItemTemplate>
@@ -1003,7 +1047,11 @@
                                                     <Grid ColumnDefinitions="20,*,Auto" ColumnSpacing="6">
                                                         <fi:SymbolIcon Symbol="Checkmark" FontSize="14" VerticalAlignment="Center"
                                                                        IsVisible="{Binding IsCurrent}" />
-                                                        <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                                                            <fi:SymbolIcon Symbol="Map" FontSize="14" VerticalAlignment="Center" IsVisible="{Binding IsMap}"
+                                                                           Foreground="{DynamicResource TextSecondaryBrush}" ToolTip.Tip="Custom map" />
+                                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                        </StackPanel>
                                                         <TextBlock Grid.Column="2" Text="Opens at start" Classes="subtle" FontSize="12" FontWeight="Normal"
                                                                    VerticalAlignment="Center" Margin="6,0,0,0" IsVisible="{Binding IsDefault}" />
                                                     </Grid>
@@ -1019,6 +1067,13 @@
                                             <TextBlock Grid.Column="1" Text="New dashboard" VerticalAlignment="Center" />
                                         </Grid>
                                     </Button>
+                                    <Button Name="NewMapDashboardButton" Classes="flyoutItem" Command="{Binding StartPickingMapCommand}" IsVisible="{Binding OffersMapDashboards}"
+                                            ToolTip.Tip="A dashboard that shows one of your custom maps full-page">
+                                        <Grid ColumnDefinitions="20,*" ColumnSpacing="6">
+                                            <fi:SymbolIcon Symbol="Map" FontSize="14" VerticalAlignment="Center" />
+                                            <TextBlock Grid.Column="1" Text="New dashboard from custom map…" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
                                     <Button Name="ImportDashboardButton" Classes="flyoutItem" Command="{Binding ImportDashboardCommand}" Click="OnDashboardMenuItemClick">
                                         <Grid ColumnDefinitions="20,*" ColumnSpacing="6">
                                             <fi:SymbolIcon Symbol="ArrowImport" FontSize="14" VerticalAlignment="Center" />
@@ -1026,6 +1081,7 @@
                                         </Grid>
                                     </Button>
                                 </StackPanel>
+                                </Panel>
                             </Flyout>
                         </Button.Flyout>
                     </Button>
@@ -1038,7 +1094,26 @@
                 </StackPanel>
 
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                    <Button Name="EditDashboardButton" Padding="12,6" VerticalAlignment="Center"
+                    <!-- A map dashboard's own controls (#788), where Edit dashboard would be. -->
+                    <StackPanel Orientation="Horizontal" Spacing="2" VerticalAlignment="Center" IsVisible="{Binding IsMapDashboard}">
+                        <Button Classes="icon" Click="OnMapFitClick" ToolTip.Tip="Fit the map (F)" AutomationProperties.Name="Fit map">
+                            <fi:SymbolIcon Symbol="ArrowMaximize" />
+                        </Button>
+                        <Button Classes="icon" Click="OnMapZoomOutClick" ToolTip.Tip="Zoom out (-)" AutomationProperties.Name="Zoom out">
+                            <fi:SymbolIcon Symbol="ZoomOut" />
+                        </Button>
+                        <Button Classes="icon" Click="OnMapZoomInClick" ToolTip.Tip="Zoom in (+)" AutomationProperties.Name="Zoom in" Margin="0,0,6,0">
+                            <fi:SymbolIcon Symbol="ZoomIn" />
+                        </Button>
+                        <Button Padding="12,6" Command="{Binding MapDashboard.EditMapCommand, FallbackValue={x:Null}}"
+                                ToolTip.Tip="Open this map on the Custom maps tab, ready to edit">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <fi:SymbolIcon Symbol="Edit" FontSize="14" VerticalAlignment="Center" />
+                                <TextBlock Text="Edit in Custom maps" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                    <Button Name="EditDashboardButton" Padding="12,6" VerticalAlignment="Center" IsVisible="{Binding !IsMapDashboard}"
                             Command="{Binding EditCommand}" ToolTip.Tip="Edit dashboard" AutomationProperties.Name="Edit dashboard">
                         <StackPanel Orientation="Horizontal" Spacing="8">
                             <fi:SymbolIcon Symbol="Edit" FontSize="14" VerticalAlignment="Center" />
@@ -1177,7 +1252,7 @@
              to every edge, and keeps a 20 px visual gutter on both sides (#673). -->
         <!-- A whole-dashboard proposal locks the canvas while it's reviewed; a single widget being built leaves it usable and refreshing (#771). -->
         <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
-            <ScrollViewer Name="CanvasScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
+            <ScrollViewer Name="CanvasScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" IsVisible="{Binding !IsMapDashboard}">
                 <Border Name="CanvasHost" Padding="14,4,14,14">
                     <Panel>
                         <!-- The "+ Add widget" space (#277): where the next widget fits. -->
@@ -1295,6 +1370,7 @@
                         <Binding Path="Widgets.Count" Converter="{x:Static views:Converters.IsZero}" />
                         <Binding Path="!ShowWelcome" />
                         <Binding Path="!IsEditMode" />
+                        <Binding Path="!IsMapDashboard" />
                     </MultiBinding>
                 </StackPanel.IsVisible>
                 <views:EmptyState Name="EmptyDashboardState" Icon="Board" Title="Nothing on this dashboard yet" Hint="Choose what you want to monitor." />
@@ -1309,6 +1385,22 @@
                     </Button>
                 </WrapPanel>
             </StackPanel>
+
+            <!-- A custom map dashboard (#788): the map full-bleed, with its own fit, zoom and Edit in Custom maps. -->
+            <!-- No frame of its own: the map draws its own edge, and a second one looked nested. -->
+            <Border Name="MapDashboardHost" Margin="20,4,20,20" CornerRadius="8" ClipToBounds="True" IsVisible="{Binding IsMapDashboard}">
+                <Panel>
+                    <maps:CustomMapViewer Name="MapDashboardViewer" DataContext="{Binding MapDashboard}" IsVisible="{Binding HasMap, FallbackValue=False}" />
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420" Spacing="10"
+                                IsVisible="{Binding MapDashboard.IsMissing, FallbackValue=False}">
+                        <views:EmptyState Icon="Warning" Title="This dashboard's map is missing"
+                                          Hint="It was deleted, or came with an imported dashboard and isn't on this computer. Show another map here, or delete this dashboard from its ⋯ menu." />
+                        <ComboBox ItemsSource="{Binding ReplacementMaps}" SelectedItem="{Binding ReplacementMap}" HorizontalAlignment="Stretch" DisplayMemberBinding="{ReflectionBinding Name}"
+                                  PlaceholderText="Show another map" AutomationProperties.Name="Show another map here"
+                                  IsVisible="{Binding HasMapChoices}" />
+                    </StackPanel>
+                </Panel>
+            </Border>
 
             <!-- Welcome (#233): a new user's first view, until the first widget or "Don't show again". -->
             <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding ShowWelcome}">
@@ -1582,6 +1674,31 @@
                                                     <views:GraphTimeRangePicker DataContext="{Binding TimeRange}" HorizontalAlignment="Left" />
                                                 </StackPanel>
                                             </StackPanel>
+                                        </StackPanel>
+                                    </DataTemplate>
+
+                                    <!-- Custom map (#787): which map, and how much of it to show. -->
+                                    <DataTemplate DataType="vm:CustomMapWidgetViewModel">
+                                        <StackPanel Spacing="6">
+                                            <TextBlock Text="MAP" Classes="section" />
+                                            <ComboBox ItemsSource="{Binding Maps}" SelectedItem="{Binding SelectedMap}" HorizontalAlignment="Stretch"
+                                                      PlaceholderText="Choose a map" AutomationProperties.Name="Map to show" IsVisible="{Binding HasMaps}"
+                                                      DisplayMemberBinding="{ReflectionBinding Name}" />
+                                            <StackPanel IsVisible="{Binding !HasMaps}" Spacing="6">
+                                                <TextBlock Text="You haven't drawn a custom map yet." Classes="subtle" TextWrapping="Wrap" />
+                                                <Button Content="Open Custom maps" Command="{Binding Viewer.ShowCustomMapsCommand}" HorizontalAlignment="Left" />
+                                            </StackPanel>
+                                            <TextBlock Text="DISPLAY" Classes="section" Margin="0,10,0,0" />
+                                            <CheckBox IsChecked="{Binding AutoFit}">
+                                                <TextBlock Text="Fit the whole map to the tile" TextWrapping="Wrap" />
+                                            </CheckBox>
+                                            <CheckBox IsChecked="{Binding ShowLabels}">
+                                                <TextBlock Text="Show names and traffic labels" TextWrapping="Wrap" />
+                                            </CheckBox>
+                                            <CheckBox IsChecked="{Binding ShowLegend}">
+                                                <TextBlock Text="Show the traffic legend" TextWrapping="Wrap" />
+                                            </CheckBox>
+                                            <TextBlock Text="Turn names and legend off for a compact status tile." Classes="subtle" TextWrapping="Wrap" />
                                         </StackPanel>
                                     </DataTemplate>
 

@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.IO;
 using System.Linq;
 using DesktopNMS.Core.Configuration;
+using DesktopNMS.Core.CustomMaps;
 using DesktopNMS.Infrastructure;
 
 namespace DesktopNMS.ViewModels;
@@ -17,9 +19,12 @@ public sealed partial class DashboardViewModel
 {
     private const string DashboardFileFilter = "DashyNMS dashboards (*.dashboard)|*.dashboard|All files (*.*)|*.*";
 
+    private readonly CustomMapViewers? _customMaps;
     private string? _shownDashboardId;
     private bool _isRenamingDashboard;
     private string _dashboardNameDraft = string.Empty;
+    private bool _isPickingMap;
+    private CustomMapViewerViewModel? _mapDashboard;
 
     /// <summary>Every dashboard, in switcher order, rebuilt whenever one changes.</summary>
     public ObservableCollection<DashboardChoiceViewModel> DashboardChoices { get; } = new();
@@ -65,6 +70,64 @@ public sealed partial class DashboardViewModel
     /// <summary>An empty dashboard's own button: straight into edit mode with the widget picker open.</summary>
     public RelayCommand StartAddingWidgetsCommand { get; private set; } = null!;
 
+    /// <summary>The switcher's "From custom map…" (#788): lists the saved maps in place of the dashboards.</summary>
+    public RelayCommand StartPickingMapCommand { get; private set; } = null!;
+
+    public RelayCommand StopPickingMapCommand { get; private set; } = null!;
+
+    /// <summary>Adds and opens a dashboard showing the given map full-page (#788).</summary>
+    public RelayCommand NewMapDashboardCommand { get; private set; } = null!;
+
+
+    /// <summary>The shown dashboard is a custom map, full-page, instead of a widget grid (#788).</summary>
+    public bool IsMapDashboard => _layout.Current.IsCustomMap && _customMaps is not null;
+
+    /// <summary>The live map a map dashboard shows; null for a grid dashboard.</summary>
+    public CustomMapViewerViewModel? MapDashboard
+    {
+        get => _mapDashboard;
+        private set => SetProperty(ref _mapDashboard, value);
+    }
+
+    /// <summary>True while the switcher lists maps to make a dashboard from, rather than the dashboards.</summary>
+    public bool IsPickingMap
+    {
+        get => _isPickingMap;
+        set
+        {
+            if (SetProperty(ref _isPickingMap, value) && value)
+            {
+                OnPropertyChanged(nameof(MapChoices));
+                OnPropertyChanged(nameof(HasMapChoices));
+            }
+        }
+    }
+
+    /// <summary>Every saved custom map, each with its own command - the switcher's map list sits outside the view's tree (#788).</summary>
+    public IReadOnlyList<DashboardMapChoice> MapChoices =>
+        (_customMaps?.Maps ?? []).Select(map => new DashboardMapChoice(map, NewMapDashboardCommand)).ToList();
+
+    public bool HasMapChoices => _customMaps?.Maps.Count > 0;
+
+    /// <summary>A missing map's replacement picker: every saved map.</summary>
+    public IReadOnlyList<CustomMapSummary> ReplacementMaps => _customMaps?.Maps ?? [];
+
+    /// <summary>Picking one points the shown map dashboard at it (#788).</summary>
+    public CustomMapSummary? ReplacementMap
+    {
+        get => null;
+        set
+        {
+            if (value is not null && _layout.Current.IsCustomMap)
+            {
+                _layout.SetDashboardCustomMap(_layout.Current.Id, value.Id);
+            }
+        }
+    }
+
+    /// <summary>Custom maps exist in this build - hides "From custom map…" in tests and previews without them.</summary>
+    public bool OffersMapDashboards => _customMaps is not null;
+
     private void InitialiseDashboards()
     {
         NewDashboardCommand = new RelayCommand(NewDashboard);
@@ -82,6 +145,23 @@ public sealed partial class DashboardViewModel
             IsEditMode = true;
             AddWidget();
         });
+        StartPickingMapCommand = new RelayCommand(() => IsPickingMap = true);
+        StopPickingMapCommand = new RelayCommand(() => IsPickingMap = false);
+        NewMapDashboardCommand = new RelayCommand(p =>
+        {
+            if (p is CustomMapSummary map)
+            {
+                IsPickingMap = false;
+                var created = _layout.CreateCustomMapDashboard(map.Name, map.Id);
+                ShowDashboard(created.Id);
+            }
+        });
+        if (_customMaps is not null)
+        {
+            _customMaps.MapsChanged += OnCustomMapsChanged;
+        }
+
+        UpdateMapDashboard();
 
         _shownDashboardId = _layout.Current.Id;
         RebuildDashboardChoices();
@@ -201,7 +281,8 @@ public sealed partial class DashboardViewModel
     {
         var dashboard = _layout.Current;
         var count = dashboard.Widgets.Count;
-        var widgets = count == 0 ? string.Empty : $" and its {count} {(count == 1 ? "widget" : "widgets")}";
+        var widgets = dashboard.IsCustomMap ? " (the map itself stays in Custom maps)"
+            : count == 0 ? string.Empty : $" and its {count} {(count == 1 ? "widget" : "widgets")}";
 
         // Deleting the one that opens at start moves that to the first left - say which, rather than surprise them next launch.
         var nextDefault = IsDefaultDashboard ? _layout.Dashboards.FirstOrDefault(d => d.Id != dashboard.Id) : null;
@@ -217,6 +298,44 @@ public sealed partial class DashboardViewModel
 
         _layout.DeleteDashboard(dashboard.Id);
     }
+
+    /// <summary>
+    /// Makes, keeps or drops the live map for the shown dashboard (#788):
+    /// one viewer while a map dashboard is shown, following its map if it's
+    /// pointed at another, and none for a grid dashboard.
+    /// </summary>
+    private void UpdateMapDashboard()
+    {
+        var mapId = _customMaps is not null && _layout.Current.IsCustomMap ? _layout.Current.CustomMapId : null;
+        if (mapId is null)
+        {
+            if (MapDashboard is { } old)
+            {
+                MapDashboard = null;
+                old.Dispose();
+            }
+        }
+        else if (MapDashboard is { } viewer)
+        {
+            viewer.ShowMap(mapId);
+        }
+        else
+        {
+            MapDashboard = _customMaps!.Create(mapId);
+            MapDashboard.IsActive = _mapsActive;
+        }
+
+        OnPropertyChanged(nameof(IsMapDashboard));
+        OnPropertyChanged(nameof(ShowWelcome));
+        EditCommand.RaiseCanExecuteChanged();
+    }
+
+    private void OnCustomMapsChanged(object? sender, EventArgs e) => _dispatcher.InvokeAsync(() =>
+    {
+        OnPropertyChanged(nameof(MapChoices));
+        OnPropertyChanged(nameof(HasMapChoices));
+        OnPropertyChanged(nameof(ReplacementMaps));
+    });
 
     private void OnDashboardsChanged(object? sender, EventArgs e)
     {
@@ -237,7 +356,7 @@ public sealed partial class DashboardViewModel
         DashboardChoices.Clear();
         foreach (var dashboard in _layout.Dashboards)
         {
-            DashboardChoices.Add(new DashboardChoiceViewModel(dashboard.Id, dashboard.Name, dashboard.Id == currentId, dashboard.Id == defaultId, ShowDashboard));
+            DashboardChoices.Add(new DashboardChoiceViewModel(dashboard.Id, dashboard.Name, dashboard.Id == currentId, dashboard.Id == defaultId, ShowDashboard, dashboard.IsCustomMap));
         }
     }
 
@@ -249,6 +368,7 @@ public sealed partial class DashboardViewModel
     private void ShowedAnotherDashboard()
     {
         _shownDashboardId = _layout.Current.Id;
+        UpdateMapDashboard();
         // A builder belongs to the dashboard it was opened on: switching stops its request and drops its preview (#771).
         CloseBuilder();
         SetUpWidget = null;
@@ -289,4 +409,13 @@ public sealed partial class DashboardViewModel
         var safe = new string(name.Select(c => invalid.Contains(c) ? '-' : c).ToArray()).Trim();
         return string.IsNullOrEmpty(safe) ? "dashboard" : safe;
     }
+}
+
+/// <summary>A saved map in the switcher's "From custom map…" list, carrying the command that makes its dashboard.</summary>
+public sealed record DashboardMapChoice(CustomMapSummary Map, RelayCommand Command)
+{
+    public string Name => Map.Name;
+
+    /// <summary>"12 nodes" - enough to tell two similarly named maps apart.</summary>
+    public string Detail => Map.NodeCount == 1 ? "1 node" : $"{Map.NodeCount} nodes";
 }

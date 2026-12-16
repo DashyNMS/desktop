@@ -1,0 +1,14 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="clr-namespace:DesktopNMS.ViewModels;assembly=DesktopNMS.Presentation"
+             xmlns:maps="clr-namespace:DesktopNMS.Views.Maps"
+             x:Class="DesktopNMS.Views.Maps.CustomMapViewer"
+             x:DataType="vm:CustomMapViewerViewModel">
+    <!-- A saved custom map, live, away from the Custom maps tab (#787, #788):
+         on a dashboard tile, or as a whole dashboard. -->
+    <Panel>
+        <maps:CustomMapCanvas Name="Canvas" Map="{Binding Map}" Visuals="{Binding Visuals}"
+                              Tiles="{Binding Tiles}" TileTemplate="{Binding TileTemplate}"
+                              AutomationProperties.Name="{Binding Name, StringFormat='Custom map {0}'}" />
+    </Panel>
+</UserControl>

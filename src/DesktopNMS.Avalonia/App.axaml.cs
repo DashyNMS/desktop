@@ -427,7 +427,8 @@ public partial class App : Application
         {
             try
             {
-                await new ScreenshotTour(folder, _mainViewModel, windows, _demoResponder, _logger).RunAsync(_mainWindow).ConfigureAwait(true);
+                await new ScreenshotTour(folder, _mainViewModel, windows, _demoResponder, _logger,
+                    _services.GetRequiredService<ICustomMapStore>(), _services.GetRequiredService<IDashboardLayoutService>()).RunAsync(_mainWindow).ConfigureAwait(true);
             }
             catch (Exception ex)
             {
@@ -978,7 +979,9 @@ public partial class App : Application
         services.AddSingleton<TemplatesViewModel>();
         services.AddSingleton<NetworkMapViewModel>();
         services.AddSingleton<GeoMapViewModel>();
+        services.AddSingleton<CustomMapLiveSource>();
         services.AddSingleton<CustomMapsViewModel>();
+        services.AddSingleton<CustomMapViewers>();
         services.AddSingleton<LogsViewModel>();
         services.AddTransient<ConnectionViewModel>();
         services.AddTransient<SettingsViewModel>();

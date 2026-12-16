@@ -30,6 +30,21 @@ public sealed record MapChoice(string Value, string Label)
     public override string ToString() => Label;
 }
 
+/// <summary>The status-colouring choice shared by the node and map editors (#783).</summary>
+public static class MapColouringChoices
+{
+    public static IReadOnlyList<MapChoice> All { get; } = new[]
+    {
+        new MapChoice(nameof(CustomMapNodeColouring.Status), "Live status"),
+        new MapChoice(nameof(CustomMapNodeColouring.Custom), "Own colours"),
+    };
+
+    public static MapChoice For(CustomMapNodeColouring colouring) => All.First(c => c.Value == colouring.ToString());
+
+    public static CustomMapNodeColouring? Parse(MapChoice? choice) =>
+        choice is not null && Enum.TryParse<CustomMapNodeColouring>(choice.Value, out var colouring) ? colouring : null;
+}
+
 /// <summary>
 /// Edits one node of the map being edited - every setter writes straight
 /// into the working copy's node and calls back so the canvas redraws and
@@ -96,6 +111,7 @@ public sealed class CustomMapNodeEditor : ObservableObject
 
             Node.DeviceId = value.DeviceId;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(HasStatus));
             _changed();
         }
     }
@@ -112,6 +128,7 @@ public sealed class CustomMapNodeEditor : ObservableObject
 
             Node.LinkedMapId = value.MapId;
             OnPropertyChanged();
+            OnPropertyChanged(nameof(HasStatus));
             _changed();
         }
     }
@@ -136,7 +153,29 @@ public sealed class CustomMapNodeEditor : ObservableObject
 
     public bool IsIconStyle => Node.Style == CustomMapNodeStyles.Icon;
 
-    public bool IsImageStyle => Node.Style == CustomMapNodeStyles.Image;
+    /// <summary>Linked to a device or a map, so it can show live status.</summary>
+    public bool HasStatus => Node.DeviceId is not null || Node.LinkedMapId is not null;
+
+    public bool IsImageStyle => CustomMapNodeStyles.UsesImage(Node.Style);
+
+    public static IReadOnlyList<MapChoice> Colourings => MapColouringChoices.All;
+
+    /// <summary>
+    /// Live status or the node's own colours (#783). Only a node linked to a
+    /// device or another map has a status, so for others it's a note rather
+    /// than a choice that does nothing.
+    /// </summary>
+    public MapChoice? Colouring
+    {
+        get => MapColouringChoices.For(Node.Colouring);
+        set
+        {
+            if (MapColouringChoices.Parse(value) is { } colouring)
+            {
+                Set(colouring, Node.Colouring, v => Node.Colouring = v);
+            }
+        }
+    }
 
     public MapChoice? Icon
     {
@@ -220,6 +259,15 @@ public sealed class CustomMapEdgeEditor : ObservableObject
         new MapChoice(nameof(CustomMapLineStyle.Dotted), "Dotted"),
     };
 
+    /// <summary>Where the label sits on the link (#166) - LibreNMS's text alignment.</summary>
+    public static IReadOnlyList<MapChoice> TextAligns { get; } = new[]
+    {
+        new MapChoice(nameof(CustomMapTextAlign.Horizontal), "Level"),
+        new MapChoice(nameof(CustomMapTextAlign.Top), "Along the line, above"),
+        new MapChoice(nameof(CustomMapTextAlign.Middle), "Along the line, on it"),
+        new MapChoice(nameof(CustomMapTextAlign.Bottom), "Along the line, below"),
+    };
+
     private readonly Action _changed;
     private IReadOnlyList<MapPortOption> _ports;
 
@@ -278,6 +326,18 @@ public sealed class CustomMapEdgeEditor : ObservableObject
             if (value is not null && Enum.TryParse<CustomMapLineStyle>(value.Value, out var style))
             {
                 Set(style, Edge.LineStyle, v => Edge.LineStyle = v);
+            }
+        }
+    }
+
+    public MapChoice? TextAlign
+    {
+        get => TextAligns.FirstOrDefault(a => a.Value == Edge.TextAlign.ToString());
+        set
+        {
+            if (value is not null && Enum.TryParse<CustomMapTextAlign>(value.Value, out var align))
+            {
+                Set(align, Edge.TextAlign, v => Edge.TextAlign = v);
             }
         }
     }
@@ -405,6 +465,21 @@ public sealed class CustomMapSettingsEditor : ObservableObject
         set => Set(Math.Clamp(value, 0, 200), _map.EdgeSeparation, v => _map.EdgeSeparation = v);
     }
 
+    public static IReadOnlyList<MapChoice> Colourings => MapColouringChoices.All;
+
+    /// <summary>Own colours keeps every node in the colours it was given, for a map whose colours mean something of their own (#783).</summary>
+    public MapChoice? NodeColouring
+    {
+        get => MapColouringChoices.For(_map.NodeColouring);
+        set
+        {
+            if (MapColouringChoices.Parse(value) is { } colouring)
+            {
+                Set(colouring, _map.NodeColouring, v => _map.NodeColouring = v);
+            }
+        }
+    }
+
     public MapChoice? BackgroundType
     {
         get => BackgroundTypes.FirstOrDefault(t => t.Value == _map.Background.Type.ToString());
@@ -475,18 +550,6 @@ public sealed class CustomMapSettingsEditor : ObservableObject
             OnPropertyChanged();
             _changed();
         }
-    }
-
-    public int LegendSteps
-    {
-        get => _map.Legend.Steps;
-        set => Set(Math.Clamp(value, 2, 20), _map.Legend.Steps, v => _map.Legend.Steps = v);
-    }
-
-    public int LegendFontSize
-    {
-        get => _map.Legend.FontSize;
-        set => Set(Math.Clamp(value, 6, 40), _map.Legend.FontSize, v => _map.Legend.FontSize = v);
     }
 
     public bool LegendHideInvalid
