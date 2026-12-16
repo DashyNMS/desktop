@@ -43,6 +43,13 @@ public sealed class CustomMapLiveSource : IDisposable
 
     public bool IsConnected => _session.IsConnected;
 
+    /// <summary>
+    /// Goes up whenever the session changes - sign-out, sign-in or another
+    /// server - so data read under one connection is never shown under the
+    /// next, even from a request that finished just as it changed.
+    /// </summary>
+    public int Connection { get; private set; }
+
     /// <summary>Starts polling if nothing has yet, and asks for a poll when there's no device list to show.</summary>
     public void EnsureRunning()
     {
@@ -73,12 +80,11 @@ public sealed class CustomMapLiveSource : IDisposable
 
     private void OnSessionStateChanged(object? sender, EventArgs e) => _dispatcher.InvokeAsync(() =>
     {
-        if (!_session.IsConnected)
-        {
-            _hasPolled = false;
-            Devices = new Dictionary<int, Device>();
-            Maintenance = new HashSet<int>();
-        }
+        // Another connection's devices are not this one's: start again either way.
+        Connection++;
+        _hasPolled = false;
+        Devices = new Dictionary<int, Device>();
+        Maintenance = new HashSet<int>();
 
         Changed?.Invoke(this, EventArgs.Empty);
     });
@@ -123,6 +129,7 @@ public sealed class CustomMapLiveView : ObservableObject, IDisposable
     private bool _showLabels = true;
     private bool _maskLabels;
     private bool _isActive;
+    private int _connection;
 
     public CustomMapLiveView(CustomMapLiveSource source, ICustomMapStore store, ILibreNmsClient client, ILogger logger)
     {
@@ -247,14 +254,18 @@ public sealed class CustomMapLiveView : ObservableObject, IDisposable
 
         var device = DeviceOf(node);
         var status = CustomMapStatus.Live(_map.Id, node, _source.Devices, _source.Maintenance, _store.Load);
+        // The device's own wording only when the state is its own, not a linked map's.
+        var own = device is not null && CustomMapStatus.OfDevice(device, _source.Maintenance) == status ? device : null;
         var detail = status != CustomMapNodeStatus.None
-            ? CustomMapStatus.Describe(status, device)
+            ? CustomMapStatus.Describe(status, own)
             : string.Empty;
 
         if (node.LinkedMapId is { } linked)
         {
             var mapName = _store.List().FirstOrDefault(m => m.Id == linked)?.Name;
-            var opens = mapName is null ? "Links to a map that no longer exists" : $"Opens {mapName}";
+            var opens = mapName is null ? "Links to a map that no longer exists"
+                : _maskLabels ? "Opens another map"
+                : $"Opens {mapName}";
             detail = string.IsNullOrEmpty(detail) ? opens : $"{detail} · {opens}";
         }
 
@@ -304,10 +315,12 @@ public sealed class CustomMapLiveView : ObservableObject, IDisposable
 
     private void OnSourceChanged(object? sender, EventArgs e)
     {
-        if (!_source.IsConnected)
+        if (_connection != _source.Connection)
         {
+            _connection = _source.Connection;
             _ports.Clear();
             _portsByDevice.Clear();
+            _portsFetchedAt = default;
         }
 
         Rebuild();
@@ -343,7 +356,17 @@ public sealed class CustomMapLiveView : ObservableObject, IDisposable
             return;
         }
 
+        var fetched = _map;
         await FetchPortsAsync(deviceIds).ConfigureAwait(true);
+
+        // The map may have changed while these were read; its own refresh was
+        // turned away meanwhile, so read for it now rather than wait 30 s.
+        if (!ReferenceEquals(fetched, _map))
+        {
+            _ = RefreshPortsAsync(force: true);
+            return;
+        }
+
         _portsFetchedAt = DateTimeOffset.Now;
         Rebuild();
     }
@@ -351,12 +374,18 @@ public sealed class CustomMapLiveView : ObservableObject, IDisposable
     private async Task FetchPortsAsync(IReadOnlyList<int> deviceIds)
     {
         _isFetchingPorts = true;
+        var connection = _source.Connection;
         try
         {
             // A few at a time - one call per device, like the Ports tab.
             foreach (var batch in deviceIds.Chunk(4))
             {
                 var results = await Task.WhenAll(batch.Select(FetchOneAsync)).ConfigureAwait(true);
+                if (connection != _source.Connection)
+                {
+                    // Read under a connection that has since gone: not this server's ports.
+                    return;
+                }
 
                 foreach (var (id, ports) in results)
                 {

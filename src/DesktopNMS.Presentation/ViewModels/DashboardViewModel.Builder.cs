@@ -121,7 +121,7 @@ public sealed partial class DashboardViewModel
         var checks = new ProposalChecks(
             targets => _spotlight.ResolveAsync(targets, _devices.All),
             deviceId => _devices.IsLoaded ? _devices.Get(deviceId) is not null : null,
-            _customMaps?.Maps);
+            _customMaps is { } maps ? () => maps.Maps : null);
         Builder = new DashboardBuilderViewModel(mode, target, _layout, Library, IsIntelligenceEnabled ? _intelligence : null, capabilities, _lastFleet,
             PreviewWidget, CloseBuilder, ApplyProposal, _sensorObservations, SharingPreference.IsAllowed, SharingPreference.Allow, () => (_canvasColumns, _canvasRows), checks);
     }

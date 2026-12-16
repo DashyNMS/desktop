@@ -22,7 +22,8 @@ public sealed class CustomMapWidgetViewModel : DashboardWidgetViewModel, IDispos
     private bool _showLabels;
     private IReadOnlyList<CustomMapSummary> _maps;
 
-    public CustomMapWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, CustomMapViewers viewers)
+    /// <param name="preview">A builder preview (#771): drawn live, but clicks and menus do nothing.</param>
+    public CustomMapWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, CustomMapViewers viewers, bool preview = false)
         : base(layout, model)
     {
         _viewers = viewers;
@@ -31,6 +32,7 @@ public sealed class CustomMapWidgetViewModel : DashboardWidgetViewModel, IDispos
         _showLabels = model.CustomMapShowLabels;
         _maps = viewers.Maps;
         Viewer = viewers.Create(model.CustomMapId);
+        Viewer.IsPreview = preview;
         Viewer.Live.ShowLabels = _showLabels;
         Viewer.AutoFit = _autoFit;
         Viewer.ShowLegend = _showLegend;

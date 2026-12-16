@@ -98,6 +98,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
             if (e.PropertyName == nameof(CustomMapLiveView.Visuals))
             {
                 OnPropertyChanged(nameof(Visuals));
+                RefreshViewSelection();
             }
         };
         Actions = new CustomMapActions(_live, store, windows, settings, OpenMap, editMap: null);
@@ -404,6 +405,9 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
     {
         _live.IsActive = true;
     }
+
+    /// <summary>Off screen, the map stops reading port traffic until it's shown again.</summary>
+    public void OnHidden() => _live.IsActive = false;
 
     /// <summary>Opens a specific map - the Default map setting, or a node's "links to map".</summary>
     public void OpenMap(string id)
@@ -1381,6 +1385,24 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         ViewSelectionState = hover.Detail;
         ViewSelectionOpenText = _map?.Edges.FirstOrDefault(e => e.Id == edgeId) is { } edge && _live.PortOf(edge) is not null ? "Open port" : null;
         RaiseViewSelection();
+    }
+
+    /// <summary>A port that's just loaded, or a new poll: the details panel says what's true now.</summary>
+    private void RefreshViewSelection()
+    {
+        if (_isEditing || ViewSelectionName is null)
+        {
+            return;
+        }
+
+        if (_selectedNodeId is { } nodeId)
+        {
+            ShowViewSelection(nodeId);
+        }
+        else if (_selectedEdgeId is { } edgeId)
+        {
+            ShowEdgeSelection(edgeId);
+        }
     }
 
     private void ClearViewSelection()

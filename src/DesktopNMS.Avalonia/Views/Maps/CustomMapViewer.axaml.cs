@@ -21,8 +21,20 @@ public partial class CustomMapViewer : UserControl
     {
         InitializeComponent();
 
-        Canvas.NodeActivated += (_, id) => _viewModel?.Actions.ActivateNode(id);
-        Canvas.EdgeActivated += (_, id) => _viewModel?.Actions.ActivateEdge(id);
+        Canvas.NodeActivated += (_, id) =>
+        {
+            if (_viewModel is { IsPreview: false } vm)
+            {
+                vm.Actions.ActivateNode(id);
+            }
+        };
+        Canvas.EdgeActivated += (_, id) =>
+        {
+            if (_viewModel is { IsPreview: false } vm)
+            {
+                vm.Actions.ActivateEdge(id);
+            }
+        };
         Canvas.MenuRequested += OnMenuRequested;
         Canvas.Describe = hit => _viewModel?.Describe(hit.NodeId, hit.EdgeId);
         Canvas.ZoomedByUser += (_, _) => _userZoomed = true;
@@ -81,7 +93,7 @@ public partial class CustomMapViewer : UserControl
 
     private void OnMenuRequested(object? sender, CustomMapHit hit)
     {
-        if (_viewModel is not { } vm)
+        if (_viewModel is not { IsPreview: false } vm)
         {
             return;
         }

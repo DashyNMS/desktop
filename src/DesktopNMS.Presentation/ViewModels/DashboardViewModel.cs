@@ -696,10 +696,32 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
     /// nothing else has already (e.g. the Health tab), and asks it to poll
     /// right away so this tab is not left empty until the next scheduled tick.
     /// </summary>
-    public void OnHidden() => _screenLoad.Complete(MetricOutcome.Cancelled);
+    public void OnHidden()
+    {
+        _screenLoad.Complete(MetricOutcome.Cancelled);
+        SetMapsActive(false);
+    }
+
+    /// <summary>Live maps on the dashboard only read port traffic while it's on screen (#787).</summary>
+    private void SetMapsActive(bool active)
+    {
+        _mapsActive = active;
+        foreach (var widget in Widgets.OfType<CustomMapWidgetViewModel>())
+        {
+            widget.Viewer.IsActive = active;
+        }
+
+        if (MapDashboard is { } map)
+        {
+            map.IsActive = active;
+        }
+    }
+
+    private bool _mapsActive = true;
 
     public void OnShown()
     {
+        SetMapsActive(true);
         if (_session.IsConnected) _screenLoad.Begin(_hasLoadedOnce);
         _sensorMonitor.Start();
 
@@ -1150,7 +1172,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         DashboardWidgetTypes.EventLog => new EventLogWidgetViewModel(_layout, model, _client, _devices, _settings, _deviceMonitor, _windows, _spotlight, _logger),
         DashboardWidgetTypes.Graylog => new GraylogWidgetViewModel(_layout, model, _graylog, _client, _devices, _settings, _deviceMonitor, _windows, _spotlight, _logger),
         "Sensors" => new SensorWidgetViewModel(_layout, model, OpenDeviceCommand, _spotlightServices),
-        DashboardWidgetTypes.CustomMap when _customMaps is not null => new CustomMapWidgetViewModel(_layout, model, _customMaps),
+        DashboardWidgetTypes.CustomMap when _customMaps is not null => new CustomMapWidgetViewModel(_layout, model, _customMaps, preview) { Viewer = { IsActive = _mapsActive } },
         PoeBudgetsWidgetViewModel.Kind => CreatePoeBudgets(model),
 
         // A type from DashyNMS Mobile or a newer version: say so, rather than

@@ -286,7 +286,7 @@ internal sealed record WidgetSuggestion(string? Kind, string? Title, int? Target
             throw new FormatException($"Sensors follows dbm, signal, temperature or fanspeed readings, not {sensorClass}.");
         if (SensorClass != null && Spotlight is not { Length: > 0 })
             throw new FormatException("Sensors needs a Spotlight to follow a sensor class.");
-        if (MapId is { } mapId && (mapId.Length is 0 or > 64 || !mapId.Trim().All(char.IsAsciiLetterOrDigit)))
+        if (MapId is { } mapId && (mapId.Trim() is not { Length: > 0 and <= 64 } trimmed || !trimmed.All(char.IsAsciiLetterOrDigit)))
             throw new FormatException("Use a mapId from maps.");
         if (Spotlight is { } spotlight && (spotlight.Length > WidgetSpotlight.MaxEntries || spotlight.Any(entry => entry is null || entry.Parse() is null || entry.Id <= 0)))
             throw new FormatException("Keep a Spotlight to devices, groups or locations by their IDs.");

@@ -322,7 +322,7 @@ public sealed partial class DashboardViewModel
         else
         {
             MapDashboard = _customMaps!.Create(mapId);
-            MapDashboard.IsActive = true;
+            MapDashboard.IsActive = _mapsActive;
         }
 
         OnPropertyChanged(nameof(IsMapDashboard));

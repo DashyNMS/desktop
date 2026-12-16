@@ -106,6 +106,7 @@ public sealed class CustomMapViewerViewModel : ObservableObject, IDisposable
         EditMapCommand = new RelayCommand(EditMap, () => Map is not null);
         ShowCustomMapsCommand = new RelayCommand(viewers.ShowCustomMaps);
         viewers.MapsChanged += OnMapsChanged;
+        viewers.Settings.Changed += OnSettingsChanged;
         _mapId = mapId;
         Reload();
     }
@@ -161,6 +162,9 @@ public sealed class CustomMapViewerViewModel : ObservableObject, IDisposable
 
     public RelayCommand EditMapCommand { get; }
 
+    /// <summary>A builder preview (#771): no double-click, menu or keyboard actions, so trying it out can't navigate away.</summary>
+    public bool IsPreview { get; set; }
+
     public RelayCommand ShowCustomMapsCommand { get; }
 
     /// <summary>Shows another map, or none.</summary>
@@ -199,6 +203,10 @@ public sealed class CustomMapViewerViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>A new tile server in Settings, Maps: geographic backgrounds use it straight away.</summary>
+    private void OnSettingsChanged(object? sender, AppSettings settings) =>
+        UiThread.Dispatcher.InvokeAsync(() => OnPropertyChanged(nameof(TileTemplate)));
+
     /// <summary>A save on the Custom maps tab replaces the file, so the copy shown here is read again.</summary>
     private void OnMapsChanged(object? sender, EventArgs e) => UiThread.Dispatcher.InvokeAsync(() =>
     {
@@ -236,6 +244,7 @@ public sealed class CustomMapViewerViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _viewers.MapsChanged -= OnMapsChanged;
+        _viewers.Settings.Changed -= OnSettingsChanged;
         Live.Dispose();
     }
 }

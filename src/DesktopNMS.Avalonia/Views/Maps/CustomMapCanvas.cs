@@ -1033,6 +1033,7 @@ public sealed class CustomMapCanvas : Control
 
         Focus();
         CloseHover();
+        _hovered = default;
 
         var screen = e.GetPosition(this);
         var map = ToMap(screen);
@@ -1082,7 +1083,8 @@ public sealed class CustomMapCanvas : Control
             else if (_legendBounds is { } legend && legend.Contains(map))
             {
                 _drag = DragKind.Legend;
-                _grabOffset = new Point(Map!.Legend.X, Map.Legend.Y) - map;
+                // From where the key is drawn, which is kept inside the view, not its stored corner.
+                _grabOffset = legend.TopLeft - map;
             }
             else if (HitEdge(map) is { } edge)
             {
@@ -1203,6 +1205,7 @@ public sealed class CustomMapCanvas : Control
         base.OnPointerWheelChanged(e);
 
         CloseHover();
+        _hovered = default;
         ZoomAbout(e.GetPosition(this), _scale * Math.Pow(1.15, e.Delta.Y));
         e.Handled = true;
     }

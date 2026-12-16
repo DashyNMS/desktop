@@ -160,7 +160,7 @@ public static class CustomMapStatus
         CustomMapNodeStatus.Up => "Up",
         CustomMapNodeStatus.Down => "Down",
         CustomMapNodeStatus.Maintenance => "In maintenance",
-        CustomMapNodeStatus.Warning => device is null ? "Warning" : "Up, rebooted in the last day",
+        CustomMapNodeStatus.Warning => device is null ? "A device on the linked map rebooted in the last day" : "Up, rebooted in the last day",
         CustomMapNodeStatus.Unknown => device?.State switch
         {
             DeviceState.Disabled => "Disabled",

@@ -211,6 +211,7 @@ public sealed class DashboardProposalReviewTests
     [InlineData("""{"kind":"Alerts","mapId":"abc123"}""", "Active alerts can't use map settings.")]
     [InlineData("""{"kind":"CustomMap"}""", "A custom map widget needs a mapId from maps.")]
     [InlineData("""{"kind":"CustomMap","mapId":"../etc"}""", "Use a mapId from maps.")]
+    [InlineData("""{"kind":"CustomMap","mapId":"   "}""", "Use a mapId from maps.")]
     public void Options_a_kind_does_not_support_are_refused_and_reported(string change, string gap)
     {
         var proposal = DashboardProposal.Parse($$"""{"mode":"edit","changes":[{{change}}]}""", single: false);

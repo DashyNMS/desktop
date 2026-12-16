@@ -708,6 +708,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             if (value == _selectedTab) return;
             var previousTab = _selectedTab;
             if (_selectedTab == MainTab.Dashboard) _dashboard.OnHidden();
+            if (_selectedTab == MainTab.MapsCustom) _customMaps.OnHidden();
             if (_selectedTab == MainTab.Health) _health.OnHidden();
             if (_selectedTab == MainTab.Alerts) _screenLoad.Complete(MetricOutcome.Cancelled);
             if (SetProperty(ref _selectedTab, value))

@@ -150,6 +150,33 @@ public sealed class CustomMapLiveTests : IDisposable
     }
 
     [Fact]
+    public void Hide_names_also_hides_the_name_of_a_linked_map()
+    {
+        using var app = new App(_folder);
+        var other = new CustomMapDocument { Name = "Site B" };
+        app.Store.Save(other);
+        var map = SampleMap();
+        map.Nodes[1].LinkedMapId = other.Id;
+        app.Store.Save(map);
+        app.Maps.OpenMap(map.Id);
+
+        Assert.Contains("Opens Site B", app.Maps.Describe(map.Nodes[1].Id, null)!.Detail);
+
+        app.Maps.IsScreenshotMode = true;
+        var masked = app.Maps.Describe(map.Nodes[1].Id, null)!;
+
+        Assert.Equal("Node 2", masked.Title);
+        Assert.DoesNotContain("Site B", masked.Detail);
+    }
+
+    [Fact]
+    public void A_warning_from_a_linked_map_is_not_described_as_the_device_s_own_reboot()
+    {
+        Assert.Equal("Up, rebooted in the last day", CustomMapStatus.Describe(CustomMapNodeStatus.Warning, new Device { DeviceId = 1, Status = true }));
+        Assert.Equal("A device on the linked map rebooted in the last day", CustomMapStatus.Describe(CustomMapNodeStatus.Warning, null));
+    }
+
+    [Fact]
     public void Adding_a_map_to_dashboards_makes_one_map_dashboard_and_opens_it()
     {
         using var app = new App(_folder);
@@ -193,8 +220,6 @@ public sealed class CustomMapLiveTests : IDisposable
         Assert.False(widget.Viewer.ShowLegend);
 
         app.Store.Delete(map.Id);
-        widget.Viewer.ShowMap(null);
-        widget.Viewer.ShowMap(map.Id);
 
         Assert.True(widget.Viewer.IsMissing);
         Assert.False(widget.Viewer.HasMap);
