@@ -818,6 +818,12 @@ public partial class DashboardView : UserControl
     private void OnDashboardMenuItemClick(object? sender, RoutedEventArgs e)
         => Dispatcher.UIThread.Post(() => DashboardSwitcherButton.Flyout?.Hide());
 
+    private void OnMapFitClick(object? sender, RoutedEventArgs e) => MapDashboardViewer.Fit();
+
+    private void OnMapZoomInClick(object? sender, RoutedEventArgs e) => MapDashboardViewer.ZoomBy(1.25);
+
+    private void OnMapZoomOutClick(object? sender, RoutedEventArgs e) => MapDashboardViewer.ZoomBy(0.8);
+
     private void OnArrangeMenuItemClick(object? sender, RoutedEventArgs e)
         => Dispatcher.UIThread.Post(() => ArrangeEditButton.Flyout?.Hide());
 

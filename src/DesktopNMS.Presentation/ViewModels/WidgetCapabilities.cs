@@ -101,6 +101,11 @@ public sealed record WidgetCapability(
             "A historical LibreNMS graph for one device or port", "historical", true, false,
             new Dictionary<string, string> { ["deviceId"] = "integer", ["graph"] = "LibreNMS graph name from the evidence", ["port"] = "optional ifName", ["range"] = "Hour, Day, Week, Month or Year" },
             ["deviceId", "graph"], WidgetSizing.Of(10, 5, 16, 7)),
+        new(DashboardWidgetTypes.CustomMap, "Custom map", "A saved custom map, live: device status and link traffic", "Maps", WidgetPreviewKind.Map,
+            "One of the operator's saved custom maps drawn live: nodes coloured by device or linked-map status, links by traffic; a small one with labels and legend off is a status tile",
+            "live", true, false,
+            new Dictionary<string, string> { ["mapId"] = "id from maps", ["legend"] = "boolean, show the traffic legend", ["labels"] = "boolean, show node and link labels" },
+            ["mapId"], WidgetSizing.Of(8, 6, 14, 9)),
     ];
 
     private static readonly Dictionary<string, WidgetCapability> ByKind = All.ToDictionary(capability => capability.Kind, StringComparer.Ordinal);

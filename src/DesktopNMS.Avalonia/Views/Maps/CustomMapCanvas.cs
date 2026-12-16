@@ -12,6 +12,12 @@ using DesktopNMS.ViewModels;
 
 namespace DesktopNMS.Views.Maps;
 
+/// <summary>What's under the pointer on a custom map: a node, a link, or neither (the map itself).</summary>
+public readonly record struct CustomMapHit(string? NodeId, string? EdgeId)
+{
+    public bool IsEmpty => NodeId is null && EdgeId is null;
+}
+
 /// <summary>
 /// Draws a custom map and handles its pointer interaction (#250, from the WPF
 /// app's CustomMapCanvas). Everything is drawn in the map's own coordinates
@@ -51,10 +57,21 @@ public sealed class CustomMapCanvas : Control
     public static readonly StyledProperty<bool> JiggleEnabledProperty =
         AvaloniaProperty.Register<CustomMapCanvas, bool>(nameof(JiggleEnabled));
 
+    /// <summary>Off hides the link-utilisation legend - a compact dashboard tile (#787).</summary>
+    public static readonly StyledProperty<bool> ShowLegendProperty =
+        AvaloniaProperty.Register<CustomMapCanvas, bool>(nameof(ShowLegend), true);
+
+    /// <summary>What resting the pointer on a node or link shows (#784); null for no tooltips.</summary>
+    public static readonly StyledProperty<Func<CustomMapHit, CustomMapHoverText?>?> DescribeProperty =
+        AvaloniaProperty.Register<CustomMapCanvas, Func<CustomMapHit, CustomMapHoverText?>?>(nameof(Describe));
+
     /// <summary>The Segoe Fluent Icons glyph the device-image styles use - the app has no copy of LibreNMS's per-OS images.</summary>
     private const string DeviceGlyph = "";
 
     private const double MinScale = 0.05;
+
+    /// <summary>Text smaller than this on screen, in pixels, isn't drawn - it can't be read.</summary>
+    private const double MinReadableText = 8;
     private const double MaxScale = 8;
     private const double DragThreshold = 3;
 
@@ -90,7 +107,7 @@ public sealed class CustomMapCanvas : Control
 
     static CustomMapCanvas()
     {
-        AffectsRender<CustomMapCanvas>(MapProperty, VisualsProperty, IsEditingProperty, SelectedNodeIdProperty, SelectedEdgeIdProperty, RenderVersionProperty, TileTemplateProperty);
+        AffectsRender<CustomMapCanvas>(MapProperty, VisualsProperty, IsEditingProperty, SelectedNodeIdProperty, SelectedEdgeIdProperty, RenderVersionProperty, TileTemplateProperty, ShowLegendProperty);
         FocusableProperty.OverrideDefaultValue<CustomMapCanvas>(true);
     }
 
@@ -118,6 +135,10 @@ public sealed class CustomMapCanvas : Control
 
     public bool JiggleEnabled { get => GetValue(JiggleEnabledProperty); set => SetValue(JiggleEnabledProperty, value); }
 
+    public bool ShowLegend { get => GetValue(ShowLegendProperty); set => SetValue(ShowLegendProperty, value); }
+
+    public Func<CustomMapHit, CustomMapHoverText?>? Describe { get => GetValue(DescribeProperty); set => SetValue(DescribeProperty, value); }
+
     /// <summary>A click on empty space, in map coordinates.</summary>
     public event EventHandler<Point>? BackgroundClicked;
 
@@ -126,6 +147,18 @@ public sealed class CustomMapCanvas : Control
     public event EventHandler<string>? NodeActivated;
 
     public event EventHandler<string>? EdgeClicked;
+
+    /// <summary>A double-click on a link while viewing - opens its port (#784).</summary>
+    public event EventHandler<string>? EdgeActivated;
+
+    /// <summary>A right-click, or the Menu key or Shift+F10 on the selected node (#784): what's under it, empty for the map itself.</summary>
+    public event EventHandler<CustomMapHit>? MenuRequested;
+
+    /// <summary>The zoom changed, from the wheel, keys or a menu - so a host can drop its auto-fit (#787).</summary>
+    public event EventHandler? ZoomedByUser;
+
+    /// <summary>The whole map was fitted to the view - so a host can take up its auto-fit again (#787).</summary>
+    public event EventHandler? FittedToView;
 
     /// <summary>A node, link midpoint or the legend was dragged to a new place.</summary>
     public event EventHandler? Moved;
@@ -142,7 +175,29 @@ public sealed class CustomMapCanvas : Control
         _scale = Math.Clamp(Math.Min((Bounds.Width - (margin * 2)) / map.Width, (Bounds.Height - (margin * 2)) / map.Height), MinScale, 2);
         _offset = new Vector((Bounds.Width - (map.Width * _scale)) / 2, (Bounds.Height - (map.Height * _scale)) / 2);
         InvalidateVisual();
+        FittedToView?.Invoke(this, EventArgs.Empty);
     }
+
+    /// <summary>Zooms by <paramref name="factor"/> about the middle of the view - the +/- keys, buttons and menu (#784).</summary>
+    public void ZoomBy(double factor) => ZoomAbout(new Point(Bounds.Width / 2, Bounds.Height / 2), _scale * factor);
+
+    /// <summary>One map pixel per screen pixel, keeping the middle of the view where it is - the 1 key (#784).</summary>
+    public void ActualSize() => ZoomAbout(new Point(Bounds.Width / 2, Bounds.Height / 2), 1);
+
+    private void ZoomAbout(Point screen, double scale)
+    {
+        var before = ToMap(screen);
+        _scale = Math.Clamp(scale, MinScale, MaxScale);
+        _offset = new Vector(screen.X - (before.X * _scale), screen.Y - (before.Y * _scale));
+        InvalidateVisual();
+        ZoomedByUser?.Invoke(this, EventArgs.Empty);
+    }
+
+    /// <summary>The selected node's middle on screen, for a keyboard-opened menu.</summary>
+    public Point? ScreenPointOf(string? nodeId) =>
+        nodeId is not null && _nodeBounds.TryGetValue(nodeId, out var bounds)
+            ? new Point((bounds.Center.X * _scale) + _offset.X, (bounds.Center.Y * _scale) + _offset.Y)
+            : null;
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -202,7 +257,7 @@ public sealed class CustomMapCanvas : Control
             return;
         }
 
-        using var view = context.PushTransform(new Matrix(_scale, 0, 0, _scale, _offset.X, _offset.Y));
+        var view = context.PushTransform(new Matrix(_scale, 0, 0, _scale, _offset.X, _offset.Y));
 
         var area = new Rect(0, 0, map.Width, map.Height);
         DrawBackground(context, map, area);
@@ -221,7 +276,7 @@ public sealed class CustomMapCanvas : Control
         {
             if (nodes.TryGetValue(edge.Node1Id, out var a) && nodes.TryGetValue(edge.Node2Id, out var b))
             {
-                DrawEdge(context, map, edge, a, b);
+                DrawEdge(context, map, edge, (a, shapes[a.Id]), (b, shapes[b.Id]));
             }
         }
 
@@ -230,7 +285,10 @@ public sealed class CustomMapCanvas : Control
             DrawNode(context, map, node, shapes[node.Id]);
         }
 
-        if (map.Legend.IsVisible)
+        view.Dispose();
+
+        // On screen rather than on the map, so it stays a small key at any zoom.
+        if (map.Legend.IsVisible && ShowLegend && (IsEditing || map.Edges.Any(e => e.PortId is not null)))
         {
             DrawLegend(context, map);
         }
@@ -341,13 +399,22 @@ public sealed class CustomMapCanvas : Control
     private NodeShape MeasureNode(CustomMapNode node)
     {
         var visual = Visuals.Nodes.GetValueOrDefault(node.Id);
-        var label = string.IsNullOrWhiteSpace(node.Label)
+
+        // A hidden label (a compact widget) still sizes its box, so the
+        // diagram keeps its shape; it just isn't drawn.
+        var text = visual?.Label ?? node.Label;
+        var measured = string.IsNullOrWhiteSpace(text) ? node.Label : text;
+        var label = string.IsNullOrWhiteSpace(measured)
             ? null
-            : new FormattedText(node.Label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(FontFor(node.TextFace)),
+            : new FormattedText(measured, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(FontFor(node.TextFace)),
                 Math.Max(1, node.TextSize), BrushFor(visual?.Text ?? node.TextColour));
 
         var inside = CustomMapNodeStyles.HasLabelInside(node.Style);
         var textSize = label is null ? default : new Size(label.Width, label.Height);
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            label = null;
+        }
         const double padding = 6;
 
         var body = node.Style switch
@@ -368,8 +435,19 @@ public sealed class CustomMapCanvas : Control
     private void DrawNode(DrawingContext context, CustomMapDocument map, CustomMapNode node, NodeShape shape)
     {
         var visual = Visuals.Nodes.GetValueOrDefault(node.Id) ?? new CustomMapNodeVisual(node.BackgroundColour, node.BorderColour, node.TextColour);
-        var fill = BrushFor(visual.Background);
-        var pen = node.BorderWidth > 0 ? new Pen(BrushFor(visual.Border), node.BorderWidth) : null;
+
+        // Disabled, ignored or unknown has a dashed outline, so it reads
+        // without the grey (#783, like the Network map's #675 cues), and is
+        // muted so the least important node doesn't draw the eye first. It
+        // keeps its fill, so its label stays readable on any background.
+        var dashed = visual.Status == CustomMapNodeStatus.Unknown;
+        using var muted = dashed ? context.PushOpacity(0.55) : default(DrawingContext.PushedState?);
+        IBrush? fill = BrushFor(visual.Background);
+        var pen = dashed
+            ? new Pen(BrushFor(visual.Border), Math.Max(1.5, node.BorderWidth), new DashStyle([3.0, 2.0], 0))
+            : node.BorderWidth > 0 || visual.Status != CustomMapNodeStatus.None
+                ? new Pen(BrushFor(visual.Border), Math.Max(node.BorderWidth, visual.Status == CustomMapNodeStatus.None ? 0 : 1.5))
+                : null;
         var centre = new Point(node.X, node.Y) + _jiggle.Offset(node);
         var stretch = _jiggle.Stretch(node, centre, _scale);
         DrawingContext.PushedState? stretched = stretch is { } matrix ? context.PushTransform(matrix) : null;
@@ -413,11 +491,22 @@ public sealed class CustomMapCanvas : Control
             case CustomMapNodeStyles.Image when ImageFor(map, node.ImageId) is { } image:
                 context.DrawImage(image, Fit(image, body));
                 break;
+            case CustomMapNodeStyles.ImageCircle when ImageFor(map, node.ImageId) is { } image:
+                // Cropped to a circle - vis.js's circularImage fills it, so the image covers rather than fits.
+                var circle = new Rect(centre.X - r, centre.Y - r, r * 2, r * 2);
+                using (context.PushGeometryClip(new EllipseGeometry(circle)))
+                {
+                    context.DrawImage(image, Cover(image, circle));
+                }
+
+                context.DrawEllipse(null, pen, centre, r, r);
+                break;
             case CustomMapNodeStyles.Icon:
             case CustomMapNodeStyles.DeviceImage:
             case CustomMapNodeStyles.DeviceImageCircle:
             case CustomMapNodeStyles.Image:
-                if (node.Style == CustomMapNodeStyles.DeviceImageCircle)
+            case CustomMapNodeStyles.ImageCircle:
+                if (node.Style is CustomMapNodeStyles.DeviceImageCircle or CustomMapNodeStyles.ImageCircle)
                 {
                     context.DrawEllipse(fill, pen, centre, r, r);
                 }
@@ -432,7 +521,10 @@ public sealed class CustomMapCanvas : Control
                 break;
         }
 
-        if (shape.Label is { } label)
+        DrawStatusBadge(context, visual, body);
+
+        // Below about 8 px on screen a label is a smudge, so a small tile shows the shapes alone.
+        if (shape.Label is { } label && node.TextSize * _scale >= MinReadableText)
         {
             var origin = shape.LabelInside
                 ? new Point(centre.X - (label.Width / 2), centre.Y - (label.Height / 2))
@@ -456,7 +548,51 @@ public sealed class CustomMapCanvas : Control
         stretched?.Dispose();
     }
 
-    private static void DrawDatabase(DrawingContext context, IBrush fill, IPen? pen, Rect body)
+    /// <summary>
+    /// A small mark on the node's top-right corner so status never relies on
+    /// colour alone (#783): a cross for down, bars for maintenance (alerts
+    /// paused) and "!" for a recent reboot. Up needs no mark, and unknown is
+    /// already dashed.
+    /// </summary>
+    private void DrawStatusBadge(DrawingContext context, CustomMapNodeVisual visual, Rect body)
+    {
+        if (visual.Status is not (CustomMapNodeStatus.Down or CustomMapNodeStatus.Maintenance or CustomMapNodeStatus.Warning))
+        {
+            return;
+        }
+
+        // Never smaller than 5 px on screen: on a small tile it's the only cue besides colour.
+        var radius = Math.Max(Math.Clamp(Math.Min(body.Width, body.Height) / 4, 5, 9), 5 / _scale);
+        var centre = new Point(body.Right, body.Top);
+        context.DrawEllipse(BrushFor(visual.Border), new Pen(Brushes.White, 1.5), centre, radius, radius);
+
+        var mark = new Pen(Brushes.White, Math.Max(1.2, radius * 0.24), lineCap: PenLineCap.Round);
+        var arm = radius * 0.42;
+        switch (visual.Status)
+        {
+            case CustomMapNodeStatus.Down:
+                context.DrawLine(mark, new Point(centre.X - arm, centre.Y - arm), new Point(centre.X + arm, centre.Y + arm));
+                context.DrawLine(mark, new Point(centre.X + arm, centre.Y - arm), new Point(centre.X - arm, centre.Y + arm));
+                break;
+            case CustomMapNodeStatus.Maintenance:
+                context.DrawLine(mark, new Point(centre.X - (arm * 0.5), centre.Y - arm), new Point(centre.X - (arm * 0.5), centre.Y + arm));
+                context.DrawLine(mark, new Point(centre.X + (arm * 0.5), centre.Y - arm), new Point(centre.X + (arm * 0.5), centre.Y + arm));
+                break;
+            case CustomMapNodeStatus.Warning:
+                context.DrawLine(mark, new Point(centre.X, centre.Y - arm), new Point(centre.X, centre.Y + (arm * 0.25)));
+                context.DrawEllipse(Brushes.White, null, new Point(centre.X, centre.Y + arm), mark.Thickness * 0.6, mark.Thickness * 0.6);
+                break;
+        }
+    }
+
+    private static Rect Cover(Bitmap image, Rect box)
+    {
+        var ratio = Math.Max(box.Width / image.Size.Width, box.Height / image.Size.Height);
+        var size = new Size(image.Size.Width * ratio, image.Size.Height * ratio);
+        return new Rect(box.X + ((box.Width - size.Width) / 2), box.Y + ((box.Height - size.Height) / 2), size.Width, size.Height);
+    }
+
+    private static void DrawDatabase(DrawingContext context, IBrush? fill, IPen? pen, Rect body)
     {
         const double cap = 6;
         var geometry = new StreamGeometry();
@@ -515,17 +651,21 @@ public sealed class CustomMapCanvas : Control
     /// by one direction's traffic, arrows pointing in to the middle (or out
     /// to the ends with "reverse arrows"), labels on each half.
     /// </summary>
-    private void DrawEdge(DrawingContext context, CustomMapDocument map, CustomMapEdge edge, CustomMapNode a, CustomMapNode b)
+    private void DrawEdge(DrawingContext context, CustomMapDocument map, CustomMapEdge edge, (CustomMapNode Node, NodeShape Shape) end1, (CustomMapNode Node, NodeShape Shape) end2)
     {
         var visual = Visuals.Edges.GetValueOrDefault(edge.Id) ?? new CustomMapEdgeVisual("#7D8590", "#7D8590", 1.5, 1.5, edge.Label, string.Empty);
+        var (a, b) = (end1.Node, end2.Node);
 
         // While either end is still jiggling (#207) the midpoint lags further
         // than the ends, so the link bows like a rubber band.
         var offsetA = _jiggle.Offset(a);
         var offsetB = _jiggle.Offset(b);
         var mid = new Point(edge.MidX, edge.MidY) + ((offsetA + offsetB) * 0.85);
-        var from = new Point(a.X, a.Y) + offsetA;
-        var to = new Point(b.X, b.Y) + offsetB;
+
+        // Each end stops at its node's edge rather than its centre (#784), so
+        // an arrowhead pointing out to the node isn't hidden behind it.
+        var from = ClipToNode(new Point(a.X, a.Y) + offsetA, mid, a, end1.Shape);
+        var to = ClipToNode(new Point(b.X, b.Y) + offsetB, mid, b, end2.Shape);
         var gap = map.EdgeSeparation / 2.0;
 
         if (edge.Id == SelectedEdgeId)
@@ -576,19 +716,77 @@ public sealed class CustomMapCanvas : Control
         var arrowDir = map.ReverseArrows ? -direction : direction;
         DrawArrow(context, brush, arrowTip, arrowDir, Math.Max(6, width * 3));
 
-        if (!string.IsNullOrWhiteSpace(label))
+        if (!string.IsNullOrWhiteSpace(label) && edge.TextSize * _scale >= MinReadableText)
         {
             var text = new FormattedText(label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(FontFor(edge.TextFace)),
                 Math.Max(1, edge.TextSize), BrushFor(edge.TextColour));
             var at = new Point((end.X + stop.X) / 2, (end.Y + stop.Y) / 2);
-            var plate = new Rect(at.X - (text.Width / 2) - 3, at.Y - (text.Height / 2) - 1, text.Width + 6, text.Height + 2);
+
+            // Along the line (#166): turned to the link, kept the right way
+            // up, then lifted above it, left on it or dropped below it.
+            DrawingContext.PushedState? turned = null;
+            var shift = 0.0;
+            if (edge.TextAlign != CustomMapTextAlign.Horizontal)
+            {
+                var degrees = Math.Atan2(direction.Y, direction.X) * 180 / Math.PI;
+                if (degrees > 90) degrees -= 180;
+                if (degrees < -90) degrees += 180;
+                turned = context.PushTransform(Matrix.CreateTranslation(-at.X, -at.Y) * Matrix.CreateRotation(degrees * Math.PI / 180) * Matrix.CreateTranslation(at.X, at.Y));
+                shift = edge.TextAlign switch
+                {
+                    CustomMapTextAlign.Top => -((text.Height / 2) + (width / 2) + 2),
+                    CustomMapTextAlign.Bottom => (text.Height / 2) + (width / 2) + 2,
+                    _ => 0,
+                };
+            }
+
+            var plate = new Rect(at.X - (text.Width / 2) - 3, at.Y + shift - (text.Height / 2) - 1, text.Width + 6, text.Height + 2);
+
+            // The plate keeps a label readable over any line or background colour,
+            // with the label's own text colour, in either app theme (#783).
             using (context.PushOpacity(0.85))
             {
                 context.DrawRectangle(Brushes.White, null, plate, 3, 3);
             }
 
             context.DrawText(text, new Point(plate.X + 3, plate.Y + 1));
+            turned?.Dispose();
         }
+    }
+
+    /// <summary>
+    /// Where the line from <paramref name="centre"/> towards <paramref name="toward"/>
+    /// leaves the node's body: its circle for round shapes, its box otherwise.
+    /// A label below the shape isn't part of it, so links meet the shape itself.
+    /// </summary>
+    private static Point ClipToNode(Point centre, Point toward, CustomMapNode node, NodeShape shape)
+    {
+        Vector direction = toward - centre;
+        var length = direction.Length;
+        if (length < 1 || node.Style == CustomMapNodeStyles.Text)
+        {
+            return centre;
+        }
+
+        direction /= length;
+        var halfW = shape.Body.Width / 2;
+        var halfH = shape.Body.Height / 2;
+        double reach;
+        if (node.Style is CustomMapNodeStyles.Circle or CustomMapNodeStyles.Dot or CustomMapNodeStyles.Ellipse
+            or CustomMapNodeStyles.DeviceImageCircle or CustomMapNodeStyles.ImageCircle)
+        {
+            // An ellipse's radius in this direction.
+            reach = 1 / Math.Sqrt(Math.Pow(direction.X / halfW, 2) + Math.Pow(direction.Y / halfH, 2));
+        }
+        else
+        {
+            var tx = Math.Abs(direction.X) < 1e-9 ? double.MaxValue : halfW / Math.Abs(direction.X);
+            var ty = Math.Abs(direction.Y) < 1e-9 ? double.MaxValue : halfH / Math.Abs(direction.Y);
+            reach = Math.Min(tx, ty);
+        }
+
+        // Never past the midpoint, however big the node.
+        return centre + (direction * Math.Min(reach, length - 1));
     }
 
     private static void DrawArrow(DrawingContext context, IBrush brush, Point tip, Vector direction, double size)
@@ -598,35 +796,94 @@ public sealed class CustomMapCanvas : Control
         context.DrawGeometry(brush, null, Closed([tip, back + (normal * size * 0.5), back - (normal * size * 0.5)]));
     }
 
-    /// <summary>The link-utilisation legend - LibreNMS's: a header, "Unknown", then the colour steps.</summary>
+    /// <summary>
+    /// The link-utilisation key: what a link's colour means, as a small
+    /// themed card at a fixed size on screen, anchored where the map puts
+    /// its legend (LibreNMS's legend_x/y) and kept inside the view. It's only
+    /// drawn when a link has a port to colour, or while editing, so it can be
+    /// placed. Fixed legend colours show as steps; the default as a gradient.
+    /// </summary>
     private void DrawLegend(DrawingContext context, CustomMapDocument map)
     {
+        const double padding = 10, barWidth = 200, barHeight = 8, fontSize = 12;
         var legend = map.Legend;
-        var fontSize = Math.Max(6, legend.FontSize);
-        var rowHeight = fontSize + 10;
-        var origin = new Point(legend.X, legend.Y);
+        var secondary = Resource("TextSecondaryBrush", Brushes.Gray);
+        var typeface = new Typeface(FontFor(string.Empty));
+        FormattedText Text(string text, IBrush brush, FontWeight weight = FontWeight.Normal) =>
+            new(text, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(typeface.FontFamily, FontStyle.Normal, weight), fontSize, brush);
 
-        var rows = LinkUtilisation.LegendRows(legend);
-        var header = new FormattedText("Legend", CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
-            new Typeface(FontFor(string.Empty), FontStyle.Normal, FontWeight.Bold), fontSize, Brushes.Black);
+        var title = Text("Link use, % of speed", Resource("TextPrimaryBrush", Brushes.White), FontWeight.SemiBold);
+        var unknown = legend.HideInvalid ? null : Text("No data", secondary);
+        var rows = LinkUtilisation.LegendRows(legend).Where(r => r.Label != "Unknown").ToList();
+        var top = legend.HideOverspeed ? 100 : 150;
+        var ticks = legend.Colours is { Count: > 0 }
+            ? new[] { rows.First().Label.Trim(), rows.Last().Label.Trim() }
+            : (legend.HideOverspeed ? new[] { "0%", "50%", "100%" } : new[] { "0%", "50%", "100%", "150%" });
+        var tickTexts = ticks.Select(t => Text(t, secondary)).ToList();
 
-        // Unknown is black - its text needs to be light to read.
-        var labels = rows.Select((row, i) => new FormattedText(row.Label, CultureInfo.InvariantCulture, FlowDirection.LeftToRight,
-            new Typeface(MonoFont), fontSize, i == 0 && !legend.HideInvalid ? Brushes.White : Brushes.Black)).ToList();
-        var width = Math.Max(header.Width, labels.Count > 0 ? labels.Max(l => l.Width) : 0) + 16;
+        var unknownRow = unknown is null ? 0 : unknown.Height + 4;
+        var size = new Size(barWidth + (padding * 2), padding + title.Height + 6 + barHeight + 4 + tickTexts[0].Height + unknownRow + padding);
+        var anchor = new Point((legend.X * _scale) + _offset.X, (legend.Y * _scale) + _offset.Y);
+        var origin = new Point(
+            Math.Clamp(anchor.X, 4, Math.Max(4, Bounds.Width - size.Width - 4)),
+            Math.Clamp(anchor.Y, 4, Math.Max(4, Bounds.Height - size.Height - 4)));
+        var card = new Rect(origin, size);
 
-        var bounds = new Rect(origin, new Size(width, rowHeight * (rows.Count + 1)));
-        context.DrawRectangle(Brushes.White, new Pen(Brushes.LightGray, 1), bounds);
-        context.DrawText(header, new Point(origin.X + 8, origin.Y + 5));
-
-        for (var i = 0; i < rows.Count; i++)
+        using (context.PushOpacity(0.94))
         {
-            var rowRect = new Rect(origin.X + 4, origin.Y + (rowHeight * (i + 1)) + 2, width - 8, rowHeight - 4);
-            context.DrawRectangle(BrushFor(rows[i].Colour), null, rowRect);
-            context.DrawText(labels[i], new Point(rowRect.X + 4, rowRect.Y + ((rowRect.Height - labels[i].Height) / 2)));
+            context.DrawRectangle(Resource("SurfaceBrush", Brushes.Black), new Pen(Resource("BorderBrush", Brushes.Gray), 1), card, 6, 6);
         }
 
-        _legendBounds = bounds;
+        var x = card.X + padding;
+        var y = card.Y + padding;
+        context.DrawText(title, new Point(x, y));
+
+        y += title.Height + 6;
+        var bar = new Rect(x, y, barWidth, barHeight);
+        if (legend.Colours is { Count: > 0 })
+        {
+            var step = barWidth / rows.Count;
+            for (var i = 0; i < rows.Count; i++)
+            {
+                context.DrawRectangle(BrushFor(rows[i].Colour), null, new Rect(bar.X + (step * i), bar.Y, step, barHeight));
+            }
+        }
+        else
+        {
+            var gradient = new LinearGradientBrush
+            {
+                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                EndPoint = new RelativePoint(1, 0, RelativeUnit.Relative),
+            };
+            for (var percent = 0; percent <= top; percent += 10)
+            {
+                gradient.GradientStops.Add(new GradientStop(Color.Parse(LinkUtilisation.GradientColour(percent)), percent / (double)top));
+            }
+
+            context.DrawRectangle(gradient, null, bar, barHeight / 2, barHeight / 2);
+        }
+
+        y += barHeight + 4;
+        for (var i = 0; i < tickTexts.Count; i++)
+        {
+            var at = bar.X + (barWidth * i / Math.Max(1, tickTexts.Count - 1));
+            var left = Math.Clamp(at - (tickTexts[i].Width / 2), bar.X, bar.Right - tickTexts[i].Width);
+            context.DrawText(tickTexts[i], new Point(left, y));
+        }
+
+        if (unknown is not null)
+        {
+            // "No data" under the scale, with a short line in the colour such a link takes.
+            y += tickTexts[0].Height + 4;
+            var unknownColour = legend.Colours?.GetValueOrDefault("-1") ?? LinkUtilisation.UnknownColour;
+            var mid = y + (unknown.Height / 2);
+            context.DrawLine(new Pen(BrushFor(unknownColour), 3) { LineCap = PenLineCap.Round }, new Point(x + 1, mid), new Point(x + 17, mid));
+            context.DrawLine(new Pen(secondary, 1), new Point(x + 1, mid + 2.5), new Point(x + 17, mid + 2.5));
+            context.DrawText(unknown, new Point(x + 24, y));
+        }
+
+        // Back in map coordinates, so the editor can still drag it.
+        _legendBounds = new Rect(ToMap(card.TopLeft), ToMap(card.BottomRight));
     }
 
     // --------------------------------------------------------------- helpers
@@ -757,12 +1014,25 @@ public sealed class CustomMapCanvas : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        var point = e.GetCurrentPoint(this);
+        if (point.Properties.IsRightButtonPressed)
+        {
+            Focus();
+            CloseHover();
+            var at = ToMap(e.GetPosition(this));
+            var hitNode = HitNode(at);
+            MenuRequested?.Invoke(this, new CustomMapHit(hitNode?.Id, hitNode is null ? HitEdge(at)?.Id : null));
+            e.Handled = true;
+            return;
+        }
+
+        if (!point.Properties.IsLeftButtonPressed)
         {
             return;
         }
 
         Focus();
+        CloseHover();
 
         var screen = e.GetPosition(this);
         var map = ToMap(screen);
@@ -773,11 +1043,24 @@ public sealed class CustomMapCanvas : Control
 
         var node = HitNode(map);
 
-        if (e.ClickCount == 2 && node is not null)
+        if (e.ClickCount == 2)
         {
-            NodeActivated?.Invoke(this, node.Id);
             _drag = DragKind.None;
             e.Handled = true;
+            if (node is not null)
+            {
+                NodeActivated?.Invoke(this, node.Id);
+            }
+            else if (!IsEditing && HitEdge(map) is { } activated)
+            {
+                EdgeActivated?.Invoke(this, activated.Id);
+            }
+            else if (!IsEditing)
+            {
+                // Double-click the background to see the whole map (#784).
+                FitToView();
+            }
+
             return;
         }
 
@@ -812,6 +1095,12 @@ public sealed class CustomMapCanvas : Control
             _drag = DragKind.None;
             NodeClicked?.Invoke(this, node.Id);
         }
+        else if (HitEdge(map) is { PortId: not null } viewed)
+        {
+            // Viewing: a port-linked link opens in the details panel (#784).
+            _drag = DragKind.None;
+            EdgeClicked?.Invoke(this, viewed.Id);
+        }
 
         if (_drag != DragKind.None)
         {
@@ -828,8 +1117,12 @@ public sealed class CustomMapCanvas : Control
 
         if (_drag == DragKind.None || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
-            var overSomething = Map is not null && (HitNode(ToMap(screen)) is not null || (IsEditing && HitMidpoint(ToMap(screen)) is not null));
+            var at = ToMap(screen);
+            var overNode = Map is null ? null : HitNode(at);
+            var overEdge = Map is null || overNode is not null || IsEditing ? null : HitEdge(at);
+            var overSomething = overNode is not null || overEdge?.PortId is not null || (IsEditing && Map is not null && HitMidpoint(at) is not null);
             Cursor = overSomething ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
+            Hover(IsEditing ? default : new CustomMapHit(overNode?.Id, overEdge?.Id));
             return;
         }
 
@@ -909,12 +1202,88 @@ public sealed class CustomMapCanvas : Control
     {
         base.OnPointerWheelChanged(e);
 
-        var screen = e.GetPosition(this);
-        var before = ToMap(screen);
-        _scale = Math.Clamp(_scale * Math.Pow(1.15, e.Delta.Y), MinScale, MaxScale);
-        _offset = new Vector(screen.X - (before.X * _scale), screen.Y - (before.Y * _scale));
-        InvalidateVisual();
+        CloseHover();
+        ZoomAbout(e.GetPosition(this), _scale * Math.Pow(1.15, e.Delta.Y));
         e.Handled = true;
+    }
+
+    protected override void OnPointerExited(PointerEventArgs e)
+    {
+        base.OnPointerExited(e);
+        CloseHover();
+        _hovered = default;
+    }
+
+    /// <summary>
+    /// Viewer keys (#784): + and - zoom, F or 0 fits the map, 1 shows it at
+    /// actual size, and the Menu key or Shift+F10 opens the selected node's
+    /// menu. Tab, Enter, arrows and Esc are left to the host.
+    /// </summary>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || (e.KeyModifiers & ~KeyModifiers.Shift) != KeyModifiers.None)
+        {
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case Key.OemPlus or Key.Add:
+                ZoomBy(1.25);
+                break;
+            case Key.OemMinus or Key.Subtract:
+                ZoomBy(0.8);
+                break;
+            case Key.F or Key.D0 or Key.NumPad0 when e.KeyModifiers == KeyModifiers.None:
+                FitToView();
+                break;
+            case Key.D1 or Key.NumPad1 when e.KeyModifiers == KeyModifiers.None:
+                ActualSize();
+                break;
+            case Key.Apps:
+            case Key.F10 when e.KeyModifiers == KeyModifiers.Shift:
+                MenuRequested?.Invoke(this, new CustomMapHit(SelectedNodeId, SelectedNodeId is null ? SelectedEdgeId : null));
+                break;
+            default:
+                return;
+        }
+
+        e.Handled = true;
+    }
+
+    private CustomMapHit _hovered;
+
+    /// <summary>Shows the tooltip for what the pointer rests on, as a short title and detail line (#784).</summary>
+    private void Hover(CustomMapHit hit)
+    {
+        if (hit == _hovered)
+        {
+            return;
+        }
+
+        _hovered = hit;
+        CloseHover();
+        if (hit.IsEmpty || Describe?.Invoke(hit) is not { } text)
+        {
+            return;
+        }
+
+        var tip = new StackPanel { MaxWidth = 320 };
+        tip.Children.Add(new TextBlock { Text = text.Title, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap });
+        tip.Children.Add(new TextBlock { Text = text.Detail, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) });
+        ToolTip.SetPlacement(this, PlacementMode.Pointer);
+        ToolTip.SetTip(this, tip);
+        ToolTip.SetIsOpen(this, true);
+    }
+
+    private void CloseHover()
+    {
+        if (ToolTip.GetTip(this) is not null)
+        {
+            ToolTip.SetIsOpen(this, false);
+            ToolTip.SetTip(this, null);
+        }
     }
 
     private static (double X, double Y) SnapToGrid(CustomMapDocument map, double x, double y)

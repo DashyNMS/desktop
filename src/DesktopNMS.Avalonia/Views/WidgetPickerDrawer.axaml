@@ -270,6 +270,19 @@
                                                 <Border Classes="previewLine bar rest" Width="100" Opacity="0.75" />
                                                 <Border Classes="previewLine bar rest" Width="64" Opacity="0.5" />
                                             </StackPanel>
+
+                                            <!-- Map (#787): status-coloured nodes joined by links. -->
+                                            <Canvas Width="150" Height="40" HorizontalAlignment="Left"
+                                                    IsVisible="{Binding Preview, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:WidgetPreviewKind.Map}}">
+                                                <Line StartPoint="14,20" EndPoint="70,8" Stroke="{DynamicResource OkBrush}" StrokeThickness="2" />
+                                                <Line StartPoint="14,20" EndPoint="70,32" Stroke="{DynamicResource WarningBrush}" StrokeThickness="2" />
+                                                <Line StartPoint="70,8" EndPoint="132,20" Stroke="{DynamicResource OkBrush}" StrokeThickness="2" />
+                                                <Line StartPoint="70,32" EndPoint="132,20" Stroke="{DynamicResource BorderBrush}" StrokeThickness="2" />
+                                                <Border Canvas.Left="4" Canvas.Top="12" Width="20" Height="16" CornerRadius="3" Background="{DynamicResource OkBrush}" />
+                                                <Border Canvas.Left="60" Canvas.Top="1" Width="20" Height="14" CornerRadius="3" Background="{DynamicResource OkBrush}" />
+                                                <Border Canvas.Left="60" Canvas.Top="25" Width="20" Height="14" CornerRadius="3" Background="{DynamicResource CriticalBrush}" />
+                                                <Border Canvas.Left="122" Canvas.Top="12" Width="20" Height="16" CornerRadius="3" Background="{DynamicResource MaintenanceBrush}" />
+                                            </Canvas>
                                         </Panel>
                                     </Border>
 

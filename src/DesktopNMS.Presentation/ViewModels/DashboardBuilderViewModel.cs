@@ -18,7 +18,9 @@ using DesktopNMS.Services.Intelligence;
 namespace DesktopNMS.ViewModels;
 
 /// <summary>What the builder needs to check a proposal against LibreNMS (#768): Spotlights resolved as the widgets will, and whether a device exists.</summary>
-internal sealed record ProposalChecks(Func<IReadOnlyList<SpotlightTarget>, Task<SpotlightScope>> ResolveSpotlight, Func<int, bool?> DeviceExists);
+/// <param name="Maps">The saved custom maps a Custom map widget can show (#787) - sent as evidence and checked against.</param>
+internal sealed record ProposalChecks(Func<IReadOnlyList<SpotlightTarget>, Task<SpotlightScope>> ResolveSpotlight, Func<int, bool?> DeviceExists,
+    IReadOnlyList<Core.CustomMaps.CustomMapSummary>? Maps = null);
 
 /// <summary>
 /// One builder session: a whole-dashboard request, or a single widget created,
@@ -341,7 +343,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
             var sent = DraftsState();
             var request = Request.Trim();
             var context = DashboardProposal.Context(current, saved, _sensors, _capabilities, _observations, Canvas,
-                _single ? Selected : null, ShowList ? Drafts : null);
+                _single ? Selected : null, ShowList ? Drafts : null, _checks?.Maps);
             var prompt = _goal == null ? request : $"Original goal: {_goal}\nRequested revision: {request}";
             var reply = await _intelligence.AskWithEvidenceAsync(DashboardProposal.Instructions(_single), prompt, context, operation.Token)
                 .WaitAsync(operation.Token);
@@ -470,6 +472,13 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         try { built = draft.Build(_sensors); }
         catch (FormatException) { return null; }
         if (CustomWidgetDefinition.Read(built) is { } custom) return _directory?.Problem(custom);
+        if (built.WidgetType == DashboardWidgetTypes.CustomMap)
+        {
+            return built.CustomMapId is null ? "Choose a map for this widget."
+                : _checks?.Maps is { } maps && maps.All(map => map.Id != built.CustomMapId) ? "That custom map isn't saved on this computer."
+                : null;
+        }
+
         if (built.WidgetType != DashboardWidgetTypes.Graph || built.GraphDeviceId is not int device) return null;
         var offered = _evidence?.Graphs.GetValueOrDefault(device);
         if (_checks?.DeviceExists(device) == false) return $"Device {device} isn't in LibreNMS.";

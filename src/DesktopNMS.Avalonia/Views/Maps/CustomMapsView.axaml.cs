@@ -53,6 +53,9 @@ public partial class CustomMapsView : UserControl
         MapCanvas.NodeClicked += (_, id) => _viewModel?.OnNodeClicked(id);
         MapCanvas.NodeActivated += (_, id) => _viewModel?.OnNodeActivated(id);
         MapCanvas.EdgeClicked += (_, id) => _viewModel?.OnEdgeClicked(id);
+        MapCanvas.EdgeActivated += (_, id) => _viewModel?.OnEdgeActivated(id);
+        MapCanvas.MenuRequested += OnMenuRequested;
+        MapCanvas.Describe = hit => _viewModel?.Describe(hit.NodeId, hit.EdgeId);
         MapCanvas.Moved += (_, _) => _viewModel?.OnMoved();
         MapCanvas.KeyDown += OnCanvasKeyDown;
         MapCanvas.GotFocus += (_, e) =>
@@ -140,6 +143,24 @@ public partial class CustomMapsView : UserControl
         Dispatcher.UIThread.Post(MapCanvas.FitToView, DispatcherPriority.Loaded);
 
     private void OnFitClick(object? sender, RoutedEventArgs e) => MapCanvas.FitToView();
+
+    private void OnZoomInClick(object? sender, RoutedEventArgs e) => MapCanvas.ZoomBy(1.25);
+
+    private void OnZoomOutClick(object? sender, RoutedEventArgs e) => MapCanvas.ZoomBy(0.8);
+
+    /// <summary>A node's, link's or the map's own menu (#784); the map's offers Edit map while viewing.</summary>
+    private void OnMenuRequested(object? sender, CustomMapHit hit)
+    {
+        if (_viewModel is not { } vm)
+        {
+            return;
+        }
+
+        var items = hit.NodeId is { } node ? vm.NodeMenu(node)
+            : hit.EdgeId is { } edge ? vm.EdgeMenu(edge)
+            : [];
+        CustomMapMenus.Open(MapCanvas, hit, items, vm.IsViewing ? () => vm.EditMapCommand.Execute(null) : null);
+    }
 
     /// <summary>
     /// The map's keyboard path (#684), only while the map itself has focus so

@@ -208,6 +208,9 @@ public sealed class DashboardProposalReviewTests
     [InlineData("""{"kind":"Sensors","sensorClass":"dbm"}""", "Sensors needs a Spotlight to follow a sensor class.")]
     [InlineData("""{"kind":"Sensors","sensorClass":"voltage","spotlight":[{"kind":"group","id":5}]}""", "Sensors follows dbm, signal, temperature or fanspeed readings, not voltage.")]
     [InlineData("""{"kind":"DeviceStatus","spotlight":[{"kind":"port","id":5}]}""", "Keep a Spotlight to devices, groups or locations by their IDs.")]
+    [InlineData("""{"kind":"Alerts","mapId":"abc123"}""", "Active alerts can't use map settings.")]
+    [InlineData("""{"kind":"CustomMap"}""", "A custom map widget needs a mapId from maps.")]
+    [InlineData("""{"kind":"CustomMap","mapId":"../etc"}""", "Use a mapId from maps.")]
     public void Options_a_kind_does_not_support_are_refused_and_reported(string change, string gap)
     {
         var proposal = DashboardProposal.Parse($$"""{"mode":"edit","changes":[{{change}}]}""", single: false);
@@ -217,6 +220,19 @@ public sealed class DashboardProposalReviewTests
         Assert.Empty(review.Drafts);
         Assert.Equal(gap, Assert.Single(review.Gaps));
         Assert.False(review.Complete);
+    }
+
+    [Fact]
+    public void A_custom_map_widget_takes_its_map_and_display_options()
+    {
+        var proposal = DashboardProposal.Parse("""{"mode":"edit","changes":[{"kind":"CustomMap","title":"Core","mapId":"abc123","legend":false,"labels":false}]}""", single: false);
+
+        var review = ProposalReview.Review(proposal, [], [], [], Kinds, null, ScopeDirectory.From(Evidence), single: false);
+
+        var widget = Assert.Single(review.Drafts).Build([]);
+        Assert.Equal("abc123", widget.CustomMapId);
+        Assert.False(widget.CustomMapShowLegend);
+        Assert.False(widget.CustomMapShowLabels);
     }
 
     [Fact]

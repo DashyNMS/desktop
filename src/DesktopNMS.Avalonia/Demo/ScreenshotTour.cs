@@ -3,7 +3,10 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using DesktopNMS.Core.Configuration;
+using DesktopNMS.Core.CustomMaps;
 using DesktopNMS.Core.Demo;
+using DesktopNMS.Core.Services;
 using DesktopNMS.Services;
 using DesktopNMS.ViewModels;
 using DesktopNMS.Views;
@@ -18,7 +21,8 @@ namespace DesktopNMS.Demo;
 /// release screenshots never show anyone's real devices (#243, #250, from the
 /// WPF app's ScreenshotTour).
 /// </summary>
-internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowService windows, DemoResponder responder, ILogger logger)
+internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowService windows, DemoResponder responder, ILogger logger,
+    ICustomMapStore maps, IDashboardLayoutService dashboards)
 {
     /// <summary>Every screenshot's size, in device-independent pixels: a full 1080p screen.</summary>
     private const double Width = 1920;
@@ -48,6 +52,8 @@ internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowS
         await TabAsync(mainWindow, MainTab.Neighbours, "neighbours", 4).ConfigureAwait(true);
         await TabAsync(mainWindow, MainTab.LogsEvents, "logs", 4).ConfigureAwait(true);
         await TabAsync(mainWindow, MainTab.MapsNetwork, "network-map", 8).ConfigureAwait(true);
+
+        await CustomMapsAsync(mainWindow).ConfigureAwait(true);
 
         // Network Search (#57): one endpoint in full, a conflict, and a network's list.
         if (main.NetworkSearch is { } search)
@@ -100,6 +106,81 @@ internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowS
         }
 
         logger.LogInformation("Screenshots written to {Folder}", folder);
+    }
+
+    /// <summary>
+    /// A custom map of demo devices (#783-#788): on the Custom maps tab, as a
+    /// dashboard widget with its set-up panel, and as a whole dashboard. Drawn
+    /// in demo mode's own data folder, so nothing of anyone's own is touched.
+    /// </summary>
+    private async Task CustomMapsAsync(Window window)
+    {
+        // A down device first, so the map shows a status other than up.
+        var devices = main.CustomMaps.Live.Devices.Values
+            .OrderBy(d => d.State == DesktopNMS.Core.Models.DeviceState.Up)
+            .ThenBy(d => d.DeviceId)
+            .Take(6)
+            .ToList();
+        if (devices.Count < 3)
+        {
+            logger.LogWarning("Screenshots: too few demo devices for a custom map");
+            return;
+        }
+
+        var map = new CustomMapDocument { Name = "Core network", Width = 1000, Height = 560 };
+        map.Legend.X = 20;
+        map.Legend.Y = 20;
+        var positions = new (double X, double Y)[] { (500, 110), (260, 280), (740, 280), (160, 450), (500, 450), (840, 450) };
+        for (var i = 0; i < devices.Count; i++)
+        {
+            var node = map.NodeDefaults.CopyStyle();
+            node.Label = devices[i].Hostname ?? $"Device {devices[i].DeviceId}";
+            node.DeviceId = devices[i].DeviceId;
+            (node.X, node.Y) = positions[i];
+            map.Nodes.Add(node);
+        }
+
+        // Each link coloured by a port on its first device, so traffic and the key show.
+        await main.CustomMaps.Live.LoadPortsAsync(devices.Select(d => d.DeviceId).ToList()).ConfigureAwait(true);
+        var used = new HashSet<int>();
+        foreach (var (a, b) in new[] { (0, 1), (0, 2), (1, 3), (1, 4), (2, 4), (2, 5) }.Where(pair => pair.Item2 < map.Nodes.Count))
+        {
+            var edge = map.EdgeDefaults.CopyStyle();
+            edge.Node1Id = map.Nodes[a].Id;
+            edge.Node2Id = map.Nodes[b].Id;
+            edge.MidX = (map.Nodes[a].X + map.Nodes[b].X) / 2;
+            edge.MidY = (map.Nodes[a].Y + map.Nodes[b].Y) / 2;
+            edge.Label = a == 0 ? "uplink" : string.Empty;
+            edge.PortId = main.CustomMaps.Live.PortsOf(map.Nodes[a].DeviceId!.Value)?
+                .Where(p => p.IfSpeed > 0 && used.Add(p.PortId))
+                .Select(p => (int?)p.PortId)
+                .FirstOrDefault();
+            edge.TextAlign = CustomMapTextAlign.Top;
+            map.Edges.Add(edge);
+        }
+
+        maps.Save(map);
+        await SettleAsync(TimeSpan.FromSeconds(0.5)).ConfigureAwait(true);
+        await SectionAsync(window, () => { main.SelectedTab = MainTab.MapsCustom; main.CustomMaps.OpenMap(map.Id); }, "custom-map").ConfigureAwait(true);
+
+        var grid = dashboards.CreateDashboard("Map tiles");
+        dashboards.Show(grid.Id);
+        var widget = dashboards.AddWidget(DashboardWidgetTypes.CustomMap, "Core network");
+        dashboards.SetCustomMap(widget.Id, map.Id, autoFit: true, showLegend: false, showLabels: true);
+        dashboards.CommitLayout([(widget.Id, 0, 0, 16, 10)]);
+        var tile = dashboards.AddWidget(DashboardWidgetTypes.CustomMap, "Core status");
+        dashboards.SetCustomMap(tile.Id, map.Id, autoFit: true, showLegend: false, showLabels: false);
+        dashboards.CommitLayout([(tile.Id, 16, 0, 8, 6)]);
+        await TabAsync(window, MainTab.Dashboard, "dashboard-custom-map-widget", 4).ConfigureAwait(true);
+
+        if (main.Dashboard.Widgets.FirstOrDefault(w => w.Id == widget.Id) is { } shown)
+        {
+            await SectionAsync(window, () => shown.SetUpCommand.Execute(null), "dashboard-custom-map-setup").ConfigureAwait(true);
+            main.Dashboard.CloseSetUpCommand.Execute(null);
+        }
+
+        var whole = dashboards.CreateCustomMapDashboard(map.Name, map.Id);
+        await SectionAsync(window, () => main.Dashboard.ShowDashboard(whole.Id), "dashboard-custom-map").ConfigureAwait(true);
     }
 
     private async Task TabAsync(Window window, MainTab tab, string name, double seconds)

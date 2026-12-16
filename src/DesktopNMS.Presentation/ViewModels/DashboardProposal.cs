@@ -69,7 +69,8 @@ internal sealed record DashboardProposal(string Mode, string? Name, string? Expl
 
     public static string Context(IReadOnlyList<DashboardWidget> current, IReadOnlyList<DashboardWidget> library,
         IReadOnlyList<Sensor> sensors, IReadOnlyList<WidgetCapability> capabilities, IReadOnlyDictionary<int, SensorObservations> observations,
-        DashboardCanvas canvas, WidgetDraft? draft = null, IReadOnlyList<WidgetDraft>? pending = null)
+        DashboardCanvas canvas, WidgetDraft? draft = null, IReadOnlyList<WidgetDraft>? pending = null,
+        IReadOnlyList<Core.CustomMaps.CustomMapSummary>? maps = null)
     {
         var fields = CustomWidgetDefinition.Sources.ToDictionary(source => source, CustomWidgetFields.For);
         var indices = current.Select((widget, index) => (widget.Id, index)).ToDictionary(item => item.Id, item => item.index);
@@ -83,6 +84,7 @@ internal sealed record DashboardProposal(string Mode, string? Name, string? Expl
             graphDeviceId = edits is { IsGraph: true } ? (object)edits.DeviceId : widget.GraphDeviceId,
             widget.GraphName, widget.GraphPortIfName, range = edits?.Range ?? widget.GraphTimeRangePreset.ToString(),
             widget.TopCount, widget.TopRankByName, widget.TopHideQuiet,
+            map = widget.WidgetType == DashboardWidgetTypes.CustomMap ? new { widget.CustomMapId, legend = widget.CustomMapShowLegend, labels = widget.CustomMapShowLabels } : null,
             widget.AlertsShowCritical, widget.AlertsShowWarning, widget.AlertsIncludeAcknowledged, widget.LogCount,
             sensors = edits is { IsSensors: true } ? (object)edits.SensorIds : widget.Sensors.Take(50).Select(pin => pin.SensorId),
             spotlight = widget.Spotlight.Where(target => target.Kind is not null).Take(WidgetSpotlight.MaxEntries)
@@ -118,6 +120,7 @@ internal sealed record DashboardProposal(string Mode, string? Name, string? Expl
                     .Select((sensor, index) => new { sensor, index }))
                 .OrderBy(item => item.index).Take(100).Select(item => item.sensor)
                 .Select(sensor => new { sensor.SensorId, sensor.DeviceId, sensor.SensorClass, sensor.Description, session = observations.GetValueOrDefault(sensor.SensorId) }),
+            maps = (maps ?? []).Take(50).Select(map => new { map.Id, map.Name, group = map.MenuGroup, nodes = map.NodeCount }),
         };
         return JsonSerializer.Serialize(context, Json);
     }
@@ -144,6 +147,7 @@ internal sealed record DashboardProposal(string Mode, string? Name, string? Expl
             and rank Total/In/Out; TopErrors hideQuiet boolean. EventLog/Graylog count 10/25/50 and optional search. Graph deviceId integer,
             graph (LibreNMS graph name from the evidence), optional port (ifName), range Hour/Day/Week/Month/Year. Sensors sensorIds integer array
             for known readings, or a spotlight with sensorClass dbm/signal/temperature/fanspeed ("" for all four) to follow every reading there.
+            CustomMap mapId (an id from maps, only when maps has one that fits), optional legend and labels booleans; turn both off for a small status tile.
             Do not claim historical data for live widgets.
             Layout: canvas is the usable screen in grid cells of cellPixels. DashyNMS calculates positions; do not set them for new widgets.
             Give each change priority 1 (the primary objective), 2 or 3 (supporting), a group to keep related widgets together, and optionally
@@ -174,7 +178,8 @@ internal sealed record WidgetSuggestion(string? Kind, string? Title, int? Target
     string? Reason, CustomWidgetDefinition? Custom, int? Width, int? Height, int? Count, string? Rank, bool? HideQuiet,
     bool? Critical, bool? Warning, bool? Acknowledged, int? DeviceId, string? Graph, string? Port, string? Range,
     int[]? SensorIds, string? Search, SpotlightRef[]? Spotlight = null, string? SensorClass = null, int? Priority = null,
-    string? Group = null, string? Shape = null, string? Size = null, int? Column = null, int? Row = null, string? CustomReason = null)
+    string? Group = null, string? Shape = null, string? Size = null, int? Column = null, int? Row = null, string? CustomReason = null,
+    string? MapId = null, bool? Legend = null, bool? Labels = null)
 {
     private static readonly string[] Shapes = ["wide", "tall", "square", "compact"];
     private static readonly string[] Sizes = ["small", "medium", "large"];
@@ -223,6 +228,13 @@ internal sealed record WidgetSuggestion(string? Kind, string? Title, int? Target
             model.GraphPortIfName = Port ?? model.GraphPortIfName;
             if (Range != null && Range != model.GraphTimeRangePreset.ToString()) model.GraphTimeRangePreset = WidgetDraft.ParseRange(Range);
         }
+        if (kind == DashboardWidgetTypes.CustomMap)
+        {
+            model.CustomMapId = MapId?.Trim() ?? model.CustomMapId;
+            model.CustomMapShowLegend = Legend ?? model.CustomMapShowLegend;
+            model.CustomMapShowLabels = Labels ?? model.CustomMapShowLabels;
+            if (model.CustomMapId is null) throw new FormatException("A custom map widget needs a mapId from maps.");
+        }
         if (Spotlight != null)
         {
             // IDs only for now; the builder checks each against LibreNMS and takes its current name (#768).
@@ -260,6 +272,7 @@ internal sealed record WidgetSuggestion(string? Kind, string? Title, int? Target
         if ((DeviceId != null || Graph != null || Port != null || Range != null) && kind != DashboardWidgetTypes.Graph) unsupported.Add("graph settings");
         if ((SensorIds != null || SensorClass != null) && kind != DashboardWidgetTypes.Sensors) unsupported.Add("sensors");
         if (Search != null && !isLog) unsupported.Add("search");
+        if ((MapId ?? (object?)Legend ?? Labels) != null && kind != DashboardWidgetTypes.CustomMap) unsupported.Add("map settings");
         if ((Custom != null || CustomReason != null) && kind != CustomWidgetDefinition.Kind) unsupported.Add("a custom definition");
         if (Spotlight != null && capability?.Spotlight != true) unsupported.Add("a Spotlight");
         if (unsupported.Count > 0)
@@ -273,6 +286,8 @@ internal sealed record WidgetSuggestion(string? Kind, string? Title, int? Target
             throw new FormatException($"Sensors follows dbm, signal, temperature or fanspeed readings, not {sensorClass}.");
         if (SensorClass != null && Spotlight is not { Length: > 0 })
             throw new FormatException("Sensors needs a Spotlight to follow a sensor class.");
+        if (MapId is { } mapId && (mapId.Length is 0 or > 64 || !mapId.Trim().All(char.IsAsciiLetterOrDigit)))
+            throw new FormatException("Use a mapId from maps.");
         if (Spotlight is { } spotlight && (spotlight.Length > WidgetSpotlight.MaxEntries || spotlight.Any(entry => entry is null || entry.Parse() is null || entry.Id <= 0)))
             throw new FormatException("Keep a Spotlight to devices, groups or locations by their IDs.");
     }

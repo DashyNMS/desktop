@@ -38,6 +38,22 @@ While editing, you can use the keyboard:
 - **Enter** places a node in the middle of the map with **Add node**, or links to the selected node with **Add link**.
 - **Delete** removes the selection, and **Esc** returns to **Select**.
 
+### Read a custom map
+
+A node linked to a device shows that device's state: green for up, red for down, blue for maintenance, amber for a device that rebooted in the last day, and grey for disabled, ignored or unknown. A node linked to another map shows the worst state on that map, including any maps it links to in turn, and a device in a maintenance window doesn't count as down. The colour isn't the only cue: a down node has a cross on its corner, maintenance shows pause bars, a recent reboot shows **!**, and a grey node has a dashed outline.
+
+Nodes that aren't linked keep the colours you gave them. To keep a linked node in its own colours, set its **Colours** to **Own colours**. To do that for every node on a map, open the map's settings and set **Nodes** to **Own colours**. **Label position** on a link puts its label level, or along the line above, on or below it.
+
+While viewing a map:
+
+- Rest the pointer on a node to see its name and state, or on a link to see its port, speed and traffic in and out.
+- Select a link with a port to show it in the details panel, and double-click it to open the port.
+- Right-click a node to open its device, ports or graphs, copy its name, or open the map it links to. Right-click a link to open its port, or empty space to fit, zoom or edit the map. With a node selected, the **Menu** key or **Shift+F10** opens its menu.
+- **+** and **-** zoom, **F** or **0** fits the whole map, and **1** shows it at actual size. Double-click empty space to fit the map.
+- **Hide names** replaces device names with "Node 1", "Node 2" and so on, and hides link labels, so you can share a screenshot. Traffic figures stay.
+
+To show a map on a dashboard, choose **Add to dashboards**. See [Show a custom map on a dashboard](dashboard.md#show-a-custom-map-on-a-dashboard).
+
 ## Check readings across the network
 
 1. Open **Health**. Each category opens filtered to **Critical** and **Warning** sensors first, sorted by severity, so faults appear at the top without scrolling past healthy readings.

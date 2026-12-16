@@ -104,6 +104,11 @@
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/NetworkMapCanvas.cs" Link="Views/Maps/NetworkMapCanvas.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/NetworkMapView.axaml.cs" Link="Views/Maps/NetworkMapView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/Maps/NetworkMapView.axaml" Link="Views/Maps/NetworkMapView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Services/MapTileService.cs" Link="Services/MapTileService.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/CustomMapCanvas.cs" Link="Views/Maps/CustomMapCanvas.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/CustomMapMenus.cs" Link="Views/Maps/CustomMapMenus.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/CustomMapViewer.axaml.cs" Link="Views/Maps/CustomMapViewer.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/Maps/CustomMapViewer.axaml" Link="Views/Maps/CustomMapViewer.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/FleetLogsView.axaml.cs" Link="Views/FleetLogsView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/FleetLogsView.axaml" Link="Views/FleetLogsView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/GraylogMessagesView.axaml.cs" Link="Views/GraylogMessagesView.axaml.cs" />

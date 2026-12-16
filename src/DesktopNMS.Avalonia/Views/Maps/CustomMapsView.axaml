@@ -98,7 +98,13 @@
 
                 <TextBlock Text="Links to map" Classes="field" />
                 <ComboBox AutomationProperties.Name="Node links to map" ItemsSource="{Binding Maps}" SelectedItem="{Binding LinkedMap}" DisplayMemberBinding="{ReflectionBinding Name}" HorizontalAlignment="Stretch"
-                          ToolTip.Tip="Double-clicking the node opens this map, and it shows as down if anything on that map is" />
+                          ToolTip.Tip="Double-clicking the node opens this map, and it shows the worst state on that map" />
+
+                <TextBlock Text="Colours" Classes="field" />
+                <ComboBox AutomationProperties.Name="Node colours" ItemsSource="{x:Static vm:CustomMapNodeEditor.Colourings}" SelectedItem="{Binding Colouring}"
+                          DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" IsEnabled="{Binding HasStatus}"
+                          ToolTip.Tip="Live status colours the node green, red, blue, amber or grey by its device or linked map. Own colours keeps the fill, border and text below." />
+                <TextBlock Text="Link a device or map to show its status." Classes="subtle" Margin="0,4,0,0" TextWrapping="Wrap" IsVisible="{Binding !HasStatus}" />
 
                 <TextBlock Text="Style" Classes="field" />
                 <ComboBox AutomationProperties.Name="Node style" ItemsSource="{x:Static vm:CustomMapNodeEditor.Styles}" SelectedItem="{Binding Style}" DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" />
@@ -135,7 +141,7 @@
                     </StackPanel>
                 </Grid>
 
-                <TextBlock Text="Colours (#RRGGBB)" Classes="field" />
+                <TextBlock Text="Own colours (#RRGGBB)" Classes="field" />
                 <maps:ColourField Label="Text" Value="{Binding TextColour}" />
                 <maps:ColourField Label="Fill" Value="{Binding BackgroundColour}" Margin="0,6,0,0" />
                 <maps:ColourField Label="Border" Value="{Binding BorderColour}" Margin="0,6,0,0" />
@@ -166,6 +172,9 @@
 
                 <TextBlock Text="Label" Classes="field" />
                 <TextBox AutomationProperties.Name="Link label" Text="{Binding Label, Delay=250}" />
+
+                <TextBlock Text="Label position" Classes="field" />
+                <ComboBox AutomationProperties.Name="Link label position" ItemsSource="{x:Static vm:CustomMapEdgeEditor.TextAligns}" SelectedItem="{Binding TextAlign}" DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" />
 
                 <TextBlock Text="Line style" Classes="field" />
                 <ComboBox AutomationProperties.Name="Link line style" ItemsSource="{x:Static vm:CustomMapEdgeEditor.LineStyles}" SelectedItem="{Binding LineStyle}" DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" />
@@ -247,6 +256,15 @@
                     </StackPanel>
                 </Expander>
 
+                <Expander Classes="settingsGroup" Header="Nodes">
+                    <StackPanel>
+                        <TextBlock Text="Colour nodes linked to a device or map by" Classes="field" />
+                        <ComboBox ItemsSource="{x:Static vm:CustomMapSettingsEditor.Colourings}" SelectedItem="{Binding NodeColouring}" DisplayMemberBinding="{ReflectionBinding Label}"
+                                  HorizontalAlignment="Stretch" AutomationProperties.Name="Colour linked nodes by" />
+                        <TextBlock Text="Own colours keeps every node as drawn, here and on dashboards." Classes="subtle" Margin="0,4,0,0" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Expander>
+
                 <Expander Classes="settingsGroup" Header="Links">
                     <StackPanel>
                         <TextBlock Text="Link midpoint gap" Classes="field" />
@@ -257,18 +275,9 @@
 
                 <Expander Classes="settingsGroup" Header="Legend">
                     <StackPanel>
-                        <CheckBox IsChecked="{Binding ShowLegend}"><TextBlock Text="Show the link utilisation legend (drag it to move)" TextWrapping="Wrap" /></CheckBox>
-                        <Grid ColumnDefinitions="*,10,*" Margin="0,4,0,0">
-                            <StackPanel>
-                                <TextBlock Text="Steps" Classes="field" />
-                                <TextBox Text="{Binding LegendSteps}" AutomationProperties.Name="Legend steps" />
-                            </StackPanel>
-                            <StackPanel Grid.Column="2">
-                                <TextBlock Text="Font size" Classes="field" />
-                                <TextBox Text="{Binding LegendFontSize}" AutomationProperties.Name="Legend font size" />
-                            </StackPanel>
-                        </Grid>
-                        <CheckBox IsChecked="{Binding LegendHideInvalid}" Margin="0,8,0,0"><TextBlock Text="Hide the Unknown row" /></CheckBox>
+                        <CheckBox IsChecked="{Binding ShowLegend}"><TextBlock Text="Show the link use key (drag it to move)" TextWrapping="Wrap" /></CheckBox>
+                        <TextBlock Text="It appears once a link has a port to colour." Classes="subtle" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <CheckBox IsChecked="{Binding LegendHideInvalid}" Margin="0,8,0,0"><TextBlock Text="Hide No data" /></CheckBox>
                         <CheckBox IsChecked="{Binding LegendHideOverspeed}" Margin="0,6,0,0"><TextBlock Text="Scale to 100% (hide overspeed)" /></CheckBox>
                     </StackPanel>
                 </Expander>
@@ -326,10 +335,43 @@
                     <!-- Viewing -->
                     <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" IsVisible="{Binding IsViewing}">
                         <Button Classes="primary" Command="{Binding EditMapCommand}" Padding="14,6"><TextBlock Text="Edit" /></Button>
-                        <Button Command="{Binding ExportMapCommand}" Padding="10,6" ToolTip.Tip="Save this map as a .map file"><TextBlock Text="Export…" /></Button>
-                        <Button Command="{Binding DuplicateMapCommand}" Padding="10,6"><TextBlock Text="Duplicate" /></Button>
-                        <Button Command="{Binding DeleteMapCommand}" Padding="10,6"><TextBlock Text="Delete" /></Button>
-                        <Button Classes="icon" Click="OnFitClick" ToolTip.Tip="Fit the map in view"
+                        <Button Command="{Binding PinToDashboardsCommand}" Padding="10,6"
+                                ToolTip.Tip="Add a dashboard that shows this map full-page"><TextBlock Text="Add to dashboards" /></Button>
+                        <!-- Says what pressing it will do, so it never looks stuck on. -->
+                        <Button Command="{Binding ToggleScreenshotModeCommand}" Padding="10,6"
+                                ToolTip.Tip="Hide device and link names, for a screenshot you can share">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <fi:SymbolIcon Symbol="EyeOff" FontSize="14" VerticalAlignment="Center" IsVisible="{Binding !IsScreenshotMode}" />
+                                <fi:SymbolIcon Symbol="Eye" FontSize="14" VerticalAlignment="Center" IsVisible="{Binding IsScreenshotMode}" />
+                                <TextBlock Text="{Binding ScreenshotModeText}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Button>
+                        <Button Padding="8,6" ToolTip.Tip="More for this map" AutomationProperties.Name="More for this map">
+                            <fi:SymbolIcon Symbol="MoreHorizontal" FontSize="16" />
+                            <Button.Flyout>
+                                <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                    <MenuItem Header="Export…" Command="{Binding ExportMapCommand}" ToolTip.Tip="Save this map as a .map file">
+                                        <MenuItem.Icon><fi:SymbolIcon Symbol="ArrowExportUp" FontSize="14" /></MenuItem.Icon>
+                                    </MenuItem>
+                                    <MenuItem Header="Duplicate" Command="{Binding DuplicateMapCommand}">
+                                        <MenuItem.Icon><fi:SymbolIcon Symbol="Copy" FontSize="14" /></MenuItem.Icon>
+                                    </MenuItem>
+                                    <Separator />
+                                    <MenuItem Header="Delete…" Command="{Binding DeleteMapCommand}" Foreground="{DynamicResource CriticalBrush}">
+                                        <MenuItem.Icon><fi:SymbolIcon Symbol="Delete" FontSize="14" /></MenuItem.Icon>
+                                    </MenuItem>
+                                </MenuFlyout>
+                            </Button.Flyout>
+                        </Button>
+                        <Button Classes="icon" Click="OnZoomOutClick" ToolTip.Tip="Zoom out (-)"
+                                AutomationProperties.Name="Zoom out">
+                            <fi:SymbolIcon Symbol="ZoomOut" />
+                        </Button>
+                        <Button Classes="icon" Click="OnZoomInClick" ToolTip.Tip="Zoom in (+)"
+                                AutomationProperties.Name="Zoom in">
+                            <fi:SymbolIcon Symbol="ZoomIn" />
+                        </Button>
+                        <Button Classes="icon" Click="OnFitClick" ToolTip.Tip="Fit the map in view (F, or double-click the background)"
                                 AutomationProperties.Name="Fit map in view">
                             <fi:SymbolIcon Symbol="ArrowMaximize" />
                         </Button>
@@ -443,10 +485,11 @@
                 IsVisible="{Binding HasViewSelection}">
             <StackPanel>
                 <TextBlock Text="{Binding ViewSelectionName}" Classes="heading" TextWrapping="Wrap" />
-                <TextBlock Text="{Binding ViewSelectionState}" Classes="subtle" Margin="0,4,0,0" />
-                <Button Command="{Binding OpenSelectedCommand}" ToolTip.Tip="Open the device, or the map this node links to" HorizontalAlignment="Left" Padding="12,6" Margin="0,12,0,0">
-                    <TextBlock Text="Open" />
+                <TextBlock Text="{Binding ViewSelectionState}" Classes="subtle" Margin="0,4,0,0" TextWrapping="Wrap" />
+                <Button Command="{Binding OpenSelectedCommand}" HorizontalAlignment="Left" Padding="12,6" Margin="0,12,0,0" IsVisible="{Binding HasViewSelectionOpen}">
+                    <TextBlock Text="{Binding ViewSelectionOpenText}" />
                 </Button>
+                <TextBlock Text="Right-click for more" Classes="subtle" Margin="0,10,0,0" />
             </StackPanel>
         </Border>
     </Grid>

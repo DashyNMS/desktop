@@ -58,6 +58,12 @@ public interface IWindowService
     /// <summary>Opens Device Details on its Ports section with one port picked - from a Top widget.</summary>
     void ShowDevicePort(int deviceId, int portId);
 
+    /// <summary>Opens Device Details on its Ports section - a custom map node's "Open ports" (#784).</summary>
+    void ShowDevicePorts(int deviceId) => ShowDeviceDetail(deviceId);
+
+    /// <summary>Opens Device Details on its Graphs section - a custom map node's "Open graphs" (#784).</summary>
+    void ShowDeviceGraphs(int deviceId) => ShowDeviceDetail(deviceId);
+
     /// <summary>Opens Device Details on its Event log section - from the Event log widget (#202) - with <paramref name="eventId"/> selected if given (#304).</summary>
     void ShowDeviceEventLog(int deviceId, int? eventId = null);
 
