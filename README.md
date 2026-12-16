@@ -20,7 +20,7 @@
 
 DashyNMS is a desktop app for [LibreNMS](https://www.librenms.org/). Sign in once and it sits in your notification area, tells you when an alert fires or clears, and opens to your devices, alerts, maps, logs and graphs when you need to look closer. You don't need to keep a browser tab open.
 
-It works with any LibreNMS server. For your phone, there's [DashyNMS Mobile](https://github.com/DashyNMS/mobile).
+It works with any LibreNMS server. For your iPhone or iPad, there's [DashyNMS Mobile](https://github.com/DashyNMS/mobile) on the [App Store](https://apps.apple.com/app/dashynms/id6761732613).
 
 ![The DashyNMS dashboard: live alerts, alert and device counts, pinned sensors, a traffic graph, pinned and recently viewed devices, top interfaces and the event log](docs/screenshots/dashboard.png)
 
