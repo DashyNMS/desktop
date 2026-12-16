@@ -1019,6 +1019,7 @@ public sealed class CustomMapCanvas : Control
         {
             Focus();
             CloseHover();
+            _hovered = default;
             var at = ToMap(e.GetPosition(this));
             var hitNode = HitNode(at);
             MenuRequested?.Invoke(this, new CustomMapHit(hitNode?.Id, hitNode is null ? HitEdge(at)?.Id : null));

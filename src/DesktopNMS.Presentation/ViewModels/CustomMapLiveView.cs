@@ -333,7 +333,8 @@ public sealed class CustomMapLiveView : ObservableObject, IDisposable
     /// <summary>Re-reads traffic for every device with a port-linked link on the map - at most every <see cref="PortRefreshInterval"/> unless forced.</summary>
     public async Task RefreshPortsAsync(bool force = true)
     {
-        if (_map is null || _isFetchingPorts || !_source.IsConnected || (!_isActive && !force))
+        // Off screen nothing is read, even when forced: being shown reads what's needed then.
+        if (_map is null || _isFetchingPorts || !_source.IsConnected || !_isActive)
         {
             return;
         }
@@ -357,11 +358,12 @@ public sealed class CustomMapLiveView : ObservableObject, IDisposable
         }
 
         var fetched = _map;
-        await FetchPortsAsync(deviceIds).ConfigureAwait(true);
+        var current = await FetchPortsAsync(deviceIds).ConfigureAwait(true);
 
-        // The map may have changed while these were read; its own refresh was
-        // turned away meanwhile, so read for it now rather than wait 30 s.
-        if (!ReferenceEquals(fetched, _map))
+        // The map or the connection may have changed while these were read;
+        // its own refresh was turned away meanwhile, so read again now
+        // rather than wait 30 s.
+        if (!current || !ReferenceEquals(fetched, _map))
         {
             _ = RefreshPortsAsync(force: true);
             return;
@@ -371,7 +373,8 @@ public sealed class CustomMapLiveView : ObservableObject, IDisposable
         Rebuild();
     }
 
-    private async Task FetchPortsAsync(IReadOnlyList<int> deviceIds)
+    /// <summary>False when the connection changed while reading, and the results were thrown away.</summary>
+    private async Task<bool> FetchPortsAsync(IReadOnlyList<int> deviceIds)
     {
         _isFetchingPorts = true;
         var connection = _source.Connection;
@@ -384,7 +387,7 @@ public sealed class CustomMapLiveView : ObservableObject, IDisposable
                 if (connection != _source.Connection)
                 {
                     // Read under a connection that has since gone: not this server's ports.
-                    return;
+                    return false;
                 }
 
                 foreach (var (id, ports) in results)
@@ -401,6 +404,8 @@ public sealed class CustomMapLiveView : ObservableObject, IDisposable
                     }
                 }
             }
+
+            return true;
         }
         finally
         {

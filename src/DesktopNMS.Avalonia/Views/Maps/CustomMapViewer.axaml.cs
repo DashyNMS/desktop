@@ -80,6 +80,9 @@ public partial class CustomMapViewer : UserControl
     private void ApplyOptions()
     {
         Canvas.ShowLegend = _viewModel?.ShowLegend ?? true;
+
+        // A preview takes no keys either, so its zoom and fit can't be driven by accident.
+        Canvas.Focusable = _viewModel?.IsPreview != true;
     }
 
     // Once laid out, so the canvas has the new map (bound) before fitting to it.
