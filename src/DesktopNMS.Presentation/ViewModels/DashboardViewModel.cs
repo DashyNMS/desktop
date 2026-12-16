@@ -1172,7 +1172,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         DashboardWidgetTypes.EventLog => new EventLogWidgetViewModel(_layout, model, _client, _devices, _settings, _deviceMonitor, _windows, _spotlight, _logger),
         DashboardWidgetTypes.Graylog => new GraylogWidgetViewModel(_layout, model, _graylog, _client, _devices, _settings, _deviceMonitor, _windows, _spotlight, _logger),
         "Sensors" => new SensorWidgetViewModel(_layout, model, OpenDeviceCommand, _spotlightServices),
-        DashboardWidgetTypes.CustomMap when _customMaps is not null => new CustomMapWidgetViewModel(_layout, model, _customMaps, preview) { Viewer = { IsActive = _mapsActive } },
+        DashboardWidgetTypes.CustomMap when _customMaps is not null => new CustomMapWidgetViewModel(_layout, model, _customMaps, preview, _mapsActive),
         PoeBudgetsWidgetViewModel.Kind => CreatePoeBudgets(model),
 
         // A type from DashyNMS Mobile or a newer version: say so, rather than

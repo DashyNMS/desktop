@@ -226,6 +226,19 @@ public sealed class CustomMapLiveTests : IDisposable
     }
 
     [Fact]
+    public void A_map_widget_made_while_its_dashboard_is_hidden_stays_inactive()
+    {
+        using var app = new App(_folder);
+        var model = app.Layout.AddWidget(DashboardWidgetTypes.CustomMap, "Custom map");
+
+        using var hidden = new CustomMapWidgetViewModel(app.Layout, model, app.Viewers, active: false);
+        using var shown = new CustomMapWidgetViewModel(app.Layout, model, app.Viewers);
+
+        Assert.False(hidden.Viewer.IsActive);
+        Assert.True(shown.Viewer.IsActive);
+    }
+
+    [Fact]
     public void A_custom_map_is_a_built_in_widget_several_of_which_fit_a_dashboard()
     {
         var capability = WidgetCapability.For(DashboardWidgetTypes.CustomMap);

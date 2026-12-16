@@ -23,7 +23,8 @@ public sealed class CustomMapWidgetViewModel : DashboardWidgetViewModel, IDispos
     private IReadOnlyList<CustomMapSummary> _maps;
 
     /// <param name="preview">A builder preview (#771): drawn live, but clicks and menus do nothing.</param>
-    public CustomMapWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, CustomMapViewers viewers, bool preview = false)
+    /// <param name="active">Whether the dashboard is on screen: a widget made while it's hidden reads no ports until it's shown.</param>
+    public CustomMapWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, CustomMapViewers viewers, bool preview = false, bool active = true)
         : base(layout, model)
     {
         _viewers = viewers;
@@ -36,7 +37,7 @@ public sealed class CustomMapWidgetViewModel : DashboardWidgetViewModel, IDispos
         Viewer.Live.ShowLabels = _showLabels;
         Viewer.AutoFit = _autoFit;
         Viewer.ShowLegend = _showLegend;
-        Viewer.IsActive = true;
+        Viewer.IsActive = active;
         Viewer.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(CustomMapViewerViewModel.Map) or nameof(CustomMapViewerViewModel.IsMissing))
