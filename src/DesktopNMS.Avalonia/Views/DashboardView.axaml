@@ -626,6 +626,70 @@
             </Grid>
         </DataTemplate>
 
+        <!-- ======================== PoE budgets (#756) ======================== -->
+        <!-- Each switch's PoE power used against its budget, fullest first: a bar
+             per stack unit or power supply, from the sensors the Dashboard polls.
+             A budget without a total shows its watts with no bar. A row opens the switch. -->
+        <DataTemplate DataType="vm:PoeBudgetsWidgetViewModel">
+            <Grid RowDefinitions="Auto,*,Auto">
+                <TextBlock Grid.Row="0" Text="{Binding SummaryText}" Margin="8,0,8,6" Classes="subtle" IsVisible="{Binding HasSwitches}" />
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" IsVisible="{Binding HasSwitches}">
+                    <ItemsControl ItemsSource="{Binding Switches}" Margin="-2,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PoeSwitchItemViewModel">
+                                <Button Classes="row" HorizontalContentAlignment="Stretch"
+                                        Command="{Binding $parent[ItemsControl].((vm:PoeBudgetsWidgetViewModel)DataContext).OpenDeviceCommand}"
+                                        CommandParameter="{Binding}" ToolTip.Tip="{Binding Name, StringFormat='Open {0}'}"
+                                        AutomationProperties.Name="{Binding AccessibleName}">
+                                    <StackPanel Spacing="6">
+                                        <!-- One budget: its use beside the switch's name; several: each unit's above its bar.
+                                             The powered-device count always goes under the bars. -->
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                            <Border Grid.Column="1" Margin="8,0,0,0" VerticalAlignment="Center" IsVisible="{Binding !HasSeveral}">
+                                                <StackPanel Orientation="Horizontal" Spacing="6" DataContext="{Binding Budgets[0]}" x:DataType="vm:PoeBudgetItemViewModel">
+                                                    <TextBlock Text="{Binding PercentText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" IsVisible="{Binding HasPercent}" />
+                                                    <TextBlock Text="{Binding UsageText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                </StackPanel>
+                                            </Border>
+                                        </Grid>
+                                        <ItemsControl ItemsSource="{Binding Budgets}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:PoeBudgetItemViewModel">
+                                                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" Margin="0,0,0,4">
+                                                        <!-- With several budgets, each names its unit and gives its use above its bar. -->
+                                                        <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextTrimming="CharacterEllipsis"
+                                                                   VerticalAlignment="Center" Margin="0,0,0,2" ToolTip.Tip="{Binding Label}"
+                                                                   IsVisible="{Binding $parent[ItemsControl].((vm:PoeSwitchItemViewModel)DataContext).HasSeveral}" />
+                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" Margin="8,0,0,2" VerticalAlignment="Center"
+                                                                    IsVisible="{Binding $parent[ItemsControl].((vm:PoeSwitchItemViewModel)DataContext).HasSeveral}">
+                                                            <TextBlock Text="{Binding PercentText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" IsVisible="{Binding HasPercent}" />
+                                                            <TextBlock Text="{Binding UsageText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                        </StackPanel>
+                                                        <ProgressBar Grid.Row="1" Grid.ColumnSpan="2" Classes="usage" MinWidth="0" Value="{Binding UsagePercent}"
+                                                                     Foreground="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" IsVisible="{Binding HasPercent}" />
+                                                        <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Text="{Binding MissingText}" Classes="subtle" FontSize="12" IsVisible="{Binding !HasPercent}" />
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="{Binding DevicesConnectedText}" Classes="subtle" FontSize="12" IsVisible="{Binding HasDevicesConnected}" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <TextBlock Grid.Row="1" Text="Loading…" Classes="widgetState" IsVisible="{Binding ShowLoading}" />
+                <views:EmptyState Grid.Row="1" Icon="Flash" Title="No PoE budgets" Hint="No switch reports PoE power sensors to LibreNMS." IsVisible="{Binding ShowEmptyMessage}" />
+
+                <TextBlock Grid.Row="2" Text="{Binding ErrorMessage}" Margin="12,0,12,6" FontSize="12" TextWrapping="Wrap"
+                           Foreground="{DynamicResource CriticalBrush}" IsVisible="{Binding HasError}" />
+            </Grid>
+        </DataTemplate>
+
         <!-- ======================== Recently viewed ======================== -->
         <DataTemplate DataType="vm:RecentlyViewedWidgetViewModel">
             <Panel>

@@ -239,7 +239,7 @@ public sealed class GraphsSectionViewModel : ObservableObject
             events.PortId = source.IsPort ? (source.Port is { PortId: > 0 } port ? port.PortId : 0) : null;
         }
 
-        IReadOnlyList<GraphType> graphs = source.IsPort ? PortGraphsPanelViewModel.Types : _deviceGraphs;
+        IReadOnlyList<GraphType> graphs = source.IsPort ? PortGraphsPanelViewModel.AllTypes : _deviceGraphs;
         _switchingSource = true;
         try
         {
@@ -841,6 +841,13 @@ public sealed class GraphsSectionViewModel : ObservableObject
             // A port's graph: named from LibreNMS's port graphs, its values the port's own, as of now.
             if (GraphSeriesNames.Resolve(graph.Name, legendColours) is { } portNames)
             {
+                // Errors and broadcast/multicast take their counters from the port's statistics,
+                // which carry its fresh row too; the other graphs need only the row.
+                if (graph.Name is "port_errors" or "port_nupkts" && await StatisticsAsync(port).ConfigureAwait(true) is { } statistics)
+                {
+                    return GraphLegend.ForPort(graph.Name, portNames, statistics.Port, statistics);
+                }
+
                 return GraphLegend.ForPort(graph.Name, portNames, await FreshPortAsync(port).ConfigureAwait(true));
             }
 
@@ -887,6 +894,25 @@ public sealed class GraphsSectionViewModel : ObservableObject
         }
 
         return null;
+    }
+
+    /// <summary>The port and its counters for the errors and broadcast/multicast legends (#756); null when they can't be read.</summary>
+    private async Task<PortStatistics?> StatisticsAsync(Port port)
+    {
+        if (port.PortId <= 0)
+        {
+            return null;
+        }
+
+        try
+        {
+            return await _client.Ports.GetStatisticsAsync(port.PortId).ConfigureAwait(true);
+        }
+        catch (LibreNmsApiException ex)
+        {
+            _logger.LogDebug(ex, "Could not read port {PortId}'s statistics on device {DeviceId}", port.PortId, _deviceId);
+            return null;
+        }
     }
 
     /// <summary>The port as LibreNMS has it now - for its current rates; as listed when that fails.</summary>
