@@ -156,6 +156,72 @@ public sealed class TransceiverAndOpticsTests
     }
 
     [Fact]
+    public async Task A_new_poll_updates_rows_in_place_rather_than_replacing_them()
+    {
+        var section = await LoadedSection();
+        var row = section.Rows.Single(r => r.PortText == "1/1/15");
+        section.SelectedRow = row;
+
+        section.OnSensors(Items(FleetReadings().Where(s => s.DeviceId == Device)));
+
+        Assert.Same(row, section.Rows.Single(r => r.PortText == "1/1/15"));
+        Assert.Same(row, section.SelectedRow);
+    }
+
+    [Fact]
+    public async Task A_jump_to_a_module_clears_the_search_and_one_that_cannot_match_is_dropped()
+    {
+        var section = await LoadedSection();
+        section.SearchText = "QSFP";
+
+        section.Select(15);
+        Assert.Equal("1/1/15", section.SelectedRow?.PortText);
+        Assert.Equal(string.Empty, section.SearchText);
+
+        section.Select(77);
+        section.SelectedRow = section.Rows.Single(r => r.PortText == "1/1/49");
+        section.OnPortsLoaded(Ports());
+        Assert.Equal("1/1/49", section.SelectedRow?.PortText);
+    }
+
+    [Fact]
+    public void A_widget_whose_optics_report_no_values_says_so_with_the_count()
+    {
+        var widget = Widget();
+
+        widget.ApplyPoll(Poll([Reading(514, 49, "1/1/49 Lane 4 RX Power", null)]), new AppSettings(), id => "sw");
+
+        Assert.False(widget.ShowEmptyMessage);
+        Assert.True(widget.ShowNoValues);
+        Assert.True(widget.HasOptics);
+        Assert.Contains("1 with no data", widget.SummaryText);
+    }
+
+    [Fact]
+    public void A_reset_widget_keeps_nothing_from_the_last_session()
+    {
+        var widget = Widget();
+        widget.ApplyPoll(Poll(FleetReadings()), new AppSettings(), id => "sw");
+
+        widget.Reset();
+
+        Assert.Empty(widget.Readings);
+        Assert.True(widget.ShowLoading);
+        Assert.Equal(0, widget.CriticalCount);
+    }
+
+    [Fact]
+    public void Overridden_limits_are_not_counted_as_missing()
+    {
+        var settings = new AppSettings { OverrideSensorLimitsWithAppThresholds = true };
+        var category = new SensorCategoryViewModel(Proxy<IWindowService>((_, _) => null), SensorCategoryRegistry.Resolve("dbm")!.Thresholds, " dBm", "none", showsHeadroom: true);
+
+        category.Apply([Reading(1, 15, "1/1/15 RX Power", -3.0)], id => "sw-01", null, settings);
+
+        Assert.False(category.HasCoverageText);
+    }
+
+    [Fact]
     public void A_dbm_reading_says_how_far_it_is_from_its_limit()
     {
         var settings = new AppSettings();

@@ -24,6 +24,15 @@ public partial class SensorCategoryView : UserControl
     protected override void OnDataContextChanged(System.EventArgs e)
     {
         base.OnDataContextChanged(e);
+        ApplyHeadroomColumn();
+
+        // A saved grid layout is restored at Loaded priority and would put back
+        // whichever visibility the last category left it with; the category decides.
+        global::Avalonia.Threading.Dispatcher.UIThread.Post(ApplyHeadroomColumn, global::Avalonia.Threading.DispatcherPriority.Background);
+    }
+
+    private void ApplyHeadroomColumn()
+    {
         var showsHeadroom = DataContext is SensorCategoryViewModel { ShowsHeadroom: true };
         foreach (var column in SensorsGrid.Columns)
         {

@@ -218,7 +218,9 @@ public sealed class TransceiversSectionViewModel : ObservableObject
     /// <summary>Shows the module at <paramref name="entityPhysicalIndex"/> - now if loaded, otherwise once it is.</summary>
     public void Select(int entityPhysicalIndex)
     {
+        // A search could hide the module asked for.
         _indexToSelect = entityPhysicalIndex;
+        SearchText = string.Empty;
         SelectPending();
     }
 
@@ -237,8 +239,25 @@ public sealed class TransceiversSectionViewModel : ObservableObject
 
         TransceiverReadingViewModel Reading(TransceiverReading r) => new(r, items.GetValueOrDefault(r.Sensor.SensorId));
 
+        // The same module keeps its row, updated in place, so a sensor poll
+        // doesn't reset the grid's selection and scroll position.
+        var previous = _all
+            .Where(r => r.EntityPhysicalIndex is not null)
+            .GroupBy(r => (r.Module.Transceiver.Id, r.EntityPhysicalIndex))
+            .ToDictionary(g => g.Key, g => g.First());
+
         _all = match.Modules
-            .Select(m => new TransceiverRowViewModel(m, m.Readings.Select(Reading).ToList()))
+            .Select(m =>
+            {
+                var readings = m.Readings.Select(Reading).ToList();
+                if (previous.TryGetValue((m.Transceiver.Id, m.Transceiver.EntityPhysicalIndex), out var row))
+                {
+                    row.Update(m, readings);
+                    return row;
+                }
+
+                return new TransceiverRowViewModel(m, readings);
+            })
             .OrderBy(r => r.SeverityRank)
             .ThenBy(r => r.PortSortKey)
             .ToList();
@@ -248,6 +267,12 @@ public sealed class TransceiversSectionViewModel : ObservableObject
 
     private void ReplaceUnmatched(IReadOnlyList<TransceiverReadingViewModel> readings)
     {
+        static string Key(TransceiverReadingViewModel r) => r.Sensor.SensorId + "=" + r.ValueText + "/" + r.Severity;
+        if (readings.Select(Key).SequenceEqual(Unmatched.Select(Key)))
+        {
+            return;
+        }
+
         using (Unmatched.BeginBatch())
         {
             Unmatched.Clear();
@@ -264,25 +289,43 @@ public sealed class TransceiversSectionViewModel : ObservableObject
     {
         var term = SearchText.Trim();
         var keep = SelectedRow?.EntityPhysicalIndex;
-        using (Rows.BeginBatch())
+        var visible = _all.Where(r => term.Length == 0 || r.Matches(term)).ToList();
+
+        // The same rows in the same order were updated in place: nothing to reset.
+        if (!visible.SequenceEqual(Rows))
         {
-            Rows.Clear();
-            foreach (var row in _all.Where(r => term.Length == 0 || r.Matches(term)))
+            using (Rows.BeginBatch())
             {
-                Rows.Add(row);
+                Rows.Clear();
+                foreach (var row in visible)
+                {
+                    Rows.Add(row);
+                }
             }
+
+            SelectedRow = keep is null ? null : Rows.FirstOrDefault(r => r.EntityPhysicalIndex == keep);
         }
 
-        SelectedRow = keep is null ? null : Rows.FirstOrDefault(r => r.EntityPhysicalIndex == keep);
         SelectPending();
         RaiseStateChanged();
     }
 
     private void SelectPending()
     {
-        if (_indexToSelect is { } index && Rows.FirstOrDefault(r => r.EntityPhysicalIndex == index) is { } row)
+        if (_indexToSelect is not { } index)
+        {
+            return;
+        }
+
+        if (Rows.FirstOrDefault(r => r.EntityPhysicalIndex == index) is { } row)
         {
             SelectedRow = row;
+            _indexToSelect = null;
+        }
+        else if (_hasLoaded && !IsLoading && _all.Count > 0 && _all.All(r => r.EntityPhysicalIndex != index))
+        {
+            // No module here has it (its reading may be unmatched): drop the
+            // request rather than take over a later choice.
             _indexToSelect = null;
         }
     }
@@ -309,7 +352,7 @@ public sealed class TransceiversSectionViewModel : ObservableObject
 }
 
 /// <summary>One module in the Transceivers section - see <see cref="TransceiversSectionViewModel"/>.</summary>
-public sealed class TransceiverRowViewModel
+public sealed class TransceiverRowViewModel : ObservableObject
 {
     public static IReadOnlyList<string> CsvHeaders { get; } = new[]
     {
@@ -318,7 +361,18 @@ public sealed class TransceiverRowViewModel
 
     public TransceiverRowViewModel(TransceiverModule module, IReadOnlyList<TransceiverReadingViewModel> readings)
     {
-        var t = module.Transceiver;
+        Load(module, readings);
+    }
+
+    /// <summary>A newer poll or port list for the same module: every field may have changed.</summary>
+    public void Update(TransceiverModule module, IReadOnlyList<TransceiverReadingViewModel> readings)
+    {
+        Load(module, readings);
+        OnPropertyChanged(string.Empty);
+    }
+
+    private void Load(TransceiverModule module, IReadOnlyList<TransceiverReadingViewModel> readings)
+    {
         Module = module;
         Readings = readings;
         Lanes = readings
@@ -336,12 +390,12 @@ public sealed class TransceiverRowViewModel
         Transmit = Power(readings, receive: false);
     }
 
-    public TransceiverModule Module { get; }
+    public TransceiverModule Module { get; private set; } = null!;
 
-    public IReadOnlyList<TransceiverReadingViewModel> Readings { get; }
+    public IReadOnlyList<TransceiverReadingViewModel> Readings { get; private set; } = Array.Empty<TransceiverReadingViewModel>();
 
     /// <summary>Readings by lane - one group for a single-lane module.</summary>
-    public IReadOnlyList<TransceiverLaneViewModel> Lanes { get; }
+    public IReadOnlyList<TransceiverLaneViewModel> Lanes { get; private set; } = Array.Empty<TransceiverLaneViewModel>();
 
     public int? EntityPhysicalIndex => Module.Transceiver.EntityPhysicalIndex;
 
@@ -400,7 +454,7 @@ public sealed class TransceiverRowViewModel
     public bool HasReadings => Readings.Count > 0;
 
     /// <summary>The worst of the module's readings; Unknown with none.</summary>
-    public AlertSeverity Severity { get; }
+    public AlertSeverity Severity { get; private set; }
 
     public int SeverityRank => Rank(Severity);
 
@@ -421,9 +475,9 @@ public sealed class TransceiverRowViewModel
 
     public string TransmitAccessibleName => Transmit?.ValueAccessibleName ?? "No transmit reading";
 
-    private TransceiverReadingViewModel? Receive { get; }
+    private TransceiverReadingViewModel? Receive { get; set; }
 
-    private TransceiverReadingViewModel? Transmit { get; }
+    private TransceiverReadingViewModel? Transmit { get; set; }
 
     public string AccessibleName => $"{PortText}: {TypeText}, {StatusText}" + (Receive is null ? string.Empty : $", receive {ReceiveText}");
 

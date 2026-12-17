@@ -243,7 +243,10 @@ public sealed class SensorCategoryViewModel : ObservableObject
             .ToList();
 
         var incoming = prepared.Select(x => x.Sensor.SensorId).ToHashSet();
-        _appThresholdsOnly = ShowsHeadroom ? sensors.Count(s => !Core.Devices.OpticalFleet.Evaluate(s, settings).UsesSensorLimits) : 0;
+        // Readings with no limits of their own - not ones whose limits Settings overrides.
+        _appThresholdsOnly = ShowsHeadroom
+            ? sensors.Count(s => s.LimitLow is null && s.LimitLowWarn is null && s.LimitHighWarn is null && s.LimitHigh is null)
+            : 0;
 
         // A first fill (sign-in, or this list opened for the first time)
         // lands as one Reset rather than a notification per row (#70);

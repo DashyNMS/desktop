@@ -697,7 +697,7 @@
              A row opens the device on that transceiver. -->
         <DataTemplate DataType="vm:AtRiskOpticsWidgetViewModel">
             <Grid RowDefinitions="Auto,*,Auto">
-                <StackPanel Grid.Row="0" Margin="8,0,8,6" Spacing="2" IsVisible="{Binding HasReadings}">
+                <StackPanel Grid.Row="0" Margin="8,0,8,6" Spacing="2" IsVisible="{Binding HasOptics}">
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasCritical}">
                             <Ellipse Width="8" Height="8" Fill="{DynamicResource CriticalBrush}" VerticalAlignment="Center" />
@@ -742,6 +742,7 @@
 
                 <TextBlock Grid.Row="1" Text="Loading…" Classes="widgetState" IsVisible="{Binding ShowLoading}" />
                 <views:EmptyState Grid.Row="1" Icon="Flash" Title="No optical readings" Hint="No device reports optical power to LibreNMS." IsVisible="{Binding ShowEmptyMessage}" />
+                <views:EmptyState Grid.Row="1" Icon="Flash" Title="No values to show" Hint="Optical power sensors here report no values right now." IsVisible="{Binding ShowNoValues}" />
 
                 <TextBlock Grid.Row="2" Text="{Binding NoticeText}" Margin="12,0,12,6" FontSize="12" TextWrapping="Wrap"
                            Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding HasNotice}" />

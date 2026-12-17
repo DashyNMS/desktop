@@ -3135,7 +3135,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
             if (_sensorIndex.TryGetValue(sensor.SensorId, out var existing))
             {
-                existing.Update(sensor, deviceName, connection, evaluator);
+                existing.Update(sensor, deviceName, connection, evaluator, settings);
 
                 var currentIndex = Sensors.IndexOf(existing);
                 if (currentIndex >= 0 && currentIndex != target && target < Sensors.Count)
@@ -3145,7 +3145,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             }
             else
             {
-                var item = new SensorItemViewModel(sensor, deviceName, connection, evaluator, unit);
+                var item = new SensorItemViewModel(sensor, deviceName, connection, evaluator, unit, settings);
                 _sensorIndex[sensor.SensorId] = item;
                 Sensors.Insert(Math.Min(target, Sensors.Count), item);
             }

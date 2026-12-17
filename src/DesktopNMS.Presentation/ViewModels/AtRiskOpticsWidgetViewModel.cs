@@ -63,7 +63,14 @@ public sealed class AtRiskOpticsWidgetViewModel : DashboardWidgetViewModel
     /// <summary>Only before the first poll - later ones update in place.</summary>
     public bool ShowLoading => !_hasLoaded;
 
-    public bool ShowEmptyMessage => _hasLoaded && !HasReadings && !_summary.IsPermissionDenied && !_scopeUnknown;
+    /// <summary>No optical readings in scope at all - not readings that only lack values, which the summary counts.</summary>
+    public bool ShowEmptyMessage => _hasLoaded && !HasOptics && !_summary.IsPermissionDenied && !_summary.IsStale && !_scopeUnknown;
+
+    /// <summary>Any optical reading in scope, with a value or not.</summary>
+    public bool HasOptics => _summary.Readings.Count > 0;
+
+    /// <summary>Every reading in scope lacks a value, so nothing can be listed.</summary>
+    public bool ShowNoValues => _hasLoaded && HasOptics && !HasReadings;
 
     public int CriticalCount => _summary.Critical;
 
@@ -95,6 +102,18 @@ public sealed class AtRiskOpticsWidgetViewModel : DashboardWidgetViewModel
             : null;
 
     public bool HasNotice => NoticeText is not null;
+
+    /// <summary>Signed out or connected elsewhere: nothing from the last session stays on screen.</summary>
+    public void Reset()
+    {
+        _version++;
+        _poll = null;
+        _summary = OpticalFleetSummary.None;
+        _hasLoaded = false;
+        _scopeUnknown = false;
+        Readings.Clear();
+        RaiseStateChanged();
+    }
 
     /// <summary>
     /// The Dashboard's sensor poll, successful or not. A failed one carries
@@ -165,6 +184,8 @@ public sealed class AtRiskOpticsWidgetViewModel : DashboardWidgetViewModel
     private void RaiseStateChanged()
     {
         OnPropertyChanged(nameof(HasReadings));
+        OnPropertyChanged(nameof(HasOptics));
+        OnPropertyChanged(nameof(ShowNoValues));
         OnPropertyChanged(nameof(ShowLoading));
         OnPropertyChanged(nameof(ShowEmptyMessage));
         OnPropertyChanged(nameof(CriticalCount));

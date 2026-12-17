@@ -937,6 +937,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
             _lastPoeSensors = null;
             _lastPoeFailure = null;
             _lastOpticsPoll = null;
+            foreach (var widget in Widgets.OfType<AtRiskOpticsWidgetViewModel>()) widget.Reset();
             _lastSensorReadingsAt = null;
             SyncWidgets();
             TidyUpCommand.RaiseCanExecuteChanged();
