@@ -92,7 +92,7 @@ public sealed class AtRiskOpticsWidgetViewModel : DashboardWidgetViewModel
     }
 
     /// <summary>"All optics are within their limits" when nothing is critical or warning.</summary>
-    public bool IsAllClear => _hasLoaded && HasReadings && CriticalCount == 0 && WarningCount == 0;
+    public bool IsAllClear => _hasLoaded && HasReadings && CriticalCount == 0 && WarningCount == 0 && !_scopeUnknown;
 
     /// <summary>Why the list is old or missing: a failed refresh, or an account that can't read sensors.</summary>
     public string? NoticeText => _summary.IsPermissionDenied

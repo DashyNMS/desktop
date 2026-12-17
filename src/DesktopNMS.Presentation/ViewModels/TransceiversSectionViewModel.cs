@@ -33,6 +33,7 @@ public sealed class TransceiversSectionViewModel : ObservableObject
     private IReadOnlyList<Port> _ports = Array.Empty<Port>();
     private IReadOnlyList<SensorItemViewModel> _sensors = Array.Empty<SensorItemViewModel>();
     private IReadOnlyList<TransceiverRowViewModel> _all = Array.Empty<TransceiverRowViewModel>();
+    private IReadOnlySet<int> _ambiguous = new HashSet<int>();
     private bool _hasLoaded;
     private bool _isLoading;
     private string? _errorMessage;
@@ -236,6 +237,7 @@ public sealed class TransceiversSectionViewModel : ObservableObject
 
         var items = _sensors.ToDictionary(s => s.SensorId);
         var match = TransceiverModules.Match(_deviceId, _transceivers, _sensors.Select(s => s.Model), _ports);
+        _ambiguous = match.AmbiguousIndices;
 
         TransceiverReadingViewModel Reading(TransceiverReading r) => new(r, items.GetValueOrDefault(r.Sensor.SensorId));
 
@@ -314,6 +316,13 @@ public sealed class TransceiversSectionViewModel : ObservableObject
     {
         if (_indexToSelect is not { } index)
         {
+            return;
+        }
+
+        // Several modules share the index, so none of them owns the reading: pick none.
+        if (_ambiguous.Contains(index))
+        {
+            _indexToSelect = null;
             return;
         }
 
@@ -612,7 +621,12 @@ public sealed class TransceiverReadingViewModel
     /// <summary>LibreNMS's graph of the device's readings of this class, which includes this one.</summary>
     public string GraphName => "device_" + (Sensor.SensorClass ?? string.Empty).ToLowerInvariant();
 
-    public string GraphAccessibleName => $"Open {Measurement.ToLowerInvariant()} history";
+    public string GraphAccessibleName => $"Open the device's {ClassName} graph";
+
+    /// <summary>LibreNMS graphs a device's readings by class, so this opens every reading of the kind, this one among them.</summary>
+    public string GraphTooltip => $"Open the device's {ClassName} graph, which includes this reading";
+
+    private string ClassName => Sensor.IsDbm ? "dBm" : (Item?.ClassDisplayText ?? Sensor.SensorClass ?? "sensor").ToLowerInvariant();
 
     private bool Mentions(string word) =>
         Sensor.Description is { } text

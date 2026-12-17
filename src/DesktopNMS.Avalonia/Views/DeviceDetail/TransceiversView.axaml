@@ -152,7 +152,7 @@
                                                     </StackPanel>
                                                     <TextBlock Grid.Column="3" Text="{Binding HealthyRangeText}" ToolTip.Tip="{Binding HealthyRangeTooltip}" AutomationProperties.Name="{Binding HealthyRangeAccessibleName}"
                                                                Classes="subtle" FontFamily="{DynamicResource MonoFont}" FontSize="12" VerticalAlignment="Center" />
-                                                    <Button Grid.Column="4" Classes="icon" Width="26" Height="26" Padding="0" ToolTip.Tip="Show this reading's history"
+                                                    <Button Grid.Column="4" Classes="icon" Width="26" Height="26" Padding="0" ToolTip.Tip="{Binding GraphTooltip}"
                                                             AutomationProperties.Name="{Binding GraphAccessibleName}"
                                                             Command="{Binding $parent[UserControl].((vm:TransceiversSectionViewModel)DataContext).OpenGraphCommand}" CommandParameter="{Binding}">
                                                         <fi:SymbolIcon Symbol="DataLine" FontSize="14" />
@@ -189,7 +189,7 @@
                                     <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
                                     <TextBlock Text="{Binding SeverityText}" VerticalAlignment="Center" />
                                 </StackPanel>
-                                <Button Grid.Column="3" Classes="icon" Width="26" Height="26" Padding="0" ToolTip.Tip="Show this reading's history"
+                                <Button Grid.Column="3" Classes="icon" Width="26" Height="26" Padding="0" ToolTip.Tip="{Binding GraphTooltip}"
                                         AutomationProperties.Name="{Binding GraphAccessibleName}"
                                         Command="{Binding $parent[UserControl].((vm:TransceiversSectionViewModel)DataContext).OpenGraphCommand}" CommandParameter="{Binding}">
                                     <fi:SymbolIcon Symbol="DataLine" FontSize="14" />

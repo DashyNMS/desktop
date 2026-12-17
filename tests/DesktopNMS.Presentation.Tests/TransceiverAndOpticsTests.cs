@@ -185,6 +185,20 @@ public sealed class TransceiverAndOpticsTests
     }
 
     [Fact]
+    public async Task A_jump_to_an_index_two_modules_share_picks_neither()
+    {
+        var modules = Modules();
+        modules.Add(new Transceiver { Id = 24, DeviceId = Device, PortId = 1049, EntityPhysicalIndex = 15, Type = "SFP+SR" });
+        var section = Section(Client(modules));
+        await section.LoadAsync();
+        section.OnPortsLoaded(Ports());
+
+        section.Select(15);
+
+        Assert.Null(section.SelectedRow);
+    }
+
+    [Fact]
     public void A_widget_whose_optics_report_no_values_says_so_with_the_count()
     {
         var widget = Widget();
