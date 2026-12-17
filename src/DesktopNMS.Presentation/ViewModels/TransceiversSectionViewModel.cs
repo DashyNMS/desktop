@@ -294,7 +294,8 @@ public sealed class TransceiversSectionViewModel : ObservableObject
     private void RebuildRows()
     {
         var term = SearchText.Trim();
-        var keep = SelectedRow?.EntityPhysicalIndex;
+        // Rows are reused across polls, so the selected one is kept as itself - a module without an index included.
+        var keep = SelectedRow;
         var visible = _all.Where(r => term.Length == 0 || r.Matches(term)).ToList();
 
         // The same rows in the same order were updated in place: nothing to reset.
@@ -309,7 +310,7 @@ public sealed class TransceiversSectionViewModel : ObservableObject
                 }
             }
 
-            SelectedRow = keep is null ? null : Rows.FirstOrDefault(r => r.EntityPhysicalIndex == keep);
+            SelectedRow = keep is not null && Rows.Contains(keep) ? keep : null;
         }
 
         SelectPending();
