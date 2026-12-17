@@ -185,6 +185,47 @@ public sealed class TransceiverAndOpticsTests
     }
 
     [Fact]
+    public async Task A_jump_on_a_device_with_no_modules_is_dropped_before_a_later_refresh()
+    {
+        var modules = new List<Transceiver>();
+        var section = Section(Client(modules));
+        await section.LoadAsync();
+
+        section.Select(15);
+        modules.AddRange(Modules());
+        await section.LoadAsync();
+
+        Assert.Null(section.SelectedRow);
+    }
+
+    [Fact]
+    public async Task A_module_without_an_index_keeps_its_row_across_polls()
+    {
+        var modules = Modules();
+        modules.Add(new Transceiver { Id = 30, DeviceId = Device, PortId = 1049, Type = "SFP-T" });
+        var section = Section(Client(modules));
+        await section.LoadAsync();
+        var row = section.Rows.Single(r => r.Module.Transceiver.Id == 30);
+
+        section.OnSensors(Items(FleetReadings().Where(s => s.DeviceId == Device)));
+
+        Assert.Same(row, section.Rows.Single(r => r.Module.Transceiver.Id == 30));
+    }
+
+    [Fact]
+    public async Task A_history_button_is_off_when_the_server_lists_no_such_graph()
+    {
+        var section = new TransceiversSectionViewModel(Device, Client(Modules()), NullLogger.Instance, CancellationToken.None, _ => { }, _ => { },
+            name => name == "device_dbm");
+        await section.LoadAsync();
+        section.OnSensors(Items(FleetReadings().Where(s => s.DeviceId == Device)));
+        var readings = section.Rows.Single(r => r.PortText == "Port 1015 (not found)").Readings;
+
+        Assert.True(section.OpenGraphCommand.CanExecute(readings.Single(r => r.IsDbm && r.IsReceive)));
+        Assert.False(section.OpenGraphCommand.CanExecute(readings.Single(r => r.Sensor.HasClass("current"))));
+    }
+
+    [Fact]
     public async Task A_jump_to_an_index_two_modules_share_picks_neither()
     {
         var modules = Modules();

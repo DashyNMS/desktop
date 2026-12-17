@@ -27,6 +27,7 @@ public sealed class TransceiversSectionViewModel : ObservableObject
     private readonly ILogger _logger;
     private readonly CancellationToken _windowToken;
     private readonly Action<string> _showGraph;
+    private readonly Func<string, bool> _hasGraph;
     private readonly Action<int> _showPort;
 
     private IReadOnlyList<Transceiver>? _transceivers;
@@ -44,8 +45,10 @@ public sealed class TransceiversSectionViewModel : ObservableObject
 
     /// <param name="showGraph">Opens a device graph by name in the Graphs section - a reading's history.</param>
     /// <param name="showPort">Opens the Ports section on a port.</param>
-    public TransceiversSectionViewModel(int deviceId, ILibreNmsClient client, ILogger logger, CancellationToken windowToken, Action<string> showGraph, Action<int> showPort)
+    /// <param name="hasGraph">Whether the server lists a device graph by that name - a reading's history button is off without it.</param>
+    public TransceiversSectionViewModel(int deviceId, ILibreNmsClient client, ILogger logger, CancellationToken windowToken, Action<string> showGraph, Action<int> showPort, Func<string, bool>? hasGraph = null)
     {
+        _hasGraph = hasGraph ?? (_ => true);
         _deviceId = deviceId;
         _client = client;
         _logger = logger;
@@ -58,7 +61,9 @@ public sealed class TransceiversSectionViewModel : ObservableObject
         OpenPortCommand = new RelayCommand(
             p => { if ((p as TransceiverRowViewModel ?? SelectedRow)?.PortId is { } id) _showPort(id); },
             p => (p as TransceiverRowViewModel ?? SelectedRow)?.IsLinked == true);
-        OpenGraphCommand = new RelayCommand(p => { if (p is TransceiverReadingViewModel r) _showGraph(r.GraphName); });
+        OpenGraphCommand = new RelayCommand(
+            p => { if (p is TransceiverReadingViewModel r) _showGraph(r.GraphName); },
+            p => p is TransceiverReadingViewModel r && _hasGraph(r.GraphName));
         CopySerialCommand = new RelayCommand(
             p => CopyText((p as TransceiverRowViewModel ?? SelectedRow)?.Serial),
             p => (p as TransceiverRowViewModel ?? SelectedRow)?.Serial is not null);
@@ -244,7 +249,6 @@ public sealed class TransceiversSectionViewModel : ObservableObject
         // The same module keeps its row, updated in place, so a sensor poll
         // doesn't reset the grid's selection and scroll position.
         var previous = _all
-            .Where(r => r.EntityPhysicalIndex is not null)
             .GroupBy(r => (r.Module.Transceiver.Id, r.EntityPhysicalIndex))
             .ToDictionary(g => g.Key, g => g.First());
 
@@ -331,7 +335,7 @@ public sealed class TransceiversSectionViewModel : ObservableObject
             SelectedRow = row;
             _indexToSelect = null;
         }
-        else if (_hasLoaded && !IsLoading && _all.Count > 0 && _all.All(r => r.EntityPhysicalIndex != index))
+        else if (_hasLoaded && !IsLoading && _all.All(r => r.EntityPhysicalIndex != index))
         {
             // No module here has it (its reading may be unmatched): drop the
             // request rather than take over a later choice.

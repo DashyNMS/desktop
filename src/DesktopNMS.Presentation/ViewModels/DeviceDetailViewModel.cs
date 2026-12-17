@@ -262,7 +262,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         Graylog.PropertyChanged += OnGraylogPropertyChanged;
         Inventory = new InventorySectionViewModel(deviceId, client, logger, _loadCts.Token);
         Inventory.PropertyChanged += OnInventoryPropertyChanged;
-        Transceivers = new TransceiversSectionViewModel(deviceId, client, logger, _loadCts.Token, ShowGraph, ShowPort);
+        Transceivers = new TransceiversSectionViewModel(deviceId, client, logger, _loadCts.Token, ShowGraph, ShowPort,
+            graphName => _listedSensorGraphs?.Contains(graphName) == true);
         Transceivers.PropertyChanged += OnInventoryPropertyChanged;
         Routing = new RoutingSectionViewModel(deviceId, client, logger, _loadCts.Token);
         Routing.PropertyChanged += OnRoutingPropertyChanged;
@@ -3283,6 +3284,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             var health = _client.Graphs.ListHealthAsync(_deviceId);
             await Task.WhenAll(graphs, health).ConfigureAwait(true);
             _listedSensorGraphs = graphs.Result.Concat(health.Result).Select(g => g.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            Transceivers.OpenGraphCommand.RaiseCanExecuteChanged();
             RebuildSensorGraphLinks();
         }
         catch (LibreNmsApiException ex)
