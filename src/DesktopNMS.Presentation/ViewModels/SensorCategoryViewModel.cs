@@ -35,13 +35,17 @@ public sealed class SensorCategoryViewModel : ObservableObject
     private bool _showOk;
     private bool _showUnknown;
     private bool _isSwitching;
+    private int _appThresholdsOnly;
 
+    /// <param name="showsHeadroom">Optical power: rank by margin to a limit and say how many readings only the app's thresholds judge (#755).</param>
     public SensorCategoryViewModel(
         IWindowService windows,
         Func<AppSettings, Sensor, IThresholdEvaluator> thresholdsSelector,
         string unitSuffix,
-        string noneFoundMessage)
+        string noneFoundMessage,
+        bool showsHeadroom = false)
     {
+        ShowsHeadroom = showsHeadroom;
         _windows = windows;
         _thresholdsSelector = thresholdsSelector;
         _unitSuffix = unitSuffix;
@@ -52,12 +56,29 @@ public sealed class SensorCategoryViewModel : ObservableObject
         SensorsView.Filter = FilterSensor;
 
         OpenDeviceCommand = new RelayCommand(OpenSelectedDevice, () => SelectedSensor?.DeviceUrl is not null);
+        OpenTransceiverCommand = new RelayCommand(OpenSelectedTransceiver, () => SelectedSensor?.Model.IsTransceiverReading == true);
         ClearFiltersCommand = new RelayCommand(ClearFilters, () => CanClearFilters);
         ShowAllCommand = new RelayCommand(ShowAll);
         ResetAndShowAllCommand = new RelayCommand(ResetAndShowAll);
 
         LoadState.PropertyChanged += (_, _) => RaiseSurfaceVisibilityChanged();
     }
+
+    /// <summary>The category shows each reading's margin to its nearest limit - optical power only.</summary>
+    public bool ShowsHeadroom { get; }
+
+    /// <summary>
+    /// Partial coverage, said plainly: "32 readings have no limits of their own,
+    /// so the app's thresholds judge them". Empty when every reading has its own.
+    /// </summary>
+    public string CoverageText => !ShowsHeadroom || _appThresholdsOnly == 0 ? string.Empty
+        : _appThresholdsOnly == 1 ? "1 reading has no limits of its own, so the app's thresholds judge it"
+        : $"{_appThresholdsOnly} readings have no limits of their own, so the app's thresholds judge them";
+
+    public bool HasCoverageText => CoverageText.Length > 0;
+
+    /// <summary>Opens the reading's device on its Transceivers section, with the module picked.</summary>
+    public RelayCommand OpenTransceiverCommand { get; }
 
     /// <summary>Shown in the status bar when this category has no sensors at all.</summary>
     public string NoneFoundMessage { get; }
@@ -179,6 +200,7 @@ public sealed class SensorCategoryViewModel : ObservableObject
             {
                 OnPropertyChanged(nameof(HasSelection));
                 OpenDeviceCommand.RaiseCanExecuteChanged();
+                OpenTransceiverCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -215,11 +237,13 @@ public sealed class SensorCategoryViewModel : ObservableObject
                 return (Sensor: s, DeviceName: deviceName, Thresholds: thresholds, Rank: SeverityRankOf(severity));
             })
             .OrderBy(x => x.Rank)
+            .ThenBy(x => HeadroomOf(x.Sensor, settings))
             .ThenBy(x => x.DeviceName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(x => x.Sensor.Description, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
         var incoming = prepared.Select(x => x.Sensor.SensorId).ToHashSet();
+        _appThresholdsOnly = ShowsHeadroom ? sensors.Count(s => !Core.Devices.OpticalFleet.Evaluate(s, settings).UsesSensorLimits) : 0;
 
         // A first fill (sign-in, or this list opened for the first time)
         // lands as one Reset rather than a notification per row (#70);
@@ -277,6 +301,7 @@ public sealed class SensorCategoryViewModel : ObservableObject
         // Re-order alerting-first if any sensor changed severity under the new thresholds.
         var desired = Sensors
             .OrderBy(s => s.SeverityRank)
+            .ThenBy(s => s.HeadroomSortKey)
             .ThenBy(s => s.DeviceName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(s => s.Description, StringComparer.OrdinalIgnoreCase)
             .ToList();
@@ -300,6 +325,14 @@ public sealed class SensorCategoryViewModel : ObservableObject
         if (SelectedSensor?.DeviceUrl is { } url)
         {
             _windows.OpenUrl(url);
+        }
+    }
+
+    private void OpenSelectedTransceiver()
+    {
+        if (SelectedSensor?.Model is { } sensor)
+        {
+            _windows.ShowDeviceTransceiver(sensor.DeviceId, sensor.EntityPhysicalIndex);
         }
     }
 
@@ -366,6 +399,13 @@ public sealed class SensorCategoryViewModel : ObservableObject
 
     // ---------------------------------------------------------------- helpers
 
+    /// <summary>
+    /// Within a status, optical power readings closest to a limit come first
+    /// (#755); every other class has no margin, so keeps its device order.
+    /// </summary>
+    private static double HeadroomOf(Sensor sensor, AppSettings settings) =>
+        sensor.IsDbm && sensor.StateDefinition is null ? Core.Devices.OpticalFleet.Evaluate(sensor, settings).Headroom ?? double.MaxValue : double.MaxValue;
+
     private static int SeverityRankOf(AlertSeverity severity) => severity switch
     {
         AlertSeverity.Critical => 0,
@@ -428,6 +468,8 @@ public sealed class SensorCategoryViewModel : ObservableObject
         OnPropertyChanged(nameof(HiddenCount));
         OnPropertyChanged(nameof(AlertingEmptyHint));
         OnPropertyChanged(nameof(AlertingFilterBannerText));
+        OnPropertyChanged(nameof(CoverageText));
+        OnPropertyChanged(nameof(HasCoverageText));
         LoadState.CompleteLoad(TotalCount, VisibleCount);
         RaiseSurfaceVisibilityChanged();
     }

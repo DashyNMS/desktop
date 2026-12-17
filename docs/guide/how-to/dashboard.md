@@ -116,9 +116,13 @@ If a sensor cannot be found, check whether it appears in Health. DashyNMS can on
 
 Add **PoE budgets** to see how much of its Power over Ethernet budget each switch is using, fullest first. A stack or a switch with several power supplies has a bar for each, and the count of powered devices shows where the switch reports it. A switch that reports only the power it uses shows its watts without a bar. Switches without PoE readings aren't listed. The widget uses the sensors the dashboard already reads, so it adds no load on LibreNMS. Select a switch to open it.
 
+## Watch optics at risk
+
+Add **At-risk optics** to see the network's optical power readings closest to trouble: critical first, then warning, then the healthy readings nearest a limit. Each shows its device, reading and margin, and readings with no data are counted rather than listed. After a failed refresh, the widget keeps the last readings and says when they were taken, and an account that can't read sensors is told so. The widget uses the sensors the dashboard already reads, so it adds no load on LibreNMS. Select a reading to open its transceiver on the device.
+
 ## Focus a widget on a site
 
-Keep a widget to some devices, a group or a location with its Spotlight. **Device status**, **Active alerts**, **Alert totals**, **Top interfaces**, **Top errors**, **Top devices**, **Wireless**, **PoE budgets**, **Sensors**, **Event log** and **Graylog** each have their own, so you can put two **Device status** widgets side by side to compare two sites.
+Keep a widget to some devices, a group or a location with its Spotlight. **Device status**, **Active alerts**, **Alert totals**, **Top interfaces**, **Top errors**, **Top devices**, **Wireless**, **PoE budgets**, **At-risk optics**, **Sensors**, **Event log** and **Graylog** each have their own, so you can put two **Device status** widgets side by side to compare two sites.
 
 1. Open the widget's **⋯** menu and choose **Set up…**.
 2. Under **Spotlight**, choose **Add**.

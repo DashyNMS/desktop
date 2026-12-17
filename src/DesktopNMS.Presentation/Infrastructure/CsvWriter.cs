@@ -37,7 +37,9 @@ public static class CsvWriter
     {
         field ??= string.Empty;
 
-        if (field.Length > 0 && field.IndexOfAny(FormulaTriggers) == 0)
+        // A plain signed number ("-3.2" dBm) can't be a formula, and quoting it
+        // would turn a reading into text in the spreadsheet (#754).
+        if (field.Length > 0 && field.IndexOfAny(FormulaTriggers) == 0 && !IsPlainNumber(field))
         {
             field = "'" + field;
         }
@@ -49,4 +51,7 @@ public static class CsvWriter
 
         return "\"" + field.Replace("\"", "\"\"") + "\"";
     }
+
+    private static bool IsPlainNumber(string field) =>
+        System.Text.RegularExpressions.Regex.IsMatch(field, @"^[-+]?[0-9]+(\.[0-9]+)?$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 }

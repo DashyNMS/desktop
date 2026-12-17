@@ -97,6 +97,9 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
     /// <summary>Whether the last sensor poll failed, and if so whether it was refused; null after a success or before the first.</summary>
     private bool? _lastPoeFailure;
 
+    /// <summary>The last sensor poll, for the At-risk optics widgets (#755), which read its staleness and refusals too; null before the first.</summary>
+    private SensorPollResult? _lastOpticsPoll;
+
     public DashboardViewModel(
         SensorMonitor sensorMonitor,
         ISessionService session,
@@ -847,6 +850,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
             foreach (var widget in Widgets.OfType<SensorWidgetViewModel>()) widget.CompleteFailedRefresh();
             _lastPoeFailure = result.IsPermissionDenied;
             foreach (var widget in Widgets.OfType<PoeBudgetsWidgetViewModel>()) widget.ShowFailure(result.IsPermissionDenied);
+            _lastOpticsPoll = result;
+            foreach (var widget in Widgets.OfType<AtRiskOpticsWidgetViewModel>()) widget.ApplyPoll(result, _settings.Current, _lastDeviceNameFor);
             return;
         }
 
@@ -882,6 +887,12 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         foreach (var widget in Widgets.OfType<PoeBudgetsWidgetViewModel>())
         {
             widget.ApplySensors(_lastPoeSensors, _lastDeviceNameFor);
+        }
+
+        _lastOpticsPoll = result;
+        foreach (var widget in Widgets.OfType<AtRiskOpticsWidgetViewModel>())
+        {
+            widget.ApplyPoll(result, settings, _lastDeviceNameFor);
         }
 
         _hasLoadedOnce = true;
@@ -925,6 +936,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
             _lastFleet = [];
             _lastPoeSensors = null;
             _lastPoeFailure = null;
+            _lastOpticsPoll = null;
             _lastSensorReadingsAt = null;
             SyncWidgets();
             TidyUpCommand.RaiseCanExecuteChanged();
@@ -1174,6 +1186,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         "Sensors" => new SensorWidgetViewModel(_layout, model, OpenDeviceCommand, _spotlightServices),
         DashboardWidgetTypes.CustomMap when _customMaps is not null => new CustomMapWidgetViewModel(_layout, model, _customMaps, preview, _mapsActive),
         PoeBudgetsWidgetViewModel.Kind => CreatePoeBudgets(model),
+        AtRiskOpticsWidgetViewModel.Kind => CreateAtRiskOptics(model),
 
         // A type from DashyNMS Mobile or a newer version: say so, rather than
         // passing it off as an empty Sensors widget (#196).
@@ -1181,6 +1194,18 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
     };
 
     /// <summary>A PoE budgets widget, filled from the last sensor poll straight away when there's been one.</summary>
+    /// <summary>An At-risk optics widget, filled from the last sensor poll straight away when there's been one.</summary>
+    private AtRiskOpticsWidgetViewModel CreateAtRiskOptics(DashboardWidget model)
+    {
+        var widget = new AtRiskOpticsWidgetViewModel(_layout, model, (deviceId, module) => _windows.ShowDeviceTransceiver(deviceId, module), _spotlightServices);
+        if (_lastOpticsPoll is { } poll)
+        {
+            widget.ApplyPoll(poll, _settings.Current, _lastDeviceNameFor);
+        }
+
+        return widget;
+    }
+
     private PoeBudgetsWidgetViewModel CreatePoeBudgets(DashboardWidget model)
     {
         var widget = new PoeBudgetsWidgetViewModel(_layout, model, deviceId => _windows.ShowDeviceDetail(deviceId), _spotlightServices);

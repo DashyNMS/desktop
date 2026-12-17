@@ -30,6 +30,7 @@ public sealed class SensorItemViewModel : ObservableObject
         _settings = settings;
         _severity = sensor.StateDefinition?.Severity ?? thresholds.Evaluate(sensor.Current);
         RecomputeHealthyRange();
+        RecomputeHeadroom();
     }
 
     /// <summary>The underlying reading, for code (e.g. pinning) that needs the raw sensor fields.</summary>
@@ -177,6 +178,28 @@ public sealed class SensorItemViewModel : ObservableObject
     /// <summary><see cref="LimitFraction"/> as a percentage, for PercentToStarWidth bars.</summary>
     public double LimitPercent => (LimitFraction ?? 0) * 100;
 
+    /// <summary>
+    /// For an optical power reading with the app's settings: how many dB it is
+    /// inside its nearest warning limit, negative once past it (#755) - see
+    /// <see cref="Core.Devices.OpticalFleet"/>. Null for other classes, without
+    /// a reading, or with no limit to measure against.
+    /// </summary>
+    public double? Headroom { get; private set; }
+
+    /// <summary>"2.2 dB to limit", "0.7 dB past limit", or "–".</summary>
+    public string HeadroomText => Headroom switch
+    {
+        null => "–",
+        >= 0 and var h => h.ToString("0.0", CultureInfo.CurrentCulture) + " dB to limit",
+        var h => (-h.Value).ToString("0.0", CultureInfo.CurrentCulture) + " dB past limit",
+    };
+
+    /// <summary>"No margin" is announced rather than an en dash.</summary>
+    public string HeadroomAccessibleName => Headroom is null ? "No margin" : HeadroomText;
+
+    /// <summary>Sorts least margin first; readings without one after every reading that has one.</summary>
+    public double HeadroomSortKey => Headroom ?? double.MaxValue;
+
     public string SeverityText => Severity == AlertSeverity.Unknown
         ? _sensor.HasClass("state") && _sensor.HasReading ? "Unknown state" : "No data"
         : Severity.ToDisplayString();
@@ -246,6 +269,15 @@ public sealed class SensorItemViewModel : ObservableObject
         var previousRange = _healthyRangeText;
         var previousTooltip = _healthyRangeTooltip;
         RecomputeHealthyRange();
+        var previousHeadroom = Headroom;
+        RecomputeHeadroom();
+        if (previousHeadroom != Headroom)
+        {
+            OnPropertyChanged(nameof(Headroom));
+            OnPropertyChanged(nameof(HeadroomText));
+            OnPropertyChanged(nameof(HeadroomAccessibleName));
+            OnPropertyChanged(nameof(HeadroomSortKey));
+        }
 
         if (severityChanged)
         {
@@ -272,6 +304,13 @@ public sealed class SensorItemViewModel : ObservableObject
         {
             OnPropertyChanged(nameof(HealthyRangeTooltip));
         }
+    }
+
+    private void RecomputeHeadroom()
+    {
+        Headroom = _settings is not null && _sensor.IsDbm && _sensor.StateDefinition is null
+            ? Core.Devices.OpticalFleet.Evaluate(_sensor, _settings).Headroom
+            : null;
     }
 
     private void RecomputeHealthyRange()

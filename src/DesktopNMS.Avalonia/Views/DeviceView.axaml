@@ -332,6 +332,9 @@
                                 <Button Classes="navItem" Classes.selected="{Binding IsInventorySelected}" Command="{Binding SelectInventoryCommand}" ToolTip.Tip="Inventory" IsVisible="{Binding Inventory.ShowNav}">
                                     <StackPanel Orientation="Horizontal"><fi:SymbolIcon Symbol="Box" /><TextBlock Classes="navLabel" Text="Inventory" VerticalAlignment="Center" /></StackPanel>
                                 </Button>
+                                <Button Classes="navItem" Classes.selected="{Binding IsTransceiversSelected}" Command="{Binding SelectTransceiversCommand}" ToolTip.Tip="Transceivers" IsVisible="{Binding Transceivers.ShowNav}">
+                                    <StackPanel Orientation="Horizontal"><fi:SymbolIcon Symbol="Flashlight" /><TextBlock Classes="navLabel" Text="Transceivers" VerticalAlignment="Center" /></StackPanel>
+                                </Button>
                             </StackPanel>
 
                             <!-- ==================== Network ==================== -->
@@ -525,6 +528,7 @@
                     <Panel IsVisible="{Binding IsRoutingSelected}"><dd:RoutingView DataContext="{Binding Routing}" Margin="24" /></Panel>
                     <Panel IsVisible="{Binding IsWirelessSelected}"><dd:WirelessView DataContext="{Binding Wireless}" Margin="24" /></Panel>
                     <Panel IsVisible="{Binding IsInventorySelected}"><dd:InventoryView DataContext="{Binding Inventory}" Margin="24" /></Panel>
+                    <Panel IsVisible="{Binding IsTransceiversSelected}"><dd:TransceiversView DataContext="{Binding Transceivers}" Margin="24" /></Panel>
                     <Panel IsVisible="{Binding IsGraylogSelected}"><views:GraylogMessagesView DataContext="{Binding Graylog}" /></Panel>
                     <dd:EditSection IsVisible="{Binding IsEditSelected}" />
                 </Panel>

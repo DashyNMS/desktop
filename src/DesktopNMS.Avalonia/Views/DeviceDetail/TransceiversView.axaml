@@ -1,0 +1,205 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:views="using:DesktopNMS.Views"
+             xmlns:infra="using:DesktopNMS.Infrastructure"
+             xmlns:fi="using:FluentIcons.Avalonia"
+             x:Class="DesktopNMS.Views.DeviceDetail.TransceiversView"
+             x:DataType="vm:TransceiversSectionViewModel">
+
+    <!-- Device Details' Transceivers (#754): each pluggable module with its port,
+         worst diagnostic first, and the selected one's readings lane by lane underneath. -->
+    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+        <Grid Margin="0,0,0,4" ColumnDefinitions="*,Auto">
+            <TextBlock Text="Transceivers" Classes="heading" VerticalAlignment="Center" />
+            <views:CsvExportButton Grid.Column="1" Export="{Binding Csv}" ScopeHint="Export the transceivers shown" IsVisible="{Binding HasModules}" />
+        </Grid>
+
+        <StackPanel Grid.Row="1" Margin="0,0,0,10">
+            <TextBlock Text="{Binding SummaryText}" Classes="subtle" Margin="0,0,0,10" IsVisible="{Binding HasModules}" />
+            <TextBox Classes="search" PlaceholderText="Search transceivers" Text="{Binding SearchText, Delay=200}" Width="300" HorizontalAlignment="Left"
+                     AutomationProperties.Name="Search transceivers"
+                     ToolTip.Tip="Search by port, vendor, model, serial number or type" IsVisible="{Binding HasModules}" />
+        </StackPanel>
+
+        <Panel Grid.Row="2" MinHeight="120">
+            <DataGrid infra:GridLayoutMemory.Key="DeviceDetail.Transceivers" Name="ModulesGrid" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}"
+                      SelectionMode="Single" IsVisible="{Binding HasModules}" AutomationProperties.Name="Transceivers">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="Status" Width="150" SortMemberPath="SeverityRank">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:TransceiverRowViewModel">
+                                <Border Classes="stateTag" Classes.down="{Binding IsCritical}" Classes.warn="{Binding IsWarning}" Classes.up="{Binding IsOk}"
+                                        Margin="10,0" HorizontalAlignment="Left" AutomationProperties.Name="{Binding AccessibleName}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
+                                        <TextBlock Text="{Binding StatusText}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Port" Width="150" SortMemberPath="PortSortKey">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:TransceiverRowViewModel">
+                                <Panel Margin="10,0" VerticalAlignment="Center">
+                                    <Button Classes="link" Content="{Binding PortText}" IsVisible="{Binding IsLinked}" HorizontalAlignment="Left"
+                                            Command="{Binding #ModulesGrid.((vm:TransceiversSectionViewModel)DataContext).OpenPortCommand}" CommandParameter="{Binding}"
+                                            ToolTip.Tip="Open this port" AutomationProperties.Name="{Binding PortText, StringFormat='Open port {0}'}" />
+                                    <TextBlock Text="{Binding PortText}" Classes="subtle" IsVisible="{Binding !IsLinked}" TextTrimming="CharacterEllipsis"
+                                               ToolTip.Tip="LibreNMS couldn't place this module in a port it lists" />
+                                </Panel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Link" Width="80">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:TransceiverRowViewModel">
+                                <TextBlock Text="{Binding LinkText}" AutomationProperties.Name="{Binding LinkAccessibleName}" Margin="10,0" VerticalAlignment="Center"
+                                           Classes.subtle="{Binding !IsLinkUp}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Type" Width="*" MinWidth="130" Binding="{Binding TypeText}" />
+                    <DataGridTextColumn Header="Vendor" Width="120" Binding="{Binding VendorText}" />
+                    <DataGridTextColumn Header="Model" Width="140" Binding="{Binding ModelText}" />
+                    <DataGridTemplateColumn Header="Serial number" Width="160">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:TransceiverRowViewModel">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0" Spacing="6">
+                                    <TextBlock Text="{Binding SerialText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" VerticalAlignment="Center" />
+                                    <Button Classes="icon" Width="22" Height="22" Padding="0" ToolTip.Tip="Copy serial number" IsVisible="{Binding Serial, Converter={x:Static ObjectConverters.IsNotNull}}"
+                                            AutomationProperties.Name="Copy serial number"
+                                            Command="{Binding #ModulesGrid.((vm:TransceiversSectionViewModel)DataContext).CopySerialCommand}" CommandParameter="{Binding}">
+                                        <fi:SymbolIcon Symbol="Copy" FontSize="13" />
+                                    </Button>
+                                </StackPanel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTextColumn Header="Wavelength" Width="100" Binding="{Binding WavelengthText}" />
+                    <DataGridTextColumn Header="Reach" Width="80" Binding="{Binding ReachText}" />
+                    <DataGridTextColumn Header="Connector" Width="95" Binding="{Binding ConnectorText}" />
+                    <DataGridTemplateColumn Header="Receive" Width="100">
+                        <DataGridTemplateColumn.HeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.HeaderTemplate>
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:TransceiverRowViewModel">
+                                <TextBlock Text="{Binding ReceiveText}" AutomationProperties.Name="{Binding ReceiveAccessibleName}" FontFamily="{DynamicResource MonoFont}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Transmit" Width="100">
+                        <DataGridTemplateColumn.HeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.HeaderTemplate>
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:TransceiverRowViewModel">
+                                <TextBlock Text="{Binding TransmitText}" AutomationProperties.Name="{Binding TransmitAccessibleName}" FontFamily="{DynamicResource MonoFont}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <views:LoadingOverlay Text="Loading transceivers…" IsVisible="{Binding IsLoading}" />
+
+            <TextBlock Text="{Binding EmptyMessageText}" Classes="subtle" HorizontalAlignment="Center" VerticalAlignment="Center"
+                       IsHitTestVisible="False" IsVisible="{Binding ShowEmptyMessage}" />
+
+            <Border HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="480" Padding="16,12" CornerRadius="6"
+                    Background="{DynamicResource SurfaceAltBrush}" IsVisible="{Binding HasError}">
+                <StackPanel>
+                    <TextBlock Text="Couldn't load transceivers" FontWeight="SemiBold" Foreground="{DynamicResource CriticalBrush}" />
+                    <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                </StackPanel>
+            </Border>
+        </Panel>
+
+        <!-- The selected module's readings, lane by lane, with status, healthy range and history. -->
+        <Border Grid.Row="3" Margin="0,12,0,0" Padding="14,12" CornerRadius="6" MaxHeight="320"
+                Background="{DynamicResource SurfaceAltBrush}" IsVisible="{Binding HasSelectedRow}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <StackPanel Spacing="8" DataContext="{Binding SelectedRow}" x:DataType="vm:TransceiverRowViewModel">
+                    <TextBlock Classes="section" Text="{Binding PortText, StringFormat='DIAGNOSTICS · {0}'}" />
+                    <TextBlock Text="This module reports no diagnostics to LibreNMS." Classes="subtle" IsVisible="{Binding !HasReadings}" />
+                    <Grid ColumnDefinitions="180,120,120,*,Auto" IsVisible="{Binding HasReadings}">
+                        <TextBlock Text="Measurement" Classes="subtle" FontSize="12" />
+                        <TextBlock Grid.Column="1" Text="Value" Classes="subtle" FontSize="12" HorizontalAlignment="Right" Margin="0,0,16,0" />
+                        <TextBlock Grid.Column="2" Text="Status" Classes="subtle" FontSize="12" />
+                        <TextBlock Grid.Column="3" Text="Healthy range" Classes="subtle" FontSize="12" />
+                    </Grid>
+                    <ItemsControl ItemsSource="{Binding Lanes}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:TransceiverLaneViewModel">
+                                <StackPanel Margin="0,0,0,6">
+                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" Margin="0,4,0,4" IsVisible="{Binding HasTitle}" />
+                                    <ItemsControl ItemsSource="{Binding Readings}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:TransceiverReadingViewModel">
+                                                <Grid ColumnDefinitions="180,120,120,*,Auto" Height="30">
+                                                    <TextBlock Text="{Binding Measurement}" VerticalAlignment="Center" ToolTip.Tip="{Binding Description}" TextTrimming="CharacterEllipsis" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding ValueText}" ToolTip.Tip="{Binding ValueTooltip}" AutomationProperties.Name="{Binding ValueAccessibleName}"
+                                                               FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" />
+                                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                        <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
+                                                        <TextBlock Text="{Binding SeverityText}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                    <TextBlock Grid.Column="3" Text="{Binding HealthyRangeText}" ToolTip.Tip="{Binding HealthyRangeTooltip}" AutomationProperties.Name="{Binding HealthyRangeAccessibleName}"
+                                                               Classes="subtle" FontFamily="{DynamicResource MonoFont}" FontSize="12" VerticalAlignment="Center" />
+                                                    <Button Grid.Column="4" Classes="icon" Width="26" Height="26" Padding="0" ToolTip.Tip="Show this reading's history"
+                                                            AutomationProperties.Name="{Binding GraphAccessibleName}"
+                                                            Command="{Binding $parent[UserControl].((vm:TransceiversSectionViewModel)DataContext).OpenGraphCommand}" CommandParameter="{Binding}">
+                                                        <fi:SymbolIcon Symbol="DataLine" FontSize="14" />
+                                                    </Button>
+                                                </Grid>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Readings LibreNMS filed under a transceiver that no single module here claims. -->
+        <Expander Grid.Row="4" Margin="0,12,0,0" IsVisible="{Binding HasUnmatched}" HorizontalAlignment="Stretch">
+            <Expander.Header>
+                <TextBlock Text="{Binding Unmatched.Count, StringFormat='Readings not matched to a module ({0})'}" />
+            </Expander.Header>
+            <StackPanel Spacing="6">
+                <TextBlock Classes="subtle" TextWrapping="Wrap"
+                           Text="LibreNMS lists these as transceiver readings, but none of the modules above match them." />
+                <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto">
+                <ItemsControl ItemsSource="{Binding Unmatched}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:TransceiverReadingViewModel">
+                            <Grid ColumnDefinitions="*,120,120,Auto" Height="30">
+                                <TextBlock Text="{Binding Description}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Description}" />
+                                <TextBlock Grid.Column="1" Text="{Binding ValueText}" AutomationProperties.Name="{Binding ValueAccessibleName}"
+                                           FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,16,0" />
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                    <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
+                                    <TextBlock Text="{Binding SeverityText}" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <Button Grid.Column="3" Classes="icon" Width="26" Height="26" Padding="0" ToolTip.Tip="Show this reading's history"
+                                        AutomationProperties.Name="{Binding GraphAccessibleName}"
+                                        Command="{Binding $parent[UserControl].((vm:TransceiversSectionViewModel)DataContext).OpenGraphCommand}" CommandParameter="{Binding}">
+                                    <fi:SymbolIcon Symbol="DataLine" FontSize="14" />
+                                </Button>
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                </ScrollViewer>
+            </StackPanel>
+        </Expander>
+    </Grid>
+</UserControl>

@@ -169,7 +169,10 @@ public sealed class HealthViewTests
             var skeleton = view.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "SkeletonView");
 
             var headers = grid.Columns.Select(c => c.Header?.ToString()).ToList();
-            Assert.Equal(["Status", "Device", "Sensor", "Value", "Healthy range", "Last update"], headers);
+            Assert.Equal(["Status", "Device", "Sensor", "Value", "Healthy range", "Margin", "Last update"], headers);
+
+            // Optical power shows its margin to a limit (#755); the other categories don't have one.
+            Assert.True(grid.Columns.Single(c => Equals(c.Header, "Margin")).IsVisible);
 
             // Initially loading: skeleton is shown, grid is hidden.
             Assert.True(skeleton.IsVisible);
