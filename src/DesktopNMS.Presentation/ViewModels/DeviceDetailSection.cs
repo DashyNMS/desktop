@@ -32,6 +32,9 @@ public enum DeviceDetailSection
     /// <summary>ENTITY-MIB physical inventory (#164) - chassis, slots, power supplies, fans, modules.</summary>
     Inventory,
 
+    /// <summary>Pluggable optics with their ports and diagnostics (#754).</summary>
+    Transceivers,
+
     /// <summary>BGP sessions, OSPF neighbours and VRFs (#53).</summary>
     Routing,
 

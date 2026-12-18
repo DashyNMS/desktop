@@ -37,6 +37,7 @@ public sealed class FeatureMetrics(IAppMetrics? metrics)
         DashboardWidgetTypes.Graylog => MetricArea.WidgetGraylog,
         DashboardWidgetTypes.CustomMap => MetricArea.WidgetCustomMap,
         ViewModels.PoeBudgetsWidgetViewModel.Kind => MetricArea.WidgetPoeBudgets,
+        ViewModels.AtRiskOpticsWidgetViewModel.Kind => MetricArea.WidgetAtRiskOptics,
         _ => (MetricArea?)null,
     });
 

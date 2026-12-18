@@ -20,6 +20,29 @@ public partial class SensorCategoryView : UserControl
         AddHandler(PointerPressedEvent, OnPreviewPointerPressed, RoutingStrategies.Tunnel);
     }
 
+    /// <summary>The Margin column is optical power's alone (#755) - a column isn't in the visual tree, so it can't bind to the category.</summary>
+    protected override void OnDataContextChanged(System.EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        ApplyHeadroomColumn();
+
+        // A saved grid layout is restored at Loaded priority and would put back
+        // whichever visibility the last category left it with; the category decides.
+        global::Avalonia.Threading.Dispatcher.UIThread.Post(ApplyHeadroomColumn, global::Avalonia.Threading.DispatcherPriority.Background);
+    }
+
+    private void ApplyHeadroomColumn()
+    {
+        var showsHeadroom = DataContext is SensorCategoryViewModel { ShowsHeadroom: true };
+        foreach (var column in SensorsGrid.Columns)
+        {
+            if (Equals(column.Tag, "Headroom"))
+            {
+                column.IsVisible = showsHeadroom;
+            }
+        }
+    }
+
     /// <summary>Puts the caret in the search box (Ctrl+F).</summary>
     public void FocusSearch()
     {

@@ -65,7 +65,7 @@ public sealed class HealthViewModel : ObservableObject, IDisposable
         // *ThresholdSettings, so a sensor's own LibreNMS-configured limit
         // (see HybridThresholdEvaluator) applies here the same as everywhere
         // else that classifies a sensor, instead of only DashyNMS's own setting.
-        Dbm = new SensorCategoryViewModel(windows, SensorCategoryRegistry.Resolve("dbm")!.Thresholds, " dBm", "No dBm sensors found.");
+        Dbm = new SensorCategoryViewModel(windows, SensorCategoryRegistry.Resolve("dbm")!.Thresholds, " dBm", "No dBm sensors found.", showsHeadroom: true);
         Signal = new SensorCategoryViewModel(windows, SensorCategoryRegistry.Resolve("signal")!.Thresholds, string.Empty, "No signal sensors found.");
         Temperature = new SensorCategoryViewModel(windows, SensorCategoryRegistry.Resolve("temperature")!.Thresholds, " °C", "No temperature sensors found.");
         FanSpeed = new SensorCategoryViewModel(windows, SensorCategoryRegistry.Resolve("fanspeed")!.Thresholds, " RPM", "No fan speed sensors found.");

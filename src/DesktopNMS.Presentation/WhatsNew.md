@@ -3,11 +3,15 @@
 ## New
 - **Firmware vulnerabilities:** Opt in under Devices → Vulnerabilities or Device Details to match reported firmware against NIST NVD and CISA KEV, filter by severity, vendor, OS or location, and export safe CSVs. {shield}
 - **Dashboard builder:** Describe a dashboard and Intelligence builds it from live widgets, sized for your screen and checked before anything is applied. {grid}
+- **See problems at a glance in a honeycomb.** Custom widgets can show device states or sensor readings as coloured cells, problems first; select one to open the device. {grid}
 - **Spotlight any widget on a site.** Keep status, alerts, top talkers, wireless or sensors to a group or location, and put two sites side by side. {grid}
 - **Several dashboards.** Keep a dashboard for each job and switch between them from the title, or export one to share. {grid}
 - **Zoom, pan and compare a previous period.** Drag across a graph to zoom, step back a period at a time, and see last week's traffic dashed beside this week's on LibreNMS 26.12 or later. {chart}
 - **Custom maps on dashboards.** Pin a live custom map to a dashboard as a widget or a full-page dashboard, with nodes coloured by device status and links by traffic. {map}
+- **Explore custom maps.** Hover for a device's state or a link's traffic, right-click a node to open its device, ports or graphs, and hide names before taking a screenshot. {map}
 - **See what happened on a graph.** Outages, reboots, port changes and alerts are marked along a device's graphs, with Graylog and Unimus changes where you use them. {chart}
+- **Discards and PoE on each port.** Port graphs show the latest discards, broadcast and multicast, a PoE draw graph appears where the switch keeps one, and a PoE budgets widget shows which switches are nearly full. {ports}
+- **Check optics and spot those at risk.** Device Details lists each transceiver with its light levels lane by lane, Health ranks dBm readings by how close they are to a limit, and an At-risk optics widget keeps watch. {health}
 
 ## Improved
 - **See how long a device has been down.** A down device's Overview leads with its down time and alerts, ready to acknowledge in place. {device}

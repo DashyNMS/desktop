@@ -50,6 +50,14 @@ Under each graph are its values as of LibreNMS's last poll, in and out: traffic,
 
 A fifth graph, **PoE draw**, appears where the switch keeps Power over Ethernet history for the port: consumption, peak, allocated and available watts. Most switches don't, so most ports show four graphs. A switch's own PoE budget is under **Resources**, and the **PoE budgets** dashboard widget compares switches.
 
+## Check a transceiver
+
+Open **Transceivers** under **Hardware** to see a device's pluggable optics, worst first. Each row shows its port and whether the link is up, the module's type, vendor, model, serial number, wavelength, reach and connector where the module reports them, and its receive and transmit power. Search by port, vendor, model or serial number, and use **Export** to copy or save the rows shown as CSV.
+
+Select a module to see its diagnostics: receive and transmit power, bias current, temperature and supply voltage, with units, status and healthy range. A module with several lanes lists each lane apart. Select the graph button beside a reading to open its history. A module LibreNMS couldn't place in a port is still listed, without a port link, and one without diagnostics says so. Readings LibreNMS files under a transceiver that no single module claims are listed under **Readings not matched to a module** rather than being shown on the wrong module.
+
+**Transceivers** needs LibreNMS 26.12 or later. On older servers it doesn't appear, and **Inventory** shows the device's hardware as before.
+
 ## Compare sensor history
 
 1. Open the device's graphs and choose the sensor or graph type you need.

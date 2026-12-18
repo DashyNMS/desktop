@@ -62,6 +62,8 @@ To show a map on a dashboard, choose **Add to dashboards**. See [Show a custom m
 4. Compare each **Value** against its **Healthy range** column (sensors classified as **No data** display `–` instead of a raw sentinel value; hover to inspect the raw reading or threshold bounds).
 5. Open a device to compare a concerning reading with its history.
 
+In **dBm**, readings within each status are ordered by **Margin**, the distance to the nearest warning limit (or the critical one when there's no warning limit), so the optics closest to trouble come first. A reading past its limit shows how far past. A note at the bottom says how many readings have no limits of their own and are judged by your thresholds in Settings. Right-click a reading and choose **Open transceiver** to see its module on the device.
+
 ![Health readings across devices](../../screenshots/health.png)
 
 ### Sensor state definitions

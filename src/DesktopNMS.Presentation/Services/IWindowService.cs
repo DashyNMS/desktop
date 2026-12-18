@@ -58,6 +58,9 @@ public interface IWindowService
     /// <summary>Opens Device Details on its Ports section with one port picked - from a Top widget.</summary>
     void ShowDevicePort(int deviceId, int portId);
 
+    /// <summary>Opens Device Details on its Transceivers section with the module at <paramref name="entityPhysicalIndex"/> picked - from the at-risk optics list (#755).</summary>
+    void ShowDeviceTransceiver(int deviceId, int? entityPhysicalIndex) => ShowDeviceDetail(deviceId);
+
     /// <summary>Opens Device Details on its Ports section - a custom map node's "Open ports" (#784).</summary>
     void ShowDevicePorts(int deviceId) => ShowDeviceDetail(deviceId);
 

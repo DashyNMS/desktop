@@ -691,6 +691,64 @@
             </Grid>
         </DataTemplate>
 
+        <!-- ======================== At-risk optics (#755) ======================== -->
+        <!-- The fleet's optical power readings closest to trouble, from the sensors the
+             Dashboard polls: critical, then warning, then the healthy ones nearest a limit.
+             A row opens the device on that transceiver. -->
+        <DataTemplate DataType="vm:AtRiskOpticsWidgetViewModel">
+            <Grid RowDefinitions="Auto,*,Auto">
+                <StackPanel Grid.Row="0" Margin="8,0,8,6" Spacing="2" IsVisible="{Binding HasOptics}">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasCritical}">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource CriticalBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding CriticalCount, StringFormat='{}{0} critical'}" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasWarning}">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="{Binding WarningCount, StringFormat='{}{0} warning'}" FontWeight="SemiBold" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsAllClear}">
+                            <Ellipse Width="8" Height="8" Fill="{DynamicResource OkBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="All within limits" FontWeight="SemiBold" />
+                        </StackPanel>
+                    </StackPanel>
+                    <TextBlock Text="{Binding SummaryText}" Classes="subtle" FontSize="12" />
+                </StackPanel>
+
+                <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" IsVisible="{Binding HasReadings}">
+                    <ItemsControl ItemsSource="{Binding Readings}" Margin="-2,0">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:AtRiskOpticItemViewModel">
+                                <Button Classes="row" HorizontalContentAlignment="Stretch"
+                                        Command="{Binding $parent[ItemsControl].((vm:AtRiskOpticsWidgetViewModel)DataContext).OpenCommand}"
+                                        CommandParameter="{Binding}" ToolTip.Tip="{Binding DeviceName, StringFormat='Open this transceiver on {0}'}"
+                                        AutomationProperties.Name="{Binding AccessibleName}">
+                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                        <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding DeviceName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Description}" Classes="subtle" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Description}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="2" VerticalAlignment="Center" HorizontalAlignment="Right">
+                                            <TextBlock Text="{Binding ValueText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Right" />
+                                            <TextBlock Text="{Binding MarginText}" Classes="subtle" FontFamily="{DynamicResource MonoFont}" FontSize="12" HorizontalAlignment="Right" ToolTip.Tip="{Binding MarginTooltip}" />
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <TextBlock Grid.Row="1" Text="Loading…" Classes="widgetState" IsVisible="{Binding ShowLoading}" />
+                <views:EmptyState Grid.Row="1" Icon="Flash" Title="No optical readings" Hint="No device reports optical power to LibreNMS." IsVisible="{Binding ShowEmptyMessage}" />
+                <views:EmptyState Grid.Row="1" Icon="Flash" Title="No values to show" Hint="Optical power sensors here report no values right now." IsVisible="{Binding ShowNoValues}" />
+
+                <TextBlock Grid.Row="2" Text="{Binding NoticeText}" Margin="12,0,12,6" FontSize="12" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding HasNotice}" />
+            </Grid>
+        </DataTemplate>
+
         <!-- ======================== Recently viewed ======================== -->
         <DataTemplate DataType="vm:RecentlyViewedWidgetViewModel">
             <Panel>

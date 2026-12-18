@@ -262,6 +262,9 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         Graylog.PropertyChanged += OnGraylogPropertyChanged;
         Inventory = new InventorySectionViewModel(deviceId, client, logger, _loadCts.Token);
         Inventory.PropertyChanged += OnInventoryPropertyChanged;
+        Transceivers = new TransceiversSectionViewModel(deviceId, client, logger, _loadCts.Token, ShowGraph, ShowPort,
+            graphName => _listedSensorGraphs?.Contains(graphName) == true);
+        Transceivers.PropertyChanged += OnInventoryPropertyChanged;
         Routing = new RoutingSectionViewModel(deviceId, client, logger, _loadCts.Token);
         Routing.PropertyChanged += OnRoutingPropertyChanged;
         Wireless = new WirelessSectionViewModel(deviceId, client, logger, _loadCts.Token, ShowGraph);
@@ -272,7 +275,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         }
 
         HealthGroup = new DeviceNavGroup(DeviceNavGroup.Health, settings, () => SelectedSection is DeviceDetailSection.Sensors or DeviceDetailSection.Graphs);
-        HardwareGroup = new DeviceNavGroup(DeviceNavGroup.Hardware, settings, () => SelectedSection is DeviceDetailSection.Resources or DeviceDetailSection.Inventory);
+        HardwareGroup = new DeviceNavGroup(DeviceNavGroup.Hardware, settings, () => SelectedSection is DeviceDetailSection.Resources or DeviceDetailSection.Inventory or DeviceDetailSection.Transceivers);
         NetworkGroup = new DeviceNavGroup(DeviceNavGroup.Network, settings, () => SelectedSection is DeviceDetailSection.Ports or DeviceDetailSection.Neighbours or DeviceDetailSection.Vlans or DeviceDetailSection.Fdb or DeviceDetailSection.Arp or DeviceDetailSection.Routing or DeviceDetailSection.Wireless);
         LogsGroup = new DeviceNavGroup(DeviceNavGroup.Logs, settings, () => SelectedSection is DeviceDetailSection.Alerts or DeviceDetailSection.Vulnerabilities or DeviceDetailSection.EventLog);
         IntegrationsGroup = new DeviceNavGroup(DeviceNavGroup.Integrations, settings, () => SelectedSection is DeviceDetailSection.Graylog or DeviceDetailSection.Config);
@@ -347,6 +350,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         SelectConfigCommand = new RelayCommand(() => SelectedSection = DeviceDetailSection.Config);
         SelectGraylogCommand = new RelayCommand(() => SelectedSection = DeviceDetailSection.Graylog);
         SelectInventoryCommand = new RelayCommand(() => SelectedSection = DeviceDetailSection.Inventory);
+        SelectTransceiversCommand = new RelayCommand(() => SelectedSection = DeviceDetailSection.Transceivers);
         SelectRoutingCommand = new RelayCommand(() => SelectedSection = DeviceDetailSection.Routing);
         SelectWirelessCommand = new RelayCommand(() => SelectedSection = DeviceDetailSection.Wireless);
         BackupNowCommand = new AsyncRelayCommand(BackupNowAsync, () => !IsBackingUpNow && HasUnimusMatch);
@@ -398,6 +402,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         _ = LoadArpAsync();
         _ = LoadEventLogAsync();
         _ = Inventory.LoadAsync();
+        _ = Transceivers.LoadAsync();
         _ = Routing.LoadAsync();
         _ = Wireless.LoadAsync();
 
@@ -586,6 +591,9 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     /// <summary>The Inventory section (#164) - see <see cref="InventorySectionViewModel"/>.</summary>
     public InventorySectionViewModel Inventory { get; }
 
+    /// <summary>The Transceivers section (#754) - see <see cref="TransceiversSectionViewModel"/>.</summary>
+    public TransceiversSectionViewModel Transceivers { get; }
+
     /// <summary>The Routing section (#53) - see <see cref="RoutingSectionViewModel"/>.</summary>
     public RoutingSectionViewModel Routing { get; }
 
@@ -622,6 +630,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     public RelayCommand SelectGraylogCommand { get; }
 
     public RelayCommand SelectInventoryCommand { get; }
+
+    public RelayCommand SelectTransceiversCommand { get; }
 
     public RelayCommand SelectRoutingCommand { get; }
 
@@ -1000,6 +1010,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsConfigSelected));
                 OnPropertyChanged(nameof(IsGraylogSelected));
                 OnPropertyChanged(nameof(IsInventorySelected));
+                OnPropertyChanged(nameof(IsTransceiversSelected));
                 OnPropertyChanged(nameof(IsRoutingSelected));
                 OnPropertyChanged(nameof(IsWirelessSelected));
                 RefreshNavGroups();
@@ -1043,6 +1054,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     public bool IsGraylogSelected => SelectedSection == DeviceDetailSection.Graylog;
 
     public bool IsInventorySelected => SelectedSection == DeviceDetailSection.Inventory;
+
+    public bool IsTransceiversSelected => SelectedSection == DeviceDetailSection.Transceivers;
 
     public bool IsRoutingSelected => SelectedSection == DeviceDetailSection.Routing;
 
@@ -2185,6 +2198,16 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         _portToSelect = portId;
     }
 
+    /// <summary>Shows the Transceivers section with the module at <paramref name="entityPhysicalIndex"/> picked, once it has loaded (#755).</summary>
+    public void ShowTransceiver(int? entityPhysicalIndex)
+    {
+        SelectedSection = DeviceDetailSection.Transceivers;
+        if (entityPhysicalIndex is { } index)
+        {
+            Transceivers.Select(index);
+        }
+    }
+
     // ------------------------------------------------------------------ navigation (#58)
 
     /// <summary>The window's back/forward history - shared by every device the window shows, set by the window's host.</summary>
@@ -2687,7 +2710,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     public bool ShowResourcesNav => IsLoadingResources || HasResources;
 
     /// <summary>The HARDWARE nav heading - shown while either of its items (Resources, Inventory) is.</summary>
-    public bool ShowHardwareGroup => ShowResourcesNav || Inventory.ShowNav;
+    public bool ShowHardwareGroup => ShowResourcesNav || Inventory.ShowNav || Transceivers.ShowNav;
 
     // The sidebar's foldable groups - see DeviceNavGroup.
     public DeviceNavGroup HealthGroup { get; }
@@ -2760,7 +2783,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     private void OnInventoryPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(InventorySectionViewModel.ShowNav))
+        // Inventory and Transceivers share the HARDWARE heading.
+        if (e.PropertyName is nameof(InventorySectionViewModel.ShowNav) or nameof(TransceiversSectionViewModel.ShowNav))
         {
             OnPropertyChanged(nameof(ShowHardwareGroup));
         }
@@ -3112,7 +3136,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
             if (_sensorIndex.TryGetValue(sensor.SensorId, out var existing))
             {
-                existing.Update(sensor, deviceName, connection, evaluator);
+                existing.Update(sensor, deviceName, connection, evaluator, settings);
 
                 var currentIndex = Sensors.IndexOf(existing);
                 if (currentIndex >= 0 && currentIndex != target && target < Sensors.Count)
@@ -3122,7 +3146,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             }
             else
             {
-                var item = new SensorItemViewModel(sensor, deviceName, connection, evaluator, unit);
+                var item = new SensorItemViewModel(sensor, deviceName, connection, evaluator, unit, settings);
                 _sensorIndex[sensor.SensorId] = item;
                 Sensors.Insert(Math.Min(target, Sensors.Count), item);
             }
@@ -3137,6 +3161,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(SensorCriticalCount));
         OnPropertyChanged(nameof(SensorAlertSummaryText));
         ApplyPoe(mine);
+        Transceivers.OnSensors(Sensors.ToList());
         OnPropertyChanged(nameof(OverviewSensors));
         OnPropertyChanged(nameof(SensorsCardNote));
         OnPropertyChanged(nameof(OverviewResources));
@@ -3259,6 +3284,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             var health = _client.Graphs.ListHealthAsync(_deviceId);
             await Task.WhenAll(graphs, health).ConfigureAwait(true);
             _listedSensorGraphs = graphs.Result.Concat(health.Result).Select(g => g.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            Transceivers.OpenGraphCommand.RaiseCanExecuteChanged();
             RebuildSensorGraphLinks();
         }
         catch (LibreNmsApiException ex)
@@ -3555,6 +3581,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
                 SelectedPort = Ports.FirstOrDefault(p => p.Model.PortId == keepId);
             }
             Routing.OnPortsLoaded(ports);
+            Transceivers.OnPortsLoaded(ports);
 
             // FDB/ARP may well have already loaded (this call fetches
             // neighbours and IP addresses too, so it is not reliably the
@@ -4430,7 +4457,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         var tasks = new List<Task>
         {
             LoadAlertHistoryAsync(), LoadPortsAsync(), LoadResourcesAsync(), LoadAvailabilityAsync(),
-            LoadDeviceGroupsAsync(), LoadVlansAsync(), LoadFdbAsync(), LoadArpAsync(), LoadEventLogAsync(), Inventory.LoadAsync(), Routing.LoadAsync(),
+            LoadDeviceGroupsAsync(), LoadVlansAsync(), LoadFdbAsync(), LoadArpAsync(), LoadEventLogAsync(), Inventory.LoadAsync(), Transceivers.LoadAsync(), Routing.LoadAsync(),
             Wireless.LoadAsync(),
         };
 
@@ -5083,6 +5110,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         Graphs.Events?.Dispose();
         Graylog.PropertyChanged -= OnGraylogPropertyChanged;
         Inventory.PropertyChanged -= OnInventoryPropertyChanged;
+        Transceivers.PropertyChanged -= OnInventoryPropertyChanged;
         Routing.PropertyChanged -= OnRoutingPropertyChanged;
         Wireless.PropertyChanged -= OnWirelessPropertyChanged;
         Graylog.Dispose();

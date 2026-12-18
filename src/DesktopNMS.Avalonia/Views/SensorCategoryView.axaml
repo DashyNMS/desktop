@@ -148,6 +148,23 @@
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
+                    <!-- Optical power only (#755): how far each reading is from its nearest limit; shown by SensorCategoryView.axaml.cs. -->
+                    <DataGridTemplateColumn Header="Margin" Tag="Headroom" Width="150" SortMemberPath="HeadroomSortKey" IsVisible="False">
+                        <DataGridTemplateColumn.HeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                           ToolTip.Tip="Distance to the nearest warning limit, or the critical one when there is no warning limit" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.HeaderTemplate>
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:SensorItemViewModel">
+                                <TextBlock Text="{Binding HeadroomText}" AutomationProperties.Name="{Binding HeadroomAccessibleName}"
+                                           ToolTip.Tip="Distance to the nearest warning limit, or the critical one when there is no warning limit"
+                                           Classes="subtle" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                           HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
                     <DataGridTemplateColumn Header="Last update" Width="145" SortMemberPath="LastUpdate">
                         <DataGridTemplateColumn.HeaderTemplate>
                             <DataTemplate>
@@ -165,6 +182,7 @@
                 </DataGrid.Columns>
                 <DataGrid.ContextMenu>
                     <ContextMenu>
+                        <MenuItem Header="Open transceiver" Command="{Binding OpenTransceiverCommand}" IsVisible="{Binding ShowsHeadroom}" />
                         <MenuItem Header="Open device in LibreNMS" Command="{Binding OpenDeviceCommand}" />
                     </ContextMenu>
                 </DataGrid.ContextMenu>
@@ -274,12 +292,22 @@
             </StackPanel>
         </Panel>
 
-        <!-- Quiet footer bar when the default Critical + Warning filter hides healthy sensors (#672). -->
+        <!-- Quiet footer bar when the default Critical + Warning filter hides healthy sensors (#672),
+             and for optical power, how many readings only the app's thresholds judge (#755). -->
         <Border Grid.Row="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}"
-                BorderThickness="0,1,0,0" Padding="20,8" IsVisible="{Binding ShowAlertingFilterBanner}">
+                BorderThickness="0,1,0,0" Padding="20,8">
+            <Border.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                    <Binding Path="ShowAlertingFilterBanner" />
+                    <Binding Path="HasCoverageText" />
+                </MultiBinding>
+            </Border.IsVisible>
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
-                <TextBlock Text="{Binding AlertingFilterBannerText}" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
-                <Button Grid.Column="1" Content="Show all" Command="{Binding ShowAllCommand}" Padding="10,4" FontSize="12"
+                <StackPanel VerticalAlignment="Center" Spacing="2">
+                    <TextBlock Text="{Binding AlertingFilterBannerText}" Classes="subtle" FontSize="12" IsVisible="{Binding ShowAlertingFilterBanner}" />
+                    <TextBlock Text="{Binding CoverageText}" Classes="subtle" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding HasCoverageText}" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="Show all" Command="{Binding ShowAllCommand}" Padding="10,4" FontSize="12" IsVisible="{Binding ShowAlertingFilterBanner}"
                         AutomationProperties.Name="Show all sensors in this category" />
             </Grid>
         </Border>

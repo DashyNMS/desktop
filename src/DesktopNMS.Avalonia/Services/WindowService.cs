@@ -488,6 +488,8 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
 
     public void ShowDevicePort(int deviceId, int portId) => ShowDevice(deviceId, vm => vm.ShowPort(portId));
 
+    public void ShowDeviceTransceiver(int deviceId, int? entityPhysicalIndex) => ShowDevice(deviceId, vm => vm.ShowTransceiver(entityPhysicalIndex));
+
     public void ShowDevicePorts(int deviceId) => ShowDevice(deviceId, vm => vm.SelectPortsCommand.Execute(null));
 
     public void ShowDeviceGraphs(int deviceId) => ShowDevice(deviceId, vm => vm.SelectGraphsCommand.Execute(null));
