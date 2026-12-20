@@ -234,6 +234,7 @@ public static class AdvisoryPresentation
             "routeros" => "RouterOS",
             "arubaos" => "ArubaOS",
             "arubaos-cx" => "ArubaOS-CX",
+            "procurve" => "HP ProCurve",
             "panos" => "PAN-OS",
             "unifi" => "UniFi",
             "pfsense" => "pfSense",

@@ -749,6 +749,242 @@
             </Grid>
         </DataTemplate>
 
+        <!-- ======================== Vulnerabilities (#751) ======================== -->
+        <!-- Single configurable widget serving all five vulnerability and coverage views
+             from the shared scoped AdvisorySnapshot without extra scans. -->
+        <DataTemplate DataType="vm:VulnerabilitiesWidgetViewModel">
+            <Grid RowDefinitions="Auto,*,Auto,Auto">
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="8,0,8,6">
+                    <TextBlock Text="{Binding ModeSubtitle}" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
+                    <Button Grid.Column="1" Classes="link" Command="{Binding OpenVulnerabilitiesCommand}"
+                            AutomationProperties.Name="Open Vulnerabilities view"
+                            Padding="4,1" VerticalAlignment="Center">
+                        <TextBlock Text="Open" FontSize="12" />
+                    </Button>
+                </Grid>
+
+                <Panel Grid.Row="1" Margin="6,0">
+                    <!-- Disabled / opt-in required -->
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8" MaxWidth="320"
+                                IsVisible="{Binding ShowDisabledState}">
+                        <fi:SymbolIcon Symbol="Shield" FontSize="22" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                        <TextBlock Text="Vulnerability checks are off" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <TextBlock Text="Enable opt-in firmware CVE matching in Devices → Vulnerabilities." Classes="subtle" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" />
+                        <Button Content="Open Vulnerabilities" Command="{Binding OpenVulnerabilitiesCommand}" HorizontalAlignment="Center" />
+                    </StackPanel>
+
+                    <!-- Data unavailable (never shown as zero) -->
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="8" MaxWidth="320"
+                                IsVisible="{Binding ShowUnavailableState}">
+                        <fi:SymbolIcon Symbol="CloudOff" FontSize="22" Foreground="{DynamicResource WarningBrush}" HorizontalAlignment="Center" />
+                        <TextBlock Text="Advisory data unavailable" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <TextBlock Text="No completed NVD lookups are available for devices in scope." Classes="subtle" FontSize="12" TextWrapping="Wrap" TextAlignment="Center" />
+                        <Button Content="Open Vulnerabilities" Command="{Binding OpenVulnerabilitiesCommand}" HorizontalAlignment="Center" />
+                    </StackPanel>
+
+                    <!-- View 1: Severity totals -->
+                    <StackPanel Spacing="10" VerticalAlignment="Center" IsVisible="{Binding ShowSeverityTotalsContent}">
+                        <UniformGrid Columns="4" Rows="1">
+                            <Button Margin="0,0,6,0" Padding="8,10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    Command="{Binding OpenSeverityCommand}" CommandParameter="Critical"
+                                    AutomationProperties.Name="Critical CVEs">
+                                <StackPanel HorizontalAlignment="Center" Spacing="2">
+                                    <TextBlock Text="{Binding CriticalCveCount}" FontFamily="{DynamicResource MonoFont}" FontSize="20" FontWeight="Bold"
+                                               Foreground="{DynamicResource CriticalBrush}" HorizontalAlignment="Center" />
+                                    <TextBlock Text="Critical CVEs" Classes="subtle" FontSize="12" HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Margin="3,0,3,0" Padding="8,10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    Command="{Binding OpenSeverityCommand}" CommandParameter="High"
+                                    AutomationProperties.Name="High CVEs">
+                                <StackPanel HorizontalAlignment="Center" Spacing="2">
+                                    <TextBlock Text="{Binding HighCveCount}" FontFamily="{DynamicResource MonoFont}" FontSize="20" FontWeight="Bold"
+                                               Foreground="#D96B27" HorizontalAlignment="Center" />
+                                    <TextBlock Text="High CVEs" Classes="subtle" FontSize="12" HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Margin="3,0,3,0" Padding="8,10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    Command="{Binding OpenSeverityCommand}" CommandParameter="Medium"
+                                    AutomationProperties.Name="Medium CVEs">
+                                <StackPanel HorizontalAlignment="Center" Spacing="2">
+                                    <TextBlock Text="{Binding MediumCveCount}" FontFamily="{DynamicResource MonoFont}" FontSize="20" FontWeight="Bold"
+                                               Foreground="{DynamicResource WarningBrush}" HorizontalAlignment="Center" />
+                                    <TextBlock Text="Medium CVEs" Classes="subtle" FontSize="12" HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <Button Margin="6,0,0,0" Padding="8,10" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                    Command="{Binding OpenSeverityCommand}" CommandParameter="Low"
+                                    AutomationProperties.Name="Low CVEs">
+                                <StackPanel HorizontalAlignment="Center" Spacing="2">
+                                    <TextBlock Text="{Binding LowCveCount}" FontFamily="{DynamicResource MonoFont}" FontSize="20" FontWeight="Bold"
+                                               Foreground="{DynamicResource MaintenanceBrush}" HorizontalAlignment="Center" />
+                                    <TextBlock Text="Low CVEs" Classes="subtle" FontSize="12" HorizontalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
+                        <Grid ColumnDefinitions="*,Auto">
+                            <TextBlock Text="{Binding SeverityTotalsSummaryText}" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
+                            <Button Grid.Column="1" Padding="7,2" IsVisible="{Binding HasKevCves}"
+                                    Command="{Binding OpenKevCommand}"
+                                    AutomationProperties.Name="Filter to CISA KEV CVEs">
+                                <TextBlock Text="{Binding KevBadgeText}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource CriticalTagForegroundBrush}" />
+                            </Button>
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- View 2: Critical CVEs -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding ShowCriticalCvesContent}">
+                        <ItemsControl ItemsSource="{Binding CriticalCves}" Margin="-2,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:VulnerabilityWidgetCveItem">
+                                    <Button Classes="row" HorizontalContentAlignment="Stretch"
+                                            Command="{Binding $parent[ItemsControl].((vm:VulnerabilitiesWidgetViewModel)DataContext).OpenCveCommand}"
+                                            CommandParameter="{Binding}"
+                                            AutomationProperties.Name="{Binding AccessibleName}">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{DynamicResource CriticalBrush}" />
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <TextBlock Text="{Binding CveId}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                    <Border CornerRadius="4" Padding="5,1" Background="{DynamicResource CriticalSoftBrush}"
+                                                            BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="1"
+                                                            IsVisible="{Binding IsKev}">
+                                                        <TextBlock Text="KEV" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CriticalTagForegroundBrush}" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding SecondaryText}" Classes="subtle" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="{Binding DeviceCountText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <views:EmptyState Icon="ShieldCheckmark" Title="No critical CVEs" Hint="No critical CVE matches in scope." IsVisible="{Binding ShowCriticalCvesEmpty}" />
+
+                    <!-- View 3: Newly detected matches (by first detection) -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding ShowNewlyDetectedContent}">
+                        <ItemsControl ItemsSource="{Binding NewlyDetected}" Margin="-2,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:VulnerabilityWidgetCveItem">
+                                    <Button Classes="row" HorizontalContentAlignment="Stretch"
+                                            Command="{Binding $parent[ItemsControl].((vm:VulnerabilitiesWidgetViewModel)DataContext).OpenCveCommand}"
+                                            CommandParameter="{Binding}"
+                                            AutomationProperties.Name="{Binding AccessibleName}">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                                                     Fill="{Binding Severity, Converter={x:Static views:Converters.AdvisorySeverityToBrush}}" />
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <TextBlock Text="{Binding CveId}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                    <Border CornerRadius="4" Padding="5,1" Background="{DynamicResource CriticalSoftBrush}"
+                                                            BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="1"
+                                                            IsVisible="{Binding IsKev}">
+                                                        <TextBlock Text="KEV" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource CriticalTagForegroundBrush}" />
+                                                    </Border>
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding SecondaryText}" Classes="subtle" FontSize="12" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="{Binding DeviceCountText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <views:EmptyState Icon="ShieldCheckmark" Title="No newly detected matches" Hint="No CVE matches have been detected for devices in scope." IsVisible="{Binding ShowNewlyDetectedEmpty}" />
+
+                    <!-- View 4: Affected devices -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding ShowAffectedDevicesContent}">
+                        <ItemsControl ItemsSource="{Binding AffectedDevices}" Margin="-2,0">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:VulnerabilityWidgetDeviceItem">
+                                    <Button Classes="row" HorizontalContentAlignment="Stretch"
+                                            Command="{Binding $parent[ItemsControl].((vm:VulnerabilitiesWidgetViewModel)DataContext).OpenDeviceCommand}"
+                                            CommandParameter="{Binding}"
+                                            AutomationProperties.Name="{Binding AccessibleName}">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                                            <Ellipse Width="8" Height="8" VerticalAlignment="Center"
+                                                     Fill="{Binding HighestSeverity, Converter={x:Static views:Converters.AdvisorySeverityToBrush}}" />
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="1">
+                                                <TextBlock Text="{Binding DeviceName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding FirmwareText}" Classes="subtle" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="2" Text="{Binding CveCountText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <views:EmptyState Icon="ShieldCheckmark" Title="No affected devices" Hint="No assessed devices in scope have known CVE matches." IsVisible="{Binding ShowAffectedDevicesEmpty}" />
+
+                    <!-- View 5: Firmware coverage -->
+                    <StackPanel Spacing="8" VerticalAlignment="Center" IsVisible="{Binding ShowFirmwareCoverageContent}">
+                        <TextBlock Text="{Binding CoverageSummaryText}" FontWeight="SemiBold" FontSize="13" />
+                        <ProgressBar Minimum="0" Maximum="1" Value="{Binding AssessedFraction}" Height="7" CornerRadius="4" />
+                        <UniformGrid Columns="2" Rows="2">
+                            <Button Margin="0,0,4,4" Padding="8,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                    Command="{Binding OpenVulnerabilitiesCommand}" AutomationProperties.Name="Assessed devices">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Assessed" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding AssessedDevicesText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </Grid>
+                            </Button>
+                            <Button Margin="4,0,0,4" Padding="8,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                    Command="{Binding OpenCoverageBreakdownCommand}" AutomationProperties.Name="Unsupported OS devices">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Unsupported OS" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding UnsupportedDevicesText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </Grid>
+                            </Button>
+                            <Button Margin="0,4,4,0" Padding="8,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                    Command="{Binding OpenCoverageBreakdownCommand}" AutomationProperties.Name="Devices missing firmware version">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Missing version" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding MissingVersionDevicesText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </Grid>
+                            </Button>
+                            <Button Margin="4,4,0,0" Padding="8,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                    Command="{Binding OpenUncertainCommand}" AutomationProperties.Name="Uncertain devices">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Uncertain" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock Grid.Column="1" Text="{Binding UncertainDevicesText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                </Grid>
+                            </Button>
+                        </UniformGrid>
+                    </StackPanel>
+                </Panel>
+
+                <TextBlock Grid.Row="2" Text="{Binding NoticeText}" Classes="subtle" FontSize="12" TextWrapping="Wrap"
+                           Margin="8,6,8,0" IsVisible="{Binding HasNotice}" />
+
+                <WrapPanel Grid.Row="3" Orientation="Horizontal" Margin="8,8,8,2">
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding IsSeverityTotalsMode, Mode=OneWay}"
+                                  Command="{Binding SelectModeCommand}" CommandParameter="SeverityTotals"
+                                  Content="Severity" Padding="7,3" Margin="0,0,4,4" FontSize="12"
+                                  AutomationProperties.Name="Severity totals view" />
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding IsCriticalCvesMode, Mode=OneWay}"
+                                  Command="{Binding SelectModeCommand}" CommandParameter="CriticalCves"
+                                  Content="Critical CVEs" Padding="7,3" Margin="0,0,4,4" FontSize="12"
+                                  AutomationProperties.Name="Critical CVEs view" />
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding IsNewlyDetectedMode, Mode=OneWay}"
+                                  Command="{Binding SelectModeCommand}" CommandParameter="NewlyDetected"
+                                  Content="New" Padding="7,3" Margin="0,0,4,4" FontSize="12"
+                                  AutomationProperties.Name="Newly detected matches view" />
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding IsAffectedDevicesMode, Mode=OneWay}"
+                                  Command="{Binding SelectModeCommand}" CommandParameter="AffectedDevices"
+                                  Content="Devices" Padding="7,3" Margin="0,0,4,4" FontSize="12"
+                                  AutomationProperties.Name="Affected devices view" />
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding IsFirmwareCoverageMode, Mode=OneWay}"
+                                  Command="{Binding SelectModeCommand}" CommandParameter="FirmwareCoverage"
+                                  Content="Coverage" Padding="7,3" Margin="0,0,0,4" FontSize="12"
+                                  AutomationProperties.Name="Firmware coverage view" />
+                </WrapPanel>
+            </Grid>
+        </DataTemplate>
+
         <!-- ======================== Recently viewed ======================== -->
         <DataTemplate DataType="vm:RecentlyViewedWidgetViewModel">
             <Panel>

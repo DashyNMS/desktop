@@ -145,6 +145,7 @@
                                 <Button Content="Intelligence" Classes="settingsNav" Classes.selected="{Binding IsIntelligenceSectionSelected}" Command="{Binding SelectIntelligenceSectionCommand}" />
                                 <Button Content="Providers" Classes="settingsNav" Classes.selected="{Binding IsIntelligenceProvidersSectionSelected}" Command="{Binding SelectIntelligenceProvidersSectionCommand}" />
                                 <Button Content="Sensor definitions" Classes="settingsNav" Classes.selected="{Binding IsSensorDefinitionsSectionSelected}" Command="{Binding SelectSensorDefinitionsSectionCommand}" IsVisible="{Binding HasSensorDefinitions}" />
+                                <Button Content="Vulnerability definitions" Classes="settingsNav" Classes.selected="{Binding IsVulnerabilityDefinitionsSectionSelected}" Command="{Binding SelectVulnerabilityDefinitionsSectionCommand}" IsVisible="{Binding HasVulnerabilityDefinitions}" />
 
                                 <TextBlock Text="APPLICATION" Classes="settingsGroupHeader" Margin="14,16,0,6" />
                                 <Button Content="About" Classes="settingsNav" Classes.selected="{Binding IsAboutSectionSelected}" Command="{Binding SelectAboutSectionCommand}" />
@@ -165,6 +166,54 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <Panel Name="SettingsContentHost" Grid.Column="0">
+                    <StackPanel IsVisible="{Binding IsVulnerabilityDefinitionsSectionSelected}">
+                        <TextBlock Text="Vulnerability definitions" Classes="heading" Margin="0,0,0,14" />
+                        <TextBlock Text="Map LibreNMS operating systems and firmware version formats to NIST NVD CPE products using independently updated definitions and optional local overrides." Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,12" />
+                        <Border Classes="card" Padding="12,10" Margin="0,0,0,16">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="Zero device data sent" FontWeight="SemiBold" FontSize="12" />
+                                <TextBlock Text="Downloading vulnerability definitions fetches static public files only and sends zero device data, hostnames, IP addresses, or firmware versions. Actual NVD CVE queries remain controlled separately in Devices → Vulnerabilities."
+                                           Classes="subtle" TextWrapping="Wrap" FontSize="12" LineHeight="18" />
+                            </StackPanel>
+                        </Border>
+                        <CheckBox Content="Automatically refresh vulnerability definitions" IsChecked="{Binding VulnerabilityDefinitionsAutoRefresh}" />
+                        <TextBlock Text="A bundled baseline works offline out of the box. Preferences stay with this installation after sign-out." Classes="subtle" TextWrapping="Wrap" Margin="0,6,0,16" />
+                        <Border Classes="card" Margin="0,0,0,16">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Source repository" Classes="section" />
+                                <TextBlock Text="Use DashyNMS's official repository, or choose a compatible public HTTPS GitHub repository you trust." TextWrapping="Wrap" Classes="subtle" />
+                                <CheckBox Content="Use a custom repository" IsChecked="{Binding VulnerabilityDefinitionsCustomRepository}" />
+                                <TextBox Text="{Binding VulnerabilityDefinitionsRepository}" IsVisible="{Binding VulnerabilityDefinitionsCustomRepository}"
+                                         PlaceholderText="https://github.com/owner/vulnerability-definitions" AutomationProperties.Name="Vulnerability definitions repository" />
+                                <TextBlock Text="{Binding VulnerabilityDefinitionsSource}" TextWrapping="Wrap" Classes="subtle" />
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="card" Margin="0,0,0,16">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="Custom local mappings (optional)" Classes="section" />
+                                <TextBlock Text="Layer a local JSON definitions file on top of the bundled or remote feed to map internal hardware or custom SNMP firmware formats without waiting for an upstream release." TextWrapping="Wrap" Classes="subtle" />
+                                <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+                                    <TextBox Grid.Column="0" Text="{Binding VulnerabilityDefinitionsCustomPath}"
+                                             PlaceholderText="Path to local vulnerability-definitions JSON override"
+                                             AutomationProperties.Name="Custom local vulnerability mappings path" />
+                                    <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseCustomVulnerabilityDefinitionsCommand}" />
+                                    <Button Grid.Column="2" Content="Clear" Command="{Binding ClearCustomVulnerabilityDefinitionsCommand}" />
+                                </Grid>
+                            </StackPanel>
+                        </Border>
+                        <Border Classes="card">
+                            <StackPanel Spacing="8">
+                                <TextBlock Text="{Binding VulnerabilityDefinitionsStatus}" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding VulnerabilityDefinitionsVersion, StringFormat='Feed version: {0}'}" />
+                                <TextBlock Text="{Binding VulnerabilityDefinitionsSourceLabel, StringFormat='Active source: {0}'}" Classes="subtle" />
+                                <TextBlock Text="{Binding VulnerabilityDefinitionsLastSync, StringFormat='Last checked: {0}'}" Classes="subtle" />
+                                <TextBlock Text="{Binding VulnerabilityDefinitionsPath}" TextWrapping="Wrap" Classes="subtle" />
+                                <Button Content="Update definitions" Command="{Binding UpdateVulnerabilityDefinitionsCommand}" HorizontalAlignment="Left" />
+                                <TextBlock Text="Apply source or override changes before updating. Corrupt or invalid feeds are rejected without losing the last working definitions or bundled baseline." Classes="subtle" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
                     <StackPanel IsVisible="{Binding IsSensorDefinitionsSectionSelected}">
                         <TextBlock Text="Sensor definitions" Classes="heading" Margin="0,0,0,14" />
                         <TextBlock Text="Give state readings names and colours using independently updated definitions." Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,16" />

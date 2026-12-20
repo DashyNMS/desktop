@@ -17,6 +17,7 @@ public enum SettingsSection
     Intelligence,
     About,
     SensorDefinitions,
+    VulnerabilityDefinitions,
     ServerInformation,
     Updates,
     Diagnostics,

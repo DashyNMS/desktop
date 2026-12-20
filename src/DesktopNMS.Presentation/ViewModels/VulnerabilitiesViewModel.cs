@@ -14,6 +14,40 @@ using DesktopNMS.Services;
 namespace DesktopNMS.ViewModels;
 
 /// <summary>
+/// Optional initial filter passed when navigating to Devices -> Vulnerabilities
+/// from a Dashboard widget (#751) or coverage link (#782).
+/// </summary>
+public sealed record VulnerabilityNavigationFilter(
+    string? Severity = null,
+    bool KevOnly = false,
+    bool UncertainOnly = false,
+    bool OpenUnsupportedBreakdown = false,
+    string? SearchText = null,
+    IReadOnlyCollection<int>? DeviceIds = null);
+
+/// <summary>
+/// One unsupported LibreNMS OS / device type row in the Vulnerabilities
+/// coverage breakdown popover and empty state (#782).
+/// </summary>
+public sealed record UnsupportedDeviceTypeItem(
+    string OsKey,
+    string DisplayName,
+    int DeviceCount,
+    IReadOnlyList<int> DeviceIds)
+{
+    public bool HasDistinctOsKey =>
+        !string.IsNullOrWhiteSpace(OsKey) &&
+        !string.Equals(OsKey, DisplayName, StringComparison.OrdinalIgnoreCase);
+
+    public string Label => HasDistinctOsKey ? $"{DisplayName} ({OsKey})" : DisplayName;
+
+    public string DisplayWithCount => $"{Label} · {DeviceCount}";
+
+    public string AccessibleName =>
+        $"{Label}, {DeviceCount} {(DeviceCount == 1 ? "device" : "devices")}. Inspect devices";
+}
+
+/// <summary>
 /// Draft-backed filter popover for Manufacturer, OS, and Location on the
 /// Vulnerabilities tab, mirroring <see cref="DeviceFilterPopoverViewModel"/>.
 /// </summary>
@@ -182,6 +216,10 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
     private int _unavailableDeviceCount;
     private int _noKnownMatchesDeviceCount;
     private int _uncertainDeviceCount;
+    private IReadOnlyList<int> _missingVersionDeviceIds = Array.Empty<int>();
+    private IReadOnlyList<int> _uncertainDeviceIds = Array.Empty<int>();
+    private HashSet<int>? _scopedDeviceIds;
+    private bool _isUnsupportedBreakdownRequested;
 
     // Severity chip counts (within Manufacturer/OS/Location/Search scope)
     private int _criticalCount;
@@ -233,6 +271,11 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
         SelectAllSeveritiesCommand = new RelayCommand(SelectAllSeverities);
         OpenSelectedDeviceCommand = new RelayCommand(OpenSelectedDevice, () => SelectedFinding is not null);
         OpenSourceLinkCommand = new RelayCommand(OpenSourceLink);
+        UnsupportedDeviceTypes = new ObservableCollection<UnsupportedDeviceTypeItem>();
+        InspectUnsupportedTypeCommand = new RelayCommand(InspectUnsupportedType);
+        InspectMissingVersionDevicesCommand = new RelayCommand(InspectMissingVersionDevices, () => _missingVersionDeviceIds.Count > 0);
+        InspectUncertainDevicesCommand = new RelayCommand(InspectUncertainDevices, () => _uncertainDeviceIds.Count > 0);
+        OpenVulnerabilityDefinitionsSettingsCommand = new RelayCommand(OpenVulnerabilityDefinitionsSettings);
 
         CsvExport = new CsvExport(
             "vulnerabilities",
@@ -292,6 +335,37 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
     public RelayCommand OpenSelectedDeviceCommand { get; }
 
     public RelayCommand OpenSourceLinkCommand { get; }
+
+    public ObservableCollection<UnsupportedDeviceTypeItem> UnsupportedDeviceTypes { get; }
+
+    public RelayCommand InspectUnsupportedTypeCommand { get; }
+
+    public RelayCommand InspectMissingVersionDevicesCommand { get; }
+
+    public RelayCommand InspectUncertainDevicesCommand { get; }
+
+    public RelayCommand OpenVulnerabilityDefinitionsSettingsCommand { get; }
+
+    /// <summary>Raised when a navigation action asks the view to open the Unsupported breakdown flyout (#751, #782).</summary>
+    public event EventHandler? UnsupportedBreakdownRequested;
+
+    public bool HasUnsupportedDeviceTypes => UnsupportedDeviceTypes.Count > 0;
+
+    public bool HasMissingVersionDevices => _missingVersionDeviceCount > 0;
+
+    public bool HasUncertainDevices => _uncertainDeviceCount > 0;
+
+    public bool HasCoverageGapsSection => HasMissingVersionDevices || HasUncertainDevices;
+
+    public bool HasAnyCoverageGaps => HasUnsupportedDeviceTypes || HasMissingVersionDevices || HasUncertainDevices;
+
+    public string UnsupportedTypesHeading => $"UNSUPPORTED OS / DEVICE TYPES ({_unsupportedDeviceCount})";
+
+    public bool IsUnsupportedBreakdownRequested
+    {
+        get => _isUnsupportedBreakdownRequested;
+        set => SetProperty(ref _isUnsupportedBreakdownRequested, value);
+    }
 
     public string ConsentDisclosureText => AdvisoryRefreshService.ConsentDisclosure;
 
@@ -502,7 +576,7 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
         CountActiveFacetSelections(LocationFilter);
 
     public bool HasAnyFilter =>
-        !IsAllSeveritiesSelected || _kevOnly || _uncertainOnly || IsFiltersActive || !string.IsNullOrWhiteSpace(_searchText);
+        !IsAllSeveritiesSelected || _kevOnly || _uncertainOnly || IsFiltersActive || !string.IsNullOrWhiteSpace(_searchText) || _scopedDeviceIds is not null;
 
     public void EnsureLoaded()
     {
@@ -572,6 +646,7 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
 
     public void ClearFilters()
     {
+        _scopedDeviceIds = null;
         _searchText = string.Empty;
         _kevOnly = false;
         _uncertainOnly = false;
@@ -596,6 +671,110 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
         }
 
         _windows.ShowDeviceVulnerabilities(target.DeviceId, target.CveId);
+    }
+
+    /// <summary>
+    /// Applies a navigation filter from a Dashboard vulnerability widget (#751)
+    /// or coverage shortcut (#782) without resetting unrelated state unexpectedly.
+    /// </summary>
+    public void ApplyNavigationFilter(VulnerabilityNavigationFilter? filter)
+    {
+        ClearFilters();
+        if (filter is null)
+        {
+            return;
+        }
+
+        if (filter.DeviceIds is { } scopedIds)
+        {
+            _scopedDeviceIds = new HashSet<int>(scopedIds);
+            ApplyFiltersAndReconcile();
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.Severity))
+        {
+            ToggleSeverityFilter(filter.Severity, additive: false);
+        }
+
+        if (filter.KevOnly)
+        {
+            KevOnly = true;
+        }
+
+        if (filter.UncertainOnly)
+        {
+            UncertainOnly = true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(filter.SearchText))
+        {
+            SearchText = filter.SearchText;
+        }
+
+        if (filter.OpenUnsupportedBreakdown)
+        {
+            IsUnsupportedBreakdownRequested = true;
+            UnsupportedBreakdownRequested?.Invoke(this, EventArgs.Empty);
+        }
+    }
+
+    private void InspectUnsupportedType(object? parameter)
+    {
+        if (parameter is not UnsupportedDeviceTypeItem item || item.DeviceIds.Count == 0)
+        {
+            return;
+        }
+
+        OpenDeviceBucket(item.DeviceIds);
+    }
+
+    private void InspectMissingVersionDevices()
+    {
+        if (_missingVersionDeviceIds.Count == 0)
+        {
+            return;
+        }
+
+        OpenDeviceBucket(_missingVersionDeviceIds);
+    }
+
+    private void InspectUncertainDevices()
+    {
+        if (_uncertainDeviceIds.Count == 0)
+        {
+            return;
+        }
+
+        if (_uncertainCount > 0)
+        {
+            _showCritical = _showHigh = _showMedium = _showLow = true;
+            _kevOnly = false;
+            _uncertainOnly = true;
+            OnPropertyChanged(nameof(KevOnly));
+            OnPropertyChanged(nameof(UncertainOnly));
+            RaiseSeverityProperties();
+            ApplyFiltersAndReconcile();
+            return;
+        }
+
+        OpenDeviceBucket(_uncertainDeviceIds);
+    }
+
+    private void OpenDeviceBucket(IReadOnlyList<int> deviceIds)
+    {
+        if (deviceIds.Count == 1)
+        {
+            _windows.ShowDeviceVulnerabilities(deviceIds[0]);
+        }
+        else
+        {
+            _windows.ShowDevicesByIds(deviceIds);
+        }
+    }
+
+    private void OpenVulnerabilityDefinitionsSettings()
+    {
+        _windows.ShowSettingsSection(SettingsSection.VulnerabilityDefinitions);
     }
 
     private async Task EnableAsync()
@@ -825,6 +1004,11 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
 
     private bool MatchesScopeFilters(VulnerabilityFindingItemViewModel finding)
     {
+        if (_scopedDeviceIds is not null && !_scopedDeviceIds.Contains(finding.DeviceId))
+        {
+            return false;
+        }
+
         if (!ManufacturerFilter.Allows(finding.Manufacturer.ToLowerInvariant()))
         {
             return false;
@@ -889,6 +1073,11 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
         var scopedResults = snapshot.Enabled
             ? snapshot.Devices.Where(r =>
             {
+                if (_scopedDeviceIds is not null && !_scopedDeviceIds.Contains(r.DeviceId))
+                {
+                    return false;
+                }
+
                 var d = deviceLookup.GetValueOrDefault(r.DeviceId) ?? _deviceCache.Get(r.DeviceId);
                 var mfg = AdvisoryPresentation.ResolveManufacturer(d);
                 var os = AdvisoryPresentation.FormatOs(d?.Os);
@@ -907,6 +1096,50 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
         _uncertainDeviceCount = scopedResults.Count(r => r.Status == DeviceAdvisoryStatus.Unresolved);
         _assessedDeviceCount = scopedResults.Count(r =>
             r.Status is DeviceAdvisoryStatus.PotentialMatches or DeviceAdvisoryStatus.NoKnownMatches or DeviceAdvisoryStatus.Unresolved);
+
+        _missingVersionDeviceIds = scopedResults
+            .Where(r => r.Status == DeviceAdvisoryStatus.MissingVersion)
+            .Select(r => r.DeviceId)
+            .Distinct()
+            .OrderBy(id => id)
+            .ToArray();
+
+        _uncertainDeviceIds = scopedResults
+            .Where(r => r.Status == DeviceAdvisoryStatus.Unresolved)
+            .Select(r => r.DeviceId)
+            .Distinct()
+            .OrderBy(id => id)
+            .ToArray();
+
+        var unsupportedGroups = scopedResults
+            .Where(r => r.Status == DeviceAdvisoryStatus.UnsupportedProduct)
+            .Select(r =>
+            {
+                var d = deviceLookup.GetValueOrDefault(r.DeviceId) ?? _deviceCache.Get(r.DeviceId);
+                var rawOs = (r.OperatingSystem ?? d?.Os ?? string.Empty).Trim();
+                var key = rawOs.ToLowerInvariant();
+                var display = AdvisoryPresentation.FormatOs(rawOs);
+                return (r.DeviceId, OsKey: key, DisplayName: display);
+            })
+            .GroupBy(x => x.OsKey, StringComparer.Ordinal)
+            .Select(g =>
+            {
+                var ids = g.Select(x => x.DeviceId).Distinct().OrderBy(id => id).ToArray();
+                var first = g.First();
+                return new UnsupportedDeviceTypeItem(first.OsKey, first.DisplayName, ids.Length, ids);
+            })
+            .OrderByDescending(item => item.DeviceCount)
+            .ThenBy(item => item.DisplayName, StringComparer.CurrentCultureIgnoreCase)
+            .ToList();
+
+        UnsupportedDeviceTypes.Clear();
+        foreach (var group in unsupportedGroups)
+        {
+            UnsupportedDeviceTypes.Add(group);
+        }
+
+        InspectMissingVersionDevicesCommand.RaiseCanExecuteChanged();
+        InspectUncertainDevicesCommand.RaiseCanExecuteChanged();
 
         if (SelectedFinding is not null && !visible.Contains(SelectedFinding))
         {
@@ -952,6 +1185,12 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(AssessedCoverageText));
         OnPropertyChanged(nameof(UnsupportedCountDisplay));
         OnPropertyChanged(nameof(UnsupportedTooltip));
+        OnPropertyChanged(nameof(HasUnsupportedDeviceTypes));
+        OnPropertyChanged(nameof(HasMissingVersionDevices));
+        OnPropertyChanged(nameof(HasUncertainDevices));
+        OnPropertyChanged(nameof(HasCoverageGapsSection));
+        OnPropertyChanged(nameof(HasAnyCoverageGaps));
+        OnPropertyChanged(nameof(UnsupportedTypesHeading));
         OnPropertyChanged(nameof(CriticalCount));
         OnPropertyChanged(nameof(HighCount));
         OnPropertyChanged(nameof(MediumCount));

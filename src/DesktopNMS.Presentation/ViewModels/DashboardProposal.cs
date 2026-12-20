@@ -148,6 +148,7 @@ internal sealed record DashboardProposal(string Mode, string? Name, string? Expl
             graph (LibreNMS graph name from the evidence), optional port (ifName), range Hour/Day/Week/Month/Year. Sensors sensorIds integer array
             for known readings, or a spotlight with sensorClass dbm/signal/temperature/fanspeed ("" for all four) to follow every reading there.
             CustomMap mapId (an id from maps, only when maps has one that fits), optional legend and labels booleans; turn both off for a small status tile.
+            Vulnerabilities view SeverityTotals, CriticalCves, NewlyDetected, AffectedDevices or FirmwareCoverage.
             Do not claim historical data for live widgets.
             Layout: canvas is the usable screen in grid cells of cellPixels. DashyNMS calculates positions; do not set them for new widgets.
             Give each change priority 1 (the primary objective), 2 or 3 (supporting), a group to keep related widgets together, and optionally
@@ -179,7 +180,7 @@ internal sealed record WidgetSuggestion(string? Kind, string? Title, int? Target
     bool? Critical, bool? Warning, bool? Acknowledged, int? DeviceId, string? Graph, string? Port, string? Range,
     int[]? SensorIds, string? Search, SpotlightRef[]? Spotlight = null, string? SensorClass = null, int? Priority = null,
     string? Group = null, string? Shape = null, string? Size = null, int? Column = null, int? Row = null, string? CustomReason = null,
-    string? MapId = null, bool? Legend = null, bool? Labels = null)
+    string? MapId = null, bool? Legend = null, bool? Labels = null, string? View = null)
 {
     private static readonly string[] Shapes = ["wide", "tall", "square", "compact"];
     private static readonly string[] Sizes = ["small", "medium", "large"];
@@ -241,6 +242,10 @@ internal sealed record WidgetSuggestion(string? Kind, string? Title, int? Target
             model.Spotlight = Spotlight.Select(entry => new SpotlightTarget(entry.Parse()!.Value, entry.Id, string.Empty)).ToList();
         }
         if (kind == DashboardWidgetTypes.Sensors && SensorClass != null) SensorWidgetViewModel.WriteClass(model, SensorClass);
+        if (kind == VulnerabilitiesWidgetViewModel.Kind && View != null && VulnerabilitiesWidgetViewModel.TryParseViewMode(View, out var vulnView))
+        {
+            VulnerabilitiesWidgetViewModel.WriteViewMode(model, vulnView);
+        }
         var draft = new WidgetDraft(model, target, false, Reason)
         {
             Priority = Priority ?? 2, LayoutGroup = Group, Shape = Shape, Size = Size, Column = Column, Row = Row,
@@ -273,6 +278,7 @@ internal sealed record WidgetSuggestion(string? Kind, string? Title, int? Target
         if ((SensorIds != null || SensorClass != null) && kind != DashboardWidgetTypes.Sensors) unsupported.Add("sensors");
         if (Search != null && !isLog) unsupported.Add("search");
         if ((MapId ?? (object?)Legend ?? Labels) != null && kind != DashboardWidgetTypes.CustomMap) unsupported.Add("map settings");
+        if (View != null && kind != VulnerabilitiesWidgetViewModel.Kind) unsupported.Add("view");
         if ((Custom != null || CustomReason != null) && kind != CustomWidgetDefinition.Kind) unsupported.Add("a custom definition");
         if (Spotlight != null && capability?.Spotlight != true) unsupported.Add("a Spotlight");
         if (unsupported.Count > 0)
@@ -288,6 +294,8 @@ internal sealed record WidgetSuggestion(string? Kind, string? Title, int? Target
             throw new FormatException("Sensors needs a Spotlight to follow a sensor class.");
         if (MapId is { } mapId && (mapId.Trim() is not { Length: > 0 and <= 64 } trimmed || !trimmed.All(char.IsAsciiLetterOrDigit)))
             throw new FormatException("Use a mapId from maps.");
+        if (View != null && !VulnerabilitiesWidgetViewModel.TryParseViewMode(View, out _))
+            throw new FormatException("Vulnerabilities uses view SeverityTotals, CriticalCves, NewlyDetected, AffectedDevices or FirmwareCoverage.");
         if (Spotlight is { } spotlight && (spotlight.Length > WidgetSpotlight.MaxEntries || spotlight.Any(entry => entry is null || entry.Parse() is null || entry.Id <= 0)))
             throw new FormatException("Keep a Spotlight to devices, groups or locations by their IDs.");
     }

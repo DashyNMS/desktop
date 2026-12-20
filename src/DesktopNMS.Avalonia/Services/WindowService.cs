@@ -120,6 +120,57 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
         ShowDevicesTab();
     }
 
+    public void ShowDevicesByIds(IReadOnlyCollection<int> deviceIds)
+    {
+        services.GetRequiredService<DeviceListViewModel>().FilterByDeviceIdsOnly(deviceIds);
+        ShowDevicesTab();
+    }
+
+    public void ShowVulnerabilities(VulnerabilityNavigationFilter? filter = null)
+    {
+        ShowMain();
+        Main.SelectVulnerabilitiesTabCommand.Execute(null);
+        Main.Vulnerabilities?.ApplyNavigationFilter(filter);
+    }
+
+    public async Task<string?> PickJsonFileAsync(string title, string? initialPath = null)
+    {
+        var owner = Owner();
+        if (owner?.StorageProvider is not { CanOpen: true } provider)
+        {
+            return null;
+        }
+
+        var options = new Avalonia.Platform.Storage.FilePickerOpenOptions
+        {
+            Title = title,
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new Avalonia.Platform.Storage.FilePickerFileType("JSON files") { Patterns = ["*.json"] },
+                Avalonia.Platform.Storage.FilePickerFileTypes.All,
+            ],
+        };
+
+        if (!string.IsNullOrWhiteSpace(initialPath))
+        {
+            try
+            {
+                var dir = Directory.Exists(initialPath) ? initialPath : Path.GetDirectoryName(initialPath);
+                if (!string.IsNullOrWhiteSpace(dir) && Directory.Exists(dir))
+                {
+                    options.SuggestedStartLocation = await provider.TryGetFolderFromPathAsync(new Uri(dir)).ConfigureAwait(true);
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        var files = await provider.OpenFilePickerAsync(options).ConfigureAwait(true);
+        return files.Count > 0 ? files[0].Path.LocalPath : null;
+    }
+
     public void ShowNeighbour(string viewId, string? name, string? mac = null)
     {
         ShowMain();

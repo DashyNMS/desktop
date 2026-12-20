@@ -100,6 +100,9 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
     /// <summary>The last sensor poll, for the At-risk optics widgets (#755), which read its staleness and refusals too; null before the first.</summary>
     private SensorPollResult? _lastOpticsPoll;
 
+    private readonly IAdvisoryService? _advisories;
+    private IReadOnlyList<Device> _lastDevices = Array.Empty<Device>();
+
     public DashboardViewModel(
         SensorMonitor sensorMonitor,
         ISessionService session,
@@ -114,11 +117,13 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         IGraylogApi graylog,
         IUnimusApi unimus,
         ILogger<DashboardViewModel> logger, IAppMetrics? metrics = null,
-        IDashboardIntelligence? intelligence = null, IDeviceGroupMembershipService? groups = null, CustomMapViewers? customMaps = null)
+        IDashboardIntelligence? intelligence = null, IDeviceGroupMembershipService? groups = null, CustomMapViewers? customMaps = null,
+        IAdvisoryService? advisories = null)
     {
         _customMaps = customMaps;
         _intelligence = intelligence;
         _groups = groups;
+        _advisories = advisories;
         OpenBuilderCommand = new RelayCommand(mode => OpenBuilder(mode as string ?? "manual"));
         _featureMetrics = new FeatureMetrics(metrics);
         _screenLoad = new ScreenLoadTiming(metrics, MetricArea.Dashboard);
@@ -786,6 +791,9 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
                 case AlertsGaugeWidgetViewModel gauge:
                     gauge.Reload();
                     break;
+                case VulnerabilitiesWidgetViewModel vulns:
+                    vulns.Reload();
+                    break;
             }
         }
     }
@@ -810,7 +818,19 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
 
     private void OnDevicesPolled(object? sender, DevicePollResult result)
     {
-        if (result.Succeeded) _dispatcher.InvokeAsync(() => RecordRefresh(result.CompletedAt));
+        if (result.Succeeded)
+        {
+            _dispatcher.InvokeAsync(() =>
+            {
+                _lastDevices = result.Devices;
+                foreach (var widget in Widgets.OfType<VulnerabilitiesWidgetViewModel>())
+                {
+                    widget.ApplyDevices(_lastDevices);
+                }
+
+                RecordRefresh(result.CompletedAt);
+            });
+        }
     }
 
     /// <summary>A slow sensor response mustn't move a newer alert/device refresh backwards.</summary>
@@ -938,6 +958,8 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
             _lastPoeFailure = null;
             _lastOpticsPoll = null;
             foreach (var widget in Widgets.OfType<AtRiskOpticsWidgetViewModel>()) widget.Reset();
+            _lastDevices = Array.Empty<Device>();
+            foreach (var widget in Widgets.OfType<VulnerabilitiesWidgetViewModel>()) widget.Reset();
             _lastSensorReadingsAt = null;
             SyncWidgets();
             TidyUpCommand.RaiseCanExecuteChanged();
@@ -1188,6 +1210,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         DashboardWidgetTypes.CustomMap when _customMaps is not null => new CustomMapWidgetViewModel(_layout, model, _customMaps, preview, _mapsActive),
         PoeBudgetsWidgetViewModel.Kind => CreatePoeBudgets(model),
         AtRiskOpticsWidgetViewModel.Kind => CreateAtRiskOptics(model),
+        VulnerabilitiesWidgetViewModel.Kind when _advisories is not null => CreateVulnerabilities(model, preview),
 
         // A type from DashyNMS Mobile or a newer version: say so, rather than
         // passing it off as an empty Sensors widget (#196).
@@ -1202,6 +1225,17 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
         if (_lastOpticsPoll is { } poll)
         {
             widget.ApplyPoll(poll, _settings.Current, _lastDeviceNameFor);
+        }
+
+        return widget;
+    }
+
+    private VulnerabilitiesWidgetViewModel CreateVulnerabilities(DashboardWidget model, bool preview)
+    {
+        var widget = new VulnerabilitiesWidgetViewModel(_layout, model, _advisories!, _devices, _settings, _windows, _spotlightServices, preview);
+        if (_lastDevices.Count > 0)
+        {
+            widget.ApplyDevices(_lastDevices);
         }
 
         return widget;

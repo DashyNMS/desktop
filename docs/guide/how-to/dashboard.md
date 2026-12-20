@@ -120,9 +120,21 @@ Add **PoE budgets** to see how much of its Power over Ethernet budget each switc
 
 Add **At-risk optics** to see the network's optical power readings closest to trouble: critical first, then warning, then the healthy readings nearest a limit. Each shows its device, reading and margin, and readings with no data are counted rather than listed. After a failed refresh, the widget keeps the last readings and says when they were taken, and an account that can't read sensors is told so. The widget uses the sensors the dashboard already reads, so it adds no load on LibreNMS. Select a reading to open its transceiver on the device.
 
+## Watch firmware vulnerabilities and coverage
+
+Add **Vulnerabilities** from **Devices** in the widget picker to keep firmware CVE findings and coverage visible on any named dashboard. One configurable widget serves five views from the same scoped advisory snapshot without triggering extra NVD or CISA scans per widget:
+
+- **Severity totals:** distinct CVE counts across **Critical**, **High**, **Medium** and **Low** (plus a **KEV** badge when CISA KEV matches are present). Select any severity tile or the KEV badge to open **Devices → Vulnerabilities** filtered to that bucket.
+- **Critical CVEs:** top critical CVEs ranked with KEV and highest CVSS first, labelled by affected device count. Select a row to open that CVE in **Devices → Vulnerabilities**.
+- **Newly detected:** CVE matches ordered by when DashyNMS first detected them (not CVE publication date), labelled by affected device count.
+- **Affected devices:** devices with known CVE matches, worst first, labelled by CVE count. Select a device to open **Device Details → Vulnerabilities**.
+- **Firmware coverage:** assessed versus unsupported OS, missing firmware version and uncertain device counts. Select a coverage gap to inspect those devices in **Devices → Vulnerabilities**.
+
+Switch between the five views using the compact mode buttons at the bottom of the widget; your selection is saved per widget across restarts. When vulnerability checks are turned off, stale or unavailable, the widget states that clearly instead of showing zero vulnerabilities.
+
 ## Focus a widget on a site
 
-Keep a widget to some devices, a group or a location with its Spotlight. **Device status**, **Active alerts**, **Alert totals**, **Top interfaces**, **Top errors**, **Top devices**, **Wireless**, **PoE budgets**, **At-risk optics**, **Sensors**, **Event log** and **Graylog** each have their own, so you can put two **Device status** widgets side by side to compare two sites.
+Keep a widget to some devices, a group or a location with its Spotlight. **Device status**, **Active alerts**, **Alert totals**, **Top interfaces**, **Top errors**, **Top devices**, **Wireless**, **PoE budgets**, **At-risk optics**, **Vulnerabilities**, **Sensors**, **Event log** and **Graylog** each have their own, so you can put two **Device status** widgets side by side to compare two sites.
 
 1. Open the widget's **⋯** menu and choose **Set up…**.
 2. Under **Spotlight**, choose **Add**.
