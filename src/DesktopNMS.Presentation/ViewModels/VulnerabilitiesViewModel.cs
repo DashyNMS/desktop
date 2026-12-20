@@ -749,9 +749,11 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
         {
             _showCritical = _showHigh = _showMedium = _showLow = true;
             _kevOnly = false;
+            _uncertainOnly = true;
             OnPropertyChanged(nameof(KevOnly));
+            OnPropertyChanged(nameof(UncertainOnly));
             RaiseSeverityProperties();
-            UncertainOnly = true;
+            ApplyFiltersAndReconcile();
             return;
         }
 
