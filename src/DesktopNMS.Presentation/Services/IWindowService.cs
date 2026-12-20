@@ -118,6 +118,15 @@ public interface IWindowService
     /// <summary>The Devices tab showing only devices in <paramref name="state"/> - from the Dashboard's Device status counts.</summary>
     void ShowDevicesWithState(DesktopNMS.Core.Models.DeviceState state);
 
+    /// <summary>The Devices tab filtered to an explicit set of device IDs - e.g. unsupported/missing-version devices from Vulnerabilities (#782).</summary>
+    void ShowDevicesByIds(IReadOnlyCollection<int> deviceIds) { }
+
+    /// <summary>Shows the main window on Devices -> Vulnerabilities and optionally applies a filter (#751, #782).</summary>
+    void ShowVulnerabilities(DesktopNMS.ViewModels.VulnerabilityNavigationFilter? filter = null) { }
+
+    /// <summary>Opens a native file picker for choosing a local JSON file (such as custom vulnerability mappings, #782).</summary>
+    System.Threading.Tasks.Task<string?> PickJsonFileAsync(string title, string? initialPath = null) => System.Threading.Tasks.Task.FromResult<string?>(null);
+
     /// <summary>The Alerts tab showing one severity's unacknowledged alerts, or every alert for null - from the Dashboard's Alerts gauge.</summary>
     void ShowAlertsWithSeverity(DesktopNMS.Core.Models.AlertSeverity? severity);
 

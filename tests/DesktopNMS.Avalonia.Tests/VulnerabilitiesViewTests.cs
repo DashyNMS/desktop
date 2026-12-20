@@ -142,6 +142,52 @@ public sealed class VulnerabilitiesViewTests
         }
     }
 
+    [AvaloniaFact]
+    public void VulnerabilitiesView_UnsupportedBreakdown_ShowsInPopoverAndEmptyState()
+    {
+        var device = new Device { DeviceId = 20, Hostname = "sw-procurve.example.net", Os = "procurve", Version = "WC.16.11.0018" };
+        var snapshot = new AdvisorySnapshot(
+            Enabled: true,
+            HasPartialCoverage: true,
+            LastAttempt: DateTimeOffset.UtcNow,
+            LastSuccess: DateTimeOffset.UtcNow,
+            KevCataloguePublished: DateTimeOffset.UtcNow,
+            KevRetrievedAt: DateTimeOffset.UtcNow,
+            IsKevCurrent: true,
+            Devices: ImmutableArray.Create(
+                new DeviceAdvisoryResult(20, DeviceAdvisoryStatus.UnsupportedProduct, null, false, ImmutableArray<DeviceAdvisory>.Empty, "procurve")));
+
+        var settings = new InMemorySettings();
+        var cache = new InMemoryDeviceCache(device);
+        var session = new InertSession();
+        var transport = new LibreNmsTransport(NullLogger<LibreNmsTransport>.Instance);
+        var client = new LibreNmsClient(transport, NullLogger<LibreNmsClient>.Instance);
+        var alertMonitor = new AlertMonitor(client, session, settings, new InertNotificationStateStore(), cache, NullLogger<AlertMonitor>.Instance);
+        var monitor = new DeviceMonitor(client, session, settings, cache, alertMonitor, new StaticActivity(), NullLogger<DeviceMonitor>.Instance);
+        using var vm = new VulnerabilitiesViewModel(new StaticAdvisoryService(snapshot), monitor, cache, settings, new InertWindowService());
+
+        var view = new VulnerabilitiesView { DataContext = vm };
+        var host = new Window { Width = 1280, Height = 820, Content = view };
+        host.Show();
+        try
+        {
+            global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            var unsupportedBtn = view.FindControl<Button>("UnsupportedMetricButton");
+            Assert.NotNull(unsupportedBtn);
+            Assert.NotNull(unsupportedBtn!.Flyout);
+
+            var emptyCard = view.FindControl<Border>("EmptyStateBreakdownCard");
+            Assert.NotNull(emptyCard);
+            Assert.True(emptyCard!.IsVisible);
+            Assert.Single(vm.UnsupportedDeviceTypes);
+            Assert.Equal("HP ProCurve (procurve) · 1", vm.UnsupportedDeviceTypes[0].DisplayWithCount);
+        }
+        finally
+        {
+            host.Close();
+        }
+    }
+
     private sealed class InMemorySettings : ISettingsStore
     {
         public AppSettings Current { get; } = new();

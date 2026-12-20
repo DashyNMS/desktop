@@ -12,12 +12,40 @@ namespace DesktopNMS.Views;
 public partial class VulnerabilitiesView : UserControl
 {
     private KeyModifiers _lastPointerModifiers;
+    private VulnerabilitiesViewModel? _attachedVm;
 
     public VulnerabilitiesView()
     {
         InitializeComponent();
         AddHandler(PointerPressedEvent, OnPreviewPointerPressed, RoutingStrategies.Tunnel);
         AddHandler(KeyDownEvent, OnPreviewKeyDown, RoutingStrategies.Tunnel);
+        DataContextChanged += OnDataContextChanged;
+    }
+
+    private void OnDataContextChanged(object? sender, EventArgs e)
+    {
+        if (_attachedVm is not null)
+        {
+            _attachedVm.UnsupportedBreakdownRequested -= OnUnsupportedBreakdownRequested;
+        }
+
+        _attachedVm = DataContext as VulnerabilitiesViewModel;
+        if (_attachedVm is not null)
+        {
+            _attachedVm.UnsupportedBreakdownRequested += OnUnsupportedBreakdownRequested;
+        }
+    }
+
+    private void OnUnsupportedBreakdownRequested(object? sender, EventArgs e)
+    {
+        global::Avalonia.Threading.Dispatcher.UIThread.Post(
+            () => UnsupportedMetricButton?.Flyout?.ShowAt(UnsupportedMetricButton),
+            global::Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+
+    private void OnBreakdownActionClick(object? sender, RoutedEventArgs e)
+    {
+        UnsupportedMetricButton?.Flyout?.Hide();
     }
 
     private void OnAllSeveritiesClick(object? sender, RoutedEventArgs e)

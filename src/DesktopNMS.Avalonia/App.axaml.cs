@@ -12,6 +12,7 @@ using DesktopNMS.Core.CustomMaps;
 using DesktopNMS.Core.Intelligence;
 using DesktopNMS.Core.Security;
 using DesktopNMS.Core.Sensors;
+using DesktopNMS.Core.Services.Advisories;
 using DesktopNMS.Core.Services;
 using DesktopNMS.Core.Topology;
 using DesktopNMS.Core.Demo;
@@ -133,9 +134,11 @@ public partial class App : Application
                 WaitForExit(oldProcessId);
             }
 
-            // The sensor definitions preference belongs to the installation, so it survives.
+            // The sensor and vulnerability definitions preferences belong to the installation, so they survive.
             SensorDefinitionLocation.ResetKeepingPreference(SensorDefinitionLocation.InDataDirectory(AppPaths.DataDirectory),
-                () => LocalDataReset.Wipe(AppPaths.DataDirectory, cacheDirectory: null));
+                () => VulnerabilityDefinitionLocation.ResetKeepingPreference(
+                    VulnerabilityDefinitionLocation.InDataDirectory(AppPaths.DataDirectory),
+                    () => LocalDataReset.Wipe(AppPaths.DataDirectory, cacheDirectory: null)));
         }
 
         // Before any view model: they capture the UI thread on construction.
@@ -168,8 +171,19 @@ public partial class App : Application
         var sensorDefinitions = _services.GetRequiredService<SensorDefinitionStore>();
         DesktopSensorDefinitions.InitialiseAsync(sensorDefinitions, _logger, enableByDefault: !_demo.IsActive).GetAwaiter().GetResult();
         _ = sensorDefinitions.SynchroniseAsync(Array.Empty<string>());
+
+        var vulnerabilityDefinitions = _services.GetRequiredService<VulnerabilityDefinitionStore>();
+        DesktopVulnerabilityDefinitions.InitialiseAsync(vulnerabilityDefinitions, _logger, allowNetworkRefresh: !_demo.IsActive).GetAwaiter().GetResult();
+
         _sensorDefinitionsTimer = UiThread.CreateTimer(TimeSpan.FromHours(1));
-        _sensorDefinitionsTimer.Tick += (_, _) => _ = sensorDefinitions.SynchroniseAsync();
+        _sensorDefinitionsTimer.Tick += (_, _) =>
+        {
+            _ = sensorDefinitions.SynchroniseAsync();
+            if (!_demo.IsActive && vulnerabilityDefinitions.Options.AutoRefresh)
+            {
+                _ = vulnerabilityDefinitions.SynchroniseAsync();
+            }
+        };
         _sensorDefinitionsTimer.Start();
         if (DesktopProfile.RestoreLegacyWindow(settings.Current)) settings.SaveQuietly();
 
@@ -889,6 +903,7 @@ public partial class App : Application
         services.AddDesktopNmsCore();
         services.AddSingleton<DesktopNMS.Core.SignIn.IWebSignIn, AvaloniaWebSignIn>();
         services.AddSingleton(_ => new SensorDefinitionStore(SensorDefinitionLocation.InDataDirectory(AppPaths.DataDirectory)));
+        services.AddSingleton(_ => new VulnerabilityDefinitionStore(VulnerabilityDefinitionLocation.InDataDirectory(AppPaths.DataDirectory)));
 
         // Secrets are encrypted per OS (#154): DPAPI on Windows, a key in the
         // macOS Keychain or the Linux Secret Service elsewhere.

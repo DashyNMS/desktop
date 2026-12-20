@@ -58,6 +58,7 @@ The code contains your API token. Keep it out of screenshots and shared screens.
 
 ## App information, server details and diagnostics
 
+- **Settings → Vulnerability definitions** manages the declarative feed that maps LibreNMS operating systems and firmware version formats to NVD CPE products. Refreshing definitions downloads static public files only and sends zero device data. You can keep automatic refreshes on, choose a custom HTTPS GitHub repository, or layer a local JSON override file on top of the bundled or remote feed; see [Configure vulnerability definitions and custom local mappings](devices.md#configure-vulnerability-definitions-and-custom-local-mappings) for the JSON format and setup steps.
 - **Settings → About** shows component versions, **View what's new**, release notes and open-source licences.
 - **Settings → Server information** shows read-only version details reported by your connected LibreNMS server.
 - **Settings → Diagnostics** lets you open the log folder, start a pre-filled bug report, and turn **Send crash reports** and **Share usage and performance metrics** on or off. Both sharing options are off by default and exclude network data; see the [privacy notice](../../../PRIVACY.md).

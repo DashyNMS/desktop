@@ -139,11 +139,100 @@
                         </Border>
                     </StackPanel>
 
-                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,20,2"
-                                ToolTip.Tip="{Binding UnsupportedTooltip}">
-                        <TextBlock Text="Unsupported" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
-                        <TextBlock Name="UnsupportedMetric" Text="{Binding UnsupportedCountDisplay}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
-                    </StackPanel>
+                    <Button Name="UnsupportedMetricButton" Margin="0,2,20,2" Padding="8,3"
+                            AutomationProperties.Name="Inspect unsupported devices and coverage gaps"
+                            ToolTip.Tip="{Binding UnsupportedTooltip}">
+                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                            <TextBlock Text="Unsupported" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
+                            <TextBlock Name="UnsupportedMetric" Text="{Binding UnsupportedCountDisplay}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center" />
+                            <fi:SymbolIcon Symbol="ChevronDown" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedLeft">
+                                <StackPanel Width="340" Spacing="10" Margin="4">
+                                    <TextBlock Text="All devices in scope are supported and assessed."
+                                               Classes="subtle" FontSize="12" TextWrapping="Wrap"
+                                               IsVisible="{Binding !HasAnyCoverageGaps}" />
+
+                                    <StackPanel Spacing="6" IsVisible="{Binding HasUnsupportedDeviceTypes}">
+                                        <TextBlock Text="{Binding UnsupportedTypesHeading}" FontSize="12" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <ScrollViewer MaxHeight="220" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                            <ItemsControl Name="UnsupportedTypesList" ItemsSource="{Binding UnsupportedDeviceTypes}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:UnsupportedDeviceTypeItem">
+                                                        <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                                Padding="9,6" Margin="0,0,0,4"
+                                                                Command="{Binding $parent[UserControl].((vm:VulnerabilitiesViewModel)DataContext).InspectUnsupportedTypeCommand}"
+                                                                CommandParameter="{Binding}"
+                                                                Click="OnBreakdownActionClick"
+                                                                AutomationProperties.Name="{Binding AccessibleName}">
+                                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding DisplayName}" FontWeight="Medium" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                                    <TextBlock Text="{Binding OsKey}" Classes="subtle" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                                                               IsVisible="{Binding HasDistinctOsKey}" VerticalAlignment="Center" />
+                                                                </StackPanel>
+                                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding DeviceCount}" FontFamily="{DynamicResource MonoFont}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                                                                    <fi:SymbolIcon Symbol="ChevronRight" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                                                </StackPanel>
+                                                            </Grid>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </StackPanel>
+
+                                    <StackPanel Spacing="6" IsVisible="{Binding HasCoverageGapsSection}">
+                                        <TextBlock Text="COVERAGE GAPS" FontSize="12" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <Button Name="InspectMissingVersionButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                Padding="9,6"
+                                                Command="{Binding InspectMissingVersionDevicesCommand}"
+                                                Click="OnBreakdownActionClick"
+                                                IsVisible="{Binding HasMissingVersionDevices}"
+                                                AutomationProperties.Name="Inspect devices missing firmware version">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <TextBlock Text="Missing firmware version" FontWeight="Medium" VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding MissingVersionDeviceCount}" FontFamily="{DynamicResource MonoFont}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                                                    <fi:SymbolIcon Symbol="ChevronRight" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Button>
+                                        <Button Name="InspectUncertainDevicesButton" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                Padding="9,6"
+                                                Command="{Binding InspectUncertainDevicesCommand}"
+                                                Click="OnBreakdownActionClick"
+                                                IsVisible="{Binding HasUncertainDevices}"
+                                                AutomationProperties.Name="Inspect uncertain matches">
+                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                <TextBlock Text="Uncertain matches" FontWeight="Medium" VerticalAlignment="Center" />
+                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding UncertainDeviceCount}" FontFamily="{DynamicResource MonoFont}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                                                    <fi:SymbolIcon Symbol="ChevronRight" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Button>
+                                    </StackPanel>
+
+                                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+                                        <Button Classes="link" HorizontalAlignment="Left"
+                                                Command="{Binding OpenVulnerabilityDefinitionsSettingsCommand}"
+                                                Click="OnBreakdownActionClick"
+                                                AutomationProperties.Name="Configure vulnerability definitions in Settings">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <fi:SymbolIcon Symbol="Settings" FontSize="12" VerticalAlignment="Center" />
+                                                <TextBlock Text="Configure vulnerability definitions…" FontSize="12" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </Border>
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
 
                     <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,0,2"
                                 ToolTip.Tip="{Binding LastSuccessfulUpdateTooltip}">
@@ -327,13 +416,90 @@
                 </StackPanel>
 
                 <!-- No supported devices assessed (all unsupported or missing version) -->
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Spacing="10"
-                            IsVisible="{Binding ShowNoAssessedDevicesState}">
-                    <fi:SymbolIcon Symbol="Shield" FontSize="28" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
-                    <TextBlock Text="No supported devices assessed" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                    <TextBlock Text="Every device in the current view is either in an unsupported product family or missing a reported firmware version."
-                               Classes="subtle" TextWrapping="Wrap" TextAlignment="Center" />
-                </StackPanel>
+                <ScrollViewer IsVisible="{Binding ShowNoAssessedDevicesState}"
+                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460" Spacing="12" Margin="24,28">
+                        <fi:SymbolIcon Symbol="Shield" FontSize="28" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                        <TextBlock Text="No supported devices assessed" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+                        <TextBlock Text="Every device in the current view is either in an unsupported product family or missing a reported firmware version."
+                                   Classes="subtle" TextWrapping="Wrap" TextAlignment="Center" />
+
+                        <Border Name="EmptyStateBreakdownCard" Classes="card" Padding="14" Margin="0,4,0,0"
+                                IsVisible="{Binding HasAnyCoverageGaps}">
+                            <StackPanel Spacing="10">
+                                <StackPanel Spacing="6" IsVisible="{Binding HasUnsupportedDeviceTypes}">
+                                    <TextBlock Text="{Binding UnsupportedTypesHeading}" FontSize="12" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <ItemsControl Name="EmptyStateUnsupportedTypesList" ItemsSource="{Binding UnsupportedDeviceTypes}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:UnsupportedDeviceTypeItem">
+                                                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                        Padding="9,6" Margin="0,0,0,4"
+                                                        Command="{Binding $parent[UserControl].((vm:VulnerabilitiesViewModel)DataContext).InspectUnsupportedTypeCommand}"
+                                                        CommandParameter="{Binding}"
+                                                        AutomationProperties.Name="{Binding AccessibleName}">
+                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding DisplayName}" FontWeight="Medium" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding OsKey}" Classes="subtle" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                                                       IsVisible="{Binding HasDistinctOsKey}" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding DeviceCount}" FontFamily="{DynamicResource MonoFont}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                                                            <fi:SymbolIcon Symbol="ChevronRight" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </StackPanel>
+
+                                <StackPanel Spacing="6" IsVisible="{Binding HasCoverageGapsSection}">
+                                    <TextBlock Text="COVERAGE GAPS" FontSize="12" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                            Padding="9,6"
+                                            Command="{Binding InspectMissingVersionDevicesCommand}"
+                                            IsVisible="{Binding HasMissingVersionDevices}"
+                                            AutomationProperties.Name="Inspect devices missing firmware version">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBlock Text="Missing firmware version" FontWeight="Medium" VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding MissingVersionDeviceCount}" FontFamily="{DynamicResource MonoFont}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                                                <fi:SymbolIcon Symbol="ChevronRight" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Button>
+                                    <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                            Padding="9,6"
+                                            Command="{Binding InspectUncertainDevicesCommand}"
+                                            IsVisible="{Binding HasUncertainDevices}"
+                                            AutomationProperties.Name="Inspect uncertain matches">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBlock Text="Uncertain matches" FontWeight="Medium" VerticalAlignment="Center" />
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding UncertainDeviceCount}" FontFamily="{DynamicResource MonoFont}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                                                <fi:SymbolIcon Symbol="ChevronRight" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Button>
+                                </StackPanel>
+
+                                <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,8,0,0">
+                                    <Button Classes="link" HorizontalAlignment="Left"
+                                            Command="{Binding OpenVulnerabilityDefinitionsSettingsCommand}"
+                                            AutomationProperties.Name="Configure vulnerability definitions in Settings">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <fi:SymbolIcon Symbol="Settings" FontSize="12" VerticalAlignment="Center" />
+                                            <TextBlock Text="Configure vulnerability definitions…" FontSize="12" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
 
                 <!-- Assessed, no matches -->
                 <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420" Spacing="10"

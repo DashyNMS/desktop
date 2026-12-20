@@ -216,12 +216,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         DesktopNMS.Core.Sensors.SensorDefinitionStore? sensorDefinitions = null,
         DesktopNMS.Diagnostics.ICrashReporter? crashReporter = null,
         DesktopNMS.Services.Intelligence.McpToolHost? versionTools = null,
-        DesktopNMS.Demo.DemoMode? demo = null)
+        DesktopNMS.Demo.DemoMode? demo = null,
+        DesktopNMS.Core.Services.Advisories.VulnerabilityDefinitionStore? vulnerabilityDefinitions = null)
     {
         _store = store;
         _demoMode = demo?.IsActive == true;
         IsCrashReportingAvailable = crashReporter?.IsAvailable == true;
         InitialiseSensorDefinitions(sensorDefinitions);
+        InitialiseVulnerabilityDefinitions(vulnerabilityDefinitions);
         Intelligence = intelligence;
         MobileSignIn = new MobileSignInViewModel(session, _demoMode);
         _customMaps = customMaps;
@@ -430,6 +432,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
                     continue;
                 }
 
+                if (entry.Section == SettingsSection.VulnerabilityDefinitions && !HasVulnerabilityDefinitions)
+                {
+                    continue;
+                }
+
                 if (entry.Matches(term))
                 {
                     SearchResults.Add(entry);
@@ -456,6 +463,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         new(SettingsSection.Intelligence, "Intelligence", "Integrations", "ai assistant chat model personality single chat"),
         new(SettingsSection.IntelligenceProviders, "Providers", "Integrations", "chatgpt codex claude agent executable models"),
         new(SettingsSection.SensorDefinitions, "Sensor definitions", "Integrations", "repository catalogue sync state readings"),
+        new(SettingsSection.VulnerabilityDefinitions, "Vulnerability definitions", "Integrations", "cve nvd cpe firmware mappings override feed repository"),
         new(SettingsSection.About, "About", "Application", "version component what's new release notes licences"),
         new(SettingsSection.ServerInformation, "Server information", "Application", "librenms version php database commit branch"),
         new(SettingsSection.Updates, "Updates", "Application", "update channel stable nightly edge automatic download"),
@@ -479,6 +487,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         nameof(IsIntelligenceSectionSelected),
         nameof(IsIntelligenceProvidersSectionSelected),
         nameof(IsSensorDefinitionsSectionSelected),
+        nameof(IsVulnerabilityDefinitionsSectionSelected),
         nameof(IsAboutSectionSelected),
         nameof(IsServerInformationSectionSelected),
         nameof(IsUpdatesSectionSelected),
@@ -524,6 +533,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         if (!string.IsNullOrWhiteSpace(_serverTokenInput)) changes++;
         if (!string.IsNullOrWhiteSpace(_unimusTokenInput)) changes++;
         if (!string.IsNullOrWhiteSpace(_graylogPasswordInput)) changes++;
+        if (HasPendingVulnerabilityDefinitionChanges) changes++;
         UnsavedChangeCount = changes;
     }
 
@@ -720,6 +730,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
                 OnPropertyChanged(nameof(IsUpdatesSectionSelected));
                 OnPropertyChanged(nameof(IsDiagnosticsSectionSelected));
                 OnPropertyChanged(nameof(IsSensorDefinitionsSectionSelected));
+                OnPropertyChanged(nameof(IsVulnerabilityDefinitionsSectionSelected));
 
                 if (value == SettingsSection.Notifications)
                 {
@@ -2057,6 +2068,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     {
         PropertyChanged -= OnTrackingPropertyChanged;
         DetachSensorDefinitions();
+        DetachVulnerabilityDefinitions();
         DetachComponentVersions();
         MobileSignIn.Detach();
         _updates.ReadyUpdateChanged -= OnReadyUpdateChanged;
@@ -3233,6 +3245,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         _draft.CollapsedDeviceNavGroups = _store.Current.CollapsedDeviceNavGroups;
 
         if (!await ApplySensorDefinitionsAsync()) return;
+        if (!await ApplyVulnerabilityDefinitionsAsync()) return;
         ApplyUnimusConfiguration();
         ApplyGraylogConfiguration();
 

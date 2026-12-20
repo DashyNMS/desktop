@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using DesktopNMS.Core.Api;
@@ -75,6 +76,8 @@ public interface IAdvisoryService : IDisposable
 
     DeviceAdvisoryResult? GetDeviceResult(int deviceId);
 
+    DateTimeOffset? GetFirstDetectedAt(int deviceId, string cveId) => null;
+
     void UpdateVisibleDevices(IEnumerable<Device> devices, bool isComplete);
 }
 
@@ -82,9 +85,13 @@ internal sealed class CoreAdvisoryBackend : IAdvisoryBackend
 {
     private readonly AdvisoryRefreshService _inner;
 
-    public CoreAdvisoryBackend(string dataDirectory, string accountId, string connectionId)
+    public CoreAdvisoryBackend(
+        string dataDirectory,
+        string accountId,
+        string connectionId,
+        VulnerabilityDefinitionStore? definitionsStore = null)
     {
-        _inner = new AdvisoryRefreshService(dataDirectory, accountId, connectionId);
+        _inner = new AdvisoryRefreshService(dataDirectory, accountId, connectionId, definitionsStore);
     }
 
     public AdvisorySnapshot Snapshot => _inner.Snapshot;
@@ -107,16 +114,20 @@ internal sealed class CoreAdvisoryBackend : IAdvisoryBackend
 internal sealed class DefaultAdvisoryBackendFactory : IAdvisoryBackendFactory
 {
     private readonly string _dataDirectory;
+    private readonly VulnerabilityDefinitionStore? _definitionsStore;
 
-    public DefaultAdvisoryBackendFactory(string? dataDirectory = null)
+    public DefaultAdvisoryBackendFactory(
+        string? dataDirectory = null,
+        VulnerabilityDefinitionStore? definitionsStore = null)
     {
         _dataDirectory = string.IsNullOrWhiteSpace(dataDirectory) ? AppPaths.DataDirectory : dataDirectory;
+        _definitionsStore = definitionsStore;
     }
 
     public IAdvisoryBackend Create(string accountId, string connectionId, bool isDemoMode) =>
         isDemoMode
             ? new DemoAdvisoryBackend()
-            : new CoreAdvisoryBackend(_dataDirectory, accountId, connectionId);
+            : new CoreAdvisoryBackend(_dataDirectory, accountId, connectionId, _definitionsStore);
 }
 
 public sealed class AdvisoryService : IAdvisoryService
@@ -128,11 +139,15 @@ public sealed class AdvisoryService : IAdvisoryService
     private readonly DeviceMonitor _deviceMonitor;
     private readonly DemoMode _demo;
     private readonly IAdvisoryBackendFactory _factory;
+    private readonly VulnerabilityDefinitionStore? _definitionsStore;
+    private readonly string _dataDirectory;
     private readonly ILogger<AdvisoryService> _logger;
     private readonly object _gate = new();
 
     private IAdvisoryBackend? _backend;
     private string? _activeScopeKey;
+    private string? _firstSeenPath;
+    private Dictionary<AdvisoryKey, DateTimeOffset> _firstDetected = new();
     private IReadOnlyList<Device> _latestDevices = Array.Empty<Device>();
     private bool _hasInventory;
     private bool _inventoryComplete;
@@ -147,16 +162,24 @@ public sealed class AdvisoryService : IAdvisoryService
         DeviceMonitor deviceMonitor,
         DemoMode demo,
         ILogger<AdvisoryService> logger,
-        IAdvisoryBackendFactory? factory = null)
+        IAdvisoryBackendFactory? factory = null,
+        VulnerabilityDefinitionStore? definitionsStore = null,
+        string? dataDirectory = null)
     {
         _session = session;
         _deviceMonitor = deviceMonitor;
         _demo = demo;
         _logger = logger;
-        _factory = factory ?? new DefaultAdvisoryBackendFactory();
+        _definitionsStore = definitionsStore;
+        _dataDirectory = string.IsNullOrWhiteSpace(dataDirectory) ? AppPaths.DataDirectory : dataDirectory;
+        _factory = factory ?? new DefaultAdvisoryBackendFactory(_dataDirectory, definitionsStore);
 
         _session.StateChanged += OnSessionStateChanged;
         _deviceMonitor.Polled += OnDevicesPolled;
+        if (_definitionsStore is not null)
+        {
+            _definitionsStore.Changed += OnDefinitionsChanged;
+        }
 
         SyncSession();
     }
@@ -246,6 +269,24 @@ public sealed class AdvisoryService : IAdvisoryService
             if (result.DeviceId == deviceId)
             {
                 return result;
+            }
+        }
+
+        return null;
+    }
+
+    public DateTimeOffset? GetFirstDetectedAt(int deviceId, string cveId)
+    {
+        if (string.IsNullOrWhiteSpace(cveId))
+        {
+            return null;
+        }
+
+        lock (_gate)
+        {
+            if (_firstDetected.TryGetValue(new AdvisoryKey(deviceId, cveId), out var seenAt))
+            {
+                return seenAt;
             }
         }
 
@@ -355,7 +396,14 @@ public sealed class AdvisoryService : IAdvisoryService
 
         try
         {
-            await backend.RefreshAsync(manual, linkedCts.Token).ConfigureAwait(false);
+            var additions = await backend.RefreshAsync(manual, linkedCts.Token).ConfigureAwait(false);
+            lock (_gate)
+            {
+                if (ReferenceEquals(_backend, backend))
+                {
+                    SyncFirstDetectedLocked(backend.Snapshot, additions);
+                }
+            }
         }
         catch (OperationCanceledException) when (linkedCts.IsCancellationRequested || cancellationToken.IsCancellationRequested)
         {
@@ -402,6 +450,20 @@ public sealed class AdvisoryService : IAdvisoryService
             _errorMessage = null;
             _progressText = null;
             _backend?.Disable();
+            ClearFirstDetectedLocked(deleteFile: true);
+        }
+
+        RaiseChanged();
+    }
+
+    private void OnDefinitionsChanged(object? sender, EventArgs e)
+    {
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
         }
 
         RaiseChanged();
@@ -463,6 +525,7 @@ public sealed class AdvisoryService : IAdvisoryService
             }
 
             _activeScopeKey = null;
+            ClearFirstDetectedLocked(deleteFile: true);
             _latestDevices = Array.Empty<Device>();
             _hasInventory = false;
             _inventoryComplete = false;
@@ -488,15 +551,169 @@ public sealed class AdvisoryService : IAdvisoryService
         }
 
         _activeScopeKey = scopeKey;
+        _firstSeenPath = _demo.IsActive ? null : BuildFirstSeenPath(_dataDirectory, scopeKey);
+        _firstDetected = _firstSeenPath is not null ? LoadFirstDetected(_firstSeenPath) : new Dictionary<AdvisoryKey, DateTimeOffset>();
         _latestDevices = Array.Empty<Device>();
         _hasInventory = false;
         _inventoryComplete = false;
         _errorMessage = null;
         _progressText = null;
         _backend = _factory.Create(accountId, connectionId, _demo.IsActive);
+        if (_backend.Snapshot.Enabled)
+        {
+            SyncFirstDetectedLocked(_backend.Snapshot, ImmutableArray<AdvisoryKey>.Empty);
+        }
 
         return false;
     }
+
+    private void SyncFirstDetectedLocked(AdvisorySnapshot snapshot, ImmutableArray<AdvisoryKey> additions)
+    {
+        if (!snapshot.Enabled)
+        {
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var changed = false;
+
+        foreach (var added in additions)
+        {
+            if (!_firstDetected.ContainsKey(added))
+            {
+                _firstDetected[added] = now;
+                changed = true;
+            }
+        }
+
+        foreach (var device in snapshot.Devices)
+        {
+            foreach (var advisory in device.Advisories)
+            {
+                var key = new AdvisoryKey(device.DeviceId, advisory.CveId);
+                if (!_firstDetected.ContainsKey(key))
+                {
+                    var seeded = _demo.IsActive
+                        ? DemoFirstDetected(device.DeviceId, advisory.CveId, snapshot.LastSuccess ?? now)
+                        : (device.SourceRetrievedAt ?? snapshot.LastSuccess ?? now);
+                    _firstDetected[key] = seeded;
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed && _firstSeenPath is not null)
+        {
+            SaveFirstDetected(_firstSeenPath, _firstDetected);
+        }
+    }
+
+    private void ClearFirstDetectedLocked(bool deleteFile)
+    {
+        _firstDetected.Clear();
+        if (deleteFile && !string.IsNullOrWhiteSpace(_firstSeenPath))
+        {
+            try
+            {
+                if (File.Exists(_firstSeenPath))
+                {
+                    File.Delete(_firstSeenPath);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        _firstSeenPath = null;
+    }
+
+    private static DateTimeOffset DemoFirstDetected(int deviceId, string cveId, DateTimeOffset anchor) => cveId switch
+    {
+        "CVE-2024-21762" => anchor.AddHours(-2),
+        "CVE-2023-20198" => anchor.AddHours(-8),
+        "CVE-2024-20356" => anchor.AddDays(-2),
+        "CVE-2024-31497" => anchor.AddDays(-4),
+        _ => anchor.AddDays(-1).AddMinutes(-(deviceId % 45)),
+    };
+
+    private static string BuildFirstSeenPath(string dataDirectory, string scopeKey)
+    {
+        var hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(scopeKey)))[..16];
+        return Path.Combine(dataDirectory, $"advisory-first-seen-{hash}.json");
+    }
+
+    private static Dictionary<AdvisoryKey, DateTimeOffset> LoadFirstDetected(string path)
+    {
+        var map = new Dictionary<AdvisoryKey, DateTimeOffset>();
+        try
+        {
+            if (!File.Exists(path))
+            {
+                return map;
+            }
+
+            var bytes = File.ReadAllBytes(path);
+            if (bytes.Length > 256 * 1024)
+            {
+                return map;
+            }
+
+            var entries = JsonSerializer.Deserialize<List<FirstSeenEntry>>(bytes);
+            if (entries is null)
+            {
+                return map;
+            }
+
+            foreach (var entry in entries)
+            {
+                if (entry.DeviceId > 0 && !string.IsNullOrWhiteSpace(entry.CveId))
+                {
+                    map[new AdvisoryKey(entry.DeviceId, entry.CveId)] = entry.FirstDetectedAt;
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+        }
+
+        return map;
+    }
+
+    private static void SaveFirstDetected(string path, Dictionary<AdvisoryKey, DateTimeOffset> map)
+    {
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            var entries = map
+                .OrderBy(kv => kv.Key.DeviceId)
+                .ThenBy(kv => kv.Key.CveId, StringComparer.Ordinal)
+                .Take(4000)
+                .Select(kv => new FirstSeenEntry(kv.Key.DeviceId, kv.Key.CveId, kv.Value))
+                .ToList();
+            File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(entries));
+            File.Move(temp, path, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(temp))
+                {
+                    File.Delete(temp);
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    private sealed record FirstSeenEntry(int DeviceId, string CveId, DateTimeOffset FirstDetectedAt);
 
     private static (string AccountId, string ConnectionId) BuildScope(LibreNmsConnection connection, bool isDemoMode)
     {
@@ -532,6 +749,10 @@ public sealed class AdvisoryService : IAdvisoryService
             _disposed = true;
             _session.StateChanged -= OnSessionStateChanged;
             _deviceMonitor.Polled -= OnDevicesPolled;
+            if (_definitionsStore is not null)
+            {
+                _definitionsStore.Changed -= OnDefinitionsChanged;
+            }
             CancelRefreshLocked();
 
             // Normal shutdown disposes without calling SignOut so offline restarts
@@ -662,7 +883,7 @@ internal sealed class DemoAdvisoryBackend : IAdvisoryBackend
         {
             if (string.IsNullOrEmpty(version))
             {
-                return new DeviceAdvisoryResult(device.DeviceId, DeviceAdvisoryStatus.MissingVersion, null, false, ImmutableArray<DeviceAdvisory>.Empty);
+                return new DeviceAdvisoryResult(device.DeviceId, DeviceAdvisoryStatus.MissingVersion, null, false, ImmutableArray<DeviceAdvisory>.Empty, device.Os, "Firmware version is not reported by LibreNMS.");
             }
 
             var advisories = ImmutableArray.Create(
@@ -691,14 +912,14 @@ internal sealed class DemoAdvisoryBackend : IAdvisoryBackend
                     MatchedRanges: ImmutableArray.Create(new AdvisoryRange("cpe:2.3:o:cisco:ios_xe:*:*:*:*:*:*:*:*", "17.3.1", null, "17.9.3", null)),
                     MissingEvidence: null));
 
-            return new DeviceAdvisoryResult(device.DeviceId, DeviceAdvisoryStatus.PotentialMatches, retrievedAt, true, advisories);
+            return new DeviceAdvisoryResult(device.DeviceId, DeviceAdvisoryStatus.PotentialMatches, retrievedAt, true, advisories, device.Os);
         }
 
         if (os is "fortigate" or "panos" or "junos" or "routeros")
         {
             if (string.IsNullOrEmpty(version))
             {
-                return new DeviceAdvisoryResult(device.DeviceId, DeviceAdvisoryStatus.MissingVersion, null, false, ImmutableArray<DeviceAdvisory>.Empty);
+                return new DeviceAdvisoryResult(device.DeviceId, DeviceAdvisoryStatus.MissingVersion, null, false, ImmutableArray<DeviceAdvisory>.Empty, device.Os, "Firmware version is not reported by LibreNMS.");
             }
 
             var advisories = ImmutableArray.Create(
@@ -727,12 +948,12 @@ internal sealed class DemoAdvisoryBackend : IAdvisoryBackend
                     MatchedRanges: ImmutableArray.Create(new AdvisoryRange($"cpe:2.3:o:{os}:{os}:*:*:*:*:*:*:*:*", "7.0.0", null, null, "7.4.4")),
                     MissingEvidence: "Requires matching hardware revision not reported in SNMP inventory."));
 
-            return new DeviceAdvisoryResult(device.DeviceId, DeviceAdvisoryStatus.PotentialMatches, retrievedAt, true, advisories);
+            return new DeviceAdvisoryResult(device.DeviceId, DeviceAdvisoryStatus.PotentialMatches, retrievedAt, true, advisories, device.Os);
         }
 
         if (os is "nxos" or "arubaos" or "arubaos-cx")
         {
-            return new DeviceAdvisoryResult(device.DeviceId, DeviceAdvisoryStatus.NoKnownMatches, retrievedAt, true, ImmutableArray<DeviceAdvisory>.Empty);
+            return new DeviceAdvisoryResult(device.DeviceId, DeviceAdvisoryStatus.NoKnownMatches, retrievedAt, true, ImmutableArray<DeviceAdvisory>.Empty, device.Os);
         }
 
         if (os is "unifi")
@@ -750,9 +971,9 @@ internal sealed class DemoAdvisoryBackend : IAdvisoryBackend
                     MatchedRanges: ImmutableArray.Create(new AdvisoryRange("cpe:2.3:o:ui:unifi_ap_ac_lite_firmware:*:*:*:*:*:*:*:*", null, null, null, "6.6.73")),
                     MissingEvidence: "Hardware model string could not be matched conclusively to an NVD CPE entry."));
 
-            return new DeviceAdvisoryResult(device.DeviceId, DeviceAdvisoryStatus.Unresolved, retrievedAt, true, unresolved);
+            return new DeviceAdvisoryResult(device.DeviceId, DeviceAdvisoryStatus.Unresolved, retrievedAt, true, unresolved, device.Os, "Hardware model string could not be matched conclusively to an NVD CPE entry.");
         }
 
-        return new DeviceAdvisoryResult(device.DeviceId, DeviceAdvisoryStatus.UnsupportedProduct, null, false, ImmutableArray<DeviceAdvisory>.Empty);
+        return new DeviceAdvisoryResult(device.DeviceId, DeviceAdvisoryStatus.UnsupportedProduct, null, false, ImmutableArray<DeviceAdvisory>.Empty, device.Os, "Operating system is not in the active vulnerability definitions.");
     }
 }

@@ -157,4 +157,65 @@ Once enabled:
 - Filter findings by **Severity** (**Critical**, **High**, **Medium**, **Low**), **Uncertain**, **KEV only**, search text, or **Filters** (**Manufacturer**, **OS** and **Location**). In the summary strip, **Affected devices**, **Distinct CVEs** and **KEV flagged** reconcile with all active filters (including severity, KEV, uncertain and search); **Assessed** and **Unsupported** reflect the Manufacturer, OS and Location scope; and **Last update** shows the last completed feed refresh.
 - Select a finding to inspect installed firmware, applicable version ranges, CVSS score, publication date, summary, uncertainty or stale-data callouts, and NVD/CISA source links. A KEV flag describes known exploitation of the CVE in the wild, never proof that a device is compromised.
 - Double-click a row or choose **Open device details** to jump straight to that device's **Vulnerabilities** section.
+- Choose **Unsupported** in the summary strip (or inspect the breakdown card shown in the **No supported devices assessed** empty state) to see every unsupported LibreNMS OS / device type with its device count (for example `HP ProCurve (procurve) · 39`), alongside **Missing firmware version** and **Uncertain matches**. Select any row to inspect those devices, or choose **Configure vulnerability definitions…** to open Settings.
 - Choose **Export CSV** to save or copy the currently filtered rows as a formula-safe CSV file, or **Refresh** to retry lookups immediately. Cached advisory results are retained on disk across restarts and reused when NVD or CISA feeds are unreachable once your LibreNMS session is active.
+
+### Configure vulnerability definitions and custom local mappings
+
+DashyNMS maps LibreNMS operating systems and vendor firmware strings (such as Cisco IOS XE image prefixes, FortiOS build/GA suffixes and ArubaOS-Switch / `procurve` train prefixes) to NIST NVD CPE products using declarative vulnerability definitions.
+
+Open **Settings → Vulnerability definitions** to manage how definitions are loaded:
+
+- **Zero device data sent:** downloading vulnerability definitions fetches static public JSON files only. No device names, IP addresses, operating systems or firmware versions are sent when refreshing definitions. Actual NVD CVE lookups remain controlled separately by the opt-in toggle in **Devices → Vulnerabilities**.
+- **Offline baseline and automatic refresh:** DashyNMS ships a bundled baseline that works offline immediately. Keep **Automatically refresh vulnerability definitions** turned on to check for updated definitions, or choose **Update definitions** to refresh on demand.
+- **Custom repository:** switch to a compatible public HTTPS GitHub repository URL if your organisation maintains its own feed.
+- **Custom local mappings:** layer a local JSON file on top of the bundled or remote feed to map internal hardware, niche vendors or custom SNMP firmware strings without waiting for an upstream release. Invalid or corrupt files are rejected safely without losing your working definitions or bundled baseline.
+
+To add local custom mappings:
+
+1. Create a JSON file on your computer (for example `custom-vulnerability-definitions.json`) using the structure below. Each key under `entries` is the normalised, lower-case LibreNMS `os` name (such as `procurve` or `custom-switch`), and each `versionPatterns` regex must include a named `(?<version>...)` capture group (with an optional `(?<update>...)` group):
+
+```json
+{
+  "schemaVersion": 1,
+  "feedVersion": "local-1",
+  "entries": {
+    "example-switch": {
+      "displayName": "Example Switch OS",
+      "manufacturer": "Example Networks",
+      "products": [
+        {
+          "part": "o",
+          "vendor": "example",
+          "product": "switch_os"
+        }
+      ],
+      "versionPatterns": [
+        {
+          "description": "Strip image prefix and build suffix (e.g. IMG-2.4.1-b12 -> 2.4.1)",
+          "pattern": "^(?:IMG-)?(?<version>[0-9]+\\.[0-9]+\\.[0-9]+)(?:-b[0-9]+)?$"
+        }
+      ],
+      "hardwareAliases": {
+        "ex-48p": {
+          "part": "h",
+          "vendor": "example",
+          "product": "ex_48p"
+        }
+      },
+      "hardwareOverrides": {
+        "ex-48p": [
+          {
+            "part": "o",
+            "vendor": "example",
+            "product": "ex_48p_firmware"
+          }
+        ]
+      }
+    }
+  }
+}
+```
+
+2. Open **Settings → Vulnerability definitions**, choose **Browse…** beside **Custom local mappings (optional)**, select your JSON file, and choose **Save**.
+3. Confirm that **Active source** shows **+ custom local mappings**, then return to **Devices → Vulnerabilities** and choose **Refresh** to evaluate devices using your new mappings.

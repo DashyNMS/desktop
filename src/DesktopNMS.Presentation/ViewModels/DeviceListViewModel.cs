@@ -49,6 +49,7 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
     private bool _showUp = true;
     private bool _showDown = true;
     private bool _showDisabled = true;
+    private HashSet<int>? _scopedDeviceIds;
     private bool _showMaintenance = true;
 
     /// <summary>The device list from the most recent poll, kept so group membership arriving separately (see <see cref="OnGroupMembershipChanged"/>) can rebuild <see cref="GroupFilter"/> without waiting for the next poll.</summary>
@@ -212,7 +213,8 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
     public bool HasAnyFilterApplied =>
         !string.IsNullOrEmpty(SearchText)
         || !ShowUp || !ShowDown || !ShowMaintenance || !ShowDisabled
-        || IsFiltersActive;
+        || IsFiltersActive
+        || _scopedDeviceIds is not null;
 
     public AsyncRelayCommand RefreshCommand { get; }
 
@@ -899,6 +901,7 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
 
     private void ClearFilters()
     {
+        _scopedDeviceIds = null;
         ShowUp = true;
         ShowDown = true;
         ShowDisabled = true;
@@ -929,6 +932,7 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
     /// </summary>
     public void FilterByLocationsOnly(IReadOnlyCollection<string> locations)
     {
+        _scopedDeviceIds = null;
         ShowUp = true;
         ShowDown = true;
         ShowDisabled = true;
@@ -949,6 +953,7 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
     /// </summary>
     public void FilterByGroupOnly(string groupName)
     {
+        _scopedDeviceIds = null;
         ShowUp = true;
         ShowDown = true;
         ShowDisabled = true;
@@ -969,11 +974,32 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
     /// </summary>
     public void FilterByStateOnly(DeviceState state)
     {
+        _scopedDeviceIds = null;
         SearchText = string.Empty;
         TypeFilter.SetAllChecked(true, notify: false);
         LocationFilter.SetAllChecked(true, notify: false);
         GroupFilter.SetAllChecked(true, notify: false);
         IsolateState(state);
+    }
+
+    /// <summary>
+    /// Isolates the Devices list to a specific set of device IDs (for example
+    /// unsupported or missing-version devices clicked from Vulnerabilities, #782).
+    /// </summary>
+    public void FilterByDeviceIdsOnly(IReadOnlyCollection<int> deviceIds)
+    {
+        _scopedDeviceIds = deviceIds is { Count: > 0 } ? new HashSet<int>(deviceIds) : new HashSet<int>();
+        ShowUp = true;
+        ShowDown = true;
+        ShowDisabled = true;
+        ShowMaintenance = true;
+        SearchText = string.Empty;
+
+        TypeFilter.SetAllChecked(true, notify: false);
+        LocationFilter.SetAllChecked(true, notify: false);
+        GroupFilter.SetAllChecked(true, notify: false);
+
+        OnFilterChanged();
     }
 
     /// <summary>Shows every device state ("All" chip) without touching search or facet filters (#667).</summary>
@@ -1115,6 +1141,11 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
         }
 
         if (!GroupFilter.AllowsAny(GroupsOrNone(device.DeviceId)))
+        {
+            return false;
+        }
+
+        if (_scopedDeviceIds is not null && !_scopedDeviceIds.Contains(device.DeviceId))
         {
             return false;
         }
