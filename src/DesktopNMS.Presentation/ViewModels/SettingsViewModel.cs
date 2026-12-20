@@ -247,8 +247,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         _draft.StartWithWindows = startup.IsEnabled;
         _savedBaseline = _draft.Clone();
 
-        SaveCommand = new AsyncRelayCommand(p => SaveAsync(close: false), _ => HasUnsavedChanges && !IsTestingConnection && !IsSyncingDefinitions);
-        RevertCommand = new RelayCommand(RevertChanges, () => HasUnsavedChanges && !IsTestingConnection && !IsSyncingDefinitions);
+        SaveCommand = new AsyncRelayCommand(p => SaveAsync(close: false), _ => HasUnsavedChanges && !IsTestingConnection && !IsSyncingDefinitions && !IsSyncingVulnerabilityDefinitions);
+        RevertCommand = new RelayCommand(RevertChanges, () => HasUnsavedChanges && !IsTestingConnection && !IsSyncingDefinitions && !IsSyncingVulnerabilityDefinitions);
         CancelCommand = new RelayCommand(() => RequestClose?.Invoke(this, false));
         StartReplaceServerTokenCommand = new RelayCommand(() => IsReplacingServerToken = true);
         CancelReplaceServerTokenCommand = new RelayCommand(() =>
@@ -597,6 +597,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
             var json = System.Text.Json.JsonSerializer.Serialize(restored);
             var copy = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json) ?? _savedBaseline.Clone();
             CopyDraftFrom(copy);
+            RevertVulnerabilityDefinitions();
             IntelligenceProviders.Revert();
             _serverTokenInput = string.Empty;
             _isReplacingServerToken = false;

@@ -22,7 +22,8 @@ public sealed record VulnerabilityNavigationFilter(
     bool KevOnly = false,
     bool UncertainOnly = false,
     bool OpenUnsupportedBreakdown = false,
-    string? SearchText = null);
+    string? SearchText = null,
+    IReadOnlyCollection<int>? DeviceIds = null);
 
 /// <summary>
 /// One unsupported LibreNMS OS / device type row in the Vulnerabilities
@@ -217,6 +218,7 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
     private int _uncertainDeviceCount;
     private IReadOnlyList<int> _missingVersionDeviceIds = Array.Empty<int>();
     private IReadOnlyList<int> _uncertainDeviceIds = Array.Empty<int>();
+    private HashSet<int>? _scopedDeviceIds;
     private bool _isUnsupportedBreakdownRequested;
 
     // Severity chip counts (within Manufacturer/OS/Location/Search scope)
@@ -574,7 +576,7 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
         CountActiveFacetSelections(LocationFilter);
 
     public bool HasAnyFilter =>
-        !IsAllSeveritiesSelected || _kevOnly || _uncertainOnly || IsFiltersActive || !string.IsNullOrWhiteSpace(_searchText);
+        !IsAllSeveritiesSelected || _kevOnly || _uncertainOnly || IsFiltersActive || !string.IsNullOrWhiteSpace(_searchText) || _scopedDeviceIds is not null;
 
     public void EnsureLoaded()
     {
@@ -644,6 +646,7 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
 
     public void ClearFilters()
     {
+        _scopedDeviceIds = null;
         _searchText = string.Empty;
         _kevOnly = false;
         _uncertainOnly = false;
@@ -680,6 +683,12 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
         if (filter is null)
         {
             return;
+        }
+
+        if (filter.DeviceIds is { } scopedIds)
+        {
+            _scopedDeviceIds = new HashSet<int>(scopedIds);
+            ApplyFiltersAndReconcile();
         }
 
         if (!string.IsNullOrWhiteSpace(filter.Severity))
@@ -738,6 +747,10 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
 
         if (_uncertainCount > 0)
         {
+            _showCritical = _showHigh = _showMedium = _showLow = true;
+            _kevOnly = false;
+            OnPropertyChanged(nameof(KevOnly));
+            RaiseSeverityProperties();
             UncertainOnly = true;
             return;
         }
@@ -989,6 +1002,11 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
 
     private bool MatchesScopeFilters(VulnerabilityFindingItemViewModel finding)
     {
+        if (_scopedDeviceIds is not null && !_scopedDeviceIds.Contains(finding.DeviceId))
+        {
+            return false;
+        }
+
         if (!ManufacturerFilter.Allows(finding.Manufacturer.ToLowerInvariant()))
         {
             return false;
@@ -1053,6 +1071,11 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
         var scopedResults = snapshot.Enabled
             ? snapshot.Devices.Where(r =>
             {
+                if (_scopedDeviceIds is not null && !_scopedDeviceIds.Contains(r.DeviceId))
+                {
+                    return false;
+                }
+
                 var d = deviceLookup.GetValueOrDefault(r.DeviceId) ?? _deviceCache.Get(r.DeviceId);
                 var mfg = AdvisoryPresentation.ResolveManufacturer(d);
                 var os = AdvisoryPresentation.FormatOs(d?.Os);

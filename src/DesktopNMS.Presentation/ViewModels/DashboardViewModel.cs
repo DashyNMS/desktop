@@ -791,6 +791,9 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable, 
                 case AlertsGaugeWidgetViewModel gauge:
                     gauge.Reload();
                     break;
+                case VulnerabilitiesWidgetViewModel vulns:
+                    vulns.Reload();
+                    break;
             }
         }
     }

@@ -80,6 +80,7 @@ public sealed class VulnerabilitiesWidgetViewModel : DashboardWidgetViewModel, I
 
     private VulnerabilityWidgetViewMode _viewMode;
     private IReadOnlyList<Device> _allDevices = Array.Empty<Device>();
+    private IReadOnlyList<int>? _spotlightDeviceIds;
     private bool _scopeUnknown;
     private int _version;
     private bool _disposed;
@@ -133,19 +134,20 @@ public sealed class VulnerabilitiesWidgetViewModel : DashboardWidgetViewModel, I
                 ViewMode = mode;
             }
         });
-        OpenVulnerabilitiesCommand = new RelayCommand(() => _windows.ShowVulnerabilities());
+        OpenVulnerabilitiesCommand = new RelayCommand(() =>
+            _windows.ShowVulnerabilities(_spotlightDeviceIds is { } ids ? new VulnerabilityNavigationFilter(DeviceIds: ids) : null));
         OpenSeverityCommand = new RelayCommand(parameter =>
         {
             var severity = parameter as string;
-            _windows.ShowVulnerabilities(new VulnerabilityNavigationFilter(Severity: severity));
+            _windows.ShowVulnerabilities(new VulnerabilityNavigationFilter(Severity: severity, DeviceIds: _spotlightDeviceIds));
         });
         OpenKevCommand = new RelayCommand(() =>
-            _windows.ShowVulnerabilities(new VulnerabilityNavigationFilter(KevOnly: true)));
+            _windows.ShowVulnerabilities(new VulnerabilityNavigationFilter(KevOnly: true, DeviceIds: _spotlightDeviceIds)));
         OpenCveCommand = new RelayCommand(parameter =>
         {
             if (parameter is VulnerabilityWidgetCveItem item)
             {
-                _windows.ShowVulnerabilities(new VulnerabilityNavigationFilter(SearchText: item.CveId));
+                _windows.ShowVulnerabilities(new VulnerabilityNavigationFilter(SearchText: item.CveId, DeviceIds: _spotlightDeviceIds));
             }
         });
         OpenDeviceCommand = new RelayCommand(parameter =>
@@ -156,9 +158,9 @@ public sealed class VulnerabilitiesWidgetViewModel : DashboardWidgetViewModel, I
             }
         });
         OpenCoverageBreakdownCommand = new RelayCommand(() =>
-            _windows.ShowVulnerabilities(new VulnerabilityNavigationFilter(OpenUnsupportedBreakdown: true)));
+            _windows.ShowVulnerabilities(new VulnerabilityNavigationFilter(OpenUnsupportedBreakdown: true, DeviceIds: _spotlightDeviceIds)));
         OpenUncertainCommand = new RelayCommand(() =>
-            _windows.ShowVulnerabilities(new VulnerabilityNavigationFilter(UncertainOnly: true)));
+            _windows.ShowVulnerabilities(new VulnerabilityNavigationFilter(UncertainOnly: true, DeviceIds: _spotlightDeviceIds)));
 
         EnableSpotlight(model, spotlight, () => _ = ApplyAsync());
 
@@ -321,11 +323,15 @@ public sealed class VulnerabilitiesWidgetViewModel : DashboardWidgetViewModel, I
         _ = ApplyAsync();
     }
 
+    /// <summary>Re-evaluates Spotlight membership against the shared advisory snapshot without starting any extra scan.</summary>
+    public void Reload() => _ = ApplyAsync();
+
     /// <summary>Called on sign-out or connection switch so previous session results never linger.</summary>
     public void Reset()
     {
         _version++;
         _allDevices = Array.Empty<Device>();
+        _spotlightDeviceIds = null;
         _scopeUnknown = false;
         ClearComputed();
         RaiseAllChanged();
@@ -353,7 +359,7 @@ public sealed class VulnerabilitiesWidgetViewModel : DashboardWidgetViewModel, I
 
     public static bool TryParseViewMode(object? value, out VulnerabilityWidgetViewMode mode)
     {
-        if (value is VulnerabilityWidgetViewMode parsed)
+        if (value is VulnerabilityWidgetViewMode parsed && Enum.IsDefined(parsed))
         {
             mode = parsed;
             return true;
@@ -364,7 +370,7 @@ public sealed class VulnerabilitiesWidgetViewModel : DashboardWidgetViewModel, I
             var compact = text.Trim().Replace(" ", string.Empty, StringComparison.Ordinal)
                 .Replace("-", string.Empty, StringComparison.Ordinal)
                 .Replace("_", string.Empty, StringComparison.Ordinal);
-            if (Enum.TryParse(compact, ignoreCase: true, out mode))
+            if (Enum.TryParse(compact, ignoreCase: true, out mode) && Enum.IsDefined(mode))
             {
                 return true;
             }
@@ -417,6 +423,7 @@ public sealed class VulnerabilitiesWidgetViewModel : DashboardWidgetViewModel, I
         if (scope is null)
         {
             _scopeUnknown = true;
+            _spotlightDeviceIds = null;
             ClearComputed();
             RaiseAllChanged();
             return;
@@ -425,8 +432,10 @@ public sealed class VulnerabilitiesWidgetViewModel : DashboardWidgetViewModel, I
         _scopeUnknown = false;
         var snapshot = _advisories.Snapshot;
         _isEnabled = snapshot.Enabled;
+        var isRestricted = !scope.IsWholeNetwork;
         if (!_isEnabled)
         {
+            _spotlightDeviceIds = null;
             ClearComputed();
             RaiseAllChanged();
             return;
@@ -435,6 +444,7 @@ public sealed class VulnerabilitiesWidgetViewModel : DashboardWidgetViewModel, I
         var scopedResults = snapshot.Devices
             .Where(r => scope.Includes(r.DeviceId))
             .ToList();
+        _spotlightDeviceIds = isRestricted ? scopedResults.Select(r => r.DeviceId).Distinct().ToArray() : null;
 
         _totalScopedDeviceCount = scopedResults.Count;
         _unsupportedDeviceCount = scopedResults.Count(r => r.Status == DeviceAdvisoryStatus.UnsupportedProduct);

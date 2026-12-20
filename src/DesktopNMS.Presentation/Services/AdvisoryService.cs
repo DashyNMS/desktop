@@ -343,6 +343,10 @@ public sealed class AdvisoryService : IAdvisoryService
             }
 
             _errorMessage = null;
+            if (_firstSeenPath is null && !_demo.IsActive && !string.IsNullOrWhiteSpace(_activeScopeKey))
+            {
+                _firstSeenPath = BuildFirstSeenPath(_dataDirectory, _activeScopeKey);
+            }
             backend.EnableAfterDisclosure();
             if (_hasInventory)
             {
@@ -654,7 +658,7 @@ public sealed class AdvisoryService : IAdvisoryService
             }
 
             var bytes = File.ReadAllBytes(path);
-            if (bytes.Length > 256 * 1024)
+            if (bytes.Length > 512 * 1024)
             {
                 return map;
             }
@@ -687,9 +691,10 @@ public sealed class AdvisoryService : IAdvisoryService
         {
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var entries = map
-                .OrderBy(kv => kv.Key.DeviceId)
+                .OrderByDescending(kv => kv.Value)
+                .ThenBy(kv => kv.Key.DeviceId)
                 .ThenBy(kv => kv.Key.CveId, StringComparer.Ordinal)
-                .Take(4000)
+                .Take(2000)
                 .Select(kv => new FirstSeenEntry(kv.Key.DeviceId, kv.Key.CveId, kv.Value))
                 .ToList();
             File.WriteAllBytes(temp, JsonSerializer.SerializeToUtf8Bytes(entries));
