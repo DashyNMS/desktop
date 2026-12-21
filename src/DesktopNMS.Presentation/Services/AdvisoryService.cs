@@ -34,6 +34,11 @@ public interface IAdvisoryBackend : IDisposable
     void UpdateVisibleDevices(IEnumerable<Device> devices, bool isComplete);
 
     Task<ImmutableArray<AdvisoryKey>> RefreshAsync(bool manual = false, CancellationToken cancellationToken = default);
+
+    Task<ImmutableArray<AdvisoryKey>> RefreshAsync(
+        bool manual,
+        IProgress<AdvisoryRefreshProgress>? progress,
+        CancellationToken cancellationToken = default) => RefreshAsync(manual, cancellationToken);
 }
 
 /// <summary>Factory creating a scoped backend for one account and server connection.</summary>
@@ -107,6 +112,12 @@ internal sealed class CoreAdvisoryBackend : IAdvisoryBackend
 
     public Task<ImmutableArray<AdvisoryKey>> RefreshAsync(bool manual = false, CancellationToken cancellationToken = default) =>
         _inner.RefreshAsync(manual, cancellationToken);
+
+    public Task<ImmutableArray<AdvisoryKey>> RefreshAsync(
+        bool manual,
+        IProgress<AdvisoryRefreshProgress>? progress,
+        CancellationToken cancellationToken = default) =>
+        _inner.RefreshAsync(manual, progress, cancellationToken);
 
     public void Dispose() => _inner.Dispose();
 }
@@ -400,7 +411,23 @@ public sealed class AdvisoryService : IAdvisoryService
 
         try
         {
-            var additions = await backend.RefreshAsync(manual, linkedCts.Token).ConfigureAwait(false);
+            var progress = new InlineProgress<AdvisoryRefreshProgress>(update =>
+            {
+                var formatted = FormatRefreshProgress(update);
+                lock (_gate)
+                {
+                    if (!ReferenceEquals(_refreshCts, linkedCts))
+                    {
+                        return;
+                    }
+
+                    _progressText = formatted;
+                }
+
+                RaiseChanged();
+            });
+
+            var additions = await backend.RefreshAsync(manual, progress, linkedCts.Token).ConfigureAwait(false);
             lock (_gate)
             {
                 if (ReferenceEquals(_backend, backend))
@@ -741,6 +768,35 @@ public sealed class AdvisoryService : IAdvisoryService
     }
 
     private void RaiseChanged() => Changed?.Invoke(this, EventArgs.Empty);
+
+    internal static string FormatRefreshProgress(AdvisoryRefreshProgress progress)
+    {
+        if (progress.Phase == AdvisoryRefreshPhase.KevCatalogue)
+        {
+            return progress.Total > 0
+                ? $"Checking CISA KEV catalogue ({progress.Total} of {progress.Total} firmware checked)…"
+                : "Checking CISA KEV catalogue…";
+        }
+
+        if (progress.Total <= 0)
+        {
+            return "Checking NVD firmware advisories…";
+        }
+
+        var current = Math.Clamp(progress.Completed + 1, 1, progress.Total);
+        var target = (string.IsNullOrWhiteSpace(progress.CurrentProduct), string.IsNullOrWhiteSpace(progress.CurrentVersion)) switch
+        {
+            (false, false) => $" ({progress.CurrentProduct} {progress.CurrentVersion})",
+            (false, true) => $" ({progress.CurrentProduct})",
+            _ => string.Empty,
+        };
+        return $"Checking firmware {current} of {progress.Total}{target}…";
+    }
+
+    private sealed class InlineProgress<T>(Action<T> onReport) : IProgress<T>
+    {
+        public void Report(T value) => onReport(value);
+    }
 
     public void Dispose()
     {

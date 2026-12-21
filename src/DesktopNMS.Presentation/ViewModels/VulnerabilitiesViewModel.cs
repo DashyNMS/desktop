@@ -385,6 +385,8 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
 
     public string? ProgressText => _advisories.ProgressText;
 
+    public bool HasProgressText => !string.IsNullOrWhiteSpace(ProgressText);
+
     public string? ErrorMessage => _advisories.ErrorMessage;
 
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorMessage);
@@ -1154,6 +1156,7 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsEnabled));
         OnPropertyChanged(nameof(IsRefreshing));
         OnPropertyChanged(nameof(ProgressText));
+        OnPropertyChanged(nameof(HasProgressText));
         OnPropertyChanged(nameof(ErrorMessage));
         OnPropertyChanged(nameof(HasError));
         OnPropertyChanged(nameof(ShowConsentCard));
