@@ -45,7 +45,11 @@ public partial class VulnerabilitiesView : UserControl
 
     private void OnBreakdownActionClick(object? sender, RoutedEventArgs e)
     {
-        UnsupportedMetricButton?.Flyout?.Hide();
+        // Defer hiding until after Button.OnClick finishes invoking its Command;
+        // closing the flyout synchronously tears down the popup visual tree first.
+        global::Avalonia.Threading.Dispatcher.UIThread.Post(
+            () => UnsupportedMetricButton?.Flyout?.Hide(),
+            global::Avalonia.Threading.DispatcherPriority.Background);
     }
 
     private void OnAllSeveritiesClick(object? sender, RoutedEventArgs e)

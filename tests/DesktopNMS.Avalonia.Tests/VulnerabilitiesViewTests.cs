@@ -5,11 +5,15 @@ using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.VisualTree;
 using DesktopNMS.Core.Alerting;
 using DesktopNMS.Core.Api;
 using DesktopNMS.Core.Configuration;
@@ -188,6 +192,79 @@ public sealed class VulnerabilitiesViewTests
         }
     }
 
+    [AvaloniaFact]
+    public void VulnerabilitiesView_UnsupportedBreakdownFlyout_ButtonsExecuteCommands()
+    {
+        var devices = new[]
+        {
+            new Device { DeviceId = 20, Hostname = "sw-procurve-01.example.net", Os = "procurve", Version = "WC.16.11.0018" },
+            new Device { DeviceId = 21, Hostname = "sw-procurve-02.example.net", Os = "procurve", Version = "WC.16.11.0018" },
+            new Device { DeviceId = 22, Hostname = "sw-missing-ver.example.net", Os = "iosxe", Version = "" },
+        };
+        var snapshot = new AdvisorySnapshot(
+            Enabled: true,
+            HasPartialCoverage: true,
+            LastAttempt: DateTimeOffset.UtcNow,
+            LastSuccess: DateTimeOffset.UtcNow,
+            KevCataloguePublished: DateTimeOffset.UtcNow,
+            KevRetrievedAt: DateTimeOffset.UtcNow,
+            IsKevCurrent: true,
+            Devices: ImmutableArray.Create(
+                new DeviceAdvisoryResult(20, DeviceAdvisoryStatus.UnsupportedProduct, null, false, ImmutableArray<DeviceAdvisory>.Empty, "procurve"),
+                new DeviceAdvisoryResult(21, DeviceAdvisoryStatus.UnsupportedProduct, null, false, ImmutableArray<DeviceAdvisory>.Empty, "procurve"),
+                new DeviceAdvisoryResult(22, DeviceAdvisoryStatus.MissingVersion, null, false, ImmutableArray<DeviceAdvisory>.Empty, "iosxe")));
+
+        var settings = new InMemorySettings();
+        var cache = new InMemoryDeviceCache(devices);
+        var session = new InertSession();
+        var transport = new LibreNmsTransport(NullLogger<LibreNmsTransport>.Instance);
+        var client = new LibreNmsClient(transport, NullLogger<LibreNmsClient>.Instance);
+        var alertMonitor = new AlertMonitor(client, session, settings, new InertNotificationStateStore(), cache, NullLogger<AlertMonitor>.Instance);
+        using var monitor = new DeviceMonitor(client, session, settings, cache, alertMonitor, new StaticActivity(), NullLogger<DeviceMonitor>.Instance);
+        var windows = new InertWindowService();
+        using var vm = new VulnerabilitiesViewModel(new StaticAdvisoryService(snapshot), monitor, cache, settings, windows);
+
+        var view = new VulnerabilitiesView { DataContext = vm };
+        var host = new Window { Width = 1280, Height = 820, Content = view };
+        host.Show();
+        try
+        {
+            global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            var unsupportedBtn = view.FindControl<Button>("UnsupportedMetricButton")!;
+            var flyout = Assert.IsType<Flyout>(unsupportedBtn.Flyout);
+            flyout.ShowAt(unsupportedBtn);
+            global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+
+            var flyoutRoot = Assert.IsAssignableFrom<Control>(flyout.Content);
+            var typesList = flyoutRoot.FindControl<ItemsControl>("UnsupportedTypesList")!;
+            var typeButton = Assert.Single(typesList.GetVisualDescendants().OfType<Button>());
+            Assert.NotNull(typeButton.Command);
+
+            ((IInvokeProvider)ControlAutomationPeer.CreatePeerForElement(typeButton)).Invoke();
+            global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Equal([20, 21], windows.ShownDeviceIdFilters.Single());
+
+            flyout.ShowAt(unsupportedBtn);
+            global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            var missingVersionBtn = flyoutRoot.FindControl<Button>("InspectMissingVersionButton")!;
+            ((IInvokeProvider)ControlAutomationPeer.CreatePeerForElement(missingVersionBtn)).Invoke();
+            global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Equal(22, Assert.Single(windows.ShownDeviceVulnerabilities));
+
+            flyout.ShowAt(unsupportedBtn);
+            global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            var settingsBtn = flyoutRoot.GetVisualDescendants().OfType<Button>()
+                .Single(b => b.Command == vm.OpenVulnerabilityDefinitionsSettingsCommand);
+            ((IInvokeProvider)ControlAutomationPeer.CreatePeerForElement(settingsBtn)).Invoke();
+            global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Equal(SettingsSection.VulnerabilityDefinitions, Assert.Single(windows.ShownSettingsSections));
+        }
+        finally
+        {
+            host.Close();
+        }
+    }
+
     private sealed class InMemorySettings : ISettingsStore
     {
         public AppSettings Current { get; } = new();
@@ -198,13 +275,13 @@ public sealed class VulnerabilitiesViewTests
         public void Replace(AppSettings settings) { }
     }
 
-    private sealed class InMemoryDeviceCache(Device device) : IDeviceCache
+    private sealed class InMemoryDeviceCache(params Device[] devices) : IDeviceCache
     {
         public bool IsLoaded => true;
         public DateTimeOffset? LastRefreshed => DateTimeOffset.UtcNow;
-        public IReadOnlyCollection<Device> All => [device];
-        public Device? Get(int deviceId) => deviceId == device.DeviceId ? device : null;
-        public Device? FindByAddress(string? address) => device.Ip == address || device.Hostname == address ? device : null;
+        public IReadOnlyCollection<Device> All => devices;
+        public Device? Get(int deviceId) => devices.FirstOrDefault(d => d.DeviceId == deviceId);
+        public Device? FindByAddress(string? address) => devices.FirstOrDefault(d => d.Ip == address || d.Hostname == address);
         public Task EnsureCurrentAsync(IEnumerable<int> deviceIds, CancellationToken cancellationToken = default) => Task.CompletedTask;
         public void UpdateFrom(IReadOnlyList<Device> devices) { }
         public void Invalidate() { }
@@ -256,9 +333,14 @@ public sealed class VulnerabilitiesViewTests
 
     private sealed class InertWindowService : IWindowService
     {
+        public List<int> ShownDeviceVulnerabilities { get; } = new();
+        public List<IReadOnlyList<int>> ShownDeviceIdFilters { get; } = new();
+        public List<SettingsSection> ShownSettingsSections { get; } = new();
+
         public void ShowMain() { }
         public void HideMain() { }
         public void ShowDevicesTab() { }
+        public void ShowDevicesByIds(IReadOnlyCollection<int> deviceIds) => ShownDeviceIdFilters.Add(deviceIds.ToArray());
         public void ShowAlertsForDevice(int deviceId, string deviceName) { }
         public void ShowDeviceDetail(int deviceId) { }
         public void ShowDeviceGraph(int deviceId, string graphName) { }
@@ -267,7 +349,7 @@ public sealed class VulnerabilitiesViewTests
         public void ShowDevicePort(int deviceId, int portId) { }
         public void ShowDeviceEventLog(int deviceId, int? eventId = null) { }
         public void ShowDeviceAlerts(int deviceId, int? alertLogId = null) { }
-        public void ShowDeviceVulnerabilities(int deviceId, string? cveId = null) { }
+        public void ShowDeviceVulnerabilities(int deviceId, string? cveId = null) => ShownDeviceVulnerabilities.Add(deviceId);
         public void AddPortGraphToDashboard(int deviceId, string ifName, string graphType, string title) { }
         public void ShowDeviceGraylog(int deviceId, GraylogMessage? message = null) { }
         public void ShowGraylogMessage(GraylogMessage message) { }
@@ -283,7 +365,7 @@ public sealed class VulnerabilitiesViewTests
         public void ShowAlertsWithSeverity(AlertSeverity? severity) { }
         public bool ShowSettingsDialog(SettingsSection? section = null) => false;
         public void ShowMainTab(MainTab tab) { }
-        public void ShowSettingsSection(SettingsSection section) { }
+        public void ShowSettingsSection(SettingsSection section) => ShownSettingsSections.Add(section);
         public void ShowDeviceFiltersDialog() { }
         public void ShowNetworkSearchFiltersDialog() { }
         public void ShowAlertFiltersDialog() { }
