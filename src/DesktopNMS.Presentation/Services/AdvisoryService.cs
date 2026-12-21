@@ -47,6 +47,30 @@ public interface IAdvisoryBackendFactory
     IAdvisoryBackend Create(string accountId, string connectionId, bool isDemoMode);
 }
 
+/// <summary>Newly matched advisories discovered by a complete refresh for the active scope (#750).</summary>
+public sealed class NewAdvisoryMatchesEventArgs : EventArgs
+{
+    /// <summary>Creates an event carrying the active scope key, full snapshot and newly matched keys.</summary>
+    public NewAdvisoryMatchesEventArgs(
+        string scopeKey,
+        AdvisorySnapshot snapshot,
+        ImmutableArray<AdvisoryKey> newMatches)
+    {
+        ScopeKey = scopeKey;
+        Snapshot = snapshot;
+        NewMatches = newMatches;
+    }
+
+    /// <summary>The account and server connection scope key that produced these matches.</summary>
+    public string ScopeKey { get; }
+
+    /// <summary>The advisory snapshot captured after the refresh completed.</summary>
+    public AdvisorySnapshot Snapshot { get; }
+
+    /// <summary>The newly matched device/CVE pairs reported by Core's persistent baseline.</summary>
+    public ImmutableArray<AdvisoryKey> NewMatches { get; }
+}
+
 /// <summary>
 /// Application-level coordinator for opt-in firmware advisory checks (#748).
 /// Owns the active connection's <see cref="IAdvisoryBackend"/>, keeps it fed from
@@ -72,6 +96,13 @@ public interface IAdvisoryService : IDisposable
     string? ActiveScopeKey { get; }
 
     event EventHandler? Changed;
+
+    /// <summary>Raised after a complete refresh discovers newly matched advisories for the active scope (#750).</summary>
+    event EventHandler<NewAdvisoryMatchesEventArgs>? NewMatchesDetected
+    {
+        add { }
+        remove { }
+    }
 
     Task EnableAsync(CancellationToken cancellationToken = default);
 
@@ -196,6 +227,8 @@ public sealed class AdvisoryService : IAdvisoryService
     }
 
     public event EventHandler? Changed;
+
+    public event EventHandler<NewAdvisoryMatchesEventArgs>? NewMatchesDetected;
 
     public AdvisorySnapshot Snapshot
     {
@@ -428,11 +461,31 @@ public sealed class AdvisoryService : IAdvisoryService
             });
 
             var additions = await backend.RefreshAsync(manual, progress, linkedCts.Token).ConfigureAwait(false);
+            NewAdvisoryMatchesEventArgs? matchArgs = null;
             lock (_gate)
             {
                 if (ReferenceEquals(_backend, backend))
                 {
-                    SyncFirstDetectedLocked(backend.Snapshot, additions);
+                    var snapshot = backend.Snapshot;
+                    SyncFirstDetectedLocked(snapshot, additions);
+                    if (!additions.IsDefaultOrEmpty && !string.IsNullOrWhiteSpace(_activeScopeKey))
+                    {
+                        matchArgs = new NewAdvisoryMatchesEventArgs(_activeScopeKey, snapshot, additions);
+                    }
+                }
+            }
+
+            if (matchArgs is not null)
+            {
+                // Isolate notification subscribers so a delivery error never
+                // surfaces as an advisory feed failure in the Vulnerabilities view.
+                try
+                {
+                    NewMatchesDetected?.Invoke(this, matchArgs);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Advisory match notification subscriber failed");
                 }
             }
         }
