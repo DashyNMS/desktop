@@ -217,13 +217,16 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         DesktopNMS.Diagnostics.ICrashReporter? crashReporter = null,
         DesktopNMS.Services.Intelligence.McpToolHost? versionTools = null,
         DesktopNMS.Demo.DemoMode? demo = null,
-        DesktopNMS.Core.Services.Advisories.VulnerabilityDefinitionStore? vulnerabilityDefinitions = null)
+        DesktopNMS.Core.Services.Advisories.VulnerabilityDefinitionStore? vulnerabilityDefinitions = null,
+        IAdvisoryNotificationPreferencesStore? advisoryNotificationPreferences = null,
+        IAdvisoryService? advisories = null)
     {
         _store = store;
         _demoMode = demo?.IsActive == true;
         IsCrashReportingAvailable = crashReporter?.IsAvailable == true;
         InitialiseSensorDefinitions(sensorDefinitions);
         InitialiseVulnerabilityDefinitions(vulnerabilityDefinitions);
+        InitialiseAdvisoryNotifications(advisoryNotificationPreferences, advisories);
         Intelligence = intelligence;
         MobileSignIn = new MobileSignInViewModel(session, _demoMode);
         _customMaps = customMaps;
@@ -453,7 +456,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         new(SettingsSection.Server, "Server", "Connection", "server address url backup failover api token replace qr code mobile sign in"),
         new(SettingsSection.AlertDisplay, "Alert display", "Alerts & health", "alert count badge acknowledged device name hostname sysname faults bulk confirm"),
         new(SettingsSection.HealthThresholds, "Health thresholds", "Alerts & health", "sensor limits dbm optical signal temperature voltage warning critical"),
-        new(SettingsSection.Notifications, "Notifications", "Alerts & health", "toast desktop sound critical warning recovery rules persistent"),
+        new(SettingsSection.Notifications, "Notifications", "Alerts & health", "toast desktop sound critical warning recovery rules persistent advisory advisories cve vulnerability kev privacy lock screen"),
         new(SettingsSection.Appearance, "Theme", "Appearance", "dark light system accent colour color hex rgb device logos"),
         new(SettingsSection.Window, "Window and start-up", "Appearance", "startup tab default log default map tray minimise minimize sign-in"),
         new(SettingsSection.Devices, "Devices", "Appearance", "ports layout table cards recent pinned mac address format"),
@@ -534,6 +537,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         if (!string.IsNullOrWhiteSpace(_unimusTokenInput)) changes++;
         if (!string.IsNullOrWhiteSpace(_graylogPasswordInput)) changes++;
         if (HasPendingVulnerabilityDefinitionChanges) changes++;
+        changes += CountPendingAdvisoryNotificationChanges();
         UnsavedChangeCount = changes;
     }
 
@@ -598,6 +602,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
             var copy = System.Text.Json.JsonSerializer.Deserialize<AppSettings>(json) ?? _savedBaseline.Clone();
             CopyDraftFrom(copy);
             RevertVulnerabilityDefinitions();
+            RevertAdvisoryNotifications();
             IntelligenceProviders.Revert();
             _serverTokenInput = string.Empty;
             _isReplacingServerToken = false;
@@ -3247,6 +3252,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
 
         if (!await ApplySensorDefinitionsAsync()) return;
         if (!await ApplyVulnerabilityDefinitionsAsync()) return;
+        ApplyAdvisoryNotifications();
         ApplyUnimusConfiguration();
         ApplyGraylogConfiguration();
 

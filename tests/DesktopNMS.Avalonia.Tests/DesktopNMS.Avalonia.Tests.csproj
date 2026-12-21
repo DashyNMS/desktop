@@ -129,5 +129,11 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/VulnerabilitiesView.axaml" Link="Views/VulnerabilitiesView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/VulnerabilitiesSection.axaml.cs" Link="Views/DeviceDetail/VulnerabilitiesSection.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/VulnerabilitiesSection.axaml" Link="Views/DeviceDetail/VulnerabilitiesSection.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/PlatformText.cs" Link="Infrastructure/PlatformText.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Intelligence/ProviderIcon.cs" Link="Views/Intelligence/ProviderIcon.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/QrCodeView.cs" Link="Views/QrCodeView.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/SmileAndWaveOverlay.cs" Link="Views/SmileAndWaveOverlay.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/SettingsWindow.axaml.cs" Link="Views/SettingsWindow.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/SettingsWindow.axaml" Link="Views/SettingsWindow.axaml" />
   </ItemGroup>
 </Project>
