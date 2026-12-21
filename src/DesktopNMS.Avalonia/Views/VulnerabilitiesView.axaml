@@ -399,10 +399,19 @@
             <!-- Main content area -->
             <Panel Grid.Row="3">
                 <!-- Initial loading -->
-                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="12"
+                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="10"
                             IsVisible="{Binding ShowInitialProgress}">
                     <views:HeartbeatLogo Width="48" Height="48" IsBeating="{Binding ShowInitialProgress}" HorizontalAlignment="Center" />
                     <TextBlock Text="Checking NVD and CISA KEV advisory feeds…" Classes="subtle" HorizontalAlignment="Center" />
+                    <TextBlock Name="InitialProgressCounter"
+                               Text="{Binding ProgressText}"
+                               IsVisible="{Binding HasProgressText}"
+                               Classes="subtle"
+                               FontFamily="{DynamicResource MonoFont}"
+                               FontSize="12"
+                               HorizontalAlignment="Center"
+                               TextAlignment="Center"
+                               AutomationProperties.LiveSetting="Polite" />
                 </StackPanel>
 
                 <!-- Data unavailable (never treated as zero findings) -->

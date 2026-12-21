@@ -265,6 +265,49 @@ public sealed class VulnerabilitiesViewTests
         }
     }
 
+    [AvaloniaFact]
+    public void VulnerabilitiesView_InitialLoading_ShowsLiveProgressCounter()
+    {
+        var device = new Device { DeviceId = 30, Hostname = "sw-core.example.net", Os = "iosxe", Version = "17.6.5" };
+        var snapshot = new AdvisorySnapshot(
+            Enabled: true,
+            HasPartialCoverage: true,
+            LastAttempt: null,
+            LastSuccess: null,
+            KevCataloguePublished: null,
+            KevRetrievedAt: null,
+            IsKevCurrent: false,
+            Devices: ImmutableArray<DeviceAdvisoryResult>.Empty);
+
+        var settings = new InMemorySettings();
+        var cache = new InMemoryDeviceCache(device);
+        var session = new InertSession();
+        var transport = new LibreNmsTransport(NullLogger<LibreNmsTransport>.Instance);
+        var client = new LibreNmsClient(transport, NullLogger<LibreNmsClient>.Instance);
+        var alertMonitor = new AlertMonitor(client, session, settings, new InertNotificationStateStore(), cache, NullLogger<AlertMonitor>.Instance);
+        using var monitor = new DeviceMonitor(client, session, settings, cache, alertMonitor, new StaticActivity(), NullLogger<DeviceMonitor>.Instance);
+        var advisories = new StaticAdvisoryService(snapshot, isRefreshing: true, progressText: "Checking firmware 3 of 16 (cisco/ios_xe 17.6.5)…");
+        using var vm = new VulnerabilitiesViewModel(advisories, monitor, cache, settings, new InertWindowService());
+
+        var view = new VulnerabilitiesView { DataContext = vm };
+        var host = new Window { Width = 1280, Height = 820, Content = view };
+        host.Resources["MonoFont"] = FontFamily.Default;
+        host.Show();
+        try
+        {
+            global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.True(vm.ShowInitialProgress);
+            var counter = view.FindControl<TextBlock>("InitialProgressCounter");
+            Assert.NotNull(counter);
+            Assert.True(counter!.IsVisible);
+            Assert.Equal("Checking firmware 3 of 16 (cisco/ios_xe 17.6.5)…", counter.Text);
+        }
+        finally
+        {
+            host.Close();
+        }
+    }
+
     private sealed class InMemorySettings : ISettingsStore
     {
         public AppSettings Current { get; } = new();
@@ -312,12 +355,12 @@ public sealed class VulnerabilitiesViewTests
         public void SignOut(bool forgetToken) { }
     }
 
-    private sealed class StaticAdvisoryService(AdvisorySnapshot snapshot) : IAdvisoryService
+    private sealed class StaticAdvisoryService(AdvisorySnapshot snapshot, bool isRefreshing = false, string? progressText = null) : IAdvisoryService
     {
         public AdvisorySnapshot Snapshot => snapshot;
         public bool IsEnabled => snapshot.Enabled;
-        public bool IsRefreshing => false;
-        public string? ProgressText => null;
+        public bool IsRefreshing => isRefreshing;
+        public string? ProgressText => progressText;
         public string? ErrorMessage => null;
         public bool IsDemoMode => true;
         public bool HasConnection => true;
