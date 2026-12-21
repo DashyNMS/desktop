@@ -271,6 +271,7 @@ public partial class App : Application
             }
         };
         var notifications = _services.GetRequiredService<IAlertNotificationService>();
+        _ = _services.GetRequiredService<AdvisoryNotificationService>();
 #if WINDOWS
         ToastIdentity.EnsureStartMenuShortcut(_logger);
         _services.GetRequiredService<AlertNotificationService>().Initialise();
@@ -476,6 +477,19 @@ public partial class App : Application
             }
 
             if (!_mainViewModel.IsConnected) { ShowMainOrSignIn(); return; }
+
+            if (request.Action == ToastAction.OpenAdvisory)
+            {
+                if (_mainViewModel.OpenAdvisoryFromNotification(request.AdvisoryScopeKey, request.AdvisoryDeviceId, request.AdvisoryCveId))
+                {
+                    _services.GetRequiredService<IWindowService>().ShowMain();
+                }
+                else
+                {
+                    _logger?.LogInformation("Ignored advisory notification click for an inactive account or disabled vulnerability scope");
+                }
+                return;
+            }
 
             if (request.Action == ToastAction.Acknowledge && request.Alert is { } acknowledge)
                 await _mainViewModel.AcknowledgeAsync(acknowledge).ConfigureAwait(true);
@@ -969,7 +983,9 @@ public partial class App : Application
             System.IO.Path.Combine(AppPaths.DataDirectory, "intelligence", "agents", "gemini"),
             sp.GetRequiredService<ILogger<DesktopNMS.Services.Intelligence.Agents.GeminiAgentProvider>>()));
 
+        services.AddSingleton<IAdvisoryNotificationPreferencesStore, AdvisoryNotificationPreferencesStore>();
         services.AddSingleton<IAdvisoryService, AdvisoryService>();
+        services.AddSingleton<AdvisoryNotificationService>();
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<TrayViewModel>();
         services.AddSingleton<TrayIconService>();

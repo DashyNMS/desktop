@@ -527,12 +527,16 @@
                         </Border>
 
                         <!-- Group 3: Other events (#681). -->
-                        <Border Classes="card" IsEnabled="{Binding NotificationsEnabled}">
+                        <Border Classes="card" Margin="0,0,0,16" IsEnabled="{Binding NotificationsEnabled}">
                             <StackPanel>
                                 <TextBlock Text="Other events" Classes="section" Margin="0,0,0,6" />
                                 <CheckBox Content="Notify when an alert recovers" IsChecked="{Binding NotifyOnRecovery}" />
                                 <CheckBox Content="Notify when an alert is acknowledged" IsChecked="{Binding NotifyOnAcknowledge}" Margin="0,8,0,0" />
                                 <CheckBox Content="Stay quiet about alerts that were already open at start-up" IsChecked="{Binding SuppressOnFirstPoll}" Margin="0,8,0,0" />
+                                <CheckBox Content="Hide device and sensitive details in notifications" IsChecked="{Binding HideNotificationDetailsOnLockScreen}" Margin="0,8,0,0"
+                                          AutomationProperties.Name="Hide device and sensitive details in notifications" />
+                                <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="24,4,0,0"
+                                           Text="Replaces hostnames, rule names and CVE details with generic notification text for lock screens and shared displays." />
                                 <TextBlock Text="Collapse into one summary above" Classes="section" Margin="0,16,0,6" />
                                 <Grid ColumnDefinitions="*,Auto">
                                     <Slider Minimum="1" Maximum="25" TickFrequency="1" IsSnapToTickEnabled="True" VerticalAlignment="Center"
@@ -540,6 +544,31 @@
                                     <TextBlock Grid.Column="1" Text="{Binding MaxToastsPerPoll, StringFormat='{}{0} notifications'}" Classes="subtle"
                                                VerticalAlignment="Center" MinWidth="96" TextAlignment="Right" Margin="12,0,0,0" />
                                 </Grid>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Group 4: Opt-in firmware advisory notifications (#750). -->
+                        <Border Classes="card" IsEnabled="{Binding NotificationsEnabled}">
+                            <StackPanel Spacing="10">
+                                <TextBlock Text="Firmware advisories" Classes="section" Margin="0" />
+                                <CheckBox Content="Notify once for newly matched advisories" IsChecked="{Binding AdvisoryNotificationsEnabled}"
+                                          AutomationProperties.Name="Notify once for newly matched advisories" />
+                                <Border Background="{DynamicResource AccentSubtleBrush}" CornerRadius="4" Padding="10,6"
+                                        IsVisible="{Binding ShowVulnerabilityChecksDisabledHint}">
+                                    <TextBlock Text="Vulnerability checks are currently off. Enable them under Devices → Vulnerabilities to start matching firmware."
+                                               TextWrapping="Wrap" />
+                                </Border>
+                                <StackPanel Spacing="8" IsEnabled="{Binding AdvisoryNotificationsEnabled}">
+                                    <TextBlock Text="Minimum severity" FontWeight="SemiBold" />
+                                    <ComboBox ItemsSource="{Binding AdvisorySeverityOptions}" SelectedItem="{Binding SelectedAdvisoryMinimumSeverity}"
+                                              DisplayMemberBinding="{ReflectionBinding Label}" MinWidth="180"
+                                              AutomationProperties.Name="Minimum advisory severity" />
+                                    <TextBlock Text="{Binding SelectedAdvisoryMinimumSeverity.Description}" Classes="subtle" TextWrapping="Wrap" />
+                                    <CheckBox Content="Only notify for CISA Known Exploited Vulnerabilities (KEV)" IsChecked="{Binding AdvisoryNotificationsKevOnly}"
+                                              AutomationProperties.Name="Only notify for CISA Known Exploited Vulnerabilities" />
+                                </StackPanel>
+                                <TextBlock Classes="subtle" TextWrapping="Wrap"
+                                           Text="Initial enable and repeated refreshes stay quiet; each newly matched CVE notifies once (matches found during quiet hours are skipped, like alerts). Advisory notifications respect quiet hours, lock-screen privacy and OS notification permissions." />
                             </StackPanel>
                         </Border>
                     </StackPanel>

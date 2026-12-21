@@ -4,7 +4,7 @@ Everything DashyNMS saves stays on your computer, in your own user account. Noth
 
 DashyNMS saves:
 
-- Your settings: your server's address, notification choices, dashboards, map layouts and window positions.
+- Your settings: your server's address, notification choices (including opt-in firmware advisory notification and lock-screen privacy preferences in `advisory-notifications.json`), dashboards, map layouts and window positions.
 - Your saved passwords: your LibreNMS API token, and your Graylog and Unimus passwords if you use them. DashyNMS encrypts these, so only you, signed in to this computer, can read them.
 - Your Intelligence chats, encrypted in the same way. If Codex, Claude Code, GitHub Copilot or Gemini answers a saved chat, that agent also keeps its own record of it in its own folder (`.codex`, `.claude`, `.copilot` or `.gemini` in your home folder), as it does for any conversation. A custom personality for Dashy is saved with your settings. [Intelligence](../how-to/intelligence.md#whats-sent-and-whats-kept) has the details.
 - Logs of what DashyNMS did each day, kept for 14 days. They help when you report a problem.

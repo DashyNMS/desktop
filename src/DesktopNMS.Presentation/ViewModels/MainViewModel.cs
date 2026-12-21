@@ -2067,6 +2067,21 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// Opens Devices › Vulnerabilities for a clicked advisory notification if
+    /// the notification's account/connection scope still matches the active session (#750).
+    /// </summary>
+    public bool OpenAdvisoryFromNotification(string? scopeKey, int? deviceId, string? cveId)
+    {
+        if (Vulnerabilities is null || !Vulnerabilities.CanOpenNotification(scopeKey))
+        {
+            return false;
+        }
+
+        SelectedTab = MainTab.Vulnerabilities;
+        return Vulnerabilities.OpenFromNotification(scopeKey, deviceId, cveId);
+    }
+
+    /// <summary>
     /// Acknowledges the device/rule group an alert or fault belongs to,
     /// regardless of what is currently selected in the grid. Used by the
     /// toast button, which acts on whichever alert the toast was about.

@@ -27,6 +27,7 @@ public sealed class AlertNotificationService : IAlertNotificationService
     private const string ArgumentAction = "action";
     // The alert's AlertKey ("fault:12"), never a bare id (DashyNMS/core#5).
     private const string ArgumentAlert = "alert";
+    private const string ArgumentAdvisoryPayload = "advisory";
     private const string TagPrefix = "group-";
     // Toast Group is capped at 16 characters on older Windows 10 builds.
     private const string ToastGroup = "DashyNMS";
@@ -41,6 +42,7 @@ public sealed class AlertNotificationService : IAlertNotificationService
     private readonly ILogger<AlertNotificationService> _logger;
     private readonly ITrayNotifier _trayFallback;
     private readonly ApiPermissions _permissions;
+    private readonly IAdvisoryNotificationPreferencesStore? _advisoryPreferences;
 
     private bool _toastsUnavailable;
 
@@ -51,7 +53,8 @@ public sealed class AlertNotificationService : IAlertNotificationService
         ISelfActionTracker selfActions,
         ITrayNotifier trayFallback,
         ILibreNmsClient client,
-        ILogger<AlertNotificationService> logger)
+        ILogger<AlertNotificationService> logger,
+        IAdvisoryNotificationPreferencesStore? advisoryPreferences = null)
     {
         _permissions = client.Permissions;
         _settings = settings;
@@ -60,6 +63,7 @@ public sealed class AlertNotificationService : IAlertNotificationService
         _selfActions = selfActions;
         _trayFallback = trayFallback;
         _logger = logger;
+        _advisoryPreferences = advisoryPreferences;
     }
 
     /// <summary>Names the device the way the alert list does, honouring the hostname/sysName preference.</summary>
@@ -150,31 +154,35 @@ public sealed class AlertNotificationService : IAlertNotificationService
     private void ShowChange(AlertChange change, PlannedNotification notification)
     {
         var alert = change.Alert;
+        var hideDetails = _advisoryPreferences?.Current.HideDetailsOnLockScreen == true;
+        var canAcknowledge = (change.IsProblem || change.Kind == AlertChangeKind.Updated && alert.State != AlertState.Acknowledged)
+            && !_permissions.IsAcknowledgeRefused(alert.Identity);
+        var (title, body, detail, effectiveCanAck) = NotificationPrivacyFormatter.FormatAlert(notification, canAcknowledge, hideDetails);
 
         try
         {
             if (_toastsUnavailable)
             {
-                _trayFallback.ShowBalloon(notification.Title, notification.Body, alert.Severity);
+                _trayFallback.ShowBalloon(title, body, alert.Severity);
                 return;
             }
 
             var builder = new ToastContentBuilder()
                 .AddArgument(ArgumentAction, "show")
                 .AddArgument(ArgumentAlert, alert.Identity.ToString())
-                .AddText(notification.Title)
-                .AddText(notification.Body);
+                .AddText(title)
+                .AddText(body);
 
-            if (notification.Detail is not null)
+            if (detail is not null)
             {
-                builder.AddText(notification.Detail);
+                builder.AddText(detail);
             }
 
-            builder.AddAttributionText(BuildAttribution(alert));
+            builder.AddAttributionText(hideDetails ? "DashyNMS" : BuildAttribution(alert));
 
             ApplyAudio(builder, notification.Persistence, notification.PlaySound);
             ApplyScenario(builder, notification.Persistence);
-            AddButtons(builder, change, notification.Persistence);
+            AddButtons(builder, change, notification.Persistence, effectiveCanAck);
 
             builder.Show(toast =>
             {
@@ -190,39 +198,41 @@ public sealed class AlertNotificationService : IAlertNotificationService
             });
 
             _logger.LogInformation(
-                "Toast {Shown} for {Group} ({Kind}, {Persistence}): {Title}",
+                "Toast {Shown} for {Group} ({Kind}, {Persistence})",
                 notification.IsUpdate ? "updated" : "shown",
                 change.Group,
                 change.Kind,
-                notification.Persistence,
-                notification.Title);
+                notification.Persistence);
         }
         catch (Exception ex)
         {
             _toastsUnavailable = true;
             _logger.LogWarning(ex, "Could not show a toast; falling back to tray balloons");
-            _trayFallback.ShowBalloon(notification.Title, notification.Body, alert.Severity);
+            _trayFallback.ShowBalloon(title, body, alert.Severity);
         }
     }
 
     private void ShowSummary(PlannedNotification notification)
     {
+        var hideDetails = _advisoryPreferences?.Current.HideDetailsOnLockScreen == true;
+        var (title, body, detail, _) = NotificationPrivacyFormatter.FormatAlert(notification, canAcknowledge: false, hideDetails);
+
         try
         {
             if (_toastsUnavailable)
             {
-                _trayFallback.ShowBalloon(notification.Title, notification.Body, notification.Severity);
+                _trayFallback.ShowBalloon(title, body, notification.Severity);
                 return;
             }
 
             var builder = new ToastContentBuilder()
                 .AddArgument(ArgumentAction, "show")
-                .AddText(notification.Title)
-                .AddText(notification.Body);
+                .AddText(title)
+                .AddText(body);
 
-            if (notification.Detail is not null)
+            if (detail is not null)
             {
-                builder.AddText(notification.Detail);
+                builder.AddText(detail);
             }
 
             builder.AddAttributionText("DashyNMS");
@@ -245,7 +255,80 @@ public sealed class AlertNotificationService : IAlertNotificationService
         {
             _toastsUnavailable = true;
             _logger.LogWarning(ex, "Could not show the summary toast");
+            _trayFallback.ShowBalloon(title, body, notification.Severity);
+        }
+    }
+
+    public void ShowAdvisory(AdvisoryNotification notification)
+    {
+        ArgumentNullException.ThrowIfNull(notification);
+
+        try
+        {
+            if (_toastsUnavailable)
+            {
+                _trayFallback.ShowBalloon(notification.Title, notification.Body, notification.Severity);
+                return;
+            }
+
+            var payload = AdvisoryNotificationPayload.Encode(notification.ScopeKey, notification.DeviceId, notification.CveId);
+            var builder = new ToastContentBuilder()
+                .AddArgument(ArgumentAction, "advisory")
+                .AddArgument(ArgumentAdvisoryPayload, payload)
+                .AddText(notification.Title)
+                .AddText(notification.Body);
+
+            if (notification.Detail is not null)
+            {
+                builder.AddText(notification.Detail);
+            }
+
+            builder.AddAttributionText("DashyNMS");
+
+            var persistence = notification.Persistent ? ToastPersistence.UntilDismissed : ToastPersistence.Transient;
+            ApplyAudio(builder, persistence, notification.PlaySound);
+            ApplyScenario(builder, persistence);
+
+            if (notification.Persistent)
+            {
+                builder.AddButton(new ToastButtonDismiss("Dismiss"));
+            }
+
+            builder.Show(toast =>
+            {
+                toast.Tag = notification.Id.Length <= 64 ? notification.Id : notification.Id[..64];
+                toast.Group = ToastGroup;
+                toast.ExpirationTime = DateTimeOffset.Now.AddDays(1);
+            });
+        }
+        catch (Exception ex)
+        {
+            _toastsUnavailable = true;
+            _logger.LogWarning(ex, "Could not show an advisory toast; falling back to tray balloons");
             _trayFallback.ShowBalloon(notification.Title, notification.Body, notification.Severity);
+        }
+    }
+
+    public void WithdrawAdvisoryNotifications()
+    {
+        if (_toastsUnavailable)
+        {
+            return;
+        }
+
+        try
+        {
+            foreach (var toast in ToastNotificationManagerCompat.History.GetHistory())
+            {
+                if (toast.Tag is { } tag && tag.StartsWith(AdvisoryNotificationService.TagPrefix, StringComparison.Ordinal))
+                {
+                    ToastNotificationManagerCompat.History.Remove(tag, toast.Group);
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Could not withdraw advisory toasts");
         }
     }
 
@@ -380,14 +463,14 @@ public sealed class AlertNotificationService : IAlertNotificationService
     /// toast), and no website link either, so a click never leaves the app
     /// for the browser.
     /// </summary>
-    private void AddButtons(ToastContentBuilder builder, AlertChange change, ToastPersistence persistence)
+    private void AddButtons(ToastContentBuilder builder, AlertChange change, ToastPersistence persistence, bool canAcknowledge)
     {
         var alert = change.Alert;
 
         // No Acknowledge button once LibreNMS has refused it - for this token
-        // (#51), or on 26.10 for this alert or device (DashyNMS/core#9).
-        if ((change.IsProblem || change.Kind == AlertChangeKind.Updated && alert.State != AlertState.Acknowledged)
-            && !_permissions.IsAcknowledgeRefused(alert.Identity))
+        // (#51), or on 26.10 for this alert or device (DashyNMS/core#9) - or
+        // when lock-screen privacy is hiding the alert's identity (#750).
+        if (canAcknowledge)
         {
             builder.AddButton(new ToastButton()
                 .SetContent(change.OutstandingCount > 1 ? $"Acknowledge all {change.OutstandingCount}" : "Acknowledge")
@@ -457,6 +540,16 @@ public sealed class AlertNotificationService : IAlertNotificationService
             var arguments = ToastArguments.Parse(args.Argument);
 
             var action = arguments.Contains(ArgumentAction) ? arguments[ArgumentAction] : "show";
+            if (string.Equals(action, "advisory", StringComparison.OrdinalIgnoreCase))
+            {
+                var payload = arguments.Contains(ArgumentAdvisoryPayload) ? arguments[ArgumentAdvisoryPayload] : null;
+                if (AdvisoryNotificationPayload.TryDecode(payload, out var scopeKey, out var deviceId, out var cveId))
+                {
+                    ActionRequested?.Invoke(this, ToastActionRequest.ForAdvisory(scopeKey, deviceId, cveId));
+                }
+                return;
+            }
+
             AlertKey? alertId = arguments.Contains(ArgumentAlert) && AlertKey.TryParse(arguments[ArgumentAlert], out var parsed)
                 ? parsed
                 : null;
