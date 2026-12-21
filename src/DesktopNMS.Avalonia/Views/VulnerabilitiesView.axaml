@@ -163,7 +163,7 @@
                                                     <DataTemplate x:DataType="vm:UnsupportedDeviceTypeItem">
                                                         <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                                                 Padding="9,6" Margin="0,0,0,4"
-                                                                Command="{Binding $parent[UserControl].((vm:VulnerabilitiesViewModel)DataContext).InspectUnsupportedTypeCommand}"
+                                                                Command="{Binding $parent[ItemsControl].((vm:VulnerabilitiesViewModel)DataContext).InspectUnsupportedTypeCommand}"
                                                                 CommandParameter="{Binding}"
                                                                 Click="OnBreakdownActionClick"
                                                                 AutomationProperties.Name="{Binding AccessibleName}">
