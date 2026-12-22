@@ -108,6 +108,10 @@ one: the build creates it at the end, with its installers and
 needs Core pinned to a release too, or the build stops before making anything.
 Then raise `<Version>`, so later edge and nightly builds rank above the release.
 
+To release ahead of Core, on the edge or nightly package this app was tested
+with, set `DashyNMSPrereleasePinsFor` in `Directory.Build.props` to the version
+being released. It allows that version only, so it ends when `<Version>` is raised.
+
 If it fails there's no release:
 
 - **Nothing on `main` has to change:** run **Release build** by hand with the tag.
@@ -634,7 +638,8 @@ The version is pinned in `Directory.Build.props` (`DashyNMSCoreVersion`). Betwee
 Core releases it's an exact nightly or edge package of core's `main`: every
 commit there publishes `x.y.z-edge.N`, and a changed `main` gets an
 `x.y.z-nightly.N` each night (`x.y.z-ci.N` before those). Pin the one this app
-needs, preferring a nightly, and move to a release before shipping.
+needs, preferring a nightly, and move to a release before shipping,
+or [name the version that may ship without one](#builds-and-releases).
 
 To change Core and the app together, build against a local checkout of
 DashyNMS/core instead of the package:
