@@ -1,8 +1,11 @@
 using System.Text;
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using DesktopNMS.Core.Help;
@@ -23,6 +26,7 @@ public sealed class HelpPageViewTests
         ["docs/guide/README.md"] = Encoding.UTF8.GetBytes(
             "# Guide\n\nSee [the next page](next.md), [the site](https://example.net/a), [us](mailto:us@example.net) and [gone](gone.md).\n\n## Pictures\n\n![A widget](../pic.png)\n\n![Not here](../none.png)\n\n- One\n\n| A | B |\n| --- | --- |\n| 1 | 2 |"),
         ["docs/guide/next.md"] = Encoding.UTF8.GetBytes("# Next\n\nText."),
+        ["docs/guide/parts.md"] = Encoding.UTF8.GetBytes("# Parts\n\nIntroduction.\n\n![A widget](../pic.png)\n\n## First\n\n### Detail\n\nText.\n\n## Second\n\nText."),
         ["docs/pic.png"] = Png,
     }));
 
@@ -91,6 +95,62 @@ public sealed class HelpPageViewTests
         {
             window.Close();
         }
+    }
+
+    [AvaloniaFact]
+    public void Choosing_a_picture_asks_for_it_larger_and_the_window_fits_the_screen()
+    {
+        var (window, view) = Show();
+        try
+        {
+            HelpPictureChosen? chosen = null;
+            view.PictureChosen += (_, picture) => chosen = picture;
+            var button = Assert.Single(view.GetVisualDescendants().OfType<Button>(), button => button.Classes.Contains("helpPicture"));
+            Assert.Equal("Enlarge picture: A widget", AutomationProperties.GetName(button));
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+            Assert.Equal("A widget", chosen!.Description);
+            var larger = HelpPictureWindow.For(chosen.Image, chosen.Description)!;
+            larger.FitTo(new Size(1280, 800));
+            larger.Show();
+            var closed = false;
+            larger.Closed += (_, _) => closed = true;
+            Assert.Equal("A widget", larger.Title);
+            larger.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+            Assert.True(closed);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void A_page_with_several_parts_lists_them_under_its_introduction()
+    {
+        var (window, view) = Show();
+        try
+        {
+            // The front page's parts are the contents list beside it.
+            Assert.DoesNotContain(view.GetVisualDescendants().OfType<Button>(), button => button.Classes.Contains("helpPart"));
+
+            view.Page = Guide.Find("Parts");
+            window.UpdateLayout();
+            var chosen = new List<string>();
+            view.LinkActivated += (_, target) => chosen.Add(target);
+            var parts = view.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains("helpPart")).ToList();
+
+            Assert.Equal(["First", "Second"], parts.Select(AutomationProperties.GetName));
+            parts[1].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Assert.Equal(["#second"], chosen);
+            Assert.True(Top(view.FindHeading(null)!) < Top(parts[0]) && Top(parts[1]) < Top(view.GetVisualDescendants().OfType<Image>().Single()));
+        }
+        finally
+        {
+            window.Close();
+        }
+
+        double Top(Visual control) => control.TranslatePoint(default, view)!.Value.Y;
     }
 
     [AvaloniaFact]

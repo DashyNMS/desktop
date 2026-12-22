@@ -116,6 +116,34 @@ public sealed class HelpViewModelTests : IDisposable
     }
 
     [Fact]
+    public void A_page_says_which_part_of_the_guide_it_is_in()
+    {
+        _help.OnShown();
+        Assert.False(_help.HasSectionName);
+
+        var changed = new List<string?>();
+        _help.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        _help.Open("Widgets");
+
+        Assert.Equal("Tasks", _help.SectionName);
+        Assert.Contains(nameof(HelpViewModel.HasSectionName), changed);
+    }
+
+    [Fact]
+    public void Related_pages_are_those_linked_from_the_page_or_to_it()
+    {
+        _help.OnShown();
+        Assert.False(_help.HasRelated);
+
+        _help.Open("Widgets");
+        Assert.Equal(["Fixes"], _help.Related.Select(page => page.Title));
+
+        _help.Related[0].OpenCommand.Execute(null);
+        Assert.Equal("Fixes", _help.Page!.Id);
+        Assert.Equal(["Widgets"], _help.Related.Select(page => page.Title));
+    }
+
+    [Fact]
     public void Search_finds_pages_and_opens_one()
     {
         _help.OnShown();

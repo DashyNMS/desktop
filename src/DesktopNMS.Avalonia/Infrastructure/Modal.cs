@@ -57,6 +57,24 @@ public static class Modal
     }
 
     /// <summary>
+    /// Shows <paramref name="window"/> over <paramref name="owner"/> without waiting
+    /// for it (#691), for one with nothing to answer. A wait here would also hold up
+    /// a dialog underneath that's closed first, as its own wait couldn't end.
+    /// </summary>
+    public static void Open(Window window, Window owner)
+    {
+        var scrim = AttachScrim(owner);
+        _open++;
+        window.Closed += (_, _) =>
+        {
+            _open--;
+            scrim?.Dispose();
+        };
+        FitToScreen(window, owner);
+        _ = window.ShowDialog(owner);
+    }
+
+    /// <summary>
     /// Keeps a tall dialog - the rule editor, Bulk add - inside the screen it opens
     /// on (#670), so its footer and Save button are never below the bottom edge
     /// of a 1280 x 800 display. Its content scrolls instead.
