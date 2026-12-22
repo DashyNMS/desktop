@@ -8,8 +8,8 @@ DashyNMS connects directly to these services. You need to reach them from your c
 2. Enter the API server address and port, for example `https://graylog.example.net`.
 3. Choose the Graylog version. If your search API uses a different path, choose **Other** and enter its **Base URI**.
 4. Enter the username and password. For a Graylog access token, enter the token as the username and the word `token` as the password.
-5. Choose **Test connection** and resolve any error it reports.
-6. Choose **Apply & Save**, then open Graylog under **Logs**.
+5. Choose **Test connection**. The result appears beside the button: **Connected** with the number of streams, or **Not connected** with what to fix. It clears when you change the details it tested.
+6. Choose **Save**, then open Graylog under **Logs**.
 
 You can copy the connection details from LibreNMS's **Settings → External → Graylog**, but credentials still need entering in DashyNMS.
 
@@ -26,8 +26,8 @@ Set **Display time zone**, for example `Europe/London`, if you want Graylog's UT
 1. Open **Settings → Unimus** and enable **Enable Unimus integration**.
 2. Enter the **Unimus URL** and **API token**. Generate a token in Unimus under **User management → API tokens**.
 3. If LibreNMS uses a `mydomain` discovery setting, enter it in **LibreNMS discovery domain (optional)** to help match devices.
-4. Choose **Test connection**.
-5. Choose **Apply & Save**, then open a device's **Unimus** section in Device Details to view its configuration backups, compare two revisions, or trigger a backup on demand.
+4. Choose **Test connection** and check that **Connected** appears beside the button.
+5. Choose **Save**, then open a device's **Unimus** section in Device Details to view its configuration backups, compare two revisions, or trigger a backup on demand.
 
 If the connection test succeeds but a device has no backup, check that Unimus has a backup for that device and that its identity matches the LibreNMS entry.
 

@@ -2,6 +2,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:DesktopNMS.ViewModels"
         xmlns:views="using:DesktopNMS.Views"
+        xmlns:detail="using:DesktopNMS.Views.DeviceDetail"
         xmlns:fi="using:FluentIcons.Avalonia"
         x:Class="DesktopNMS.Views.WhatsNewWindow"
         x:DataType="vm:WhatsNewViewModel"
@@ -91,16 +92,17 @@
             </ItemsControl>
         </Border>
 
-        <ScrollViewer Grid.Row="2" Margin="28,16,18,8" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <ScrollViewer Grid.Row="2" Margin="28,16,18,8" Padding="0,0,10,10" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <ItemsControl ItemsSource="{Binding SelectedTab.Items}">
                 <ItemsControl.ItemsPanel>
                     <ItemsPanelTemplate>
-                        <UniformGrid Columns="2" VerticalAlignment="Top" />
+                        <!-- Each row is as tall as its tallest card, so opening one card leaves the other rows alone. -->
+                        <detail:PortCardPanel Columns="2" Spacing="10" VerticalAlignment="Top" />
                     </ItemsPanelTemplate>
                 </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="vm:WhatsNewItemViewModel">
-                        <Border Margin="0,0,10,10" Padding="14,12" CornerRadius="8"
+                        <Border Padding="14,12" CornerRadius="8"
                                 Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
                             <Grid ColumnDefinitions="Auto,*">
                                 <Border Classes="tile"
@@ -112,7 +114,11 @@
                                 </Border>
                                 <StackPanel Grid.Column="1" Margin="12,0,0,0">
                                     <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                    <TextBlock Text="{Binding Text}" FontSize="12" TextWrapping="Wrap" LineHeight="17" Margin="0,3,0,0" Classes="subtle" IsVisible="{Binding HasText}" />
+                                    <views:ClampedTextBlock Name="ChangeText" Text="{Binding Text}" ClampLines="4" IsExpanded="{Binding IsExpanded}"
+                                                            FontSize="12" LineHeight="17" Margin="0,3,0,0" Classes="subtle" IsVisible="{Binding HasText}" />
+                                    <Button Classes="link" FontSize="12" Margin="0,6,0,0" HorizontalAlignment="Left"
+                                            Content="{Binding ToggleText}" Command="{Binding ToggleCommand}" IsVisible="{Binding #ChangeText.CanExpand}"
+                                            AutomationProperties.Name="{Binding ToggleName}" />
                                 </StackPanel>
                             </Grid>
                         </Border>

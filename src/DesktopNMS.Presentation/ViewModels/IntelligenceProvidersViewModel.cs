@@ -485,6 +485,28 @@ public sealed partial class IntelligenceProviderEntryViewModel : ObservableObjec
 
     public bool HasModels => Route?.Models.Count > 0;
 
+    private bool _showModels;
+
+    /// <summary>Whether the models' switches are open. Closed at first: a provider can list ten or more, and the summary says enough until one needs changing (#693).</summary>
+    public bool ShowModels
+    {
+        get => _showModels;
+        private set
+        {
+            if (!SetProperty(ref _showModels, value)) return;
+            OnPropertyChanged(nameof(ModelsToggleText));
+            OnPropertyChanged(nameof(ModelsToggleName));
+        }
+    }
+
+    public string ModelsToggleText => ShowModels ? "Hide models" : "Choose models";
+
+    public string ModelsToggleName => $"{ModelsToggleText} for {Name}";
+
+    public RelayCommand ToggleModelsCommand => _toggleModelsCommand ??= new RelayCommand(() => ShowModels = !ShowModels);
+
+    private RelayCommand? _toggleModelsCommand;
+
     public string ModelsSummary
     {
         get

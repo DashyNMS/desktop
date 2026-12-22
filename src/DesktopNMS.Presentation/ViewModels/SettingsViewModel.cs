@@ -189,14 +189,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     private bool _hasStoredUnimusToken;
     private string _unimusTokenInput = string.Empty;
     private bool _isTestingUnimusConnection;
-    private string? _unimusTestStatusText;
-    private bool? _unimusTestSucceeded;
+    private IntegrationTestResult _unimusTest = IntegrationTestResult.None;
 
     private bool _hasStoredGraylogPassword;
     private string _graylogPasswordInput = string.Empty;
     private bool _isTestingGraylogConnection;
-    private string? _graylogTestStatusText;
-    private bool? _graylogTestSucceeded;
+    private IntegrationTestResult _graylogTest = IntegrationTestResult.None;
 
     public SettingsViewModel(
         ISettingsStore store,
@@ -513,15 +511,38 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         nameof(IsRefreshingServerInfo),
         nameof(ServerInfoStatusText),
         nameof(IsTestingUnimusConnection),
-        nameof(UnimusTestStatusText),
-        nameof(UnimusTestSucceeded),
+        nameof(UnimusTest),
         nameof(IsTestingGraylogConnection),
-        nameof(GraylogTestStatusText),
-        nameof(GraylogTestSucceeded),
+        nameof(GraylogTest),
+    };
+
+    /// <summary>What a Unimus test tried. Changing any of these makes its result out of date.</summary>
+    private static readonly HashSet<string> UnimusTestInputs = new(StringComparer.Ordinal)
+    {
+        nameof(UnimusUrl),
+        nameof(UnimusTokenInput),
+        nameof(UnimusAllowUntrustedCertificate),
+    };
+
+    /// <summary>What a Graylog test tried. Changing any of these makes its result out of date.</summary>
+    private static readonly HashSet<string> GraylogTestInputs = new(StringComparer.Ordinal)
+    {
+        nameof(GraylogServer),
+        nameof(GraylogPortText),
+        nameof(SelectedGraylogVersion),
+        nameof(GraylogBaseUri),
+        nameof(GraylogUsername),
+        nameof(GraylogPasswordInput),
+        nameof(GraylogAllowUntrustedCertificate),
     };
 
     private void OnTrackingPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        // A tag saying "Connected" must not outlive the details it was about.
+        // An empty name is Revert, which can change any of them.
+        if (string.IsNullOrEmpty(e.PropertyName) || UnimusTestInputs.Contains(e.PropertyName)) UnimusTest = IntegrationTestResult.None;
+        if (string.IsNullOrEmpty(e.PropertyName) || GraylogTestInputs.Contains(e.PropertyName)) GraylogTest = IntegrationTestResult.None;
+
         if (_suppressDirtyRefresh || (e.PropertyName is not null && NonSettingProperties.Contains(e.PropertyName)))
         {
             return;
@@ -1337,7 +1358,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         _unimusTokens.Clear();
         _unimus.Clear();
         _unimusResolver.Clear();
-        UnimusTestStatusText = null;
+        UnimusTest = IntegrationTestResult.None;
     }
 
     public AsyncRelayCommand TestUnimusConnectionCommand { get; }
@@ -1354,25 +1375,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         }
     }
 
-    public string? UnimusTestStatusText
+    /// <summary>What the last test found, for the tag beside the button. Cleared when the details it tried change.</summary>
+    public IntegrationTestResult UnimusTest
     {
-        get => _unimusTestStatusText;
-        private set
-        {
-            if (SetProperty(ref _unimusTestStatusText, value))
-            {
-                OnPropertyChanged(nameof(HasUnimusTestStatus));
-            }
-        }
-    }
-
-    public bool HasUnimusTestStatus => !string.IsNullOrEmpty(_unimusTestStatusText);
-
-    /// <summary>Null before a test has run, then whether the last one succeeded - drives the status text's colour.</summary>
-    public bool? UnimusTestSucceeded
-    {
-        get => _unimusTestSucceeded;
-        private set => SetProperty(ref _unimusTestSucceeded, value);
+        get => _unimusTest;
+        private set => SetProperty(ref _unimusTest, value);
     }
 
     /// <summary>
@@ -1383,24 +1390,23 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     /// </summary>
     private async Task TestUnimusConnectionAsync()
     {
-        UnimusTestStatusText = null;
+        UnimusTest = IntegrationTestResult.None;
 
         if (!UnimusConnection.TryParseWebRoot(UnimusUrl, out var webRoot, out var urlError) || webRoot is null)
         {
-            UnimusTestSucceeded = false;
-            UnimusTestStatusText = urlError;
+            UnimusTest = IntegrationTestResult.Failed(urlError);
             return;
         }
 
         var token = string.IsNullOrEmpty(UnimusTokenInput) ? _unimusTokens.Load() : UnimusTokenInput;
         if (string.IsNullOrWhiteSpace(token))
         {
-            UnimusTestSucceeded = false;
-            UnimusTestStatusText = "Enter an API token first.";
+            UnimusTest = IntegrationTestResult.Failed("Enter an API token first.");
             return;
         }
 
         IsTestingUnimusConnection = true;
+        UnimusTest = IntegrationTestResult.Running;
 
         try
         {
@@ -1414,27 +1420,35 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
                 try
                 {
                     await probe.TestConnectionAsync().ConfigureAwait(true);
-                    UnimusTestSucceeded = true;
-                    UnimusTestStatusText = "Connected to Unimus successfully.";
+                    FinishUnimusTest(IntegrationTestResult.Passed("Connected"));
                     return;
                 }
                 catch (UnimusApiException ex)
                 {
-                    if (attempt == 0 && TryTrustCertificate("Unimus", ex.UntrustedCertificate, _draft.Unimus.TrustedCertificates))
+                    // Not once the details have changed: the certificate would be trusted for, and
+                    // the retry sent to, a server this test never tried.
+                    if (attempt == 0 && UnimusTest.State == IntegrationTestState.Running && TryTrustCertificate("Unimus", ex.UntrustedCertificate, _draft.Unimus.TrustedCertificates))
                     {
                         continue;
                     }
 
-                    UnimusTestSucceeded = false;
-                    UnimusTestStatusText = ex.ToUserMessage();
+                    FinishUnimusTest(IntegrationTestResult.Failed(ex.ToUserMessage()));
                     return;
                 }
             }
         }
         finally
         {
+            // Still running here means it ended without an answer worth showing.
+            FinishUnimusTest(IntegrationTestResult.None);
             IsTestingUnimusConnection = false;
         }
+    }
+
+    /// <summary>Shows a test's answer, unless the details changed while it ran: then it's about something no longer on the page.</summary>
+    private void FinishUnimusTest(IntegrationTestResult result)
+    {
+        if (UnimusTest.State == IntegrationTestState.Running) UnimusTest = result;
     }
 
     // ------------------------------------------------------------------ integrations (Graylog, issue #114)
@@ -1588,7 +1602,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         HasStoredGraylogPassword = false;
         _graylogPasswords.Clear();
         _graylog.Clear();
-        GraylogTestStatusText = null;
+        GraylogTest = IntegrationTestResult.None;
     }
 
     public bool GraylogAllowUntrustedCertificate
@@ -1724,24 +1738,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         }
     }
 
-    public string? GraylogTestStatusText
+    /// <summary>What the last test found, for the tag beside the button. Cleared when the details it tried change.</summary>
+    public IntegrationTestResult GraylogTest
     {
-        get => _graylogTestStatusText;
-        private set
-        {
-            if (SetProperty(ref _graylogTestStatusText, value))
-            {
-                OnPropertyChanged(nameof(HasGraylogTestStatus));
-            }
-        }
-    }
-
-    public bool HasGraylogTestStatus => !string.IsNullOrEmpty(_graylogTestStatusText);
-
-    public bool? GraylogTestSucceeded
-    {
-        get => _graylogTestSucceeded;
-        private set => SetProperty(ref _graylogTestSucceeded, value);
+        get => _graylogTest;
+        private set => SetProperty(ref _graylogTest, value);
     }
 
     /// <summary>
@@ -1759,6 +1760,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         if (!trustedCertificates.Any(f => CertificateTrust.SameFingerprint(f, certificate.Fingerprint)))
         {
             trustedCertificates.Add(certificate.Fingerprint);
+
+            // No property carries this list, so nothing else would offer to save it.
+            RefreshDirtyState();
         }
 
         return true;
@@ -1767,18 +1771,18 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     /// <summary>Tries what's in the form without touching the live <see cref="IGraylogApi"/> until Save - the same approach as <see cref="TestUnimusConnectionAsync"/>.</summary>
     private async Task TestGraylogConnectionAsync()
     {
-        GraylogTestStatusText = null;
+        GraylogTest = IntegrationTestResult.None;
 
         var password = string.IsNullOrEmpty(GraylogPasswordInput) ? _graylogPasswords.Load() : GraylogPasswordInput;
         var connection = GraylogConnection.FromSettings(_draft.Graylog, password, out var error);
         if (connection is null)
         {
-            GraylogTestSucceeded = false;
-            GraylogTestStatusText = error;
+            GraylogTest = IntegrationTestResult.Failed(error);
             return;
         }
 
         IsTestingGraylogConnection = true;
+        GraylogTest = IntegrationTestResult.Running;
 
         try
         {
@@ -1792,30 +1796,36 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
                 try
                 {
                     var streams = await probe.TestConnectionAsync().ConfigureAwait(true);
-                    GraylogTestSucceeded = true;
-                    GraylogTestStatusText = streams == 1
-                        ? "Connected to Graylog - 1 stream available."
-                        : $"Connected to Graylog - {streams} streams available.";
+                    FinishGraylogTest(IntegrationTestResult.Passed(streams == 1 ? "Connected · 1 stream" : $"Connected · {streams} streams"));
                     return;
                 }
                 catch (GraylogApiException ex)
                 {
-                    if (attempt == 0 && TryTrustCertificate("Graylog", ex.UntrustedCertificate, _draft.Graylog.TrustedCertificates))
+                    // Not once the details have changed: the certificate would be trusted for, and
+                    // the retry sent to, a server this test never tried.
+                    if (attempt == 0 && GraylogTest.State == IntegrationTestState.Running && TryTrustCertificate("Graylog", ex.UntrustedCertificate, _draft.Graylog.TrustedCertificates))
                     {
                         connection = GraylogConnection.FromSettings(_draft.Graylog, password, out _) ?? connection;
                         continue;
                     }
 
-                    GraylogTestSucceeded = false;
-                    GraylogTestStatusText = ex.ToUserMessage();
+                    FinishGraylogTest(IntegrationTestResult.Failed(ex.ToUserMessage()));
                     return;
                 }
             }
         }
         finally
         {
+            // Still running here means it ended without an answer worth showing.
+            FinishGraylogTest(IntegrationTestResult.None);
             IsTestingGraylogConnection = false;
         }
+    }
+
+    /// <summary>Shows a test's answer, unless the details changed while it ran: then it's about something no longer on the page.</summary>
+    private void FinishGraylogTest(IntegrationTestResult result)
+    {
+        if (GraylogTest.State == IntegrationTestState.Running) GraylogTest = result;
     }
 
     /// <summary>Saves a newly-typed password and reconfigures the live <see cref="IGraylogApi"/> - mirrors <c>App.ConfigureGraylogIfEnabled</c> for the running app.</summary>
@@ -1879,9 +1889,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
 
     public IReadOnlyList<UpdateChannelOption> UpdateChannelOptions { get; } = new[]
     {
-        new UpdateChannelOption(UpdateChannel.Stable, "Stable", "Finished releases. Best for most people."),
+        new UpdateChannelOption(UpdateChannel.Stable, "Stable (recommended)", "Finished releases. Best for most people."),
         new UpdateChannelOption(UpdateChannel.Nightly, "Nightly", "A build each night there are changes, as well as releases. Newer features, and sometimes new problems."),
-        new UpdateChannelOption(UpdateChannel.Edge, "Edge", "A build of every change, as well as releases. For testing: it may not work."),
+        new UpdateChannelOption(UpdateChannel.Edge, "Edge (testing builds)", "A build of every change, as well as releases. Choose Stable for everyday use."),
     };
 
     /// <summary>
@@ -1902,11 +1912,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
             _draft.UpdateChannel = value.Value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(UpdateChannelDescription));
+            OnPropertyChanged(nameof(IsTestingUpdateChannel));
             _ = CheckForUpdatesAsync(notifyIfNewer: false);
         }
     }
 
     public string UpdateChannelDescription => SelectedUpdateChannel.Description;
+
+    /// <summary>The chosen channel offers builds nobody has tried yet, so the page warns beside it.</summary>
+    public bool IsTestingUpdateChannel => SelectedUpdateChannel.Value == UpdateChannel.Edge;
 
     public bool DownloadUpdatesAutomatically
     {
