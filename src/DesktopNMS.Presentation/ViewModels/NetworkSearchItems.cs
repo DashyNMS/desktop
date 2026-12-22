@@ -30,6 +30,7 @@ public sealed class EndpointViewModel : ObservableObject
     private readonly IWindowService _windows;
     private IReadOnlyList<NetworkLink>? _links;
     private IReadOnlyList<PathStepViewModel>? _path;
+    private bool _linksFailed;
     private bool _showAllLocations;
     private bool _showAllSubnet;
     private bool _showAllConnections;
@@ -126,6 +127,13 @@ public sealed class EndpointViewModel : ObservableObject
         }
     }
 
+    /// <summary>The links couldn't be read, so a gap on the path may not be a real one.</summary>
+    public bool LinksFailed
+    {
+        get => _linksFailed;
+        set => SetProperty(ref _linksFailed, value);
+    }
+
     public bool NeedsLinks => NetworkSearchPath.NeedsLinks(_record);
 
     /// <summary>Router, switches, port and endpoint, in order.</summary>
@@ -140,7 +148,7 @@ public sealed class EndpointViewModel : ObservableObject
     public string PathText => string.Join(Environment.NewLine, new[]
     {
         $"{Title}: {ResultText}" + (HasFacts ? $" ({FactsText})" : string.Empty),
-        HasPath ? string.Join(" → ", Path.Select(s => $"{s.Name} [{s.Detail}]")) : null,
+        HasPath ? string.Concat(Path.Select(s => (s.IsLinked ? " → " : s.IsGap ? " … " : string.Empty) + $"{s.Name} [{s.Detail}]")) : null,
         HasPath && FoundPorts.Skip(1).ToList() is { Count: > 0 } others
             ? "Also found on " + string.Join(", ", others.Select(l => $"{l.DeviceName} {l.PortName}")) : null,
     }.Where(l => l is not null));

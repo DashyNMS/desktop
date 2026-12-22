@@ -333,10 +333,11 @@ public sealed class NetworkSearchPageTests
 
         Assert.Equal(["fw-01.example.net", "sw-access-01", "192.0.2.117"], page.Path.Select(s => s.Name));
         Assert.Equal(["Knows the address (ARP)", "19 · access port", "Endpoint · ICANN, IANA Department"], page.Path.Select(s => s.Detail));
-        Assert.Equal([true, false, false], page.Path.Select(s => s.IsFirst));
+        Assert.Equal([false, true, false], page.Path.Select(s => s.IsGap));
+        Assert.Equal([false, false, true], page.Path.Select(s => s.IsLinked));
         Assert.False(page.Path[2].OpenCommand.CanExecute(null));
         Assert.Equal("Found on 1 port", page.ResultText);
-        Assert.Contains("fw-01.example.net [Knows the address (ARP)] → sw-access-01 [19 · access port] → 192.0.2.117", page.PathText, StringComparison.Ordinal);
+        Assert.Contains("fw-01.example.net [Knows the address (ARP)] … sw-access-01 [19 · access port] → 192.0.2.117", page.PathText, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -351,6 +352,11 @@ public sealed class NetworkSearchPageTests
         page.Links = [Link(Core.DeviceId, 37, Switch.DeviceId)];
         Assert.Equal(["fw-01.example.net", "sw-core-01.example.net", "sw-access-01", "192.0.2.117"], page.Path.Select(s => s.Name));
         Assert.Equal("Eth1/37 · uplink", page.Path[1].Detail);
+        Assert.Equal([false, true, false, false], page.Path.Select(s => s.IsGap));
+
+        page.Links = [Link(Core.DeviceId, 37, Switch.DeviceId), Link(Router.DeviceId, 1, Core.DeviceId)];
+        Assert.DoesNotContain(page.Path, s => s.IsGap);
+        Assert.DoesNotContain("…", page.PathText, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -367,13 +373,25 @@ public sealed class NetworkSearchPageTests
     }
 
     [Fact]
+    public void A_router_that_knows_another_mac_is_not_on_the_way_to_this_port()
+    {
+        var page = Page(Record([Location(Switch, 19, "19", 1) with { Mac = "00005e005302" }]));
+
+        Assert.Equal(["sw-access-01", "192.0.2.117"], page.Path.Select(s => s.Name));
+    }
+
+    [Fact]
+    public void An_uplink_is_not_drawn_as_joined_to_the_endpoint()
+        => Assert.True(Page(Record([Location(Core, 37, "Eth1/37", 5, uplink: true)])).Path[^1].IsGap);
+
+    [Fact]
     public void A_switch_that_routes_is_one_step()
     {
         var page = Page(Record([Location(Router, 5, "igb5", 1)]));
 
         Assert.Equal(["fw-01.example.net", "192.0.2.117"], page.Path.Select(s => s.Name));
         Assert.Equal("igb5 · access port · knows the address (ARP)", page.Path[0].Detail);
-        Assert.True(page.Path[0].IsFirst);
+        Assert.True(page.Path[1].IsLinked);
     }
 
     [Fact]
@@ -469,12 +487,37 @@ public sealed class NetworkSearchPageTests
         await page.SearchForAsync("192.0.2.117");
 
         Assert.Equal(["edge-fw-01", "core-sw-02", "dist-sw-01", "192.0.2.117"], page.Endpoint!.Path.Select(s => s.Name));
+        Assert.DoesNotContain(page.Endpoint.Path, s => s.IsGap);
+        Assert.False(page.Endpoint.LinksFailed);
         Assert.Equal("no matches", Assert.Single(page.Coverage, c => c.Label == "Devices").StateText);
 
         settings.NetworkSearchMacFormat = nameof(MacAddressFormat.Dotted);
         changed!.DynamicInvoke(store, settings);
         Assert.Contains("0000.5e00.5368", page.Endpoint!.FactsText, StringComparison.Ordinal);
         Assert.Equal(4, page.Endpoint.Path.Count);
+    }
+
+    [Fact]
+    public async Task Links_that_cannot_be_read_leave_the_result_and_say_so()
+    {
+        using var server = new DesktopNMS.Demo.DemoServer(new DesktopNMS.Core.Demo.DemoResponder(), Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        server.Start();
+        using var transport = new DesktopNMS.Core.Api.LibreNmsTransport(Microsoft.Extensions.Logging.Abstractions.NullLogger<DesktopNMS.Core.Api.LibreNmsTransport>.Instance);
+        using var real = new DesktopNMS.Core.Api.LibreNmsClient(transport, Microsoft.Extensions.Logging.Abstractions.NullLogger<DesktopNMS.Core.Api.LibreNmsClient>.Instance);
+        real.Connect(new DesktopNMS.Core.Api.LibreNmsConnection(server.Address, "demo-token"));
+        var links = Proxy<DesktopNMS.Core.Api.ILinksApi>((m, args) => m == "ListAllAsync"
+            ? Task.FromException<IReadOnlyList<NetworkLink>>(new DesktopNMS.Core.Api.LibreNmsApiException("refused"))
+            : typeof(DesktopNMS.Core.Api.ILinksApi).GetMethod(m)!.Invoke(real.Links, args));
+        var client = Proxy<DesktopNMS.Core.Api.ILibreNmsClient>((m, args) => m == "get_Links" ? links : typeof(DesktopNMS.Core.Api.ILibreNmsClient).GetMethod(m)!.Invoke(real, args));
+        var settings = new DesktopNMS.Core.Configuration.AppSettings();
+        var page = SearchPage(client, Proxy<DesktopNMS.Core.Configuration.ISettingsStore>((m, _) => m == "get_Current" ? settings : null));
+
+        await page.SearchForAsync("192.0.2.117");
+
+        Assert.True(page.IsSingle);
+        Assert.False(page.HasError);
+        Assert.True(page.Endpoint!.LinksFailed);
+        Assert.Contains(page.Endpoint.Path, s => s.IsGap);
     }
 
     private static NetworkSearchViewModel SearchPage(DesktopNMS.Core.Api.ILibreNmsClient client, DesktopNMS.Core.Configuration.ISettingsStore store)

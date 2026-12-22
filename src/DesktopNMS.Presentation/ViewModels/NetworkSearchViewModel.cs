@@ -420,6 +420,7 @@ public sealed class NetworkSearchViewModel : ObservableObject
             replacement.ConnectionsFailed = previous.ConnectionsFailed;
             replacement.ConnectionsCancelled = previous.ConnectionsCancelled;
             replacement.Links = previous.Links;
+            replacement.LinksFailed = previous.LinksFailed;
         }
 
         using (Rows.BeginBatch())
@@ -516,6 +517,7 @@ public sealed class NetworkSearchViewModel : ObservableObject
             if (ReferenceEquals(connection, _session.Connection) && Endpoint is { } current && current.MonitoredDeviceId == deviceId)
             {
                 current.ConnectionsFailed = true;
+                current.LinksFailed = true;
             }
         }
     }
@@ -537,6 +539,10 @@ public sealed class NetworkSearchViewModel : ObservableObject
         catch (LibreNmsApiException ex)
         {
             _logger.LogWarning("Network search couldn't read links for the path: {Message}", ex.Message);
+            if (generation == _generation && ReferenceEquals(connection, _session.Connection) && Endpoint is { } endpoint)
+            {
+                endpoint.LinksFailed = true;
+            }
         }
     }
 

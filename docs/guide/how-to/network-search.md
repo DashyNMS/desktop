@@ -25,7 +25,8 @@ Recent searches appear under the box. Select one to search again, or **Clear** t
 
 The first card names what was found, such as **Found on 1 port**, and draws the way to it: the router that knows the address, any switch that a discovered link puts on the way, the port it plugs into, and the endpoint itself. Select a router, switch or port to open it, or **Copy** to copy the result and its path as text.
 
-- A switch in between appears only when LibreNMS has discovered its link to the next one, so there may be switches on the way that the path doesn't show. When two switches link to it equally, one is shown as **1 of 2**, and its tooltip names the other. An endpoint on several access ports is marked the same way.
+- An arrow joins steps that are known to connect. Three dots mean LibreNMS hasn't discovered how they connect, so there may be other switches between them. The card says so if the links couldn't be read.
+- A switch in between appears only when LibreNMS has discovered its link to the next one. When two switches link to it equally, one is shown as **1 of 2**, and its tooltip names the other. An endpoint on several access ports is marked the same way.
 - **Seen only on uplinks** means no access port has it, so the path ends at the closest link that saw it.
 
 **Connected to** follows, laid out like the neighbour cards in device details.
