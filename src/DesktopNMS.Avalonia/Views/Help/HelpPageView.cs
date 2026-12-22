@@ -11,6 +11,9 @@ using DesktopNMS.Services.Help;
 
 namespace DesktopNMS.Views.Help;
 
+/// <summary>A picture in a page, chosen to be seen larger.</summary>
+public sealed record HelpPictureChosen(HelpImage Image, string Description);
+
 /// <summary>
 /// Draws a help page with the app's own controls (#604): its fonts, colours
 /// and spacing come from HelpView's styles, so the theme, accent and any
@@ -37,6 +40,9 @@ public sealed class HelpPageView : Decorator
 
     /// <summary>A link was chosen; its target as written.</summary>
     public event EventHandler<string>? LinkActivated;
+
+    /// <summary>A picture was chosen, to see it larger.</summary>
+    public event EventHandler<HelpPictureChosen>? PictureChosen;
 
     /// <summary>The control at a heading, or the page's title for null.</summary>
     public Control? FindHeading(string? anchor) => _headings.GetValueOrDefault(anchor ?? string.Empty) ?? _headings.GetValueOrDefault(string.Empty);
@@ -84,8 +90,16 @@ public sealed class HelpPageView : Decorator
 
             // The guide's own headings, in the same order, name each one's anchor.
             var anchors = new Queue<HelpHeading>(page.Headings);
+            var onThisPage = OnThisPage(page);
             foreach (var block in HelpBlocks.Read(page.Markdown))
             {
+                // Under the introduction, and above a picture that would push it out of sight.
+                if (onThisPage is not null && block is HelpHeadingBlock or HelpImageBlock)
+                {
+                    blocks.Children.Add(onThisPage);
+                    onThisPage = null;
+                }
+
                 blocks.Children.Add(Draw(block, anchors));
             }
         }
@@ -108,8 +122,41 @@ public sealed class HelpPageView : Decorator
         Image { Source: Bitmap bitmap } => [bitmap],
         Panel panel => panel.Children.SelectMany(Images),
         Decorator { Child: { } child } => Images(child),
+        ContentControl { Content: Control content } => Images(content),
         _ => [],
     };
+
+    /// <summary>
+    /// Links to the page's main parts (#691), or null where they'd say nothing
+    /// new: a page with one part, or the front page, whose parts are the
+    /// contents list beside it.
+    /// </summary>
+    private Border? OnThisPage(HelpPage page)
+    {
+        var parts = page.Headings.Where(heading => heading.Level == 2).ToList();
+        if (parts.Count < 2 || page.Id == HelpGuide.HomeId)
+        {
+            return null;
+        }
+
+        var title = new TextBlock { Classes = { "helpPartsTitle" }, Text = "On this page" };
+        AutomationProperties.SetHeadingLevel(title, 2);
+        var list = new StackPanel { Children = { title } };
+        for (var index = 0; index < parts.Count; index++)
+        {
+            var target = "#" + parts[index].Anchor;
+            var link = new Button
+            {
+                Classes = { "link", "helpPart" },
+                Content = new TextBlock { Text = $"{index + 1}. {parts[index].Text}", TextWrapping = TextWrapping.Wrap },
+            };
+            AutomationProperties.SetName(link, parts[index].Text);
+            link.Click += (_, _) => LinkActivated?.Invoke(this, target);
+            list.Children.Add(link);
+        }
+
+        return new Border { Classes = { "helpParts" }, Child = list };
+    }
 
     private Control Draw(HelpBlock block, Queue<HelpHeading> anchors)
     {
@@ -256,7 +303,13 @@ public sealed class HelpPageView : Decorator
                 using var content = new MemoryStream(found.Content);
                 var picture = new Image { Source = new Bitmap(content), Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, HorizontalAlignment = HorizontalAlignment.Left };
                 AutomationProperties.SetName(picture, image.AltText);
-                return new Border { Classes = { "helpImage" }, Child = picture };
+
+                // The page shrinks a screenshot to its own width; choosing it shows it larger (#691).
+                var button = new Button { Classes = { "helpPicture" }, Content = new Border { Classes = { "helpImage" }, Child = picture } };
+                AutomationProperties.SetName(button, "Enlarge picture: " + image.AltText);
+                ToolTip.SetTip(button, "Enlarge");
+                button.Click += (_, _) => PictureChosen?.Invoke(this, new HelpPictureChosen(found, image.AltText));
+                return button;
             }
             catch (Exception)
             {

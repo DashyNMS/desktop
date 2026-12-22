@@ -21,7 +21,7 @@ These pages cover DashyNMS 2.0 for Windows, macOS and Linux. Some controls depen
 - [Install on macOS](installation/install-macos.md)
 - [Install on Linux](installation/install-linux.md)
 
-Try **Try the demo** on the sign-in window if you want to explore before connecting your server.
+**Try the demo** on the sign-in window if you want to explore before connecting your server.
 
 ## Everyday tasks
 
