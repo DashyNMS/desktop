@@ -3,84 +3,155 @@
              xmlns:infra="using:DesktopNMS.Infrastructure"
              xmlns:vm="using:DesktopNMS.ViewModels"
              xmlns:views="using:DesktopNMS.Views"
+             xmlns:fi="using:FluentIcons.Avalonia"
              x:Class="DesktopNMS.Views.DeviceDetail.AlertsLogSections"
              x:DataType="vm:DeviceDetailViewModel">
+
+    <UserControl.Styles>
+        <!-- Always bordered, so a critical alert colours the edge without moving the card. -->
+        <Style Selector="Border#ActiveCard">
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        </Style>
+        <Style Selector="Border#ActiveCard.alerting">
+            <Setter Property="BorderBrush" Value="{DynamicResource CriticalBrush}" />
+        </Style>
+    </UserControl.Styles>
 
     <!-- Device Details' Alerts and Event log, one showing at a time. -->
     <Panel>
         <!-- ==================== Alerts ==================== -->
         <!-- Active and historical together: what's on fire now, and everything that ever fired. -->
-        <Grid Margin="24" RowDefinitions="Auto,Auto,*" IsVisible="{Binding IsAlertsSelected}">
-            <Border Grid.Row="0" Classes="card" Padding="20" Margin="0,0,0,16">
+        <Grid Name="AlertsSection" Margin="24" RowDefinitions="Auto,Auto,*" IsVisible="{Binding IsAlertsSelected}">
+            <Border Name="ActiveCard" Grid.Row="0" Classes="card" Classes.alerting="{Binding HasActiveCritical}" Padding="16,12" Margin="0,0,0,16">
                 <StackPanel>
-                    <Grid ColumnDefinitions="*,Auto">
+                    <Grid ColumnDefinitions="*,Auto" MinHeight="32">
                         <TextBlock Text="{Binding ActiveAlerts.Count, StringFormat='Active ({0})'}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                        <Button Grid.Column="1" Content="Show alerts for this device" Command="{Binding ShowAlertsCommand}" Padding="10,5" IsVisible="{Binding HasActiveAlerts}" />
+                        <Button Grid.Column="1" Content="Show alerts for this device" Command="{Binding ShowAlertsCommand}" Padding="10,5" IsVisible="{Binding HasActiveAlerts}"
+                                ToolTip.Tip="Open the network's Alerts page, showing this device" />
                     </Grid>
-                    <ItemsControl ItemsSource="{Binding ActiveAlerts}" Margin="0,12,0,0" IsVisible="{Binding HasActiveAlerts}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate x:DataType="vm:ActiveAlertItemViewModel">
-                                <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,8">
-                                    <Grid ColumnDefinitions="Auto,*,Auto">
-                                        <Ellipse Width="9" Height="9" Margin="0,0,10,0" VerticalAlignment="Center" Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
-                                        <TextBlock Grid.Column="1" Text="{Binding RuleName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Grid.Column="2" Text="{Binding AgeText}" Classes="subtle" VerticalAlignment="Center" Margin="12,0,0,0" />
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                    <TextBlock Text="Loading active alerts…" Classes="subtle" Margin="0,12,0,0" IsVisible="{Binding IsLoadingActiveAlerts}" />
-                    <TextBlock Text="No active alerts." Classes="subtle" Margin="0,12,0,0" IsVisible="{Binding ShowNoActiveAlertsMessage}" />
+                    <!-- A device with many alerts scrolls them here, so the history below stays in view. -->
+                    <ScrollViewer MaxHeight="236" Margin="0,8,0,0" IsVisible="{Binding HasActiveAlerts}">
+                        <ItemsControl Name="ActiveAlertsList" ItemsSource="{Binding ActiveAlerts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:ActiveAlertItemViewModel">
+                                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,8">
+                                        <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" MinHeight="32">
+                                            <Border Classes="stateTag" Classes.down="{Binding IsCritical}" Classes.warn="{Binding IsWarning}">
+                                                <TextBlock Text="{Binding SeverityText}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                                                <TextBlock Text="{Binding RuleName}" ToolTip.Tip="{Binding RuleName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding DetailText}" Classes="subtle" />
+                                            </StackPanel>
+                                            <Button Grid.Column="2" Classes="primary" Padding="12,5" VerticalAlignment="Center" Command="{Binding AcknowledgeCommand}"
+                                                    IsVisible="{Binding CanAcknowledge}" AutomationProperties.Name="{Binding AcknowledgeName}"
+                                                    ToolTip.Tip="Acknowledge until it clears" views:PermissionGate.Requires="AcknowledgeAlerts">
+                                                <TextBlock Text="{Binding AcknowledgeLabel}" />
+                                            </Button>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                    <TextBlock Text="Loading active alerts…" Classes="subtle" Margin="0,4,0,0" IsVisible="{Binding IsLoadingActiveAlerts}" />
+                    <TextBlock Text="No active alerts." Classes="subtle" Margin="0,4,0,0" IsVisible="{Binding ShowNoActiveAlertsMessage}" />
                 </StackPanel>
             </Border>
 
-            <Grid Grid.Row="1" ColumnDefinitions="*,Auto" Margin="0,0,0,6">
-                <TextBlock Text="{Binding AlertHistory.Count, StringFormat='HISTORY ({0})'}" Classes="section" VerticalAlignment="Center" />
-                <views:CsvExportButton Grid.Column="1" Export="{Binding AlertHistoryCsv}" ScopeHint="Export loaded alert history for this device" />
+            <Grid Grid.Row="1" ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12" Margin="0,0,0,8" MinHeight="32">
+                <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <TextBlock Text="History" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <TextBlock Text="{Binding AlertHistoryList.CountText}" Classes="subtle" VerticalAlignment="Center" IsVisible="{Binding HasAlertHistory}" />
+                </StackPanel>
+                <ItemsControl Name="HistoryChips" Grid.Column="1" ItemsSource="{Binding AlertHistoryList.Filters}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                              IsVisible="{Binding HasAlertHistory}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" Spacing="6" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:AlertHistoryFilter">
+                            <ToggleButton Classes="statusFilter" IsChecked="{Binding IsActive, Mode=OneWay}" IsVisible="{Binding IsOffered}"
+                                          Click="OnHistoryChipClick" AutomationProperties.Name="{Binding AccessibleName}">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <TextBlock Text="{Binding Count}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </ToggleButton>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+                <views:CsvExportButton Grid.Column="2" Export="{Binding AlertHistoryCsv}" ScopeHint="Export the alert history shown for this device" VerticalAlignment="Center" />
             </Grid>
 
             <Panel Grid.Row="2">
-                <DataGrid infra:GridLayoutMemory.Key="DeviceDetail.AlertHistory" Name="AlertHistoryGrid" ItemsSource="{Binding AlertHistory}" SelectedItem="{Binding SelectedAlertLogEntry}" IsVisible="{Binding HasAlertHistory}">
+                <DataGrid infra:GridLayoutMemory.Key="DeviceDetail.AlertHistory" Name="AlertHistoryGrid" ItemsSource="{Binding AlertHistoryList.View}"
+                          SelectedItem="{Binding SelectedAlertLogEntry}" SelectionMode="Single" RowDetailsVisibilityMode="Collapsed"
+                          IsVisible="{Binding AlertHistoryList.HasRows}" AutomationProperties.Name="Alert history">
                     <DataGrid.Columns>
-                        <DataGridTemplateColumn Header="Severity" Width="100" SortMemberPath="Severity">
+                        <DataGridTemplateColumn Header="Severity" MinWidth="100" Width="110" SortMemberPath="Severity">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate x:DataType="vm:AlertLogItemViewModel">
-                                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="8,0">
-                                        <Ellipse Width="9" Height="9" VerticalAlignment="Center" Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
-                                        <TextBlock Text="{Binding SeverityText}" VerticalAlignment="Center" />
-                                    </StackPanel>
+                                    <Border Classes="stateTag" Classes.down="{Binding IsCritical}" Classes.warn="{Binding IsWarning}" Margin="10,0">
+                                        <TextBlock Text="{Binding SeverityText}" />
+                                    </Border>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Rule" Width="*" SortMemberPath="RuleName">
+                        <DataGridTemplateColumn Header="Rule" MinWidth="260" Width="*" SortMemberPath="RuleName">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate x:DataType="vm:AlertLogItemViewModel">
-                                    <StackPanel Margin="8,4" VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding RuleName}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{Binding DetailText}" Classes="subtle" FontSize="11" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasDetail}" />
-                                    </StackPanel>
+                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" Margin="10,5" MinHeight="36">
+                                        <StackPanel VerticalAlignment="Center" Spacing="1">
+                                            <TextBlock Text="{Binding RuleName}" ToolTip.Tip="{Binding RuleName}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Sentence}" ToolTip.Tip="{Binding Sentence}" Classes="subtle" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasDetail}" />
+                                        </StackPanel>
+                                        <Button Grid.Column="1" Classes="link" MinHeight="24" VerticalAlignment="Center" VerticalContentAlignment="Center"
+                                                Command="{Binding ToggleExpandedCommand}" IsVisible="{Binding HasDetail}"
+                                                ToolTip.Tip="{Binding ExpandToolTip}" AutomationProperties.Name="{Binding ExpandAccessibleName}">
+                                            <StackPanel Orientation="Horizontal" Spacing="4">
+                                                <TextBlock Text="Details" FontSize="12" VerticalAlignment="Center" />
+                                                <Panel VerticalAlignment="Center">
+                                                    <fi:SymbolIcon Symbol="ChevronDown" FontSize="12" Foreground="{DynamicResource LinkBrush}" IsVisible="{Binding !IsExpanded}" />
+                                                    <fi:SymbolIcon Symbol="ChevronUp" FontSize="12" Foreground="{DynamicResource LinkBrush}" IsVisible="{Binding IsExpanded}" />
+                                                </Panel>
+                                            </StackPanel>
+                                        </Button>
+                                    </Grid>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="State" Width="110" SortMemberPath="StateText">
+                        <DataGridTemplateColumn Header="State" MinWidth="130" Width="135" SortMemberPath="StateText">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate x:DataType="vm:AlertLogItemViewModel">
-                                    <TextBlock Text="{Binding StateText}" Margin="8,0" VerticalAlignment="Center" />
+                                    <Border Classes="stateTag" Classes.down="{Binding IsAlertedState}" Classes.up="{Binding IsRecoveredState}"
+                                            Classes.warn="{Binding IsAcknowledgedState}" Margin="10,0">
+                                        <TextBlock Text="{Binding StateText}" />
+                                    </Border>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
-                        <DataGridTemplateColumn Header="Time" Width="150" SortMemberPath="TimeText">
+                        <DataGridTemplateColumn Header="Time" MinWidth="150" Width="155" SortMemberPath="Local">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate x:DataType="vm:AlertLogItemViewModel">
-                                    <TextBlock Text="{Binding TimeText}" Margin="8,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding TimeText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" Margin="10,0" VerticalAlignment="Center" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                     </DataGrid.Columns>
+                    <DataGrid.RowDetailsTemplate>
+                        <DataTemplate x:DataType="vm:AlertLogItemViewModel">
+                            <views:AlertRawDetail Margin="10,0,10,10" />
+                        </DataTemplate>
+                    </DataGrid.RowDetailsTemplate>
                 </DataGrid>
                 <views:LoadingOverlay Text="Loading alert history…" IsVisible="{Binding IsLoadingAlertHistory}" />
                 <views:EmptyState Icon="Alert" Title="No alert history" Hint="Nothing has fired on this device." IsVisible="{Binding ShowNoAlertHistoryMessage}" />
+                <views:EmptyState Name="NoHistoryMatches" Icon="Filter" Title="No alerts in this state" ActionText="Show all" ActionCommand="{Binding AlertHistoryList.ClearFilterCommand}"
+                                  IsVisible="{Binding AlertHistoryList.ShowNoMatches}" />
             </Panel>
         </Grid>
 

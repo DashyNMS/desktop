@@ -1,0 +1,62 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:alerting="using:DesktopNMS.Core.Alerting"
+             x:Class="DesktopNMS.Views.AlertRawDetail"
+             x:DataType="vm:ExpandableAlertRow">
+
+    <!-- An alert log entry's raw values (#677, #690): every matched row with
+         every column, IDs and OIDs included. The network Alert log and a
+         device's Alert history both open it beneath an entry. -->
+    <UserControl.Styles>
+        <!-- A fault's triggering column value stands out in LinkBrush, matching AlertsView. -->
+        <Style Selector="SelectableTextBlock.faultValue.trigger">
+            <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+    </UserControl.Styles>
+
+    <UserControl.Resources>
+        <!-- One raw name/value row inside an expanded alert log entry (#677). -->
+        <DataTemplate x:Key="AlertLogRawField" x:DataType="alerting:AlertFaultField">
+            <Grid Margin="0,2" ColumnDefinitions="220,*" ColumnSpacing="12">
+                <TextBlock Text="{Binding Name}" Classes="subtle"
+                           FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                           TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                           ToolTip.Tip="{Binding Name}" />
+                <SelectableTextBlock Grid.Column="1" Text="{Binding Value}"
+                                     FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                     TextWrapping="Wrap" VerticalAlignment="Center"
+                                     Classes="faultValue" Classes.trigger="{Binding IsTrigger}" />
+            </Grid>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Border Background="{DynamicResource SurfaceAltBrush}"
+            BorderBrush="{DynamicResource BorderBrush}"
+            BorderThickness="1"
+            CornerRadius="6"
+            Padding="14,10">
+        <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <TextBlock Text="RAW DETAIL" Classes="section" Margin="0" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Classes="subtle" VerticalAlignment="Center"
+                           Text="Rule condition unavailable — showing all recorded fields"
+                           IsVisible="{Binding ShowUnknownConditionNote}" />
+            </Grid>
+
+            <ItemsControl ItemsSource="{Binding Faults}">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="alerting:AlertFault">
+                        <StackPanel Spacing="4" Margin="0,2,0,4">
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="12"
+                                       TextWrapping="Wrap" />
+                            <ItemsControl ItemsSource="{Binding Fields}"
+                                          ItemTemplate="{StaticResource AlertLogRawField}" />
+                        </StackPanel>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </StackPanel>
+    </Border>
+</UserControl>

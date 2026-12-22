@@ -139,6 +139,32 @@ public sealed class GraylogPagingAndTagsTests
         Assert.Equal("every 5 min", vm.AutoUpdateIntervalShortText);
     }
 
+    [Fact]
+    public async Task An_empty_device_search_names_its_filters_and_can_clear_them()
+    {
+        var fixture = new Fixture(totalResults: 0, returnedPerCall: 0, deviceId: 7);
+        var graylog = fixture.ViewModel;
+        graylog.EnsureLoaded();
+        await fixture.WaitForLoadAsync();
+
+        // The starting level is a filter too, though nobody chose it here (#690).
+        Assert.True(graylog.ShowEmptyMessage);
+        Assert.Equal("No messages match your filters", graylog.EmptyTitle);
+        Assert.Equal("Filters: level (7) Debug", graylog.EmptyHint);
+
+        graylog.SearchText = "link flap";
+        await fixture.WaitForLoadAsync();
+        Assert.Equal("Filters: search \u201Clink flap\u201D · level (7) Debug", graylog.EmptyHint);
+        Assert.Equal("Clear filters", graylog.EmptyAction);
+
+        graylog.ClearFiltersCommand.Execute(null);
+        await fixture.WaitForLoadAsync();
+        Assert.Null(graylog.SelectedLevel.Level);
+        Assert.Equal("No Graylog messages", graylog.EmptyTitle);
+        Assert.Equal("Graylog has no messages for this device.", graylog.EmptyHint);
+        Assert.Null(graylog.EmptyAction);
+    }
+
     private sealed class Fixture
     {
         private readonly AppSettings _settings = new();
@@ -146,7 +172,7 @@ public sealed class GraylogPagingAndTagsTests
 
         public GraylogMessagesViewModel ViewModel { get; }
 
-        public Fixture(long totalResults, int returnedPerCall)
+        public Fixture(long totalResults, int returnedPerCall, int? deviceId = null)
         {
             var graylog = Proxy<IGraylogApi>((method, args) => method.Name switch
             {
@@ -159,7 +185,9 @@ public sealed class GraylogPagingAndTagsTests
             var cache = Proxy<IDeviceCache>((_, _) => null);
             var settings = Proxy<ISettingsStore>((method, _) => method.Name == "get_Current" ? _settings : null);
 
-            ViewModel = GraylogMessagesViewModel.ForFleet(graylog, client, cache, settings, null!, NullLogger.Instance);
+            ViewModel = deviceId is { } id
+                ? GraylogMessagesViewModel.ForDevice(id, () => new Device { DeviceId = id, Hostname = "198.51.100.14" }, graylog, client, cache, settings, null!, NullLogger.Instance, default)
+                : GraylogMessagesViewModel.ForFleet(graylog, client, cache, settings, null!, NullLogger.Instance);
             ViewModel.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(GraylogMessagesViewModel.IsLoading) && !ViewModel.IsLoading)

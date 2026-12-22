@@ -362,10 +362,10 @@ public sealed class DeviceSensorsAndGraphsViewTests
     private static List<DataGridRowGroupHeader> Headers(Visual root) =>
         root.GetVisualDescendants().OfType<DataGridRowGroupHeader>().Where(h => h.IsEffectivelyVisible).ToList();
 
-    private static List<string?> Texts(Visual root) =>
+    internal static List<string?> Texts(Visual root) =>
         root.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
 
-    private static void Click(Button button)
+    internal static void Click(Button button)
     {
         if (button is ToggleButton toggle)
         {
@@ -382,7 +382,7 @@ public sealed class DeviceSensorsAndGraphsViewTests
     }
 
     /// <summary>Runs what is queued, and the layout passes that only a drawn frame would bring.</summary>
-    private static void Settle()
+    internal static void Settle()
     {
         for (var i = 0; i < 3; i++)
         {
@@ -391,7 +391,7 @@ public sealed class DeviceSensorsAndGraphsViewTests
         }
     }
 
-    private static Window Host(Control content, double width, double height, string theme)
+    internal static Window Host(Control content, double width, double height, string theme)
     {
         var window = new Window
         {
@@ -414,7 +414,7 @@ public sealed class DeviceSensorsAndGraphsViewTests
         return window;
     }
 
-    private static DeviceDetailViewModel CreateDeviceDetail()
+    internal static DeviceDetailViewModel CreateDeviceDetail()
     {
         var device = new Device { DeviceId = 42, Hostname = "198.51.100.14", SysName = "access-sw-14.example.net" };
         var graphs = Proxy<IGraphsApi>((method, _) => method.Name is nameof(IGraphsApi.ListAsync) or nameof(IGraphsApi.ListHealthAsync)
