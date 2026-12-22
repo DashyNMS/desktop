@@ -143,6 +143,18 @@ class BuildVersionTests(unittest.TestCase):
         self.assertIn("DashyNMSCoreVersion", self.error)
         self.assertIsNotNone(self.run_script("edge"))
 
+    def test_a_release_can_ship_builds_of_other_packages_for_the_version_it_names(self):
+        pins = "<DashyNMSCoreVersion>2.0.0-edge.1</DashyNMSCoreVersion>"
+        allow = "<DashyNMSPrereleasePinsFor>{}</DashyNMSPrereleasePinsFor>"
+        for case, (setting, released) in enumerate((
+                (allow.format("2.0.0"), True), (allow.format("1.9.0"), False), (allow.format(""), False),
+                (f"<!-- {allow.format('2.0.0')} -->", False), (f"<!--\n{allow.format('2.0.0')}\n-->", False))):
+            (self.root / "Directory.Build.props").write_text(
+                f"<Project><PropertyGroup><Version>2.0.0</Version>{pins}{setting}</PropertyGroup></Project>")
+            self.commit(f"build: case {case}")
+            self.git("tag", "--force", "v2.0.0")
+            self.assertEqual(released, self.run_script("release", "--tag", "v2.0.0") is not None, setting)
+
     def test_a_prerelease_base_version_is_refused(self):
         (self.root / "Directory.Build.props").write_text("<Project><PropertyGroup><Version>2.0.0-dev</Version></PropertyGroup></Project>")
         self.assertIsNone(self.run_script("edge"))
