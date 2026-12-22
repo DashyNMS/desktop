@@ -58,6 +58,22 @@ Select a module to see its diagnostics: receive and transmit power, bias current
 
 **Transceivers** needs LibreNMS 26.12 or later. On older servers it doesn't appear, and **Inventory** shows the device's hardware as before.
 
+## Check a device's sensors
+
+Open **Sensors** under **Health** to see every reading LibreNMS has for the device, worst status first.
+
+- Select a status chip to show only those sensors, and select it again to show them all. Hold Shift or Ctrl as you select to combine statuses. Search narrows the list further.
+- Use **Group by** to put sensors under headings. **Measurement** groups them by what they measure, such as temperature or state. **Component** groups them by the part they're on, such as a slot or power supply. Each heading shows how many sensors it has and the worst status, and folds with its arrow. DashyNMS remembers your choice for the devices you open next.
+- Select a column heading to sort. Within groups, the sensors sort and the groups stay in order.
+- Choose **Graphs** to open the history of one kind of sensor.
+- Use the export button to copy or save the rows shown as CSV.
+
+**No limits** means the sensor has a reading, but neither LibreNMS nor your [Health thresholds](maps-and-health.md) give it a limit to judge it against. **No data** means there is no usable reading. **Unknown state** appears only when a sensor reports a state DashyNMS can't judge. When sensors that measure the same thing share a name, each also shows its LibreNMS index, such as **Fan · 1.2**.
+
+**Last change** is when the reading last changed, not when it was last checked. LibreNMS keeps the old time while a reading stays the same, so a steady sensor can show an old time and still be up to date.
+
+![A device's sensors in a table with status chips and Group by](../../screenshots/device-sensors.png)
+
 ## Compare sensor history
 
 1. Open the device's graphs and choose the sensor or graph type you need.

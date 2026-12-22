@@ -150,7 +150,6 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     private string _fdbSearchText = string.Empty;
     private string _arpSearchText = string.Empty;
     private string _portSearchText = string.Empty;
-    private string _sensorSearchText = string.Empty;
     private string _vlanSearchText = string.Empty;
 
     // Each section here loads independently and asynchronously (see the
@@ -223,7 +222,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         HeaderLogo = new DeviceLogoViewModel(logos, settings, _dispatcher);
 
         Sensors = new ObservableCollection<SensorItemViewModel>();
-        SensorGroups = new BatchObservableCollection<SensorGroupViewModel>();
+        SensorList = new DeviceSensorList(Sensors, settings);
         AlertHistory = new BatchObservableCollection<AlertLogItemViewModel>();
         ActiveAlerts = new BatchObservableCollection<ActiveAlertItemViewModel>();
         Ports = new BatchObservableCollection<PortItemViewModel>();
@@ -469,19 +468,13 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<SensorItemViewModel> Sensors { get; }
 
-    /// <summary>
-    /// The same sensors, bucketed for display by
-    /// <see cref="SensorItemViewModel.GroupKey"/> - e.g. every reading for
-    /// one transceiver, or a PSU's voltage/current/power that all share a
-    /// name - so related readings read as one thing instead of scattered
-    /// rows. Built explicitly rather than via an FilteredView's grouping:
-    /// a grouped DataGrid does not lay its rows out at full width without a
-    /// fight, and this list needs no sorting or selection to justify one.
-    /// </summary>
-    public BatchObservableCollection<SensorGroupViewModel> SensorGroups { get; }
+    /// <summary>The Sensors section's table: <see cref="Sensors"/> as searched, filtered, grouped and named (#688).</summary>
+    public DeviceSensorList SensorList { get; }
 
-    /// <summary>One "View graph" quick link per distinct sensor class this device reports (issue #9) - see <see cref="RebuildSensorGraphLinks"/>.</summary>
+    /// <summary>One entry in the Sensors section's Graphs menu per distinct sensor class this device reports (issue #9) - see <see cref="RebuildSensorGraphLinks"/>.</summary>
     public ObservableCollection<SensorGraphLinkViewModel> SensorGraphLinks { get; } = new();
+
+    public bool HasSensorGraphLinks => SensorGraphLinks.Count > 0;
 
     public BatchObservableCollection<AlertLogItemViewModel> AlertHistory { get; }
 
@@ -766,19 +759,6 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
                 VlansView.Refresh();
                 OnPropertyChanged(nameof(HasVisibleVlans));
                 OnPropertyChanged(nameof(ShowVlansNoMatchesMessage));
-            }
-        }
-    }
-
-    /// <summary>Free-text filter over a sensor's device name, description and id - narrows <see cref="SensorGroups"/> itself, since the tab groups rather than lists sensors flatly.</summary>
-    public string SensorSearchText
-    {
-        get => _sensorSearchText;
-        set
-        {
-            if (SetProperty(ref _sensorSearchText, value))
-            {
-                RebuildSensorGroups(force: true);
             }
         }
     }
@@ -2597,14 +2577,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     /// <summary>True until the shared sensor monitor has reported on this device at least once - distinguishes "still loading" from "confirmed no sensors" below.</summary>
     public bool IsLoadingSensors => !_hasLoadedSensors;
 
-    /// <summary>True once <see cref="SensorGroups"/> has something to show - false either for a device with no sensors at all, or one where <see cref="SensorSearchText"/> currently matches none.</summary>
-    public bool HasVisibleSensorGroups => SensorGroups.Count > 0;
-
     /// <summary>Shown once loading has finished and the device genuinely has no sensors - never while still loading, and never just because the current search matched nothing.</summary>
     public bool ShowSensorsEmptyMessage => !IsLoadingSensors && !HasSensors;
-
-    /// <summary>Shown once loaded, when the device has sensors but the current search matched none of them.</summary>
-    public bool ShowSensorsNoMatchesMessage => !IsLoadingSensors && HasSensors && !HasVisibleSensorGroups;
 
     public int SensorWarningCount => Sensors.Count(s => s.Severity == AlertSeverity.Warning);
 
@@ -2997,7 +2971,6 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             _hasLoadedSensors = true;
             OnPropertyChanged(nameof(IsLoadingSensors));
             OnPropertyChanged(nameof(ShowSensorsEmptyMessage));
-            OnPropertyChanged(nameof(ShowSensorsNoMatchesMessage));
         }
 
         if (result.Succeeded)
@@ -3152,11 +3125,11 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             }
         }
 
-        RebuildSensorGroupsIfChanged();
+        SensorList.Refresh();
+        RebuildSensorGraphLinksIfChanged();
 
         OnPropertyChanged(nameof(HasSensors));
         OnPropertyChanged(nameof(ShowSensorsEmptyMessage));
-        OnPropertyChanged(nameof(ShowSensorsNoMatchesMessage));
         OnPropertyChanged(nameof(SensorWarningCount));
         OnPropertyChanged(nameof(SensorCriticalCount));
         OnPropertyChanged(nameof(SensorAlertSummaryText));
@@ -3215,56 +3188,23 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Rebuilds <see cref="SensorGroups"/> only when the grouping actually differs from what is already on screen - see <see cref="RebuildSensorGroups"/>.</summary>
-    private void RebuildSensorGroupsIfChanged() => RebuildSensorGroups(force: false);
+    /// <summary>Which sensor classes <see cref="SensorGraphLinks"/> was last built for.</summary>
+    private string _sensorGraphClasses = string.Empty;
 
-    /// <summary>
-    /// Rebuilds <see cref="SensorGroups"/> from whichever sensors currently
-    /// match <see cref="SensorSearchText"/> (all of them, when it is empty).
-    /// Unless <paramref name="force"/> is set, this is skipped when the
-    /// result would not actually differ from what is already on screen -
-    /// which sensors a device has barely ever changes, so the common case -
-    /// every poll - is a no-op, and the rows keep their view models and
-    /// update their values in place rather than the whole list being torn
-    /// down and rebuilt (which would lose the scroll position every 30
-    /// seconds). A search text change always forces a rebuild, since the set
-    /// of matching sensors just changed by definition.
-    /// </summary>
-    private void RebuildSensorGroups(bool force)
+    /// <summary>Only when the device's sensor classes change, so a poll doesn't refill the Graphs menu while it is open - or while the list of graphs still has to be fetched, after a failure.</summary>
+    private void RebuildSensorGraphLinksIfChanged()
     {
-        var term = SensorSearchText.Trim();
-        var matching = term.Length == 0
-            ? Sensors
-            : (IEnumerable<SensorItemViewModel>)Sensors.Where(s => s.Matches(term));
-
-        var grouped = matching
-            .GroupBy(s => s.GroupKey, StringComparer.OrdinalIgnoreCase)
-            .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new SensorGroupViewModel(
-                g.Key,
-                g.OrderBy(s => s.Description, StringComparer.OrdinalIgnoreCase).ToList()))
-            .ToList();
-
-        if (!force && MatchesCurrentGroups(grouped))
+        var classes = string.Join('\n', Sensors.Select(s => s.Model.SensorClass).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase));
+        if (classes != _sensorGraphClasses || _listedSensorGraphs is null)
         {
-            return;
+            _sensorGraphClasses = classes;
+            RebuildSensorGraphLinks();
         }
-
-        using (SensorGroups.BeginBatch())
-        {
-            SensorGroups.Clear();
-            foreach (var group in grouped)
-            {
-                SensorGroups.Add(group);
-            }
-        }
-
-        OnPropertyChanged(nameof(HasVisibleSensorGroups));
-        RebuildSensorGraphLinks();
     }
 
     /// <summary>
-    /// One "View graph" quick link per distinct sensor class this device
+    /// One Graphs menu entry per distinct sensor class this device
     /// actually reports (issue #9) - e.g. Temperature, Voltage, Fan speed -
     /// jumping to that class's aggregate health graph (LibreNMS names it
     /// "device_" + the raw sensor class, confirmed live against every class
@@ -3318,36 +3258,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             if (!_listedSensorGraphs.Contains(graphName)) continue;
             SensorGraphLinks.Add(new SensorGraphLinkViewModel(group.First().ClassDisplayText, new RelayCommand(() => ShowGraph(graphName))));
         }
-    }
 
-    private bool MatchesCurrentGroups(IReadOnlyList<SensorGroupViewModel> candidate)
-    {
-        if (candidate.Count != SensorGroups.Count)
-        {
-            return false;
-        }
-
-        for (var i = 0; i < candidate.Count; i++)
-        {
-            var left = candidate[i];
-            var right = SensorGroups[i];
-
-            if (!string.Equals(left.Name, right.Name, StringComparison.OrdinalIgnoreCase)
-                || left.Sensors.Count != right.Sensors.Count)
-            {
-                return false;
-            }
-
-            for (var j = 0; j < left.Sensors.Count; j++)
-            {
-                if (left.Sensors[j].SensorId != right.Sensors[j].SensorId)
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
+        OnPropertyChanged(nameof(HasSensorGraphLinks));
     }
 
     private async Task LoadAlertHistoryAsync()
@@ -3743,8 +3655,9 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     public CsvExport SensorsCsv => _sensorsCsv ??= new CsvExport(
         () => $"{Name}-sensors",
-        new[] { "Group", "Sensor", "State", "Value", "Last updated" },
-        () => SensorGroups.SelectMany(g => g.Sensors.Select(s => CsvExport.Row(g.Name, s.RowLabel, s.SeverityText, s.ValueText, s.LastUpdateText))));
+        new[] { "Group", "Sensor", "Measures", "Status", "Value", "Last change" },
+        () => SensorList.Rows.Select(s => CsvExport.Row(
+            DeviceSensorList.GroupName(s, SensorList.Grouping), s.ListName, s.ClassDisplayText, s.SeverityText, s.ValueText, s.LastUpdateText)));
 
     // ------------------------------------------------------------------ neighbours
 
@@ -5216,28 +5129,7 @@ file static class IfTypeDisplay
         string.IsNullOrWhiteSpace(ifType) ? "-" : Names.GetValueOrDefault(ifType, ifType);
 }
 
-/// <summary>One group of related sensor readings on a device's Sensors tab.</summary>
-public sealed class SensorGroupViewModel
-{
-    public SensorGroupViewModel(string name, IReadOnlyList<SensorItemViewModel> sensors)
-    {
-        Name = name;
-        Sensors = sensors;
-    }
-
-    public string Name { get; }
-
-    public IReadOnlyList<SensorItemViewModel> Sensors { get; }
-
-    public int Count => Sensors.Count;
-
-    /// <summary>The worst severity in the group, so a header says at a glance whether anything inside needs attention.</summary>
-    public AlertSeverity WorstSeverity => Sensors.Count == 0
-        ? AlertSeverity.Unknown
-        : Sensors.OrderByDescending(s => s.Severity.SortRank()).First().Severity;
-}
-
-/// <summary>One "View graph" quick link on the Sensors tab, for one distinct sensor class the device reports - see <see cref="DeviceDetailViewModel.RebuildSensorGraphLinks"/>.</summary>
+/// <summary>One entry in the Sensors section's Graphs menu, for one distinct sensor class the device reports - see <see cref="DeviceDetailViewModel.RebuildSensorGraphLinks"/>.</summary>
 public sealed class SensorGraphLinkViewModel
 {
     public SensorGraphLinkViewModel(string label, RelayCommand command)
