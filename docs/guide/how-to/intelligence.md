@@ -125,7 +125,7 @@ If an agent tries to use anything else, DashyNMS stops the answer and says so.
 
 Your questions, and what DashyNMS looks up to answer them, go to the company behind the provider: OpenAI for ChatGPT and Codex (or, for Codex, whichever model provider its own configuration names), Anthropic for Claude Code, GitHub for Copilot (which passes them on to the chosen model's maker) and Google for Gemini. That includes device names, addresses, alerts, ports, firmware vulnerabilities and log lines, and your personality description if you've set one. Passwords, tokens and SNMP communities are never sent. Config backups are summarised unless you choose otherwise in **Settings → Intelligence**.
 
-This is separate from [vulnerability checks](devices.md#review-potential-cves), which send your firmware versions to NVD. Asking about vulnerabilities never contacts NVD or CISA: the answer comes from results already on this computer, and those go to your provider.
+This is separate from [vulnerability checks](devices.md#review-potential-cves), which send your firmware versions to NVD. DashyNMS's own lookup never contacts NVD or CISA: it reads results already on this computer, and those go to your provider. With **Allow web search** on, the provider may also search the web for its answer.
 
 DashyNMS keeps saved chats encrypted on this computer. The agents also keep their own record of each saved chat in their own folders, as they do for any conversation, and deleting a chat in DashyNMS leaves that record where it is. **Single chat mode** keeps one temporary chat:
 

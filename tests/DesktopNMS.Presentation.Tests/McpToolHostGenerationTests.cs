@@ -42,7 +42,7 @@ public sealed class McpToolHostGenerationTests
     public async Task Vulnerability_results_are_the_signed_in_connection_s_and_are_dropped_on_sign_out()
     {
         var harness = new Harness(Network("token-a"));
-        var pending = harness.HoldNextCall();
+        var pending = harness.HoldNextCall(ignoresCancellation: true);
         var lookup = harness.Host.CallAsync("firmware_vulnerabilities", NoArguments, CancellationToken.None);
         await harness.CallStarted;
         harness.Session.Connection = null;
@@ -296,7 +296,7 @@ public sealed class McpToolHostGenerationTests
 
     private sealed class Harness
     {
-        private readonly Queue<TaskCompletionSource<IntelligenceToolResult>> _heldCalls = new();
+        private readonly Queue<(TaskCompletionSource<IntelligenceToolResult> Result, bool IgnoresCancellation)> _heldCalls = new();
         private readonly SemaphoreSlim _heldCallsStarted = new(0);
         private TaskCompletionSource? _heldStart;
         private bool _startIgnoresCancellation;
@@ -319,10 +319,11 @@ public sealed class McpToolHostGenerationTests
         public Task CallStarted => _callStarted.Task;
         public Task StartRequested => _startRequested.Task;
 
-        public TaskCompletionSource<IntelligenceToolResult> HoldNextCall()
+        /// <param name="ignoresCancellation">The result arrives even after the server was told to stop, so only the host can drop it.</param>
+        public TaskCompletionSource<IntelligenceToolResult> HoldNextCall(bool ignoresCancellation = false)
         {
             var held = new TaskCompletionSource<IntelligenceToolResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-            lock (_heldCalls) _heldCalls.Enqueue(held);
+            lock (_heldCalls) _heldCalls.Enqueue((held, ignoresCancellation));
             return held;
         }
 
@@ -355,16 +356,17 @@ public sealed class McpToolHostGenerationTests
 
         public async Task<IntelligenceToolResult> CallAsync(CancellationToken cancellationToken)
         {
-            TaskCompletionSource<IntelligenceToolResult>? held;
+            (TaskCompletionSource<IntelligenceToolResult> Result, bool IgnoresCancellation) held;
             lock (_heldCalls) _heldCalls.TryDequeue(out held);
-            if (held is null) return new IntelligenceToolResult("{\"status\":\"ok\"}", false);
+            if (held.Result is null) return new IntelligenceToolResult("{\"status\":\"ok\"}", false);
             _callStarted.TrySetResult();
             _heldCallsStarted.Release();
+            if (held.IgnoresCancellation) return await held.Result.Task;
 
             // Like a transport that may ignore cancellation: the result can still arrive later.
             var cancelled = new TaskCompletionSource<IntelligenceToolResult>();
             await using var registration = cancellationToken.Register(() => cancelled.TrySetCanceled(cancellationToken));
-            return await await Task.WhenAny(held.Task, cancelled.Task);
+            return await await Task.WhenAny(held.Result.Task, cancelled.Task);
         }
     }
 
