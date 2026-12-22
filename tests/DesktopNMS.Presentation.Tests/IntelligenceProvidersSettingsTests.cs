@@ -56,13 +56,44 @@ public sealed class IntelligenceProvidersSettingsTests
         Assert.True(entry.ShowInstall);
     }
 
-    private static async Task<(IntelligenceProvidersViewModel Providers, FakeAgent Agent, AppSettings Draft)> CreateAsync(AgentProviderState state = AgentProviderState.Ready)
+    [Fact]
+    public async Task An_account_email_is_masked_until_it_is_asked_for()
+    {
+        var (providers, _, _) = await CreateAsync(account: "Signed in as someone@example.net (Claude Pro)");
+        var entry = providers.Listed.Single(e => e.Id == AppSettings.IntelligenceProviderClaudeCode);
+        var changed = new List<string?>();
+        entry.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        Assert.True(entry.HasMaskedAccount);
+        Assert.Equal("Signed in as s•••@••• (Claude Pro)", entry.AccountText);
+        Assert.Equal("Show email", entry.AccountToggleText);
+        Assert.Equal("Ready · Claude Pro", entry.StatusLine);
+
+        entry.ToggleAccountCommand.Execute(null);
+        Assert.Equal("Signed in as someone@example.net (Claude Pro)", entry.AccountText);
+        Assert.Equal("Hide email", entry.AccountToggleText);
+        Assert.Contains(nameof(entry.AccountText), changed);
+
+        entry.ToggleAccountCommand.Execute(null);
+        Assert.DoesNotContain("someone", entry.AccountText);
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("Signed in", "Signed in")]
+    [InlineData("Signed in as someone (GitHub)", "Signed in as someone (GitHub)")]
+    [InlineData("Signed in as a@example.net", "Signed in as a•••@•••")]
+    [InlineData("Signed in as first.last+tag@mail.example.net (ChatGPT Plus)", "Signed in as f•••@••• (ChatGPT Plus)")]
+    public void Only_an_email_address_is_masked(string? account, string? shown)
+        => Assert.Equal(shown, IntelligenceProviderEntryViewModel.MaskEmail(account));
+
+    private static async Task<(IntelligenceProvidersViewModel Providers, FakeAgent Agent, AppSettings Draft)> CreateAsync(AgentProviderState state = AgentProviderState.Ready, string? account = null)
     {
         var settings = new TestSettings();
         settings.Current.IntelligenceEnabled = false;
         var devices = Proxy<IDeviceCache>((method, _) => method.Name == "get_All" ? Array.Empty<Device>() : null);
         var client = Proxy<ILibreNmsClient>();
-        var agent = new FakeAgent(AppSettings.IntelligenceProviderClaudeCode) { State = state };
+        var agent = new FakeAgent(AppSettings.IntelligenceProviderClaudeCode) { State = state, Account = account };
         var model = new IntelligenceViewModel(Proxy<IChatGptCredentialStore>(), null!, Proxy<ISessionService>(), Proxy<IWindowService>(), devices, client, settings,
             new AlertMonitor(client, null!, settings, null!, devices, NullLogger<AlertMonitor>.Instance), Proxy<IIntelligenceChatStore>(),
             NullLogger<IntelligenceViewModel>.Instance, agents: [agent]);
@@ -75,6 +106,7 @@ public sealed class IntelligenceProvidersSettingsTests
     {
         public AgentProviderState State { get; set; } = AgentProviderState.Ready;
         public TaskCompletionSource? Gate { get; set; }
+        public string? Account { get; init; }
         public string Id => id;
         public string Name => "Claude Code";
         public string Company => "Example Ltd";
@@ -87,7 +119,7 @@ public sealed class IntelligenceProvidersSettingsTests
         {
             Checked.Add(executablePath);
             if (Gate is { } gate) await gate.Task;
-            return State == AgentProviderState.Ready ? new AgentProviderStatus(State, "agent", "1.0", "digest") : new AgentProviderStatus(State);
+            return State == AgentProviderState.Ready ? new AgentProviderStatus(State, "agent", "1.0", "digest", Account) : new AgentProviderStatus(State);
         }
 
         public Task<IReadOnlyList<AgentModel>> ListModelsAsync(CancellationToken cancellationToken) =>

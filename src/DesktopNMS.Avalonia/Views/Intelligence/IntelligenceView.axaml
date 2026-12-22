@@ -54,7 +54,7 @@
 
         <!-- ======================== Chats ======================== -->
         <!-- Saved chats are local to this network and ChatGPT account. -->
-        <Border Name="ChatSidebar" Grid.Column="0" Width="220" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
+        <Border Name="ChatSidebar" Grid.Column="0" Width="260" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
             <Grid RowDefinitions="Auto,*">
                 <Border Classes="paneHeader">
                     <DockPanel>
@@ -94,20 +94,21 @@
                             <fi:SymbolIcon Symbol="PanelRight" />
                         </Button>
                     </StackPanel>
-                    <Grid ColumnDefinitions="Auto,*" VerticalAlignment="Center">
-                        <StackPanel Orientation="Horizontal" Spacing="8">
-                            <fi:SymbolIcon Symbol="Sparkle" FontSize="18" VerticalAlignment="Center" />
-                            <StackPanel VerticalAlignment="Center">
+                    <!-- As wide as what's in it, so Spotlight follows the title; short of room, the title gives way first. -->
+                    <Grid ColumnDefinitions="*,Auto" HorizontalAlignment="Left" VerticalAlignment="Center">
+                        <Grid ColumnDefinitions="Auto,*">
+                            <fi:SymbolIcon Symbol="Sparkle" FontSize="18" VerticalAlignment="Center" Margin="0,0,8,0" />
+                            <StackPanel Grid.Column="1" VerticalAlignment="Center">
                                 <TextBlock Text="Intelligence" Classes="paneTitle" />
-                                <TextBlock Text="{Binding Chats.SelectedChat.Title, FallbackValue=''}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}"
-                                           MaxWidth="160" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Chats.SelectedChat.Title, FallbackValue=''}"
+                                <TextBlock Text="{Binding Chats.SelectedChat.Title, FallbackValue=''}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}"
+                                           MaxWidth="320" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Chats.SelectedChat.Title, FallbackValue=''}"
                                            IsVisible="{Binding ShowSavedChats}" />
                                 <TextBlock Text="Temporary chat" Classes="subtle" IsVisible="{Binding IsSingleChatMode}" />
                             </StackPanel>
-                        </StackPanel>
+                        </Grid>
                         <!-- Spotlight: what the agent is kept to. -->
                         <Border Grid.Column="1" Background="{DynamicResource AccentSubtleBrush}" CornerRadius="10" Padding="9,2,4,2" Margin="8,0"
-                                VerticalAlignment="Center" HorizontalAlignment="Left" MaxWidth="320" IsVisible="{Binding Context.HasSpotlight}"
+                                VerticalAlignment="Center" HorizontalAlignment="Left" MaxWidth="220" IsVisible="{Binding Context.HasSpotlight}"
                                 ToolTip.Tip="{Binding Context.SpotlightSummary}">
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Classes="icon" Width="24" Height="24" Margin="4,0,0,0" ToolTip.Tip="Back to the whole network"
@@ -196,12 +197,12 @@
                     </StackPanel>
                     <TextBlock Text="Enter to ask · Shift+Enter for a new line" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
                 </DockPanel>
-                <!-- Feet on the composer's top edge: the drawing's feet end 41px into its 44px. -->
+                <!-- Standing on the composer, wholly above its frame (#692): the drawing is 44px tall. -->
                 <intel:IntelligenceMascot HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,0,6,0" ZIndex="10"
                                           Outfit="{Binding CompanionOutfit}" IsBusy="{Binding IsBusy}" HasError="{Binding HasError}"
                                           IsVisible="{Binding ShowMascot}">
                     <intel:IntelligenceMascot.RenderTransform>
-                        <TranslateTransform Y="-41" />
+                        <TranslateTransform Y="-44" />
                     </intel:IntelligenceMascot.RenderTransform>
                 </intel:IntelligenceMascot>
             </Grid>
@@ -230,7 +231,7 @@
                             <!-- ===== Spotlight ===== -->
                             <DockPanel Margin="8,0,0,6">
                                 <Button DockPanel.Dock="Right" Classes="icon" Width="24" Height="24" ToolTip.Tip="Narrow the conversation to devices, a group or a location"
-                                        Command="{Binding Picker.OpenCommand}">
+                                        AutomationProperties.Name="Add to Spotlight" Command="{Binding Picker.OpenCommand}">
                                     <fi:SymbolIcon Symbol="Add" FontSize="12" />
                                 </Button>
                                 <TextBlock Text="SPOTLIGHT" Classes="section" VerticalAlignment="Center" />
@@ -242,14 +243,15 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:SpotlightOption">
                                         <DockPanel Margin="8,2,0,2">
-                                            <Button DockPanel.Dock="Right" Classes="icon" Width="24" Height="24" ToolTip.Tip="Remove from Spotlight" AutomationProperties.Name="Remove from Spotlight"
+                                            <Button DockPanel.Dock="Right" Classes="icon" Width="24" Height="24" ToolTip.Tip="Remove from Spotlight"
+                                                    AutomationProperties.Name="{Binding Name, StringFormat='Remove {0} from Spotlight'}"
                                                     Command="{Binding #SpotlightList.((vm:IntelligenceContextViewModel)DataContext).RemoveSpotlightCommand}" CommandParameter="{Binding}">
                                                 <fi:SymbolIcon Symbol="Dismiss" FontSize="10" />
                                             </Button>
                                             <fi:SymbolIcon DockPanel.Dock="Left" Symbol="Target" FontSize="12" Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,8,0" />
                                             <TextBlock VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}">
                                                 <Run Text="{Binding Name, Mode=OneWay}" />
-                                                <Run Text="{Binding KindText, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
+                                                <Run Text="{Binding KindText, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
                                             </TextBlock>
                                         </DockPanel>
                                     </DataTemplate>
@@ -262,27 +264,28 @@
                             <!-- ===== Mentioned devices ===== -->
                             <Rectangle Classes="contextRule" />
                             <TextBlock Text="MENTIONED DEVICES" Classes="section" Margin="8,0,0,6" />
-                            <TextBlock Text="{Binding DeviceFreshness}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="8,0,0,8" />
+                            <TextBlock Text="{Binding DeviceFreshness}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="8,0,0,8" />
                             <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="8,0,0,0" Text="Devices the conversation mentions appear here, with their state."
                                        IsVisible="{Binding !HasMentioned}" />
                             <ItemsControl Name="MentionedList" ItemsSource="{Binding Mentioned}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="vm:MentionedDeviceViewModel">
                                         <Panel>
-                                            <Button Classes="contextRow" ToolTip.Tip="Open device"
+                                            <Button Classes="contextRow" ToolTip.Tip="Open device" AutomationProperties.Name="{Binding Name, StringFormat='Open {0}'}"
+                                                    AutomationProperties.HelpText="{Binding StateText}"
                                                     Command="{Binding #MentionedList.((vm:IntelligenceContextViewModel)DataContext).OpenDeviceCommand}" CommandParameter="{Binding}">
                                                 <DockPanel>
                                                     <Ellipse DockPanel.Dock="Left" Classes="statusDot" Fill="{Binding Severity, Converter={x:Static views:Converters.StatusToneToBrush}}" />
                                                     <StackPanel Margin="0,0,26,0">
                                                         <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Classes="subtle" FontSize="11" TextTrimming="CharacterEllipsis">
+                                                        <TextBlock Classes="subtle" FontSize="12" TextTrimming="CharacterEllipsis">
                                                             <Run Text="{Binding StateText, Mode=OneWay}" /><Run Text="{Binding DetailSuffix, Mode=OneWay}" />
                                                         </TextBlock>
                                                     </StackPanel>
                                                 </DockPanel>
                                             </Button>
                                             <Button Classes="icon" Width="24" Height="24" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,4,0"
-                                                    ToolTip.Tip="Spotlight this device"
+                                                    ToolTip.Tip="Focus on this device (Spotlight)" AutomationProperties.Name="{Binding Name, StringFormat='Focus on {0}'}"
                                                     Command="{Binding #MentionedList.((vm:IntelligenceContextViewModel)DataContext).SpotlightDeviceCommand}" CommandParameter="{Binding}">
                                                 <fi:SymbolIcon Symbol="Target" FontSize="12" />
                                             </Button>
@@ -296,19 +299,20 @@
                                 <Rectangle Classes="contextRule" />
                                 <TextBlock Text="{Binding AlertsHeader}" Classes="section" Margin="8,0,0,6" />
                                 <TextBlock Text="{Binding AlertCountLabel}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="8,0,0,3" />
-                                <TextBlock Text="{Binding AlertFreshness}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="8,0,0,8" />
+                                <TextBlock Text="{Binding AlertFreshness}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="8,0,0,8" />
                                 <ItemsControl Name="AlertList" ItemsSource="{Binding Alerts}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate x:DataType="vm:ContextAlertViewModel">
-                                            <Button Classes="contextRow" ToolTip.Tip="Open device"
+                                            <Button Classes="contextRow" ToolTip.Tip="Open device" AutomationProperties.Name="{Binding DeviceName, StringFormat='Open {0}'}"
+                                                    AutomationProperties.HelpText="{Binding Rule}"
                                                     Command="{Binding #AlertList.((vm:IntelligenceContextViewModel)DataContext).OpenDeviceCommand}" CommandParameter="{Binding}">
                                                 <DockPanel>
                                                     <Ellipse DockPanel.Dock="Left" Classes="statusDot" Fill="{Binding Severity, Converter={x:Static views:Converters.StatusToneToBrush}}" />
-                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Age}" Classes="subtle" FontSize="11" VerticalAlignment="Top" Margin="6,1,0,0" />
+                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Age}" Classes="subtle" FontSize="12" VerticalAlignment="Top" Margin="6,1,0,0" />
                                                     <StackPanel>
                                                         <TextBlock Text="{Binding Rule}" TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Text="{Binding DeviceName}" Classes="subtle" FontSize="11" TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Text="{Binding StateLabel}" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding DeviceName}" Classes="subtle" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding StateLabel}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                 </DockPanel>
                                             </Button>

@@ -14,6 +14,7 @@
 - **Check optics and spot those at risk.** Device Details lists each transceiver with its light levels lane by lane, Health ranks dBm readings by how close they are to a limit, and an At-risk optics widget keeps watch. {health}
 
 ## Improved
+- **Chats you can tell apart.** Intelligence shows longer chat titles and when you last used each one, and Settings masks the email you're signed in with. {intelligence}
 - **Help that's easier to follow.** Longer pages list their contents, suggest what to read next, and let you enlarge screenshots. {help}
 - **Alert history you can read.** A device's past alerts each say what happened in one line, with the raw values under Details and chips to filter by state. {bell}
 - **See how long a device has been down.** A down device's Overview leads with its down time and alerts, ready to acknowledge in place. {device}

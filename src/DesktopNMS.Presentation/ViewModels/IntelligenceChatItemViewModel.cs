@@ -17,12 +17,38 @@ public sealed class IntelligenceChatItemViewModel(SavedIntelligenceChat data, st
     private IntelligenceChatActivityGroup _activityGroup = IntelligenceChatActivityGroups.ForDate(
         DateOnly.FromDateTime(data.UpdatedAt.ToLocalTime().DateTime), DateOnly.FromDateTime(DateTime.Now), data.IsPinned);
     public IntelligenceChatActivityGroup ActivityGroup => _activityGroup;
-    public void RefreshActivityGroup(DateOnly today) => SetProperty(ref _activityGroup,
-        IntelligenceChatActivityGroups.ForDate(DateOnly.FromDateTime(Data.UpdatedAt.ToLocalTime().DateTime), today, IsPinned), nameof(ActivityGroup));
+    public void RefreshActivityGroup(DateOnly today)
+    {
+        SetProperty(ref _activityGroup,
+            IntelligenceChatActivityGroups.ForDate(DateOnly.FromDateTime(Data.UpdatedAt.ToLocalTime().DateTime), today, IsPinned), nameof(ActivityGroup));
+
+        // "Today" becomes "Yesterday" once the day turns, while a pinned chat's group stays as it was.
+        if (_shownOn != today)
+        {
+            _shownOn = today;
+            OnPropertyChanged(nameof(LastActivity));
+        }
+    }
+
+    private DateOnly _shownOn = DateOnly.FromDateTime(DateTime.Now);
     private bool _isRenaming;
     public bool IsRenaming { get => _isRenaming; set => SetProperty(ref _isRenaming, value); }
     public string LastActivity => Data.Messages.Count == 0 ? string.Empty
-        : Data.UpdatedAt.ToLocalTime().ToString("g");
+        : When(Data.UpdatedAt.ToLocalTime().DateTime, _shownOn);
+
+    /// <summary>The date in full, for the tooltip, as <see cref="LastActivity"/> leaves parts out.</summary>
+    public string LastActivityInFull => Data.Messages.Count == 0 ? string.Empty
+        : "Latest message: " + Data.UpdatedAt.ToLocalTime().ToString("f");
+
+    /// <summary>"Today · 14:05", "Yesterday · 04:14", "19 Nov · 13:00", or "19 Nov 2025" in another year (#692).</summary>
+    internal static string When(DateTime at, DateOnly today)
+    {
+        var day = DateOnly.FromDateTime(at);
+        return day >= today ? $"Today · {at:t}"
+            : day == today.AddDays(-1) ? $"Yesterday · {at:t}"
+            : day.Year == today.Year ? $"{at:d MMM} · {at:t}"
+            : $"{at:d MMM yyyy}";
+    }
     public string Preview
     {
         get
@@ -42,5 +68,6 @@ public sealed class IntelligenceChatItemViewModel(SavedIntelligenceChat data, st
         OnPropertyChanged(nameof(IsPinned));
         OnPropertyChanged(nameof(PinLabel));
         OnPropertyChanged(nameof(LastActivity));
+        OnPropertyChanged(nameof(LastActivityInFull));
     }
 }
