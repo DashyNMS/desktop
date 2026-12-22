@@ -26,6 +26,10 @@ public sealed class EndpointViewModel : ObservableObject
 
     private readonly EndpointRecord _record;
     private readonly IReadOnlySet<SearchSource> _blind;
+    private readonly IReadOnlySet<SearchSource> _notAsked;
+    private readonly IWindowService _windows;
+    private IReadOnlyList<NetworkLink>? _links;
+    private IReadOnlyList<PathStepViewModel>? _path;
     private bool _showAllLocations;
     private bool _showAllSubnet;
     private bool _showAllConnections;
@@ -34,10 +38,13 @@ public sealed class EndpointViewModel : ObservableObject
     private IReadOnlyList<DeviceNeighbourItemViewModel>? _allConnections;
 
     public EndpointViewModel(EndpointRecord record, MacAddressFormat macFormat, IWindowService windows, bool serverTimestampsAreUtc, Func<string, Task> search,
-        IReadOnlySet<SearchSource>? blindSpots = null)
+        IReadOnlyList<SourceCoverage>? coverage = null)
     {
         _record = record;
-        _blind = blindSpots ?? new HashSet<SearchSource>();
+        _windows = windows;
+        _blind = (coverage ?? []).Where(c => c.State is SourceState.PermissionDenied or SourceState.Unavailable or SourceState.Failed).Select(c => c.Source).ToHashSet();
+        _notAsked = coverage is null ? new HashSet<SearchSource>()
+            : Enum.GetValues<SearchSource>().Where(s => coverage.FirstOrDefault(c => c.Source == s) is null or { State: SourceState.NotQueried }).ToHashSet();
         Title = record.Title.Length > 0 && MacAddresses.Normalise(record.Title) is { } titleMac ? MacAddresses.Format(titleMac, macFormat) : record.Title;
         Names = record.Names;
         AllLocations = record.Locations.Select(l => new LocationItemViewModel(l, windows, serverTimestampsAreUtc)).ToList();
@@ -59,7 +66,84 @@ public sealed class EndpointViewModel : ObservableObject
             () => record.MonitoredInterface is not null);
         ToggleLocationsCommand = new RelayCommand(() => ShowAllLocations = !ShowAllLocations);
         Best = record.BestLocation is { } best ? AllLocations.First(l => l.Location == best) : null;
+        FactsText = string.Join(" · ", new[]
+        {
+            Names.FirstOrDefault(n => !string.Equals(n, Title, StringComparison.OrdinalIgnoreCase)),
+            Macs.FirstOrDefault(m => !m.IsStale && m.Value.Value != Title)?.Value.Value,
+            Best?.VlanText,
+        }.Where(p => p is not null));
+        CopyPathCommand = new RelayCommand(() => UiPlatform.Clipboard.SetText(PathText));
     }
+
+    // ---------------------------------------------------- The way to it
+
+    /// <summary>The ports it plugs into, once each however many of its MACs they learned; a monitored switch's own ports aren't where it's found.</summary>
+    private IReadOnlyList<LocationItemViewModel> FoundPorts => AccessLocations
+        .Where(l => l.Location.DeviceId != _record.MonitoredDevice?.DeviceId)
+        .DistinctBy(l => (l.Location.DeviceId, l.Location.PortId))
+        .ToList();
+
+    /// <summary>The result in a few words, counted from what the page shows.</summary>
+    public string ResultText => FoundPorts.Count switch
+    {
+        1 => "Found on 1 port",
+        > 1 and var n => $"Found on {n.ToString(CultureInfo.CurrentCulture)} ports",
+        _ => IsMonitored ? "Monitored device"
+            : IsOnlyOnUplinks ? "Seen only on uplinks"
+            : Neighbours.Select(n => n.DeviceId).Distinct().Count() is > 0 and var routers ? routers == 1 ? "Known to 1 router" : $"Known to {routers.ToString(CultureInfo.CurrentCulture)} routers"
+            : _record.IsMonitored ? "Monitored interface"
+            : "On a known network",
+    };
+
+    /// <summary>Its port is known, so the result is the whole answer.</summary>
+    public bool IsPortKnown => FoundPorts.Count > 0;
+
+    /// <summary>A monitored switch is normally seen on its neighbours' uplinks, which is no cause for a warning.</summary>
+    public bool IsOnlyOnUplinks => !IsMonitored && !HasAccessLocations && AllLocations.Any(l => !l.IsStale);
+
+    /// <summary>Neither found on a port nor a warning.</summary>
+    public bool IsPlainResult => !IsPortKnown && !IsOnlyOnUplinks;
+
+    /// <summary>Its name, MAC and VLAN, when known.</summary>
+    public string FactsText { get; }
+
+    public bool HasFacts => FactsText.Length > 0;
+
+    /// <summary>
+    /// The fleet's discovered links, once read: they place the switches between
+    /// the router and the port. Without them the path leaves those out.
+    /// </summary>
+    public IReadOnlyList<NetworkLink>? Links
+    {
+        get => _links;
+        set
+        {
+            if (SetProperty(ref _links, value))
+            {
+                _path = null;
+                OnPropertyChanged(nameof(Path));
+            }
+        }
+    }
+
+    public bool NeedsLinks => NetworkSearchPath.NeedsLinks(_record);
+
+    /// <summary>Router, switches, port and endpoint, in order.</summary>
+    public IReadOnlyList<PathStepViewModel> Path => _path ??= NetworkSearchPath.Build(_record, Title, Links, _windows);
+
+    /// <summary>An endpoint on its own isn't a path.</summary>
+    public bool HasPath => Path.Count > 1;
+
+    public RelayCommand CopyPathCommand { get; }
+
+    /// <summary>What Copy puts on the clipboard: the heading, then the path on one line, to paste into a ticket.</summary>
+    public string PathText => string.Join(Environment.NewLine, new[]
+    {
+        $"{Title}: {ResultText}" + (HasFacts ? $" ({FactsText})" : string.Empty),
+        HasPath ? string.Join(" → ", Path.Select(s => $"{s.Name} [{s.Detail}]")) : null,
+        HasPath && FoundPorts.Skip(1).ToList() is { Count: > 0 } others
+            ? "Also found on " + string.Join(", ", others.Select(l => $"{l.DeviceName} {l.PortName}")) : null,
+    }.Where(l => l is not null));
 
     public string Title { get; }
 
@@ -98,11 +182,15 @@ public sealed class EndpointViewModel : ObservableObject
     /// <summary>"Seen on" with nothing in it: a real negative, or a source that couldn't be read.</summary>
     public string NoLocationsText => _blind.Contains(SearchSource.ForwardingTable)
         ? "Switch MAC tables couldn't be checked, so where it's connected isn't known."
+        : _notAsked.Contains(SearchSource.ForwardingTable)
+        ? "Switch MAC tables weren't checked, as it has no MAC address to look up."
         : "No switch's MAC table has it.";
 
     /// <summary>"Neighbour of" with nothing in it, said as precisely as the coverage allows.</summary>
     public string NoNeighboursText => _blind.Contains(SearchSource.Arp)
         ? "Router ARP tables couldn't be checked."
+        : _notAsked.Contains(SearchSource.Arp)
+        ? "Router ARP tables weren't checked, as they hold only IPv4 addresses."
         : "No router's ARP table has it.";
 
     public string NoBestText => _blind.Contains(SearchSource.ForwardingTable) && _record.Locations.Count == 0
@@ -110,7 +198,10 @@ public sealed class EndpointViewModel : ObservableObject
         : _record.Locations.Count > 0
         ? "Seen only on links between switches or aggregates, so there's no clear access port. It may sit behind a switch LibreNMS doesn't poll."
         : _record.Neighbours.Count > 0
-            ? "Known to a router, but no polled switch's MAC table has it."
+            ? _notAsked.Contains(SearchSource.ForwardingTable) ? "Known to a router, but it has no MAC address to look up on switches."
+                : "Known to a router, but no polled switch's MAC table has it."
+            : _notAsked.Contains(SearchSource.ForwardingTable)
+                ? "Switch MAC tables weren't checked, as it has no MAC address to look up."
             : IsMonitored
                 ? "A monitored device. No switch's MAC table has its address."
                 : "Not seen in any switch's MAC table.";
@@ -140,7 +231,7 @@ public sealed class EndpointViewModel : ObservableObject
         ? "Show fewer"
         : $"+{(AllLocations.Count - LocationsShown).ToString(CultureInfo.CurrentCulture)} more";
 
-    public string LocationsSummary => AllLocations.Count switch
+    public string LocationsSummary => AllLocations.DistinctBy(l => (l.Location.DeviceId, l.Location.PortId)).Count() switch
     {
         0 => "None",
         1 => "1 port",
@@ -578,12 +669,15 @@ public sealed class ArpNeighbourViewModel
     public ArpNeighbourViewModel(EndpointNeighbour neighbour, IReadOnlyList<string> macs, IWindowService windows)
     {
         DeviceName = EndpointViewModel.DeviceName(neighbour.Device, neighbour.DeviceId);
+        DeviceId = neighbour.DeviceId;
         PortName = neighbour.Port?.DisplayName;
         Source = neighbour.Source;
         MacsText = string.Join(", ", macs);
         OpenDeviceCommand = new RelayCommand(() => windows.ShowDeviceDetail(neighbour.DeviceId));
         OpenPortCommand = new RelayCommand(() => windows.ShowDevicePort(neighbour.DeviceId, neighbour.PortId), () => neighbour.PortId > 0);
     }
+
+    public int DeviceId { get; }
 
     public string DeviceName { get; }
 

@@ -97,6 +97,7 @@ public sealed class NetworkSearchViewModel : ObservableObject
         // Plain commands, so a new search can start while one runs: SearchAsync cancels the old one.
         SearchCommand = new RelayCommand(() => _ = SearchAsync(Query, 0));
         UseRecentCommand = new RelayCommand(p => { if (p is string q) { _ = SearchAsync(q, 0); } });
+        UseExampleCommand = new RelayCommand(p => { if (p is SearchExample example) { UseExample(example); } });
         ClearRecentCommand = new RelayCommand(ClearRecent, () => Recent.Count > 0);
         CancelCommand = new RelayCommand(Cancel, () => IsBusy);
         NextPageCommand = new AsyncRelayCommand(() => SearchAsync(_result!.Query.Text, _result.Offset + _result.Endpoints.Count, remember: false), () => _result?.Remaining > 0 && !IsBusy);
@@ -190,7 +191,15 @@ public sealed class NetworkSearchViewModel : ObservableObject
     public bool HasBlindSpots => BlindSpotText is not null;
 
     /// <summary>The Filter button's spoken name, which says when filters are hiding rows.</summary>
-    public string FiltersButtonName => IsFiltersActive ? "Filter results, filters on" : "Filter results";
+    public string FiltersButtonName => IsFiltersActive ? "Filters, some on" : "Filters";
+
+    /// <summary>What Filters does, or why it's dimmed.</summary>
+    public string FiltersTip => IsList ? "Filter results by source, router or whether they're monitored"
+        : _result is null ? "Search first" : "Filters work on a list of results";
+
+    /// <summary>What Export does, or why it's dimmed.</summary>
+    public string ExportTip => HasResults ? "Export what's shown: this result, or this page's rows the filters leave"
+        : _result is null ? "Search first" : "There are no results to export";
 
     /// <summary>The status bar's left side: when the results on screen were fetched.</summary>
     public string? SearchedText => _searchedAt is { } at ? "searched " + at.ToLocalTime().ToString("HH:mm:ss", CultureInfo.CurrentCulture) : null;
@@ -248,12 +257,18 @@ public sealed class NetworkSearchViewModel : ObservableObject
     /// Nothing found, said as precisely as the coverage allows: a confirmed
     /// absence only when every relevant source answered.
     /// </summary>
-    public string NotFoundTitle => _result?.IsConfirmedAbsent == true
-        ? "Not on the network"
-        : "Nothing found in the sources that could be checked";
+    public string NotFoundTitle => _result?.IsConfirmedAbsent != true ? "Nothing found in the sources that could be checked"
+        : IsNameOnlySearch ? "No monitored device matches"
+        : "Not on the network";
 
+    /// <summary>A name is only ever looked for among monitored devices, so its absence says nothing about the network.</summary>
+    private bool IsNameOnlySearch => _result is { } r && r.Coverage.All(c => c.Source == SearchSource.Devices || c.State == SourceState.NotQueried);
+
+    /// <summary>Names the sources the status bar lists, and no others, so the two can't disagree.</summary>
     public string NotFoundDetail => _result?.IsConfirmedAbsent == true
-        ? $"No router, switch or monitored device knows {QueryShown}. It may be offline or outside what LibreNMS polls."
+        ? IsNameOnlySearch
+            ? $"No monitored device has {QueryShown} in its name. Names are only looked up among monitored devices; to find anything else, search for its IP or MAC address."
+            : $"{QueryShown} isn't in any source checked: {string.Join(", ", Coverage.Where(c => c.WasAsked).Select(c => c.Label))}. It may be offline or outside what LibreNMS polls."
         : $"Some sources couldn't be read, so {QueryShown} may still be on the network. See what was checked below.";
 
     /// <summary>Pasted terms past the limit, which weren't searched.</summary>
@@ -264,6 +279,26 @@ public sealed class NetworkSearchViewModel : ObservableObject
     public RelayCommand SearchCommand { get; }
 
     public RelayCommand UseRecentCommand { get; }
+
+    /// <summary>
+    /// What the box takes, shown before the first search. Documentation
+    /// addresses, so choosing one fills the box ready to edit rather than
+    /// running a search that can only find nothing.
+    /// </summary>
+    public IReadOnlyList<SearchExample> Examples =>
+    [
+        new("IP address", "192.0.2.117"),
+        new("Subnet", "192.0.2.0/24"),
+        new("MAC address", MacAddresses.Format("00005e005368", _macFormat)),
+    ];
+
+    public RelayCommand UseExampleCommand { get; }
+
+    private void UseExample(SearchExample example)
+    {
+        Query = example.Value;
+        RequestFocus();
+    }
 
     public RelayCommand ClearRecentCommand { get; }
 
@@ -326,7 +361,11 @@ public sealed class NetworkSearchViewModel : ObservableObject
             _searchedAt = DateTimeOffset.Now;
             _resultConnection = connection;
             Present(result);
-            if (Endpoint is { MonitoredDeviceId: { } deviceId } endpoint)
+            if (Endpoint is { MonitoredDeviceId: null, NeedsLinks: true })
+            {
+                await LoadLinksAsync(generation, connection, cts.Token).ConfigureAwait(true);
+            }
+            else if (Endpoint is { MonitoredDeviceId: { } deviceId } endpoint)
             {
                 await LoadConnectionsAsync(endpoint, deviceId, generation, connection, cts.Token).ConfigureAwait(true);
                 // Only this search's own endpoint: a newer search may already show another.
@@ -370,12 +409,8 @@ public sealed class NetworkSearchViewModel : ObservableObject
         _result = result;
         var format = _macFormat;
 
-        var blind = (result?.Coverage ?? [])
-            .Where(c => c.State is SourceState.PermissionDenied or SourceState.Unavailable or SourceState.Failed)
-            .Select(c => c.Source)
-            .ToHashSet();
         Endpoint = result is { Outcome: NetworkSearchOutcome.Single, Endpoints: [var only] }
-            ? new EndpointViewModel(only, format, _windows, _settings.Current.ServerTimestampsAreUtc, SearchForAsync, blind)
+            ? new EndpointViewModel(only, format, _windows, _settings.Current.ServerTimestampsAreUtc, SearchForAsync, result.Coverage)
             : null;
 
         // Re-presenting the same result (a new MAC format): keep its neighbours.
@@ -384,6 +419,7 @@ public sealed class NetworkSearchViewModel : ObservableObject
             replacement.AllConnections = previous.AllConnections;
             replacement.ConnectionsFailed = previous.ConnectionsFailed;
             replacement.ConnectionsCancelled = previous.ConnectionsCancelled;
+            replacement.Links = previous.Links;
         }
 
         using (Rows.BeginBatch())
@@ -410,7 +446,7 @@ public sealed class NetworkSearchViewModel : ObservableObject
             Coverage.Clear();
             foreach (var source in result?.Coverage ?? [])
             {
-                Coverage.Add(new CoverageItemViewModel(source));
+                Coverage.Add(new CoverageItemViewModel(source, SourceMatches.In(result!, source.Source)));
             }
         }
 
@@ -419,6 +455,7 @@ public sealed class NetworkSearchViewModel : ObservableObject
                      nameof(IsSingle), nameof(IsList), nameof(IsNotFound), nameof(IsIdle), nameof(HasResults), nameof(HasCoverage), nameof(FiltersButtonName),
                      nameof(ListHeading), nameof(HasMorePages), nameof(NotFoundTitle), nameof(NotFoundDetail), nameof(IgnoredTermsText),
                      nameof(IsFiltersActive), nameof(FilteredText), nameof(SearchedText), nameof(BlindSpotText), nameof(HasBlindSpots),
+                     nameof(FiltersTip), nameof(ExportTip),
                  })
         {
             OnPropertyChanged(name);
@@ -449,6 +486,7 @@ public sealed class NetworkSearchViewModel : ObservableObject
             }
 
             endpoint = Endpoint;
+            endpoint.Links = fleet.Result;
 
             var portItems = ports.Result.ToDictionary(p => p.PortId, p => new PortItemViewModel(p, null, [], _ => { }));
             var built = DesktopNMS.Core.Topology.DeviceNeighbours.Build(
@@ -479,6 +517,26 @@ public sealed class NetworkSearchViewModel : ObservableObject
             {
                 current.ConnectionsFailed = true;
             }
+        }
+    }
+
+    /// <summary>
+    /// The links that place switches on the path. Only a refinement: without
+    /// them the path still names the router and the port.
+    /// </summary>
+    private async Task LoadLinksAsync(int generation, object? connection, CancellationToken token)
+    {
+        try
+        {
+            var links = await _client.Links.ListAllAsync(token).ConfigureAwait(true);
+            if (generation == _generation && ReferenceEquals(connection, _session.Connection) && Endpoint is { } endpoint)
+            {
+                endpoint.Links = links;
+            }
+        }
+        catch (LibreNmsApiException ex)
+        {
+            _logger.LogWarning("Network search couldn't read links for the path: {Message}", ex.Message);
         }
     }
 
@@ -575,6 +633,7 @@ public sealed class NetworkSearchViewModel : ObservableObject
         UiThread.Dispatcher.Post(() =>
         {
             _macFormat = format;
+            OnPropertyChanged(nameof(Examples));
             Present(_result);
         });
     }
@@ -711,11 +770,93 @@ public sealed record MacFormatOption(MacAddressFormat Format, string Example)
     public override string ToString() => Example;
 }
 
+/// <summary>An example of what the search box takes.</summary>
+public sealed record SearchExample(string Label, string Value)
+{
+    public string AccessibleName => $"Put an example {Label} in the search box: {Value}";
+}
+
+/// <summary>
+/// How much of a result one source gave (#694). Core's coverage says a source
+/// answered with something, which for the device list or the networks is true of
+/// every search; what a reader needs is whether it had what they looked for.
+/// </summary>
+/// <param name="Count">Matches; none is a real "no".</param>
+/// <param name="Text">"1 match", "1 port, 2 uplinks", "no matches".</param>
+public sealed record SourceMatches(int Count, string Text)
+{
+    public static SourceMatches In(NetworkSearchResult result, SearchSource source)
+    {
+        if (result is { Outcome: NetworkSearchOutcome.Single, Endpoints: [var only] })
+        {
+            return source switch
+            {
+                SearchSource.Arp => Of(only.Neighbours.DistinctBy(n => (n.DeviceId, n.PortId)).Count(), "match", "matches"),
+                SearchSource.ForwardingTable => Ports(only.Locations),
+                // The address needn't be an interface for its network to be known.
+                SearchSource.Networks when only.MonitoredInterfacePortId is null && only.Subnet is not null => new SourceMatches(0, "its network only"),
+                SearchSource.Networks => Of(only.MonitoredInterfacePortId is null ? 0 : 1, "match", "matches"),
+                SearchSource.Devices => Of(only.MonitoredDevice is null ? 0 : 1, "match", "matches"),
+                SearchSource.Links => Of(CountPorts(only.Locations, l => !l.IsStale && l.IsUplink), "uplink", "uplinks"),
+                SearchSource.Vendors => Of(only.Macs.Count(m => m.Vendor is not null), "match", "matches"),
+                _ => Of(0, "match", "matches"),
+            };
+        }
+
+        var count = result.Endpoints.Count(e => source switch
+        {
+            SearchSource.Arp => e.Neighbours.Count > 0,
+            // A list row carries no switch ports or, for a pasted address, no
+            // interface: with no router or device either, only one source is left
+            // that can have given it.
+            SearchSource.ForwardingTable => e.Locations.Count > 0 || (e.Addresses.Count == 0 && e.Neighbours.Count == 0 && e.MonitoredDevice is null),
+            SearchSource.Networks => e.MonitoredInterfacePortId is not null || (e.Addresses.Count > 0 && e.Neighbours.Count == 0 && e.MonitoredDevice is null),
+            SearchSource.Devices => e.MonitoredDevice is not null,
+            _ => false,
+        });
+
+        // Core reads a list's interfaces last and keeps only those ARP and the
+        // device list hadn't given, so none here doesn't mean none exist.
+        var matches = source == SearchSource.Networks && result.Endpoints.Count > 0
+            ? new SourceMatches(count, count == 0 ? "nothing further" : $"{count.ToString("N0", CultureInfo.CurrentCulture)} more")
+            : Of(count, "match", "matches");
+
+        // Only this page's rows say where they came from.
+        return result.Total > result.Endpoints.Count ? matches with { Text = matches.Text + " on this page" } : matches;
+    }
+
+    /// <summary>"1 port, 2 uplinks": told apart, so it adds up with the ports the result says it was found on.</summary>
+    private static SourceMatches Ports(IReadOnlyList<EndpointLocation> locations)
+    {
+        var parts = new[]
+        {
+            Of(CountPorts(locations, l => !l.IsStale && l.Kind != LocationKind.Uplink), "port", "ports"),
+            Of(CountPorts(locations, l => !l.IsStale && l.Kind == LocationKind.Uplink), "uplink", "uplinks"),
+            Of(CountPorts(locations, l => l.IsStale), "stale", "stale"),
+        }.Where(p => p.Count > 0).ToList();
+        return parts.Count == 0 ? Of(0, "port", "ports") : new SourceMatches(locations.Count, string.Join(", ", parts.Select(p => p.Text)));
+    }
+
+    /// <summary>A port that learned two of a host's MACs is still one port.</summary>
+    private static int CountPorts(IReadOnlyList<EndpointLocation> locations, Func<EndpointLocation, bool> which)
+        => locations.Where(which).DistinctBy(l => (l.DeviceId, l.PortId)).Count();
+
+    private static SourceMatches Of(int count, string one, string many) => new(count, count switch
+    {
+        0 => "no matches",
+        1 => "1 " + one,
+        _ => $"{count.ToString("N0", CultureInfo.CurrentCulture)} {many}",
+    });
+}
+
 /// <summary>One source's line in "What was checked".</summary>
 public sealed class CoverageItemViewModel
 {
-    public CoverageItemViewModel(SourceCoverage coverage)
+    public CoverageItemViewModel(SourceCoverage coverage, SourceMatches? matches = null)
     {
+        // A source that couldn't be read says so, whatever else it gave.
+        var answered = coverage.State is SourceState.Found or SourceState.NoEntry;
+        WasAsked = coverage.State != SourceState.NotQueried;
         Label = coverage.Source switch
         {
             SearchSource.Arp => "ARP tables",
@@ -730,6 +871,7 @@ public sealed class CoverageItemViewModel
 
         StateText = coverage.State switch
         {
+            _ when answered && matches is not null => matches.Text + (coverage.IsTruncated ? $", {coverage.Shown} of {coverage.Total} checked" : string.Empty),
             SourceState.Found when coverage.IsTruncated => $"found, {coverage.Shown} of {coverage.Total} checked",
             SourceState.Found => "found",
             SourceState.NoEntry => "nothing",
@@ -742,7 +884,8 @@ public sealed class CoverageItemViewModel
 
         Tone = coverage.State switch
         {
-            SourceState.Found when coverage.IsTruncated => AlertSeverity.Warning,
+            _ when coverage.IsTruncated => AlertSeverity.Warning,
+            _ when answered && matches is { Count: 0 } => AlertSeverity.Unknown,
             SourceState.Found => AlertSeverity.Ok,
             SourceState.PermissionDenied or SourceState.Failed => AlertSeverity.Critical,
             SourceState.Unavailable => AlertSeverity.Warning,
@@ -758,6 +901,21 @@ public sealed class CoverageItemViewModel
     public string StateText { get; }
 
     public AlertSeverity Tone { get; }
+
+    /// <summary>Has what was searched for.</summary>
+    public bool IsMatch => Tone == AlertSeverity.Ok;
+
+    /// <summary>Answered only in part, or not offered.</summary>
+    public bool IsPartial => Tone == AlertSeverity.Warning;
+
+    /// <summary>Refused or failed.</summary>
+    public bool IsFailure => Tone == AlertSeverity.Critical;
+
+    /// <summary>Nothing to colour: no match, or not asked.</summary>
+    public bool IsPlain => !IsMatch && !IsPartial && !IsFailure;
+
+    /// <summary>The search asked it, whether or not it answered.</summary>
+    public bool WasAsked { get; }
 
     public string Detail { get; }
 
