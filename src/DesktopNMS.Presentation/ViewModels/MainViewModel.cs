@@ -1533,6 +1533,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 ? $"{alertsVisibleCount} shown"
                 : $"{alertsVisibleCount} of {alertsTotalCount} shown",
             MainTab.MapsNetwork => TrimTrailingPeriod(networkMapStatus),
+            MainTab.MapsGeographical => GeoMapViewModel.StatusBarHint,
             _ => string.Empty,
         };
     }

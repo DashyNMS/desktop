@@ -1,10 +1,9 @@
-using System.Globalization;
 using Avalonia;
+using Avalonia.Automation.Peers;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Media;
-using DesktopNMS.Core.Models;
 using DesktopNMS.Core.Topology;
 using DesktopNMS.Services;
 using DesktopNMS.ViewModels;
@@ -12,12 +11,12 @@ using DesktopNMS.ViewModels;
 namespace DesktopNMS.Views.Maps;
 
 /// <summary>
-/// Draws the Geographical map (#250, from the WPF app's GeoMapCanvas): web
-/// map tiles (see <see cref="IMapTileService"/>) with a pin per location on
-/// top, like LibreNMS's own Leaflet world map. Wheel to zoom around the
-/// cursor, drag to pan, click a pin to select it, double-click a merged pin to
-/// zoom into it. Each pin is a donut of its devices' states around the device
-/// count. Pins that would overlap on screen draw as one, their counts added.
+/// The Geographical map (#250, from the WPF app's GeoMapCanvas): web map tiles
+/// (see <see cref="IMapTileService"/>) with a <see cref="GeoMapPin"/> per
+/// location on top, like LibreNMS's own Leaflet world map. It keeps every pin
+/// in view until the user moves it (#689). Wheel to zoom around the cursor,
+/// drag to pan, click a pin to select it, double-click a merged pin to zoom
+/// into it. Pins that would overlap on screen draw as one, their counts added.
 /// </summary>
 public sealed class GeoMapCanvas : Control
 {
@@ -33,19 +32,34 @@ public sealed class GeoMapCanvas : Control
     public static readonly StyledProperty<IMapTiles?> TilesProperty =
         AvaloniaProperty.Register<GeoMapCanvas, IMapTiles?>(nameof(Tiles));
 
-    private const double MinZoom = 1;
     private const double MaxZoom = 18;
     private const int MaxTileZoom = 19;
 
     /// <summary>Pins closer together than this on screen are drawn as one - LibreNMS's own leaflet.group_radius idea.</summary>
-    private const double ClusterRadius = 26;
+    private const double ClusterRadius = 44;
 
     private const double DragThreshold = 3;
 
+    /// <summary>How much of the theme's surface colour is laid over the tiles, so their labels and colours don't compete with the pins (#689).</summary>
+    private const double TileWash = 0.62;
+
+    /// <summary>Kept clear around the pins when fitting: half a <see cref="GeoMapPin.MaxLabelWidth"/> at the sides, plus the zoom buttons' card on the right and the legend's at the bottom.</summary>
+    private static readonly Thickness FitPadding = new(80, 64, 140, 104);
+
+    private readonly List<GeoMapPin> _markers = [];
+
     private double _zoom = 2;
     private MapPoint _centre = new(128, 128);
-    private List<List<GeoPin>> _clusters = [];
-    private List<GeoPin>? _hover;
+
+    /// <summary>The view is following the pins: refit when they or the window change. Off once the user pans or zooms.</summary>
+    private bool _isFitted = true;
+
+    /// <summary>
+    /// How far, in pixels, the window may go past each edge of the world:
+    /// nothing, unless a fit or a reveal needed it to show a pin clearly.
+    /// </summary>
+    private Thickness _overrun;
+
     private Point _pressPoint;
     private Point _lastPoint;
     private bool _isPanning;
@@ -53,13 +67,23 @@ public sealed class GeoMapCanvas : Control
 
     static GeoMapCanvas()
     {
-        AffectsRender<GeoMapCanvas>(PinsProperty, SelectedPinsProperty, TileTemplateProperty);
-        FocusableProperty.OverrideDefaultValue<GeoMapCanvas>(true);
+        AffectsRender<GeoMapCanvas>(TileTemplateProperty);
+
+        // One Tab stop for all the pins; the arrow keys move between them.
+        KeyboardNavigation.TabNavigationProperty.OverrideDefaultValue<GeoMapCanvas>(KeyboardNavigationMode.Once);
     }
 
     public GeoMapCanvas()
     {
         ClipToBounds = true;
+        ActualThemeVariantChanged += (_, _) =>
+        {
+            InvalidateVisual();
+            foreach (var marker in _markers)
+            {
+                marker.InvalidateVisual();
+            }
+        };
     }
 
     public IReadOnlyList<GeoPin>? Pins { get => GetValue(PinsProperty); set => SetValue(PinsProperty, value); }
@@ -72,19 +96,30 @@ public sealed class GeoMapCanvas : Control
 
     private double Scale => Math.Pow(2, _zoom);
 
+    /// <summary>The pins as drawn, merged ones included.</summary>
+    internal IReadOnlyList<GeoMapPin> Markers => _markers;
+
     /// <summary>
     /// The furthest out the map can go: the zoom at which the world (256
     /// world pixels, times 2^zoom) just covers the whole window in both
-    /// directions - any further and the blank canvas behind it would show.
+    /// directions, apart from the <see cref="_overrun"/> - any further and more
+    /// of the blank canvas behind it would show.
     /// </summary>
-    private double MinZoomForView =>
-        Bounds.Width > 0 && Bounds.Height > 0
-            ? Math.Max(MinZoom, Math.Log2(Math.Max(Bounds.Width, Bounds.Height) / WebMercator.TileSize))
-            : MinZoom;
+    private double MinZoomForView
+    {
+        get
+        {
+            var covered = Math.Max(
+                Bounds.Width - _overrun.Left - _overrun.Right,
+                Bounds.Height - _overrun.Top - _overrun.Bottom);
+            return Math.Log2(Math.Max(covered / WebMercator.TileSize, 1));
+        }
+    }
 
-    /// <summary>Zooms and pans so every pin is in view.</summary>
+    /// <summary>Zooms and pans so every pin is in view, and keeps them there until the user moves the map.</summary>
     public void FitToView()
     {
+        _isFitted = true;
         if (Pins is not { Count: > 0 } pins || Bounds.Width <= 0 || Bounds.Height <= 0)
         {
             return;
@@ -94,29 +129,96 @@ public sealed class GeoMapCanvas : Control
         var right = pins.Max(p => p.World.X);
         var top = pins.Min(p => p.World.Y);
         var bottom = pins.Max(p => p.World.Y);
-        _centre = new MapPoint((left + right) / 2, (top + bottom) / 2);
-
-        const double margin = 80;
         var width = right - left;
         var height = bottom - top;
+
+        var padLeft = Math.Min(FitPadding.Left, Bounds.Width / 4);
+        var padRight = Math.Min(FitPadding.Right, Bounds.Width / 4);
+        var padTop = Math.Min(FitPadding.Top, Bounds.Height / 4);
+        var padBottom = Math.Min(FitPadding.Bottom, Bounds.Height / 4);
 
         // A single site (or several at one spot) gets a street-level view;
         // otherwise the tightest zoom that fits them all.
         _zoom = width < 1e-9 && height < 1e-9
             ? 14
             : Math.Clamp(Math.Log2(Math.Min(
-                (Bounds.Width - (margin * 2)) / Math.Max(width, 1e-9),
-                (Bounds.Height - (margin * 2)) / Math.Max(height, 1e-9))), MinZoomForView, 16);
+                (Bounds.Width - padLeft - padRight) / Math.Max(width, 1e-9),
+                (Bounds.Height - padTop - padBottom) / Math.Max(height, 1e-9))), 0, 16);
+        _centre = new MapPoint(
+            ((left + right) / 2) + ((padRight - padLeft) / 2 / Scale),
+            ((top + bottom) / 2) + ((padBottom - padTop) / 2 / Scale));
 
-        ClampView();
-        InvalidateVisual();
+        // Staying within the world mustn't push a pin near its edge (a site in
+        // Fiji, say) out of view: go past the edge by as little as that takes.
+        _overrun = default;
+        ClampCentre();
+        _centre = new MapPoint(
+            Math.Min(Math.Max(_centre.X, right - (((Bounds.Width / 2) - padRight) / Scale)), left + (((Bounds.Width / 2) - padLeft) / Scale)),
+            Math.Min(Math.Max(_centre.Y, bottom - (((Bounds.Height / 2) - padBottom) / Scale)), top + (((Bounds.Height / 2) - padTop) / Scale)));
+
+        _overrun = CurrentOverrun();
+        Redraw();
     }
 
-    public void CenterOn(GeoPin pin)
+    /// <summary>Pans just enough to show a location's pin, if it isn't in view already.</summary>
+    public void Reveal(GeoPin pin)
     {
-        _centre = pin.World;
-        _zoom = Math.Max(_zoom, 12);
+        if (Bounds.Width <= 0 || Bounds.Height <= 0)
+        {
+            return;
+        }
+
+        var point = ToScreen(pin.World);
+        var padX = Math.Min(40, Bounds.Width / 4);
+        var padY = Math.Min(40, Bounds.Height / 4);
+        var x = Math.Clamp(point.X, padX, Bounds.Width - padX);
+        var y = Math.Clamp(point.Y, padY, Bounds.Height - padY);
+        if (x == point.X && y == point.Y)
+        {
+            return;
+        }
+
+        MovedByUser();
+        _centre = new MapPoint(_centre.X + ((point.X - x) / Scale), _centre.Y + ((point.Y - y) / Scale));
+
+        // A pin by the edge of the world needs room past it to show in full.
+        var needed = CurrentOverrun();
+        _overrun = new Thickness(
+            Math.Max(_overrun.Left, needed.Left),
+            Math.Max(_overrun.Top, needed.Top),
+            Math.Max(_overrun.Right, needed.Right),
+            Math.Max(_overrun.Bottom, needed.Bottom));
+        ViewChanged();
+    }
+
+    public void ZoomIn() => ZoomAround(new Point(Bounds.Width / 2, Bounds.Height / 2), 1);
+
+    public void ZoomOut() => ZoomAround(new Point(Bounds.Width / 2, Bounds.Height / 2), -1);
+
+    /// <summary>Zooms, keeping the point on screen fixed.</summary>
+    private void ZoomAround(Point point, double levels)
+    {
+        MovedByUser();
+        var before = ToWorld(point);
+        _zoom = Math.Clamp(_zoom + levels, MinZoomForView, MaxZoom);
+        var after = ToWorld(point);
+        _centre = new MapPoint(_centre.X + before.X - after.X, _centre.Y + before.Y - after.Y);
+        ViewChanged();
+    }
+
+    private void MovedByUser() => _isFitted = false;
+
+    /// <summary>After any change to the pins, the zoom, the centre or the size, other than a fit.</summary>
+    private void ViewChanged()
+    {
         ClampView();
+        Redraw();
+    }
+
+    private void Redraw()
+    {
+        UpdateMarkers();
+        InvalidateArrange();
         InvalidateVisual();
     }
 
@@ -136,17 +238,21 @@ public sealed class GeoMapCanvas : Control
                 tiles.TileLoaded += OnTileLoaded;
             }
         }
-        else if (change.Property == BoundsProperty)
+        else if (change.Property == BoundsProperty || change.Property == PinsProperty)
         {
-            if (change.GetOldValue<Rect>().Width == 0 && change.GetNewValue<Rect>().Width > 0)
+            if (_isFitted && Pins is { Count: > 0 })
             {
                 FitToView();
                 return;
             }
 
-            // A bigger window may now show past the world's edge at the current
-            // zoom - zoom in or pan back just enough that it doesn't.
-            ClampView();
+            // A bigger window may now show past the world's edge at the
+            // current zoom - zoom in or pan back just enough that it doesn't.
+            ViewChanged();
+        }
+        else if (change.Property == SelectedPinsProperty)
+        {
+            UpdateMarkers();
         }
     }
 
@@ -156,7 +262,10 @@ public sealed class GeoMapCanvas : Control
     {
         context.FillRectangle(Resource("SurfaceAltBrush", Brushes.DimGray), new Rect(Bounds.Size));
         DrawTiles(context);
-        DrawPins(context);
+        using (context.PushOpacity(TileWash))
+        {
+            context.FillRectangle(Resource("SurfaceBrush", Brushes.Black), new Rect(Bounds.Size));
+        }
     }
 
     private void DrawTiles(DrawingContext context)
@@ -232,143 +341,137 @@ public sealed class GeoMapCanvas : Control
         }
     }
 
-    private void DrawPins(DrawingContext context)
+    /// <summary>
+    /// Merges pins too close together, and matches the buttons to the result.
+    /// A button whose locations haven't changed is kept, so a poll or a pan
+    /// doesn't drop the keyboard focus or interrupt a click.
+    /// </summary>
+    private void UpdateMarkers()
     {
-        if (Pins is not { Count: > 0 } pins)
+        var pins = Pins ?? [];
+        var selected = SelectedPins ?? [];
+        var clusters = PinClustering.Cluster(pins, p => new MapPoint(p.World.X * Scale, p.World.Y * Scale), ClusterRadius);
+        var spare = _markers.ToDictionary(m => LocationsKey(m.Pins));
+        var focused = _markers.FirstOrDefault(m => m.IsFocused)?.Pins[0].Location.LocationId;
+
+        _markers.Clear();
+        foreach (var cluster in clusters)
         {
-            _clusters = [];
-            return;
-        }
-
-        _clusters = PinClustering.Cluster(pins, p => ToMapPoint(ToScreen(p.World)), ClusterRadius);
-
-        var selected = SelectedPins ?? Array.Empty<GeoPin>();
-        var surface = Resource("SurfaceBrush", Brushes.Black);
-        var text = Resource("TextPrimaryBrush", Brushes.White);
-        var selectedRing = new Pen(Resource("AccentBrush", Brushes.DodgerBlue), 3);
-
-        foreach (var cluster in _clusters)
-        {
-            var centre = ClusterCentre(cluster);
-            var up = cluster.Sum(p => p.UpCount);
-            var down = cluster.Sum(p => p.DownCount);
-            var maintenance = cluster.Sum(p => p.MaintenanceCount);
-            var inactive = cluster.Sum(p => p.InactiveCount);
-            var count = up + down + maintenance + inactive;
-            var radius = PinRadius(count);
-            var isSelected = cluster.Any(selected.Contains);
-
-            if (isSelected)
+            if (!spare.Remove(LocationsKey(cluster), out var marker))
             {
-                context.DrawEllipse(null, selectedRing, centre, radius + 5, radius + 5);
+                marker = new GeoMapPin();
+                marker.Click += OnMarkerClick;
+                marker.ZoomRequested += OnMarkerZoomRequested;
+                marker.EmphasisChanged += OnMarkerEmphasisChanged;
+                marker.GotFocus += OnMarkerGotFocus;
+                LogicalChildren.Add(marker);
+                VisualChildren.Add(marker);
             }
 
-            // A donut: the ring is the mix of device states, the hole holds
-            // the device count. An impression of the site's health, not a
-            // precise figure - the details panel has the exact numbers.
-            context.DrawEllipse(surface, null, centre, radius, radius);
-            DrawStateRing(context, centre, radius, up, down, maintenance, inactive);
-
-            var countText = new FormattedText(
-                count.ToString(CultureInfo.CurrentCulture),
-                CultureInfo.CurrentUICulture,
-                FlowDirection.LeftToRight,
-                new Typeface(BodyFont, FontStyle.Normal, FontWeight.SemiBold),
-                count >= 100 ? 9 : 10,
-                text);
-            context.DrawText(countText, new Point(centre.X - (countText.Width / 2), centre.Y - (countText.Height / 2)));
-
-            // Names only for the hovered or selected pin, or once zoomed in far
-            // enough that labels won't collide.
-            if (isSelected || ReferenceEquals(cluster, _hover) || _zoom >= 11)
-            {
-                DrawLabel(context, cluster, centre, radius);
-            }
+            marker.Update(cluster, selected);
+            _markers.Add(marker);
         }
-    }
 
-    private void DrawLabel(DrawingContext context, List<GeoPin> cluster, Point centre, double radius)
-    {
-        var name = cluster.Count == 1 ? cluster[0].Name : $"{cluster.Count} locations";
-        var text = new FormattedText(name, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(BodyFont), 11, Resource("TextPrimaryBrush", Brushes.White));
-
-        var origin = new Point(centre.X - (text.Width / 2), centre.Y + radius + 4);
-        using (context.PushOpacity(0.9))
+        // Zooming merged or split the focused pin: move on to its replacement.
+        if (spare.Values.Any(m => m.IsFocused))
         {
-            context.DrawRectangle(Resource("SurfaceBrush", Brushes.Black), null, new Rect(origin.X - 5, origin.Y - 1, text.Width + 10, text.Height + 2), 3, 3);
+            _markers.FirstOrDefault(m => m.Pins.Any(p => p.Location.LocationId == focused))?.Focus(NavigationMethod.Directional);
         }
 
-        context.DrawText(text, origin);
+        foreach (var marker in spare.Values)
+        {
+            VisualChildren.Remove(marker);
+            LogicalChildren.Remove(marker);
+        }
+
+        UpdateLabels();
+        InvalidateMeasure();
     }
 
-    /// <summary>Bigger pins for bigger sites, within limits.</summary>
-    private static double PinRadius(int deviceCount) => Math.Clamp(9 + (Math.Log2(Math.Max(deviceCount, 1)) * 2), 10, 20);
+    private static string LocationsKey(IReadOnlyList<GeoPin> pins) => string.Join(',', pins.Select(p => p.Location.LocationId));
 
     /// <summary>
-    /// The donut's ring, split by device state in proportion to how many
-    /// devices are in each - a mostly-green ring with a thin red slice reads
-    /// as "a couple down", not "site down". Starts at twelve o'clock, down
-    /// first.
+    /// Names every pin that has room for it: below, else above, else not at
+    /// all (#689). The one being pointed at, focused or selected always has
+    /// its name; after that, locations with devices down go first.
     /// </summary>
-    private static void DrawStateRing(DrawingContext context, Point centre, double radius, int up, int down, int maintenance, int inactive)
+    private void UpdateLabels()
     {
-        var total = up + down + maintenance + inactive;
-        if (total == 0)
+        var taken = new List<Rect>();
+        foreach (var marker in _markers.OrderBy(m => m.IsEmphasised ? 0 : m.HasDevicesDown ? 1 : 2).ThenByDescending(m => m.DeviceCount))
         {
-            return;
-        }
-
-        var thickness = Math.Max(4, radius * 0.4);
-        var ringRadius = radius - (thickness / 2);
-        var start = -90.0;
-
-        foreach (var (count, state) in new[] { (down, DeviceState.Down), (maintenance, DeviceState.Maintenance), (inactive, DeviceState.Disabled), (up, DeviceState.Up) })
-        {
-            if (count == 0)
+            var centre = Centre(marker);
+            marker.Label = GeoPinLabel.Hidden;
+            foreach (var position in new[] { GeoPinLabel.Below, GeoPinLabel.Above })
             {
-                continue;
+                var bounds = marker.LabelBounds(position).Translate(centre);
+                if (!taken.Any(bounds.Intersects) && !_markers.Any(other => other != marker && bounds.Intersects(PinBounds(other))))
+                {
+                    marker.Label = position;
+                    break;
+                }
             }
 
-            var sweep = 360.0 * count / total;
-            var pen = new Pen(Converters.StateBrush(state), thickness);
-
-            if (sweep >= 359.99)
+            if (marker.Label == GeoPinLabel.Hidden && marker.IsEmphasised)
             {
-                context.DrawEllipse(null, pen, centre, ringRadius, ringRadius);
-            }
-            else
-            {
-                context.DrawGeometry(null, pen, Arc(centre, ringRadius, start, sweep));
+                marker.Label = GeoPinLabel.Below;
             }
 
-            start += sweep;
+            if (marker.Label != GeoPinLabel.Hidden)
+            {
+                taken.Add(marker.LabelBounds(marker.Label).Translate(centre));
+            }
+
+            marker.ZIndex = marker.IsEmphasised ? 1 : 0;
         }
     }
 
-    private static StreamGeometry Arc(Point centre, double radius, double startDegrees, double sweepDegrees)
+    private Rect PinBounds(GeoMapPin marker)
     {
-        static Point On(Point c, double r, double degrees)
-        {
-            var radians = degrees * Math.PI / 180;
-            return new Point(c.X + (r * Math.Cos(radians)), c.Y + (r * Math.Sin(radians)));
-        }
-
-        var geometry = new StreamGeometry();
-        using (var figure = geometry.Open())
-        {
-            figure.BeginFigure(On(centre, radius, startDegrees), isFilled: false);
-            figure.ArcTo(On(centre, radius, startDegrees + sweepDegrees), new Size(radius, radius), 0, isLargeArc: sweepDegrees > 180, SweepDirection.Clockwise);
-            figure.EndFigure(isClosed: false);
-        }
-
-        return geometry;
+        var centre = Centre(marker);
+        return new Rect(centre.X - marker.Radius, centre.Y - marker.Radius, marker.Radius * 2, marker.Radius * 2);
     }
 
-    private FontFamily BodyFont => this.TryFindResource("BodyFont", ActualThemeVariant, out var font) && font is FontFamily family ? family : FontFamily.Default;
+    private Point Centre(GeoMapPin marker) => ToScreen(new MapPoint(
+        marker.Pins.Average(p => p.World.X),
+        marker.Pins.Average(p => p.World.Y)));
 
-    private Point ClusterCentre(List<GeoPin> cluster) => new(
-        cluster.Average(p => ToScreen(p.World).X),
-        cluster.Average(p => ToScreen(p.World).Y));
+    protected override Size MeasureOverride(Size availableSize)
+    {
+        foreach (var marker in _markers)
+        {
+            marker.Measure(Size.Infinity);
+        }
+
+        return default;
+    }
+
+    protected override Size ArrangeOverride(Size finalSize)
+    {
+        foreach (var marker in _markers)
+        {
+            var centre = Centre(marker);
+            marker.Arrange(new Rect(centre.X - (marker.Width / 2), centre.Y - (marker.Height / 2), marker.Width, marker.Height));
+        }
+
+        return finalSize;
+    }
+
+    protected override AutomationPeer OnCreateAutomationPeer() => new MapPeer(this);
+
+    private void OnMarkerClick(object? sender, EventArgs e) => SelectedPins = ((GeoMapPin)sender!).Pins;
+
+    private void OnMarkerZoomRequested(object? sender, EventArgs e) => ZoomAround(Centre((GeoMapPin)sender!), 2);
+
+    private void OnMarkerEmphasisChanged(object? sender, EventArgs e) => UpdateLabels();
+
+    private void OnMarkerGotFocus(object? sender, FocusChangedEventArgs e)
+    {
+        if (e.NavigationMethod is NavigationMethod.Tab or NavigationMethod.Directional)
+        {
+            Reveal(((GeoMapPin)sender!).Pins[0]);
+        }
+    }
 
     private IBrush Resource(string key, IBrush fallback) =>
         this.TryFindResource(key, ActualThemeVariant, out var value) && value is IBrush brush ? brush : fallback;
@@ -381,22 +484,6 @@ public sealed class GeoMapCanvas : Control
         ((screen.X - (Bounds.Width / 2)) / Scale) + _centre.X,
         ((screen.Y - (Bounds.Height / 2)) / Scale) + _centre.Y);
 
-    private static MapPoint ToMapPoint(Point p) => new(p.X, p.Y);
-
-    private List<GeoPin>? HitTest(Point screen)
-    {
-        foreach (var cluster in _clusters)
-        {
-            var radius = PinRadius(cluster.Sum(p => p.DeviceCount)) + 3;
-            if (Point.Distance(ClusterCentre(cluster), screen) <= radius)
-            {
-                return cluster;
-            }
-        }
-
-        return null;
-    }
-
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
@@ -405,28 +492,7 @@ public sealed class GeoMapCanvas : Control
             return;
         }
 
-        Focus();
         var point = e.GetPosition(this);
-        var hit = HitTest(point);
-
-        if (e.ClickCount == 2 && hit is { Count: > 1 })
-        {
-            // A merged pin: zoom in on it until its locations separate.
-            _centre = ToWorld(ClusterCentre(hit));
-            _zoom = Math.Min(MaxZoom, _zoom + 2);
-            ClampView();
-            InvalidateVisual();
-            e.Handled = true;
-            return;
-        }
-
-        if (hit is not null)
-        {
-            SelectedPins = hit;
-            e.Handled = true;
-            return;
-        }
-
         _pressPoint = point;
         _lastPoint = point;
         _moved = false;
@@ -440,28 +506,16 @@ public sealed class GeoMapCanvas : Control
         base.OnPointerMoved(e);
         var point = e.GetPosition(this);
 
-        if (_isPanning)
+        if (!_isPanning || (!_moved && Point.Distance(point, _pressPoint) < DragThreshold))
         {
-            if (!_moved && Point.Distance(point, _pressPoint) < DragThreshold)
-            {
-                return;
-            }
-
-            _moved = true;
-            _centre = new MapPoint(_centre.X - ((point.X - _lastPoint.X) / Scale), _centre.Y - ((point.Y - _lastPoint.Y) / Scale));
-            ClampView();
-            _lastPoint = point;
-            InvalidateVisual();
             return;
         }
 
-        var hover = HitTest(point);
-        if (!ReferenceEquals(hover, _hover))
-        {
-            _hover = hover;
-            Cursor = hover is null ? Cursor.Default : new Cursor(StandardCursorType.Hand);
-            InvalidateVisual();
-        }
+        _moved = true;
+        MovedByUser();
+        _centre = new MapPoint(_centre.X - ((point.X - _lastPoint.X) / Scale), _centre.Y - ((point.Y - _lastPoint.Y) / Scale));
+        _lastPoint = point;
+        ViewChanged();
     }
 
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
@@ -481,47 +535,121 @@ public sealed class GeoMapCanvas : Control
         e.Pointer.Capture(null);
     }
 
-    protected override void OnPointerExited(PointerEventArgs e)
-    {
-        base.OnPointerExited(e);
-        if (_hover is not null)
-        {
-            _hover = null;
-            InvalidateVisual();
-        }
-    }
-
     protected override void OnPointerWheelChanged(PointerWheelEventArgs e)
     {
         base.OnPointerWheelChanged(e);
-
-        var point = e.GetPosition(this);
-        var before = ToWorld(point);
-        _zoom = Math.Clamp(_zoom + (e.Delta.Y * 0.5), MinZoomForView, MaxZoom);
-
-        // Keep the point under the cursor fixed while zooming.
-        var after = ToWorld(point);
-        _centre = new MapPoint(_centre.X + before.X - after.X, _centre.Y + before.Y - after.Y);
-        ClampView();
-        InvalidateVisual();
+        ZoomAround(e.GetPosition(this), e.Delta.Y * 0.5);
         e.Handled = true;
     }
 
+    /// <summary>While a pin has the focus: arrows and Page Up/Down move between pins, and the network map's zoom and fit keys work here too.</summary>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled || e.KeyModifiers.HasFlag(KeyModifiers.Control) || e.KeyModifiers.HasFlag(KeyModifiers.Meta))
+        {
+            return;
+        }
+
+        e.Handled = true;
+        switch (e.Key)
+        {
+            case Key.Left or Key.Right or Key.Up or Key.Down:
+                Nearest(e.Key)?.Focus(NavigationMethod.Directional);
+                break;
+            case Key.PageDown or Key.PageUp when _markers.Count > 0:
+                // In order, so every pin is reachable wherever it sits.
+                var step = e.Key == Key.PageDown ? 1 : _markers.Count - 1;
+                _markers[(_markers.FindIndex(m => m.IsFocused) + step) % _markers.Count].Focus(NavigationMethod.Directional);
+                break;
+            case Key.Add or Key.OemPlus:
+                ZoomIn();
+                break;
+            case Key.Subtract or Key.OemMinus:
+                ZoomOut();
+                break;
+            case Key.D0 or Key.NumPad0:
+                FitToView();
+                break;
+            case Key.Escape when SelectedPins is { Count: > 0 }:
+                SelectedPins = [];
+                break;
+            default:
+                e.Handled = false;
+                break;
+        }
+    }
+
+    /// <summary>The closest pin in an arrow's direction, preferring those straight ahead.</summary>
+    private GeoMapPin? Nearest(Key arrow)
+    {
+        if (_markers.FirstOrDefault(m => m.IsFocused) is not { } from)
+        {
+            return null;
+        }
+
+        var origin = Centre(from);
+        return _markers
+            .Where(m => m != from)
+            .Select(m =>
+            {
+                var offset = Centre(m) - origin;
+                var (ahead, aside) = arrow switch
+                {
+                    Key.Left => (-offset.X, offset.Y),
+                    Key.Right => (offset.X, offset.Y),
+                    Key.Up => (-offset.Y, offset.X),
+                    _ => (offset.Y, offset.X),
+                };
+                return (Marker: m, Ahead: ahead, Distance: ahead + (Math.Abs(aside) * 2));
+            })
+            .Where(m => m.Ahead > 0)
+            .OrderBy(m => m.Distance)
+            .FirstOrDefault().Marker;
+    }
+
     /// <summary>
-    /// Keeps the window entirely over the map: zoom no further out than
-    /// <see cref="MinZoomForView"/>, and the centre far enough from each edge
-    /// of the world that half a window's width and height still fit inside it.
+    /// Keeps the window over the map, give or take the <see cref="_overrun"/>:
+    /// zoom no further out than <see cref="MinZoomForView"/>, and the centre
+    /// far enough from each edge of the world.
     /// </summary>
     private void ClampView()
     {
         _zoom = Math.Clamp(_zoom, MinZoomForView, MaxZoom);
+        ClampCentre();
+    }
 
-        var halfWidth = Bounds.Width / 2 / Scale;
-        var halfHeight = Bounds.Height / 2 / Scale;
-        var size = (double)WebMercator.TileSize;
-
+    private void ClampCentre()
+    {
         _centre = new MapPoint(
-            halfWidth * 2 >= size ? size / 2 : Math.Clamp(_centre.X, halfWidth, size - halfWidth),
-            halfHeight * 2 >= size ? size / 2 : Math.Clamp(_centre.Y, halfHeight, size - halfHeight));
+            Clamp(_centre.X, Bounds.Width / 2, _overrun.Left, _overrun.Right),
+            Clamp(_centre.Y, Bounds.Height / 2, _overrun.Top, _overrun.Bottom));
+
+        double Clamp(double centre, double half, double overrunStart, double overrunEnd)
+        {
+            var low = (half - overrunStart) / Scale;
+            var high = WebMercator.TileSize - ((half - overrunEnd) / Scale);
+
+            // They cross while fitting, if the world is smaller than the window.
+            return low < high ? Math.Clamp(centre, low, high) : (low + high) / 2;
+        }
+    }
+
+    /// <summary>How far, in pixels, the window is past each edge of the world now.</summary>
+    private Thickness CurrentOverrun()
+    {
+        var start = ToScreen(new MapPoint(0, 0));
+        var end = ToScreen(new MapPoint(WebMercator.TileSize, WebMercator.TileSize));
+        return new Thickness(
+            Math.Max(0, start.X),
+            Math.Max(0, start.Y),
+            Math.Max(0, Bounds.Width - end.X),
+            Math.Max(0, Bounds.Height - end.Y));
+    }
+
+    /// <summary>Groups the pins for screen readers under the map's own name.</summary>
+    private sealed class MapPeer(GeoMapCanvas owner) : ControlAutomationPeer(owner)
+    {
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Group;
     }
 }

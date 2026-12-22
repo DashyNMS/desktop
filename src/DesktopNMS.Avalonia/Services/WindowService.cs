@@ -126,6 +126,19 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
         ShowDevicesTab();
     }
 
+    public void ShowLocationsNeedingCoordinates()
+    {
+        Main.Locations.SearchText = string.Empty;
+        Main.Locations.ShowOnlyNeedingAttention = true;
+        ShowMainTab(MainTab.Locations);
+
+        // The tab loads once; a location the map has just flagged may be newer than that.
+        if (Main.Locations.RefreshCommand.CanExecute(null))
+        {
+            Main.Locations.RefreshCommand.Execute(null);
+        }
+    }
+
     public void ShowVulnerabilities(VulnerabilityNavigationFilter? filter = null)
     {
         ShowMain();

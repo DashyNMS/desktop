@@ -16,7 +16,18 @@ The map depends on the neighbours LibreNMS has discovered. An absent link does n
 
 ## Use the geographical map
 
-Choose the geographical map from Maps to see devices by location. If a device is missing or misplaced, check the location and coordinates recorded in LibreNMS.
+1. Open **Maps** and choose **Geographical**. The map opens with every pin in view. Each pin is a location: the number is its devices, and the ring shows how many are up, down, in maintenance or disabled.
+2. Choose a pin, or a location in the **Locations** list, to see its devices. Locations with devices down are listed first. Choose a device to open it, **Show in Devices** to filter the Devices tab to that location, or **All locations** to go back.
+3. To find a location, type its name or the name of a device there in **Find location or device**.
+4. Scroll or use the **+** and **-** buttons to zoom, and drag to pan. **Fit to pins** brings every pin back into view.
+
+Locations too close together to draw apart share one pin, labelled with how many there are. Double-click it to zoom in, or choose it to see each location's devices. Where names would overlap, some are hidden: rest the pointer on a pin to see its full name.
+
+With the keyboard, press **Tab** to reach the pins, then use the arrow keys, or **Page Up** and **Page Down**, to move between them. **Enter** shows a pin's devices, **Esc** goes back, **+** and **-** zoom, and **0** fits every pin.
+
+If some devices have no pin, the side panel says how many are **without coordinates**. **Show locations to fix** opens **Devices → Locations** filtered to locations with missing or shared coordinates, where you can add them. **Show devices** lists the ones that have no location at all. If a device is in the wrong place, check the coordinates of its location.
+
+Place names are part of the map images, in the language your tile server uses.
 
 In **Settings → Maps**, you can change the map tile server. Leave it blank to use the default OpenStreetMap tiles. Enter an address with `{z}/{x}/{y}` placeholders, or paste a plain tile host such as LibreNMS's `leaflet.tile_url` setting. Your computer needs access to that tile service as well as to LibreNMS. Custom maps with a geographical background use the same tile server.
 
