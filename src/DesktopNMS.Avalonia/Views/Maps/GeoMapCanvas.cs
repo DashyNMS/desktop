@@ -32,7 +32,6 @@ public sealed class GeoMapCanvas : Control
     public static readonly StyledProperty<IMapTiles?> TilesProperty =
         AvaloniaProperty.Register<GeoMapCanvas, IMapTiles?>(nameof(Tiles));
 
-    private const double MinZoom = 1;
     private const double MaxZoom = 18;
     private const int MaxTileZoom = 19;
 
@@ -55,14 +54,11 @@ public sealed class GeoMapCanvas : Control
     /// <summary>The view is following the pins: refit when they or the window change. Off once the user pans or zooms.</summary>
     private bool _isFitted = true;
 
-    /// <summary>The last fit's zoom, which may be further out than the world covers the window when sites span the globe.</summary>
-    private double _fitZoom = double.MaxValue;
-
     /// <summary>
-    /// How far, in pixels, the last fit left the window past each edge of the
-    /// world. Moving the map may keep that much, so it doesn't jump, but no more.
+    /// How far, in pixels, the window may go past each edge of the world:
+    /// nothing, unless a fit or a reveal needed it to show a pin clearly.
     /// </summary>
-    private Thickness _fitOverrun;
+    private Thickness _overrun;
 
     private Point _pressPoint;
     private Point _lastPoint;
@@ -106,13 +102,19 @@ public sealed class GeoMapCanvas : Control
     /// <summary>
     /// The furthest out the map can go: the zoom at which the world (256
     /// world pixels, times 2^zoom) just covers the whole window in both
-    /// directions - any further and the blank canvas behind it would show.
-    /// Showing every pin matters more, so a fit may go further.
+    /// directions, apart from the <see cref="_overrun"/> - any further and more
+    /// of the blank canvas behind it would show.
     /// </summary>
-    private double MinZoomForView =>
-        Bounds.Width > 0 && Bounds.Height > 0
-            ? Math.Min(_fitZoom, Math.Max(MinZoom, Math.Log2(Math.Max(Bounds.Width, Bounds.Height) / WebMercator.TileSize)))
-            : MinZoom;
+    private double MinZoomForView
+    {
+        get
+        {
+            var covered = Math.Max(
+                Bounds.Width - _overrun.Left - _overrun.Right,
+                Bounds.Height - _overrun.Top - _overrun.Bottom);
+            return Math.Log2(Math.Max(covered / WebMercator.TileSize, 1));
+        }
+    }
 
     /// <summary>Zooms and pans so every pin is in view, and keeps them there until the user moves the map.</summary>
     public void FitToView()
@@ -142,27 +144,19 @@ public sealed class GeoMapCanvas : Control
             : Math.Clamp(Math.Log2(Math.Min(
                 (Bounds.Width - padLeft - padRight) / Math.Max(width, 1e-9),
                 (Bounds.Height - padTop - padBottom) / Math.Max(height, 1e-9))), 0, 16);
-        _fitZoom = _zoom;
         _centre = new MapPoint(
             ((left + right) / 2) + ((padRight - padLeft) / 2 / Scale),
             ((top + bottom) / 2) + ((padBottom - padTop) / 2 / Scale));
 
         // Staying within the world mustn't push a pin near its edge (a site in
         // Fiji, say) out of view: go past the edge by as little as that takes.
-        _fitOverrun = default;
-        ClampView();
+        _overrun = default;
+        ClampCentre();
         _centre = new MapPoint(
             Math.Min(Math.Max(_centre.X, right - (((Bounds.Width / 2) - padRight) / Scale)), left + (((Bounds.Width / 2) - padLeft) / Scale)),
             Math.Min(Math.Max(_centre.Y, bottom - (((Bounds.Height / 2) - padBottom) / Scale)), top + (((Bounds.Height / 2) - padTop) / Scale)));
 
-        var worldStart = ToScreen(new MapPoint(0, 0));
-        var worldEnd = ToScreen(new MapPoint(WebMercator.TileSize, WebMercator.TileSize));
-        _fitOverrun = new Thickness(
-            Math.Max(0, worldStart.X),
-            Math.Max(0, worldStart.Y),
-            Math.Max(0, Bounds.Width - worldEnd.X),
-            Math.Max(0, Bounds.Height - worldEnd.Y));
-
+        _overrun = CurrentOverrun();
         Redraw();
     }
 
@@ -186,6 +180,14 @@ public sealed class GeoMapCanvas : Control
 
         MovedByUser();
         _centre = new MapPoint(_centre.X + ((point.X - x) / Scale), _centre.Y + ((point.Y - y) / Scale));
+
+        // A pin by the edge of the world needs room past it to show in full.
+        var needed = CurrentOverrun();
+        _overrun = new Thickness(
+            Math.Max(_overrun.Left, needed.Left),
+            Math.Max(_overrun.Top, needed.Top),
+            Math.Max(_overrun.Right, needed.Right),
+            Math.Max(_overrun.Bottom, needed.Bottom));
         ViewChanged();
     }
 
@@ -607,27 +609,42 @@ public sealed class GeoMapCanvas : Control
     }
 
     /// <summary>
-    /// Keeps the window entirely over the map: zoom no further out than
-    /// <see cref="MinZoomForView"/>, and the centre far enough from each edge
-    /// of the world that half a window's width and height still fit inside it,
-    /// or as far past that as the last fit went to show every pin.
+    /// Keeps the window over the map, give or take the <see cref="_overrun"/>:
+    /// zoom no further out than <see cref="MinZoomForView"/>, and the centre
+    /// far enough from each edge of the world.
     /// </summary>
     private void ClampView()
     {
         _zoom = Math.Clamp(_zoom, MinZoomForView, MaxZoom);
+        ClampCentre();
+    }
 
+    private void ClampCentre()
+    {
         _centre = new MapPoint(
-            Clamp(_centre.X, Bounds.Width / 2, _fitOverrun.Left, _fitOverrun.Right),
-            Clamp(_centre.Y, Bounds.Height / 2, _fitOverrun.Top, _fitOverrun.Bottom));
+            Clamp(_centre.X, Bounds.Width / 2, _overrun.Left, _overrun.Right),
+            Clamp(_centre.Y, Bounds.Height / 2, _overrun.Top, _overrun.Bottom));
 
         double Clamp(double centre, double half, double overrunStart, double overrunEnd)
         {
-            const double middle = WebMercator.TileSize / 2.0;
-            return Math.Clamp(
-                centre,
-                Math.Min((half - overrunStart) / Scale, middle),
-                Math.Max(WebMercator.TileSize - ((half - overrunEnd) / Scale), middle));
+            var low = (half - overrunStart) / Scale;
+            var high = WebMercator.TileSize - ((half - overrunEnd) / Scale);
+
+            // They cross while fitting, if the world is smaller than the window.
+            return low < high ? Math.Clamp(centre, low, high) : (low + high) / 2;
         }
+    }
+
+    /// <summary>How far, in pixels, the window is past each edge of the world now.</summary>
+    private Thickness CurrentOverrun()
+    {
+        var start = ToScreen(new MapPoint(0, 0));
+        var end = ToScreen(new MapPoint(WebMercator.TileSize, WebMercator.TileSize));
+        return new Thickness(
+            Math.Max(0, start.X),
+            Math.Max(0, start.Y),
+            Math.Max(0, Bounds.Width - end.X),
+            Math.Max(0, Bounds.Height - end.Y));
     }
 
     /// <summary>Groups the pins for screen readers under the map's own name.</summary>

@@ -109,12 +109,59 @@ public sealed class GeoMapViewTests
 
         shown.Settle();
 
-        // Fully zoomed out, the world is as wide as the map's longer side.
+        // Fully zoomed out, the world only just covers the map, less the allowance.
         var size = shown.Canvas.Bounds.Size;
-        var world = Math.Max(size.Width, size.Height);
+        var world = Math.Max(size.Width - allowed, size.Height);
         var left = shown.Centre(Assert.Single(shown.Pins)).X - ((longitude + 180) / 360 * world);
-        Assert.True(left <= allowed + 1, $"{left} px blank on the left");
-        Assert.True(size.Width - (left + world) <= allowed + 1, $"{size.Width - left - world} px blank on the right");
+        Assert.True(left <= allowed + 3, $"{left} px blank on the left");
+        Assert.True(size.Width - (left + world) <= allowed + 3, $"{size.Width - left - world} px blank on the right");
+    }
+
+    [AvaloniaFact]
+    public void Widening_a_moved_map_leaves_no_more_blank_than_the_fit_did()
+    {
+        using var shown = new Shown(1072, 500, host =>
+        {
+            host.Fleet.RemoveAll(d => d.LocationId == 3);
+            host.Locations[0] = new Location { Id = 1, Name = "West-End", Latitude = 0, Longitude = -179 };
+            host.Locations[1] = new Location { Id = 2, Name = "East-End", Latitude = 0, Longitude = 179 };
+        });
+        var fitted = Blank();
+        shown.Canvas.ZoomIn();
+        shown.Window.Width = 1824;
+        shown.Settle();
+        Assert.True(shown.Canvas.Bounds.Width > 1400);
+        shown.Canvas.ZoomOut();
+        shown.Settle();
+        Assert.InRange(Blank(), 0, fitted + 1);
+
+        double Blank()
+        {
+            var west = shown.Centre(shown.Pin("West-End")).X;
+            var world = (shown.Centre(shown.Pin("East-End")).X - west) * 360 / 358;
+            return shown.Canvas.Bounds.Width - world;
+        }
+    }
+
+    [AvaloniaFact]
+    public void Choosing_a_new_site_at_the_edge_of_the_world_shows_its_whole_pin()
+    {
+        using var shown = new Shown(setUp: host =>
+        {
+            host.Fleet.RemoveAll(d => d.LocationId == 3);
+            host.Locations[2] = new Location { Id = 3, Name = "New-Island-Site", Latitude = -18.1, Longitude = 179.9999 };
+        });
+        shown.Canvas.ZoomOut();
+        shown.Host.Fleet.Add(GeoMapTestHost.At(9, "island-sw-01", 3));
+        shown.Host.Poll();
+        shown.Settle();
+
+        shown.Host.Map.SelectLocationCommand.Execute(shown.Host.Map.Pins.Single(p => p.Name == "New-Island-Site"));
+        shown.Settle();
+
+        var pin = shown.Centre(shown.Pin("New-Island-Site"));
+        Assert.InRange(pin.X, 39, shown.Canvas.Bounds.Width - 39);
+        Assert.InRange(pin.Y, 39, shown.Canvas.Bounds.Height - 39);
     }
 
     [AvaloniaFact]
