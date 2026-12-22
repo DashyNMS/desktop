@@ -141,7 +141,14 @@ public sealed class GeoMapCanvas : Control
             ((left + right) / 2) + ((padRight - padLeft) / 2 / Scale),
             ((top + bottom) / 2) + ((padBottom - padTop) / 2 / Scale));
 
-        ViewChanged();
+        // Staying within the world mustn't push a pin near its edge (a site in
+        // Fiji, say) out of view: go past the edge by as little as that takes.
+        ClampView();
+        _centre = new MapPoint(
+            Math.Min(Math.Max(_centre.X, right - (((Bounds.Width / 2) - padRight) / Scale)), left + (((Bounds.Width / 2) - padLeft) / Scale)),
+            Math.Min(Math.Max(_centre.Y, bottom - (((Bounds.Height / 2) - padBottom) / Scale)), top + (((Bounds.Height / 2) - padTop) / Scale)));
+
+        Redraw();
     }
 
     /// <summary>Pans just enough to show a location's pin, if it isn't in view already.</summary>
@@ -184,10 +191,15 @@ public sealed class GeoMapCanvas : Control
 
     private void MovedByUser() => _isFitted = false;
 
-    /// <summary>After any change to the pins, the zoom, the centre or the size.</summary>
+    /// <summary>After any change to the pins, the zoom, the centre or the size, other than a fit.</summary>
     private void ViewChanged()
     {
         ClampView();
+        Redraw();
+    }
+
+    private void Redraw()
+    {
         UpdateMarkers();
         InvalidateArrange();
         InvalidateVisual();
@@ -211,13 +223,14 @@ public sealed class GeoMapCanvas : Control
         }
         else if (change.Property == BoundsProperty || change.Property == PinsProperty)
         {
-            if (_isFitted)
+            if (_isFitted && Pins is { Count: > 0 })
             {
                 FitToView();
+                return;
             }
 
-            // Also where there was nothing to fit. A bigger window may now
-            // show past the world's edge at the current zoom, which this corrects.
+            // A bigger window may now show past the world's edge at the
+            // current zoom - zoom in or pan back just enough that it doesn't.
             ViewChanged();
         }
         else if (change.Property == SelectedPinsProperty)

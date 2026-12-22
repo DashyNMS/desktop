@@ -50,6 +50,24 @@ public sealed class GeoMapViewTests
         shown.AssertEveryPinInView();
     }
 
+    [AvaloniaTheory]
+    [InlineData(1072, 720, -18.1, 178.4)]
+    [InlineData(1072, 720, -36.8, 174.7)]
+    [InlineData(1864, 1000, -18.1, 178.4)]
+    [InlineData(1072, 720, 21.3, -179.5)]
+    public void A_site_at_the_edge_of_the_world_is_in_view_with_its_name(double width, double height, double latitude, double longitude)
+    {
+        using var shown = new Shown(width, height, host =>
+        {
+            host.Fleet.RemoveAll(d => d.LocationId == 3);
+            host.Locations[1] = new Location { Id = 2, Name = "Far-Away-Island-Site", Latitude = latitude, Longitude = longitude };
+        });
+
+        shown.AssertEveryPinInView();
+        var pin = shown.Pin("Far-Away-Island-Site");
+        Assert.True(new Rect(shown.Canvas.Bounds.Size).Contains(pin.LabelBounds(pin.Label).Translate((Vector)shown.Centre(pin))));
+    }
+
     [AvaloniaFact]
     public void A_poll_leaves_a_moved_map_alone_and_reopening_fits_it_again()
     {
