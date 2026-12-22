@@ -37,7 +37,7 @@ public sealed class McpBundleTests
         await using var demo = await BundledServer.StartAsync();
         var tools = (await demo.Client.ListToolsAsync(cancellationToken: demo.Token)).ToDictionary(t => t.Name, StringComparer.Ordinal);
 
-        Assert.Equal(24, IntelligenceToolAllowlist.Names.Count);
+        Assert.Equal(25, IntelligenceToolAllowlist.Names.Count);
         foreach (var name in IntelligenceToolAllowlist.Names)
         {
             Assert.True(tools.TryGetValue(name, out var tool), $"{name} isn't offered by the bundled server.");
@@ -72,6 +72,7 @@ public sealed class McpBundleTests
             ["device_neighbours"] = new() { ["device"] = "core-sw-01" },
             ["device_sensors"] = new() { ["device"] = "core-sw-02" },
             ["find_device"] = new() { ["query"] = "core" },
+            ["firmware_vulnerabilities"] = new(),
             ["graph"] = new() { ["device"] = "core-sw-01" },
             ["health_overview"] = new(),
             ["list_groups_and_locations"] = new(),

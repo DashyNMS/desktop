@@ -39,6 +39,31 @@ public sealed class McpToolHostGenerationTests
     }
 
     [Fact]
+    public async Task Vulnerability_results_are_the_signed_in_connection_s_and_are_dropped_on_sign_out()
+    {
+        var harness = new Harness(Network("token-a"));
+        var pending = harness.HoldNextCall();
+        var lookup = harness.Host.CallAsync("firmware_vulnerabilities", NoArguments, CancellationToken.None);
+        await harness.CallStarted;
+        harness.Session.Connection = null;
+        harness.Session.Raise();
+        pending.SetResult(new IntelligenceToolResult("{\"status\":\"ok\",\"summary\":\"from account A\"}", false));
+        Assert.Equal(McpToolHost.Discarded, (await lookup).Output);
+
+        harness.Session.Connection = Network("token-b");
+        await harness.Host.GetToolsAsync(CancellationToken.None);
+
+        var accounts = harness.Started.Select(p => p.Value("DASHYNMS_ADVISORIES_ACCOUNT")).ToList();
+        Assert.Equal(2, accounts.Distinct().Count());
+        Assert.All(accounts, account => Assert.DoesNotContain("token-", account, StringComparison.Ordinal));
+        Assert.Equal("https://a.example", harness.Started[0].Value("DASHYNMS_ADVISORIES_CONNECTION"));
+    }
+
+    [Fact]
+    public void Demo_mode_leaves_the_lookup_out_rather_than_say_checks_are_off()
+        => Assert.Equal([new("MCP_TOOLS_DENY", "firmware_vulnerabilities")], McpToolHost.AdvisoryResults(Network("token-a"), null, "/data", demo: true));
+
+    [Fact]
     public async Task The_same_address_with_another_token_and_A_to_B_to_A_each_get_a_fresh_server()
     {
         var harness = new Harness(Network("token-a"));
@@ -350,7 +375,7 @@ public sealed class McpToolHostGenerationTests
         public bool Disposed { get; private set; }
         public string? Version => "1.1.0";
         public Task Completion => _exited.Task;
-        public IReadOnlyList<IntelligenceTool> Tools { get; } = new[] { "find_device", "device_sensors" }
+        public IReadOnlyList<IntelligenceTool> Tools { get; } = new[] { "find_device", "device_sensors", "firmware_vulnerabilities" }
             .Select(name => new IntelligenceTool(name, name, JsonDocument.Parse("{\"type\":\"object\"}").RootElement)).ToList();
 
         public string? Value(string key) => settings.LastOrDefault(p => p.Key == key).Value;

@@ -7,6 +7,7 @@ using System.Text;
 using DesktopNMS.Core.Api;
 using DesktopNMS.Core.Configuration;
 using DesktopNMS.Core.Intelligence;
+using DesktopNMS.Core.Services.Advisories;
 
 namespace DesktopNMS.Services.Intelligence;
 
@@ -133,6 +134,35 @@ public sealed partial class McpToolHost
 
         // Round-trip and culture-free, so a German "1,5" never reaches the server.
         static KeyValuePair<string, string> Number(string key, double value) => new(key, value.ToString("R", CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>
+    /// Where the vulnerability checks keep this connection's results (#752), so
+    /// firmware_vulnerabilities answers from what Devices › Vulnerabilities
+    /// shows. The server only reads them: it never asks NVD or CISA itself.
+    /// </summary>
+    /// <remarks>
+    /// Demo mode's example results are only in memory, so the server would say
+    /// checks are off beside a page full of findings. It isn't offered there.
+    /// </remarks>
+    internal static IEnumerable<KeyValuePair<string, string>> AdvisoryResults(
+        LibreNmsConnection connection, VulnerabilityDefinitionPaths? definitions, string dataDirectory, bool demo)
+    {
+        if (demo)
+        {
+            yield return new("MCP_TOOLS_DENY", "firmware_vulnerabilities");
+            yield break;
+        }
+
+        var (account, server) = AdvisoryService.BuildScope(connection, isDemoMode: false);
+        yield return new("DASHYNMS_ADVISORIES_DIRECTORY", dataDirectory);
+        yield return new("DASHYNMS_ADVISORIES_ACCOUNT", account);
+        yield return new("DASHYNMS_ADVISORIES_CONNECTION", server);
+        if (definitions is not null)
+        {
+            yield return new("DASHYNMS_VULNERABILITY_DEFINITIONS_DIRECTORY", definitions.DefinitionsDirectory);
+            yield return new("DASHYNMS_VULNERABILITY_DEFINITIONS_SETTINGS", definitions.SettingsFile);
+        }
     }
 
     /// <summary>

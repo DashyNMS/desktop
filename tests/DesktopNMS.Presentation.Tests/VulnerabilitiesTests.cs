@@ -208,6 +208,81 @@ public sealed class VulnerabilitiesTests
         public void Save(AlertWatchState state) { }
     }
 
+    /// <summary>
+    /// The fleet page and the bundled server on the same stored results and the same demo devices
+    /// (#752): Intelligence must never contradict the page beside it, or write to the app's cache.
+    /// </summary>
+    [McpBundleFact]
+    public async Task Intelligence_answers_with_what_the_fleet_page_shows()
+    {
+        var directory = Directory.CreateTempSubdirectory("dashynms-advisory-parity-").FullName;
+        try
+        {
+            using var server = new DemoServer(new DesktopNMS.Core.Demo.DemoResponder(), NullLogger.Instance);
+            server.Start();
+            var connection = new LibreNmsConnection(server.Address, "example-token");
+            var (account, scope) = AdvisoryService.BuildScope(connection, isDemoMode: false);
+            static string Hash(string id) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(id)));
+            var cache = Path.Combine(directory, "cache", "advisories", Hash(account), Hash(scope) + ".json");
+            Directory.CreateDirectory(Path.GetDirectoryName(cache)!);
+            File.WriteAllText(cache, StoredResults);
+
+            var transport = new LibreNmsTransport(NullLogger<LibreNmsTransport>.Instance);
+            using var client = new LibreNmsClient(transport, NullLogger<LibreNmsClient>.Instance);
+            client.Connect(connection);
+            var devices = await client.Devices.ListAsync();
+            using var results = new AdvisoryRefreshService(directory, account, scope);
+            results.UpdateVisibleDevices(devices, isComplete: true);
+
+            var devicesCache = new FakeDeviceCache();
+            devicesCache.Seed(devices);
+            var settings = new FakeSettingsStore();
+            using var page = new VulnerabilitiesViewModel(new StubAdvisoryService(results.Snapshot),
+                CreateMonitor(new FakeSessionService(), settings, devicesCache), devicesCache, settings, new FakeWindowService());
+            var values = DesktopNMS.Services.Intelligence.McpToolHost.ToolSettings(connection, settings.Current, () => null, () => null);
+            values.AddRange(DesktopNMS.Services.Intelligence.McpToolHost.AdvisoryResults(connection, null, directory, demo: false));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+            await using var tools = await DesktopNMS.Services.Intelligence.StdioMcpToolProcess.StartAsync(
+                McpBundleTests.Executable, values, NullLogger.Instance, timeout.Token);
+
+            var answer = await tools.CallAsync("firmware_vulnerabilities", new Dictionary<string, object?> { ["cve"] = "CVE-2099-1001" }, timeout.Token);
+            Assert.False(answer.IsError, answer.Output);
+            using var json = System.Text.Json.JsonDocument.Parse(answer.Output);
+            var data = json.RootElement.GetProperty("data");
+            var coverage = data.GetProperty("coverage");
+
+            Assert.NotEqual(0, page.AffectedDeviceCount);
+            Assert.Equal(page.AffectedDeviceCount, coverage.GetProperty("affected").GetInt32());
+            Assert.Equal(page.AssessedDeviceCount, coverage.GetProperty("assessed").GetInt32());
+            Assert.Equal(page.UnsupportedDeviceCount, coverage.GetProperty("unsupported").GetInt32());
+            Assert.Equal(page.MissingVersionDeviceCount, coverage.GetProperty("missing_version").GetInt32());
+            Assert.Equal(page.UnavailableDeviceCount, coverage.GetProperty("unavailable").GetInt32());
+            Assert.Equal(page.TotalScopedDeviceCount, coverage.GetProperty("devices").GetInt32());
+            var finding = page.Findings[0];
+            var vulnerability = Assert.Single(data.GetProperty("vulnerabilities").EnumerateArray());
+            Assert.Equal(finding.CveId, vulnerability.GetProperty("cve").GetString());
+            Assert.Equal(finding.Severity.ToString(), vulnerability.GetProperty("severity").GetString(), ignoreCase: true);
+            Assert.Equal(finding.IsKev, vulnerability.GetProperty("known_exploited").GetBoolean());
+            Assert.Equal(page.Findings.Select(f => f.DeviceId).Order(),
+                data.GetProperty("devices").EnumerateArray().Select(d => d.GetProperty("device_id").GetInt32()).Order());
+            Assert.Equal(StoredResults, File.ReadAllText(cache));
+
+            // Turned off while the server is running, which clears the file.
+            results.Disable();
+            using var off = System.Text.Json.JsonDocument.Parse((await tools.CallAsync("firmware_vulnerabilities", new Dictionary<string, object?>(), timeout.Token)).Output);
+            Assert.False(off.RootElement.GetProperty("data").GetProperty("checks_on").GetBoolean());
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    /// <summary>A cache file as Core writes it, holding one synthetic advisory for the demo's core switches.</summary>
+    private const string StoredResults = """
+        {"Enabled": true, "LastAttempt": "2099-01-05T00:00:00+00:00", "LastSuccess": "2099-01-05T00:00:00+00:00", "Kev": {"Published": "2099-01-04T00:00:00+00:00", "RetrievedAt": "2099-01-05T00:00:00+00:00", "Entries": {"CVE-2099-1001": "2099-01-03"}}, "KevLastAttempt": "2099-01-05T00:00:00+00:00", "LatestKevComplete": true, "Lookups": [{"Query": {"Product": {"Part": "o", "Vendor": "cisco", "Product": "ios_xe"}, "Version": "17.12.3", "Alternate": null, "Update": null}, "LastAttempt": "2099-01-05T00:00:00+00:00", "LastComplete": {"RetrievedAt": "2099-01-05T00:00:00+00:00", "Advisories": [{"Id": "CVE-2099-1001", "Summary": "Synthetic IOS XE advisory.", "Published": "2099-01-02T03:04:05", "LastModified": "2099-01-03T03:04:05", "Scores": [{"Version": "3.1", "BaseScore": 8.6, "Severity": "HIGH"}], "References": ["https://example.net/advisory"], "Configurations": [{"Nodes": [{"Operator": "OR", "CpeMatch": [{"Criteria": "cpe:2.3:o:cisco:ios_xe:*:*:*:*:*:*:*:*", "Vulnerable": true, "VersionStartIncluding": "17.12.1", "VersionStartExcluding": null, "VersionEndIncluding": null, "VersionEndExcluding": "17.12.4", "MatchCriteriaId": "00000000-0000-0000-0000-000000000001"}], "Negate": false}], "Operator": "AND", "Negate": false}], "Status": null}], "Applicability": {"CpeName": "cpe:2.3:o:cisco:ios_xe:17.12.3:*:*:*:*:*:*:*", "Included": ["00000000-0000-0000-0000-000000000001"], "Excluded": []}}, "Pending": {"TotalResults": null, "Advisories": [], "Applicability": null}, "PendingSince": null, "LatestComplete": true}], "Seen": []}
+        """;
+
     private static DeviceMonitor CreateMonitor(ISessionService session, ISettingsStore settings, IDeviceCache cache)
     {
         var transport = new LibreNmsTransport(NullLogger<LibreNmsTransport>.Instance);
