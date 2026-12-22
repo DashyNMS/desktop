@@ -36,8 +36,15 @@ public sealed class LocationListItemViewModel : ObservableObject
 
     public string FixedCoordinatesText => Location.FixedCoordinates ? "Yes" : "No";
 
-    /// <summary>Both coordinates set - else the location has no pin on the geographical map.</summary>
-    public bool HasCoordinates => Location.Latitude is not null && Location.Longitude is not null;
+    /// <summary>
+    /// Both coordinates set and possible - else the location has no pin on the
+    /// geographical map. The map's own rule (Core's GeoLocations): 0,0 is what
+    /// an unset location often holds, so a location it leaves out is listed
+    /// here as needing coordinates (#689).
+    /// </summary>
+    public bool HasCoordinates =>
+        Location is { Latitude: >= -90 and <= 90, Longitude: >= -180 and <= 180 }
+        && !(Location.Latitude == 0 && Location.Longitude == 0);
 
     /// <summary>
     /// The Coordinates column's tag (#686): whether the location has a pin,

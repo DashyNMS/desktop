@@ -191,7 +191,12 @@
                                 <TextBlock Text="{Binding UnplacedText}" />
                             </Border>
                             <TextBlock Text="{Binding UnplacedHint}" Classes="subtle" TextWrapping="Wrap" />
-                            <Button Name="FixButton" Content="{Binding FixMissingCoordinatesLabel}" Command="{Binding FixMissingCoordinatesCommand}" Padding="12,6" HorizontalAlignment="Left" />
+                            <WrapPanel>
+                                <Button Content="Show locations to fix" Command="{Binding FixLocationsCommand}" Padding="12,6" Margin="0,0,8,4" IsVisible="{Binding HasLocationsToFix}"
+                                        ToolTip.Tip="Open the locations with missing or shared coordinates" />
+                                <Button Content="Show devices" Command="{Binding ShowDevicesWithoutLocationCommand}" Padding="12,6" Margin="0,0,0,4" IsVisible="{Binding HasDevicesWithoutLocation}"
+                                        AutomationProperties.Name="Show devices with no location" ToolTip.Tip="Open the Devices tab on the devices with no location" />
+                            </WrapPanel>
                         </StackPanel>
                     </Border>
                 </Grid>

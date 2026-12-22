@@ -30,6 +30,11 @@ internal sealed class GeoMapPin : Button
 
     private const double LabelGap = 7;
 
+    private const double LabelPadding = 7;
+
+    /// <summary>Longer names end in an ellipsis, with the full one in the tooltip, so a fitted map never cuts one off at its edge.</summary>
+    internal const double MaxLabelWidth = 160;
+
     private IReadOnlyList<GeoPin> _pins = [];
     private IReadOnlyList<GeoPin> _selected = [];
     private GeoPinLabel _label;
@@ -101,7 +106,7 @@ internal sealed class GeoMapPin : Button
 
         AutomationProperties.SetName(this, GeoPin.Describe(pins));
         AutomationProperties.SetItemStatus(this, IsSelected ? "Selected" : string.Empty);
-        ToolTip.SetTip(this, pins.Count > 1 ? $"{string.Join("\n", pins.Select(p => p.Name))}\nDouble-click to zoom in" : null);
+        ToolTip.SetTip(this, pins.Count > 1 ? $"{string.Join("\n", pins.Select(p => p.Name))}\nDouble-click to zoom in" : pins[0].Name);
         InvalidateVisual();
     }
 
@@ -109,7 +114,7 @@ internal sealed class GeoMapPin : Button
     public Rect LabelBounds(GeoPinLabel position)
     {
         var text = LabelFormat();
-        var width = text.Width + 14;
+        var width = text.Width + (LabelPadding * 2);
         var height = text.Height + 4;
         var top = position == GeoPinLabel.Above ? -Radius - LabelGap - height : Radius + LabelGap;
         return new Rect(-width / 2, top, width, height);
@@ -164,7 +169,7 @@ internal sealed class GeoMapPin : Button
         {
             var bounds = LabelBounds(_label).Translate(centre);
             context.DrawRectangle(surface, new Pen(Resource("BorderBrush", Brushes.Gray), 1), bounds, 4, 4);
-            context.DrawText(LabelFormat(), new Point(bounds.X + 7, bounds.Y + 2));
+            context.DrawText(LabelFormat(), new Point(bounds.X + LabelPadding, bounds.Y + 2));
         }
     }
 
@@ -232,7 +237,14 @@ internal sealed class GeoMapPin : Button
         return geometry;
     }
 
-    private FormattedText LabelFormat() => Text(LabelText, FontWeight.Normal);
+    private FormattedText LabelFormat()
+    {
+        var text = Text(LabelText, FontWeight.Normal);
+        text.MaxTextWidth = MaxLabelWidth - (LabelPadding * 2);
+        text.MaxLineCount = 1;
+        text.Trimming = TextTrimming.CharacterEllipsis;
+        return text;
+    }
 
     private FormattedText Text(string text, FontWeight weight)
     {

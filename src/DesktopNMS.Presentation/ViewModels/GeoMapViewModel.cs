@@ -146,8 +146,8 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
     private MapScopeOption _selectedScope;
     private string _searchText = string.Empty;
     private IReadOnlyList<GeoPin> _listedPins = Array.Empty<GeoPin>();
-    private IReadOnlyList<int> _unplacedDeviceIds = Array.Empty<int>();
-    private bool _unplacedHaveLocations;
+    private IReadOnlyList<int> _devicesWithoutLocation = Array.Empty<int>();
+    private int _devicesMissingCoordinates;
     private bool _reloadLocationsOnShow;
     private bool _isLoading;
     private string? _errorMessage;
@@ -200,7 +200,13 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
             }
         });
         ClearSelectionCommand = new RelayCommand(() => SelectedPins = Array.Empty<GeoPin>());
-        FixMissingCoordinatesCommand = new RelayCommand(FixMissingCoordinates);
+        FixLocationsCommand = new RelayCommand(() =>
+        {
+            // Coordinates added there should show on the way back, without a Refresh.
+            _reloadLocationsOnShow = true;
+            _windows.ShowLocationsNeedingCoordinates();
+        });
+        ShowDevicesWithoutLocationCommand = new RelayCommand(() => _windows.ShowDevicesByIds(_devicesWithoutLocation));
         ClearFiltersCommand = new RelayCommand(() => SearchText = string.Empty);
 
         _deviceMonitor.Polled += OnDevicesPolled;
@@ -216,6 +222,9 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
 
     /// <summary>A location was chosen from the list: bring its pin into view if it isn't already.</summary>
     public event EventHandler<GeoPin>? RevealRequested;
+
+    /// <summary>A poll is about to replace rows in the side panel: remember which one has the keyboard focus.</summary>
+    public event EventHandler? ListsRebuilding;
 
     /// <summary>For the canvas to fetch tiles through.</summary>
     public IMapTiles Tiles { get; }
@@ -299,32 +308,28 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
     public RelayCommand ClearSelectionCommand { get; }
 
     /// <summary>Devices in scope with no pin (#689) - the side panel's warning, with a way to fix it.</summary>
-    public bool HasUnplacedDevices => _unplacedDeviceIds.Count > 0;
+    public bool HasUnplacedDevices => UnplacedCount > 0;
 
-    public string UnplacedText => $"{_unplacedDeviceIds.Count} {(_unplacedDeviceIds.Count == 1 ? "device" : "devices")} without coordinates";
+    /// <summary>Some are at a location without usable coordinates, which is fixed in Locations.</summary>
+    public bool HasLocationsToFix => _devicesMissingCoordinates > 0;
 
-    /// <summary>Why, which differs: a location lacking coordinates is fixed in Locations, a device lacking a location isn't.</summary>
-    public string UnplacedHint => _unplacedHaveLocations
-        ? "Add coordinates to their location to put them on the map."
-        : "Give them a location with coordinates to put them on the map.";
+    /// <summary>Some have no location at all, so nothing in Locations would show them.</summary>
+    public bool HasDevicesWithoutLocation => _devicesWithoutLocation.Count > 0;
 
-    public string FixMissingCoordinatesLabel => _unplacedHaveLocations ? "Show locations to fix" : "Show in Devices";
+    public string UnplacedText => $"{UnplacedCount} {(UnplacedCount == 1 ? "device" : "devices")} without coordinates";
 
-    public RelayCommand FixMissingCoordinatesCommand { get; }
+    public string UnplacedHint =>
+        !HasDevicesWithoutLocation ? "Add coordinates to their location to put them on the map." :
+        !HasLocationsToFix ? "Give them a location with coordinates to put them on the map." :
+        $"{_devicesMissingCoordinates} at a location without coordinates, {_devicesWithoutLocation.Count} with no location.";
 
-    private void FixMissingCoordinates()
-    {
-        if (_unplacedHaveLocations)
-        {
-            // Coordinates added there should show on the way back, without a Refresh.
-            _reloadLocationsOnShow = true;
-            _windows.ShowLocationsNeedingCoordinates();
-        }
-        else
-        {
-            _windows.ShowDevicesByIds(_unplacedDeviceIds);
-        }
-    }
+    /// <summary>Opens the Locations tab on the locations that need coordinates.</summary>
+    public RelayCommand FixLocationsCommand { get; }
+
+    /// <summary>Lists the devices with no location in the Devices tab.</summary>
+    public RelayCommand ShowDevicesWithoutLocationCommand { get; }
+
+    private int UnplacedCount => _devicesMissingCoordinates + _devicesWithoutLocation.Count;
 
     /// <summary>Opens the Devices tab filtered to the selected location(s) - every location under the pin, when it's a merged one.</summary>
     public RelayCommand ShowInDevicesCommand { get; }
@@ -348,14 +353,14 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
     {
         get
         {
-            if (_pins.Count == 0 && _unplacedDeviceIds.Count == 0)
+            if (_pins.Count == 0 && UnplacedCount == 0)
             {
                 return string.Empty;
             }
 
             var devices = _pins.Sum(p => p.DeviceCount);
             var text = $"{_pins.Count} {(_pins.Count == 1 ? "location" : "locations")} · {devices} {(devices == 1 ? "device" : "devices")}";
-            return _unplacedDeviceIds.Count > 0 ? $"{text} · {_unplacedDeviceIds.Count} without coordinates" : text;
+            return UnplacedCount > 0 ? $"{text} · {UnplacedCount} without coordinates" : text;
         }
     }
 
@@ -583,6 +588,7 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
             // Keep the selection across a refresh, matched by location.
             var selectedIds = _selectedPins.Select(p => p.Location.LocationId).ToHashSet();
             var selected = pins.Where(p => selectedIds.Contains(p.Location.LocationId)).ToList();
+            ListsRebuilding?.Invoke(this, EventArgs.Empty);
             Pins = pins;
             if (!selected.SequenceEqual(_selectedPins))
             {
@@ -596,12 +602,13 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
     private void UpdateUnplaced(IReadOnlyList<int> deviceIds)
     {
         var ids = deviceIds.ToHashSet();
-        _unplacedDeviceIds = deviceIds;
-        _unplacedHaveLocations = _devices.Any(d => d.LocationId is not null && ids.Contains(d.DeviceId));
+        _devicesWithoutLocation = _devices.Where(d => d.LocationId is null && ids.Contains(d.DeviceId)).Select(d => d.DeviceId).ToList();
+        _devicesMissingCoordinates = ids.Count - _devicesWithoutLocation.Count;
         OnPropertyChanged(nameof(HasUnplacedDevices));
+        OnPropertyChanged(nameof(HasLocationsToFix));
+        OnPropertyChanged(nameof(HasDevicesWithoutLocation));
         OnPropertyChanged(nameof(UnplacedText));
         OnPropertyChanged(nameof(UnplacedHint));
-        OnPropertyChanged(nameof(FixMissingCoordinatesLabel));
         OnPropertyChanged(nameof(SummaryText));
     }
 

@@ -21,11 +21,11 @@ The map depends on the neighbours LibreNMS has discovered. An absent link does n
 3. To find a location, type its name or the name of a device there in **Find location or device**.
 4. Scroll or use the **+** and **-** buttons to zoom, and drag to pan. **Fit to pins** brings every pin back into view.
 
-Locations too close together to draw apart share one pin, labelled with how many there are. Double-click it to zoom in, or choose it to see each location's devices. Where names would overlap, some are hidden: rest the pointer on a pin to see its name.
+Locations too close together to draw apart share one pin, labelled with how many there are. Double-click it to zoom in, or choose it to see each location's devices. Where names would overlap, some are hidden: rest the pointer on a pin to see its full name.
 
 With the keyboard, press **Tab** to reach the pins, then use the arrow keys, or **Page Up** and **Page Down**, to move between them. **Enter** shows a pin's devices, **Esc** goes back, **+** and **-** zoom, and **0** fits every pin.
 
-If some devices have no pin, the side panel says how many are **without coordinates**. **Show locations to fix** opens **Devices → Locations** filtered to locations with missing or shared coordinates, where you can add them. If the devices have no location at all, **Show in Devices** lists them instead. If a device is in the wrong place, check the coordinates of its location.
+If some devices have no pin, the side panel says how many are **without coordinates**. **Show locations to fix** opens **Devices → Locations** filtered to locations with missing or shared coordinates, where you can add them. **Show devices** lists the ones that have no location at all. If a device is in the wrong place, check the coordinates of its location.
 
 Place names are part of the map images, in the language your tile server uses.
 

@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -32,6 +33,7 @@ public partial class GeoMapView : UserControl
         {
             _viewModel.FitToViewRequested -= OnFitToViewRequested;
             _viewModel.RevealRequested -= OnRevealRequested;
+            _viewModel.ListsRebuilding -= OnListsRebuilding;
         }
 
         _viewModel = DataContext as GeoMapViewModel;
@@ -40,6 +42,7 @@ public partial class GeoMapView : UserControl
         {
             _viewModel.FitToViewRequested += OnFitToViewRequested;
             _viewModel.RevealRequested += OnRevealRequested;
+            _viewModel.ListsRebuilding += OnListsRebuilding;
         }
     }
 
@@ -54,14 +57,41 @@ public partial class GeoMapView : UserControl
 
     // Going into a location and back swaps the panel's content, which would
     // drop the keyboard focus: hand it to the back link, then to the same row.
-    private void OnLocationClick(object? sender, RoutedEventArgs e) => FocusLater(() => BackButton);
+    private void OnLocationClick(object? sender, RoutedEventArgs e) => FocusLater(() => BackButton, (Control)sender!);
 
     private void OnBackClick(object? sender, RoutedEventArgs e)
     {
-        var id = _viewModel?.SelectedPins.FirstOrDefault()?.Location.LocationId;
-        FocusLater(() => LocationList.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => (b.DataContext as GeoPin)?.Location.LocationId == id) ?? (Control)SearchBox);
+        var row = RowKey(_viewModel?.SelectedPins.FirstOrDefault());
+        FocusLater(() => FindRow(LocationList, row) ?? (Control)SearchBox, BackButton);
     }
 
-    private static void FocusLater(Func<Control> target) =>
-        Dispatcher.UIThread.Post(() => target().Focus(), DispatcherPriority.Loaded);
+    /// <summary>A poll with news replaces the rows, so the focus goes back to the same location or device.</summary>
+    private void OnListsRebuilding(object? sender, EventArgs e)
+    {
+        foreach (var list in new[] { LocationList, PinList })
+        {
+            if (list.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => b.IsFocused) is { } focused)
+            {
+                var row = RowKey(focused.DataContext);
+                FocusLater(() => FindRow(list, row), focused);
+            }
+        }
+    }
+
+    private static object? RowKey(object? item) => item switch
+    {
+        GeoPin pin => pin.Location.LocationId,
+        GeoDeviceRow device => device.DeviceId,
+        _ => null,
+    };
+
+    private static Button? FindRow(ItemsControl list, object? key) =>
+        list.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => key is not null && key.Equals(RowKey(b.DataContext)));
+
+    /// <summary>Once the new content is laid out, showing the focus ring only if <paramref name="from"/> did.</summary>
+    private static void FocusLater(Func<Control?> target, Control from)
+    {
+        var method = from.Classes.Contains(":focus-visible") ? NavigationMethod.Tab : NavigationMethod.Unspecified;
+        Dispatcher.UIThread.Post(() => target()?.Focus(method), DispatcherPriority.Loaded);
+    }
 }

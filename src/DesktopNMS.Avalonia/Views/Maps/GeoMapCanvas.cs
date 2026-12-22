@@ -44,8 +44,8 @@ public sealed class GeoMapCanvas : Control
     /// <summary>How much of the theme's surface colour is laid over the tiles, so their labels and colours don't compete with the pins (#689).</summary>
     private const double TileWash = 0.62;
 
-    /// <summary>Kept clear around the pins when fitting, for the pins themselves, their names, and the cards in the corners.</summary>
-    private static readonly Thickness FitPadding = new(80, 64, 80, 96);
+    /// <summary>Kept clear around the pins when fitting: half a <see cref="GeoMapPin.MaxLabelWidth"/> at the sides, plus the zoom buttons' card on the right and the legend's at the bottom.</summary>
+    private static readonly Thickness FitPadding = new(80, 64, 140, 104);
 
     private readonly List<GeoMapPin> _markers = [];
 
@@ -74,6 +74,14 @@ public sealed class GeoMapCanvas : Control
     public GeoMapCanvas()
     {
         ClipToBounds = true;
+        ActualThemeVariantChanged += (_, _) =>
+        {
+            InvalidateVisual();
+            foreach (var marker in _markers)
+            {
+                marker.InvalidateVisual();
+            }
+        };
     }
 
     public IReadOnlyList<GeoPin>? Pins { get => GetValue(PinsProperty); set => SetValue(PinsProperty, value); }
@@ -116,7 +124,8 @@ public sealed class GeoMapCanvas : Control
         var width = right - left;
         var height = bottom - top;
 
-        var padX = Math.Min(FitPadding.Left, Bounds.Width / 4);
+        var padLeft = Math.Min(FitPadding.Left, Bounds.Width / 4);
+        var padRight = Math.Min(FitPadding.Right, Bounds.Width / 4);
         var padTop = Math.Min(FitPadding.Top, Bounds.Height / 4);
         var padBottom = Math.Min(FitPadding.Bottom, Bounds.Height / 4);
 
@@ -125,10 +134,12 @@ public sealed class GeoMapCanvas : Control
         _zoom = width < 1e-9 && height < 1e-9
             ? 14
             : Math.Clamp(Math.Log2(Math.Min(
-                (Bounds.Width - (padX * 2)) / Math.Max(width, 1e-9),
+                (Bounds.Width - padLeft - padRight) / Math.Max(width, 1e-9),
                 (Bounds.Height - padTop - padBottom) / Math.Max(height, 1e-9))), 0, 16);
         _fitZoom = _zoom;
-        _centre = new MapPoint((left + right) / 2, ((top + bottom) / 2) + ((padBottom - padTop) / 2 / Scale));
+        _centre = new MapPoint(
+            ((left + right) / 2) + ((padRight - padLeft) / 2 / Scale),
+            ((top + bottom) / 2) + ((padBottom - padTop) / 2 / Scale));
 
         ViewChanged();
     }

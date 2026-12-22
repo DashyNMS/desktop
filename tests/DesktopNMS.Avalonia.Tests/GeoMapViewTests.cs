@@ -150,6 +150,57 @@ public sealed class GeoMapViewTests
         Assert.True(Row().IsFocused);
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_poll_with_news_keeps_the_keyboard_focus_on_the_same_row(bool drilledIn)
+    {
+        using var shown = new Shown();
+        if (drilledIn)
+        {
+            shown.Host.Map.SelectLocationCommand.Execute(shown.Host.Map.ListedPins[0]);
+            shown.Settle();
+        }
+
+        Button? Row(string name) => shown.View.GetVisualDescendants().OfType<Button>()
+            .FirstOrDefault(b => b.IsEffectivelyVisible && AutomationProperties.GetName(b)?.StartsWith(name, StringComparison.Ordinal) == true && b is not GeoMapPin);
+        var name = drilledIn ? "north-core-01" : "HQ-DC1";
+        var before = Row(name)!;
+        before.Focus(NavigationMethod.Tab);
+
+        shown.Host.Fleet[2] = GeoMapTestHost.At(3, "north-core-01", 2, up: false);
+        shown.Host.Fleet[0] = GeoMapTestHost.At(1, "hq-core-01", 1, up: false);
+        shown.Host.Poll();
+        shown.Settle();
+
+        Assert.NotSame(before, Row(name));
+        Assert.True(Row(name)!.IsFocused);
+    }
+
+    [AvaloniaFact]
+    public void Long_names_are_shortened_to_stay_on_the_map_and_off_the_cards()
+    {
+        using var shown = new Shown(setUp: host =>
+        {
+            for (var i = 0; i < 3; i++)
+            {
+                var location = host.Locations[i];
+                host.Locations[i] = new Location { Id = location.Id, Name = $"{location.Name}, 100 Example Business Park, Exampletown", Latitude = location.Latitude, Longitude = location.Longitude };
+            }
+        });
+
+        var cards = shown.View.GetVisualDescendants().OfType<Border>().Where(b => b.Classes.Contains("floatingCard") && b.IsEffectivelyVisible)
+            .Select(b => new Rect(b.TranslatePoint(default, shown.Canvas)!.Value, b.Bounds.Size)).ToList();
+        Assert.Equal(2, cards.Count);
+        Assert.All(shown.Pins.Where(p => p.Label != GeoPinLabel.Hidden), p =>
+        {
+            var label = p.LabelBounds(p.Label).Translate((Vector)shown.Centre(p));
+            Assert.True(new Rect(shown.Canvas.Bounds.Size).Contains(label), $"{label} is cut off");
+            Assert.DoesNotContain(cards, c => c.Intersects(label));
+            Assert.Equal(p.LabelText, ToolTip.GetTip(p));
+        });
+    }
+
     [AvaloniaFact]
     public void Locations_too_close_to_separate_share_a_pin_naming_them_both()
     {

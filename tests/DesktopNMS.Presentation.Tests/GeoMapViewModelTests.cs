@@ -96,9 +96,10 @@ public sealed class GeoMapViewModelTests
         host.Poll();
 
         Assert.Equal("2 devices without coordinates", host.Map.UnplacedText);
-        Assert.Equal("Show locations to fix", host.Map.FixMissingCoordinatesLabel);
+        Assert.Equal("1 at a location without coordinates, 1 with no location.", host.Map.UnplacedHint);
+        Assert.True(host.Map.HasLocationsToFix && host.Map.HasDevicesWithoutLocation);
 
-        host.Map.FixMissingCoordinatesCommand.Execute(null);
+        host.Map.FixLocationsCommand.Execute(null);
         Assert.Contains(host.WindowCalls, c => c.Name == nameof(IWindowService.ShowLocationsNeedingCoordinates));
 
         // Coordinates added there show on the way back.
@@ -120,11 +121,28 @@ public sealed class GeoMapViewModelTests
         host.Fleet.Add(GeoMapTestHost.At(7, "spare-sw-01", null));
         host.Load();
 
-        host.Map.FixMissingCoordinatesCommand.Execute(null);
+        host.Map.ShowDevicesWithoutLocationCommand.Execute(null);
 
-        Assert.Equal("Show in Devices", host.Map.FixMissingCoordinatesLabel);
+        Assert.False(host.Map.HasLocationsToFix);
         var call = Assert.Single(host.WindowCalls, c => c.Name == nameof(IWindowService.ShowDevicesByIds));
         Assert.Equal([7], (IEnumerable<int>)call.Argument!);
+    }
+
+    [Theory]
+    [InlineData(null, null, false)]
+    [InlineData(0.0, 0.0, false)]
+    [InlineData(95.0, 10.0, false)]
+    [InlineData(0.0, 32.6, true)]
+    public void Locations_says_the_same_as_the_map_about_which_have_coordinates(double? latitude, double? longitude, bool expected)
+    {
+        using var host = new GeoMapTestHost();
+        host.Locations[0] = new Location { Id = 1, Name = "HQ-DC1", Latitude = latitude, Longitude = longitude };
+        host.Load();
+
+        var row = new LocationListItemViewModel(host.Locations[0], _ => { }, _ => { }, _ => { });
+        Assert.Equal(expected, row.HasCoordinates);
+        Assert.Equal(!expected, row.NeedsAttention);
+        Assert.Equal(expected, host.Map.Pins.Any(p => p.Name == "HQ-DC1"));
     }
 
     [Fact]
