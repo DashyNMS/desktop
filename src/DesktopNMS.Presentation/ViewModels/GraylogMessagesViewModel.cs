@@ -175,7 +175,7 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
         else
         {
             // The device tab starts from LibreNMS's device-page settings.
-            LevelOptions = GraylogLevelOption.All;
+            LevelOptions = GraylogLevelOption.AnyAndAll;
             _selectedLevel = GraylogLevelOption.For(options.DeviceLogLevel);
             rows = Math.Clamp(options.DeviceRowCount, 1, GraylogSettings.MaxRowCount);
         }
@@ -438,15 +438,13 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
     /// <summary>True when a bounded time window is selected; when false ("All time"), totals are hidden (#678).</summary>
     public bool HasTimeFilter => SelectedRange.Seconds > 0;
 
-    /// <summary>True when any search text or filter differs from its default.</summary>
+    /// <summary>True when a search or any filter is narrowing the messages, the device tab's starting level included.</summary>
     public bool HasActiveFilters =>
         !string.IsNullOrWhiteSpace(SearchText)
         || SelectedStream.Id is not null
         || (IsFleet && SelectedDevice.DeviceId is not null)
         || SelectedRange != RangeOptions[0]
-        || (IsFleet
-            ? SelectedLevel.Level is not null
-            : SelectedLevel.Level != GraylogLevelOption.For(_settings.Current.Graylog.DeviceLogLevel).Level);
+        || SelectedLevel.Level is not null;
 
     /// <summary>Page header subtitle: hides total when no time filter is set (#678).</summary>
     public string SubtitleText
@@ -581,7 +579,7 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
             {
                 RefreshCommand.RaiseCanExecuteChanged();
                 RaisePagingChanged();
-                OnPropertyChanged(nameof(ShowEmptyMessage));
+                RaiseEmptyMessage();
             }
         }
     }
@@ -594,7 +592,7 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _errorMessage, value))
             {
                 OnPropertyChanged(nameof(HasError));
-                OnPropertyChanged(nameof(ShowEmptyMessage));
+                RaiseEmptyMessage();
             }
         }
     }
@@ -603,9 +601,50 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
 
     public bool ShowEmptyMessage => _hasLoaded && !IsLoading && !HasError && Messages.Count == 0;
 
-    public string EmptyMessageText => IsFleet
-        ? "No Graylog messages match these filters."
-        : "No Graylog messages for this device match these filters.";
+    public string EmptyTitle => HasActiveFilters ? "No messages match your filters" : "No Graylog messages";
+
+    /// <summary>
+    /// Names every filter in the way, so it's clear which one to change
+    /// (#690): the device tab starts at a level, which nobody chose there.
+    /// </summary>
+    public string EmptyHint
+    {
+        get
+        {
+            var filters = new List<string>();
+            if (!string.IsNullOrWhiteSpace(SearchText))
+            {
+                filters.Add($"search \u201C{SearchText.Trim()}\u201D");
+            }
+
+            if (IsFleet && SelectedDevice.DeviceId is not null)
+            {
+                filters.Add($"device {SelectedDevice.Label}");
+            }
+
+            if (SelectedStream.Id is not null)
+            {
+                filters.Add($"stream {SelectedStream.Label}");
+            }
+
+            if (SelectedLevel.Level is not null)
+            {
+                filters.Add($"level {SelectedLevel.Label}");
+            }
+
+            if (HasTimeFilter)
+            {
+                filters.Add($"time {SelectedRange.Label}");
+            }
+
+            return filters.Count > 0
+                ? $"Filters: {string.Join(" · ", filters)}"
+                : IsFleet ? "Graylog has no messages yet." : "Graylog has no messages for this device.";
+        }
+    }
+
+    /// <summary>The way out, when there's a filter to clear.</summary>
+    public string? EmptyAction => HasActiveFilters ? "Clear filters" : null;
 
     public GraylogMessageItemViewModel? SelectedMessage
     {
@@ -816,6 +855,14 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
         _searchCts?.Cancel();
     }
 
+    private void RaiseEmptyMessage()
+    {
+        OnPropertyChanged(nameof(EmptyTitle));
+        OnPropertyChanged(nameof(EmptyHint));
+        OnPropertyChanged(nameof(EmptyAction));
+        OnPropertyChanged(nameof(ShowEmptyMessage));
+    }
+
     private void ClearFilters()
     {
         _suppressReload = true;
@@ -825,7 +872,7 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
             SelectedStream = Streams[0];
             SelectedDevice = DeviceOptions[0];
             SelectedRange = RangeOptions[0];
-            SelectedLevel = IsFleet ? GraylogLevelOption.Any : GraylogLevelOption.For(_settings.Current.Graylog.DeviceLogLevel);
+            SelectedLevel = GraylogLevelOption.Any;
         }
         finally
         {
@@ -1168,7 +1215,7 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
             {
                 _searchCts = null;
                 IsLoading = false;
-                OnPropertyChanged(nameof(ShowEmptyMessage));
+                RaiseEmptyMessage();
                 RaisePagingChanged();
             }
 

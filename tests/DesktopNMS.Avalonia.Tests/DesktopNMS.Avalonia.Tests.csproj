@@ -114,6 +114,11 @@
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/CustomMapMenus.cs" Link="Views/Maps/CustomMapMenus.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/CustomMapViewer.axaml.cs" Link="Views/Maps/CustomMapViewer.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/Maps/CustomMapViewer.axaml" Link="Views/Maps/CustomMapViewer.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/AlertRowDetails.cs" Link="Views/AlertRowDetails.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/AlertRawDetail.axaml.cs" Link="Views/AlertRawDetail.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/AlertRawDetail.axaml" Link="Views/AlertRawDetail.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/AlertsLogSections.axaml.cs" Link="Views/DeviceDetail/AlertsLogSections.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/AlertsLogSections.axaml" Link="Views/DeviceDetail/AlertsLogSections.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/FleetLogsView.axaml.cs" Link="Views/FleetLogsView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/FleetLogsView.axaml" Link="Views/FleetLogsView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/GraylogMessagesView.axaml.cs" Link="Views/GraylogMessagesView.axaml.cs" />

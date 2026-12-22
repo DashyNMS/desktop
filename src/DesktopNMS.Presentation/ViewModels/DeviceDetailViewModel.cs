@@ -224,6 +224,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         Sensors = new ObservableCollection<SensorItemViewModel>();
         SensorList = new DeviceSensorList(Sensors, settings);
         AlertHistory = new BatchObservableCollection<AlertLogItemViewModel>();
+        AlertHistoryList = new AlertHistoryList(AlertHistory);
         ActiveAlerts = new BatchObservableCollection<ActiveAlertItemViewModel>();
         Ports = new BatchObservableCollection<PortItemViewModel>();
         Processors = new BatchObservableCollection<ProcessorItemViewModel>();
@@ -477,6 +478,9 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     public bool HasSensorGraphLinks => SensorGraphLinks.Count > 0;
 
     public BatchObservableCollection<AlertLogItemViewModel> AlertHistory { get; }
+
+    /// <summary>The history as the Alerts section shows it, under its state chips.</summary>
+    public AlertHistoryList AlertHistoryList { get; }
 
     public BatchObservableCollection<ActiveAlertItemViewModel> ActiveAlerts { get; }
 
@@ -918,7 +922,12 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             return;
         }
 
-        SelectedAlertLogEntry = AlertHistory.FirstOrDefault(a => a.Id == id) ?? SelectedAlertLogEntry;
+        if (AlertHistory.FirstOrDefault(a => a.Id == id) is { } entry)
+        {
+            AlertHistoryList.Reveal(entry);
+            SelectedAlertLogEntry = entry;
+        }
+
         _alertLogEntryToShow = null;
     }
 
@@ -3630,7 +3639,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     public CsvExport AlertHistoryCsv => _alertHistoryCsv ??= new CsvExport(
         () => $"device-{_deviceId}-alertlog",
         new[] { "Time", "Rule", "Severity", "State", "Detail" },
-        () => (AlertHistoryExportRows?.Invoke() ?? AlertHistory)
+        () => (AlertHistoryExportRows?.Invoke() ?? AlertHistoryList.View.Cast<AlertLogItemViewModel>())
             .Select(a => CsvExport.Row(a.TimeText, a.RuleName, a.SeverityText, a.StateText, a.DetailText)));
 
     public CsvExport PortsCsv => _portsCsv ??= new CsvExport(
@@ -5813,66 +5822,6 @@ public sealed class ActiveAlertItemViewModel : ObservableObject
 
         return $"{Math.Max(1, (int)age.TotalMinutes)}m";
     }
-}
-
-/// <summary>One row in a device's alert history (<c>/api/v0/logs/alertlog</c>).</summary>
-public sealed class AlertLogItemViewModel
-{
-    private readonly AlertLogEntry _entry;
-    private readonly AlertRule? _rule;
-    private readonly AlertDetail _detail;
-
-    public AlertLogItemViewModel(AlertLogEntry entry, AlertRule? rule, AlertDetail detail, bool serverTimestampsAreUtc)
-    {
-        _entry = entry;
-        _rule = rule;
-        _detail = detail;
-        _serverTimestampsAreUtc = serverTimestampsAreUtc;
-    }
-
-    private readonly bool _serverTimestampsAreUtc;
-
-    public int Id => _entry.Id;
-
-    public string TimeText => _entry.TimeLogged is { } t
-        ? ServerTime.ToLocal(t, _serverTimestampsAreUtc).ToString("dd MMM HH:mm:ss", CultureInfo.InvariantCulture)
-        : "-";
-
-    public string RuleName => _rule?.Name ?? $"Rule {_entry.RuleId}";
-
-    public AlertSeverity Severity => _rule?.Severity ?? AlertSeverity.Unknown;
-
-    public string SeverityText => Severity == AlertSeverity.Unknown ? "-" : Severity.ToDisplayString();
-
-    public AlertState State => _entry.State;
-
-    public string StateText => State.ToDisplayString();
-
-    /// <summary>
-    /// What actually matched, e.g. "Gi0/0/1 - uplink to core - ifOperStatus =
-    /// down", so the row says what happened without cross-referencing the
-    /// Alerts tab. Empty when LibreNMS recorded no detail for this entry
-    /// (older rows, or a rule with no matched-row data).
-    /// </summary>
-    public string DetailText
-    {
-        get
-        {
-            if (!_detail.HasFaults)
-            {
-                return string.Empty;
-            }
-
-            var fault = _detail.Faults[0];
-            var fields = fault.PrimaryFields.Count > 0 ? fault.PrimaryFields : fault.Fields;
-            var suffix = fields.Count > 0 ? " - " + string.Join(", ", fields.Select(f => $"{f.Name} = {f.Value}")) : string.Empty;
-            var more = _detail.Faults.Count > 1 ? $" (+{_detail.Faults.Count - 1} more)" : string.Empty;
-
-            return fault.Title + suffix + more;
-        }
-    }
-
-    public bool HasDetail => DetailText.Length > 0;
 }
 
 /// <summary>One bar on the Overview's Resources card.</summary>

@@ -14,6 +14,7 @@
 - **Check optics and spot those at risk.** Device Details lists each transceiver with its light levels lane by lane, Health ranks dBm readings by how close they are to a limit, and an At-risk optics widget keeps watch. {health}
 
 ## Improved
+- **Alert history you can read.** A device's past alerts each say what happened in one line, with the raw values under Details and chips to filter by state. {bell}
 - **See how long a device has been down.** A down device's Overview leads with its down time and alerts, ready to acknowledge in place. {device}
 - **A device's sensors in one table.** Worst first, with status chips, grouping by measurement or component, and like sensors told apart by their index. {health}
 - **Spot locations with missing or stacked pins.** Locations flags any without coordinates or sharing them, so map pins land where they should. {map}
