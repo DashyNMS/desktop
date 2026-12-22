@@ -58,11 +58,15 @@ public sealed class DeviceAlertHistoryViewTests
             Assert.Equal(AlertHistoryState.Recovered, vm.AlertHistoryList.State);
             Assert.True(recovered.IsChecked);
             Assert.False(Chip("All, 2 alerts").IsChecked);
+            Assert.Equal([2], Rows());
 
             Click(recovered);
             Assert.Equal(AlertHistoryState.All, vm.AlertHistoryList.State);
             Assert.False(recovered.IsChecked);
             Assert.True(Chip("All, 2 alerts").IsChecked);
+            Assert.Equal([1, 2], Rows());
+
+            IEnumerable<int> Rows() => section.FindControl<DataGrid>("AlertHistoryGrid")!.CollectionView.Cast<AlertLogItemViewModel>().Select(e => e.Id);
 
             ToggleButton Chip(string name) => section.GetVisualDescendants().OfType<ToggleButton>().Single(b => AutomationProperties.GetName(b) == name);
         }

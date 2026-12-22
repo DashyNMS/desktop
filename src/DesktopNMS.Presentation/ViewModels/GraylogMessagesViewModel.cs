@@ -296,6 +296,9 @@ public sealed class GraylogMessagesViewModel : ObservableObject, IDisposable
             if (value is not null && SetProperty(ref _selectedDevice, value))
             {
                 OnPropertyChanged(nameof(HasActiveFilters));
+
+                // A device renamed by a poll is swapped in here without a new search.
+                RaiseEmptyMessage();
                 ReloadFromFirstPage();
             }
         }

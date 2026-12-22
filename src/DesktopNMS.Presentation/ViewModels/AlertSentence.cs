@@ -108,13 +108,23 @@ public static class AlertSentence
 
         // A reading in its own unit, when the row says what kind of sensor it is.
         if (string.Equals(field.Name, "sensor_current", StringComparison.OrdinalIgnoreCase)
-            && fault.Fields.FirstOrDefault(f => string.Equals(f.Name, "sensor_class", StringComparison.OrdinalIgnoreCase)) is { } kind
-            && double.TryParse(field.Value, NumberStyles.Number, CultureInfo.CurrentCulture, out var reading))
+            && fault.Fields.FirstOrDefault(f => string.Equals(f.Name, "sensor_class", StringComparison.OrdinalIgnoreCase)) is { } kind)
         {
-            return GraphLegend.FormatSensor(reading, kind.Value);
+            return field.Value + Unit(kind.Value);
         }
 
         return Phrases.TryGetValue(field.Name, out var words) ? words(field.Value) : $"{Words(field.Name)} {field.Value}";
+    }
+
+    /// <summary>
+    /// The unit alone, after the value as recorded. Reading the value back to
+    /// format it would misread "12.5" as 125 where the comma is the decimal
+    /// mark: LibreNMS sends some numbers as text, which Core leaves as they came.
+    /// </summary>
+    private static string Unit(string sensorClass)
+    {
+        var zero = GraphLegend.FormatSensor(0, sensorClass);
+        return zero.StartsWith('0') ? zero.TrimStart('0', '.') : string.Empty;
     }
 
     /// <summary>"sensor_current" as "current", "ifInOctets_rate" as "in octets rate".</summary>
@@ -147,7 +157,7 @@ public static class AlertSentence
 
     private static string Duration(string seconds)
     {
-        if (!long.TryParse(seconds, NumberStyles.Number, CultureInfo.CurrentCulture, out var total) || total < 0)
+        if (!long.TryParse(seconds, NumberStyles.Number, CultureInfo.CurrentCulture, out var total) || total < 0 || total > (long)TimeSpan.MaxValue.TotalSeconds)
         {
             return seconds;
         }

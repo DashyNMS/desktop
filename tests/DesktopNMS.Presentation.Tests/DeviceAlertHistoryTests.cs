@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using DesktopNMS.Core.Alerting;
 using DesktopNMS.Core.Models;
@@ -16,10 +17,32 @@ public sealed class DeviceAlertHistoryTests
     [InlineData("""{"ifName":"Eth1/7","ifAlias":"uplink to core","ifInErrors_rate":18,"ifOutErrors_rate":0}""", "ifInErrors_rate,ifOutErrors_rate", "Eth1/7 (uplink to core): 18 inbound errors/s, 0 outbound errors/s")]
     [InlineData("""{"ifName":"Eth1/1","ifOperStatus":"down"},{"ifName":"Eth1/2","ifOperStatus":"down"}""", "ifOperStatus", "Eth1/1: link down, and 1 more")]
     [InlineData("""{"sensor_descr":"Card 10","sensor_class":"temperature","sensor_current":62,"sensor_oid":".1.3.6.1.4.1"}""", "sensor_current", "Card 10: 62 °C")]
+    [InlineData("""{"sensor_descr":"Card 10","sensor_class":"temperature","sensor_current":"62.5"}""", "sensor_current", "Card 10: 62.5 °C")]
+    [InlineData("""{"hostname":"sw-14.example.net","uptime":9223372036854775807}""", "uptime", null)]
     [InlineData("""{"mempool_descr":"Main memory","mempool_perc":91}""", "mempool_perc", "Main memory: 91% memory used")]
     [InlineData("""{"ifName":"Eth1/7","dot3StatsLateCollisions_rate":3}""", "dot3StatsLateCollisions_rate", "Eth1/7: dot3stats late collisions rate 3")]
-    public void An_entry_reads_as_a_sentence(string rows, string condition, string expected) =>
-        Assert.Equal(expected, Entry(1, AlertState.Active, rows, condition).Sentence);
+    public void An_entry_reads_as_a_sentence(string rows, string condition, string? expected)
+    {
+        var sentence = Entry(1, AlertState.Active, rows, condition).Sentence;
+
+        Assert.Equal(expected ?? "Up for " + long.MaxValue.ToString("N0"), sentence);
+    }
+
+    [Fact]
+    public void A_reading_sent_as_text_keeps_its_decimal_point_in_any_language()
+    {
+        var culture = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+        try
+        {
+            const string Row = """{"sensor_descr":"Card 10","sensor_class":"temperature","sensor_current":"12.5"}""";
+            Assert.Equal("Card 10: 12.5 °C", Entry(1, AlertState.Active, Row, "sensor_current").Sentence);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = culture;
+        }
+    }
 
     [Fact]
     public void A_raw_dump_stays_behind_details()
