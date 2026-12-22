@@ -13,6 +13,11 @@
          shift-click for only that one. What happened to the device is marked
          along it (#753). -->
     <UserControl.Styles>
+        <Style Selector="Border.skeletonBar">
+            <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Height" Value="12" />
+        </Style>
         <Style Selector="Button.legendItem">
             <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
@@ -260,8 +265,35 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <views:LoadingOverlay Text="Loading graph…" IsVisible="{Binding IsLoading}" />
-                        <TextBlock Text="{Binding ErrorMessage}" Classes="widgetState" MaxWidth="480" IsVisible="{Binding HasError}" />
+                        <!-- The first graph's place, at the shape LibreNMS draws it, so nothing moves when it arrives (#688). -->
+                        <Viewbox Name="GraphSkeleton" Stretch="Uniform" VerticalAlignment="Top" HorizontalAlignment="Left"
+                                 IsVisible="{Binding ShowSkeleton}" IsHitTestVisible="False" AutomationProperties.Name="Loading graph">
+                            <Grid Width="1000" Height="520" RowDefinitions="*,24" ColumnDefinitions="60,*">
+                                <Border Grid.Column="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,1" Background="{DynamicResource SurfaceAltBrush}">
+                                    <Grid RowDefinitions="*,*,*,*">
+                                        <Border Grid.Row="0" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" />
+                                        <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" />
+                                        <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" />
+                                    </Grid>
+                                </Border>
+                                <Grid RowDefinitions="*,*,*,*">
+                                    <Border Classes="skeletonBar" Grid.Row="0" Width="36" VerticalAlignment="Top" />
+                                    <Border Classes="skeletonBar" Grid.Row="1" Width="36" VerticalAlignment="Top" />
+                                    <Border Classes="skeletonBar" Grid.Row="2" Width="36" VerticalAlignment="Top" />
+                                    <Border Classes="skeletonBar" Grid.Row="3" Width="36" VerticalAlignment="Top" />
+                                </Grid>
+                                <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,*,*,*">
+                                    <Border Classes="skeletonBar" Grid.Column="0" Width="48" VerticalAlignment="Bottom" />
+                                    <Border Classes="skeletonBar" Grid.Column="1" Width="48" VerticalAlignment="Bottom" />
+                                    <Border Classes="skeletonBar" Grid.Column="2" Width="48" VerticalAlignment="Bottom" />
+                                    <Border Classes="skeletonBar" Grid.Column="3" Width="48" VerticalAlignment="Bottom" />
+                                </Grid>
+                            </Grid>
+                        </Viewbox>
+
+                        <views:LoadingOverlay Text="Loading graph…" IsVisible="{Binding ShowReloading}" />
+                        <views:EmptyState Name="GraphError" Icon="ErrorCircle" Title="Couldn't load the graph" Hint="{Binding ErrorMessage}"
+                                          ActionText="Try again" ActionCommand="{Binding RetryCommand}" IsVisible="{Binding HasError}" />
                     </Panel>
 
                     <!-- The markers, each under its time on the plot (#753). Tab to them; the arrow keys move between them. -->
@@ -296,6 +328,15 @@
         <!-- The legend, and under it what happened (#753): a marker's events, the list, and what
              wasn't read - beside the graph, so opening them never shrinks it. -->
         <Grid Grid.Column="1" Width="300" Margin="14,0,0,0" RowDefinitions="Auto,*" IsVisible="{Binding HasSidePanel}">
+        <!-- The legend's place while the first graph loads, so the graph beside it keeps its width. -->
+        <Border Grid.Row="0" Name="LegendSkeleton" Classes="card legendCard" Classes.withEvents="{Binding Events.HasPanel, FallbackValue=False}" Padding="12,14" IsVisible="{Binding ShowSkeleton}">
+            <StackPanel Spacing="6" VerticalAlignment="Top">
+                <Border Classes="skeletonBar" Width="80" HorizontalAlignment="Left" Margin="4,0,0,8" />
+                <Border Classes="skeletonBar" Height="46" CornerRadius="8" />
+                <Border Classes="skeletonBar" Height="46" CornerRadius="8" />
+                <Border Classes="skeletonBar" Height="46" CornerRadius="8" />
+            </StackPanel>
+        </Border>
         <Border Grid.Row="0" Classes="card legendCard" Classes.withEvents="{Binding Events.HasPanel, FallbackValue=False}" Padding="12,14" IsVisible="{Binding HasLegend}">
             <DockPanel>
                 <DockPanel DockPanel.Dock="Top" Margin="4,0">

@@ -205,6 +205,64 @@ public sealed class GraphExploringTests
     }
 
     [Fact]
+    public async Task The_first_graph_loads_behind_a_skeleton_and_later_ones_over_the_last()
+    {
+        var graphs = new FakeGraphs(canCompare: false);
+        var first = new TaskCompletionSource<string>();
+        graphs.Next = first.Task;
+        var vm = new GraphsSectionViewModel(7, Client(graphs), Settings(), NullLogger.Instance);
+
+        vm.EnsureLoaded();
+
+        // The legend's column is held as well, so the graph keeps the width it will have.
+        Assert.True(vm.ShowSkeleton);
+        Assert.False(vm.ShowReloading);
+        Assert.True(vm.HasSidePanel);
+
+        first.SetResult(Traffic(compared: false, "first"));
+        await Task.Yield();
+        Assert.False(vm.ShowSkeleton);
+        Assert.NotNull(vm.CurrentSvg);
+
+        graphs.Next = new TaskCompletionSource<string>().Task;
+        vm.TimeRange.Step(-1);
+        Assert.False(vm.ShowSkeleton);
+        Assert.True(vm.ShowReloading);
+    }
+
+    [Fact]
+    public async Task Trying_again_after_a_failure_loads_the_graph()
+    {
+        var (graphs, vm) = await GraphsOnPortAsync(canCompare: true);
+        graphs.Next = Task.FromException<string>(new LibreNmsApiException("Timed out.", HttpStatusCode.GatewayTimeout));
+        vm.TimeRange.Step(-1);
+        Assert.True(vm.HasError);
+
+        vm.RetryCommand.Execute(null);
+
+        Assert.False(vm.HasError);
+        Assert.NotNull(vm.CurrentSvg);
+    }
+
+    [Fact]
+    public async Task Trying_again_after_the_graph_list_failed_opens_what_was_asked_for()
+    {
+        var graphs = new FakeGraphs(canCompare: true) { FailList = true };
+        var vm = new GraphsSectionViewModel(7, Client(graphs), Settings(), NullLogger.Instance);
+        await vm.ShowPortGraphAsync("1/1/5", "port_bits");
+        Assert.True(vm.HasError);
+        Assert.False(vm.IsLoading);
+
+        graphs.FailList = false;
+        vm.RetryCommand.Execute(null);
+        await Task.Yield();
+
+        Assert.False(vm.HasError);
+        Assert.Equal("1/1/5", vm.SelectedSource?.IfName);
+        Assert.NotNull(vm.CurrentSvg);
+    }
+
+    [Fact]
     public async Task The_axis_is_found_for_gestures_over_the_graph()
     {
         var (_, vm) = await GraphsOnPortAsync(canCompare: false);
@@ -280,8 +338,11 @@ public sealed class GraphExploringTests
         /// <summary>The next reply's SVG, when a test wants to hold it back or fail it.</summary>
         public Task<string>? Next { get; set; }
 
+        /// <summary>The server can't list the device's graphs.</summary>
+        public bool FailList { get; set; }
+
         public Task<IReadOnlyList<GraphType>> ListAsync(int deviceId, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<GraphType>>([new GraphType { Name = "device_bits", Description = "Traffic" }]);
+            => FailList ? Task.FromException<IReadOnlyList<GraphType>>(new LibreNmsApiException("Timed out.", HttpStatusCode.GatewayTimeout)) : Task.FromResult<IReadOnlyList<GraphType>>([new GraphType { Name = "device_bits", Description = "Traffic" }]);
 
         public Task<IReadOnlyList<GraphType>> ListHealthAsync(int deviceId, CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<GraphType>>([]);

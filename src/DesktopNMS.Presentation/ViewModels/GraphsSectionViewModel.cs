@@ -78,6 +78,7 @@ public sealed class GraphsSectionViewModel : ObservableObject
             }
         };
         FullScreenCommand = new RelayCommand(() => IsFullScreen = !IsFullScreen);
+        RetryCommand = new RelayCommand(Retry);
     }
 
     /// <summary>What happened to the device, marked along the graph (#753).</summary>
@@ -85,8 +86,8 @@ public sealed class GraphsSectionViewModel : ObservableObject
 
     public bool HasEvents => Events is not null;
 
-    /// <summary>The column beside the graph: the legend, the events card, or both.</summary>
-    public bool HasSidePanel => HasLegend || Events?.HasPanel == true;
+    /// <summary>The column beside the graph: the legend, the events card, or both - and where the legend will be, while the first graph loads.</summary>
+    public bool HasSidePanel => HasLegend || ShowSkeleton || Events?.HasPanel == true;
 
     /// <summary>The window the events were last asked for - a new graph for the same window asks for none.</summary>
     private GraphTimeRange? _eventsWindow;
@@ -201,15 +202,18 @@ public sealed class GraphsSectionViewModel : ObservableObject
         var request = (ifName, graphType);
         if (!_hasLoadedOnce)
         {
-            _hasLoadedOnce = true;
-            _loadTypesTask = LoadGraphTypesAsync(selectGraphName: null, request);
-            await _loadTypesTask.ConfigureAwait(true);
+            await StartLoadingTypes(graphName: null, request).ConfigureAwait(true);
             return;
         }
 
         if (_loadTypesTask is { } task)
         {
             await task.ConfigureAwait(true);
+            if (!_hasLoadedOnce)
+            {
+                _requested = (null, request);
+                return;
+            }
         }
 
         SelectPortGraph(request);
@@ -305,13 +309,38 @@ public sealed class GraphsSectionViewModel : ObservableObject
     public string? CurrentSvg
     {
         get => _currentSvg;
-        private set => SetProperty(ref _currentSvg, value);
+        private set
+        {
+            if (SetProperty(ref _currentSvg, value))
+            {
+                RaiseLoadingChanged();
+            }
+        }
     }
 
     public bool IsLoading
     {
         get => _isLoading;
-        private set => SetProperty(ref _isLoading, value);
+        private set
+        {
+            if (SetProperty(ref _isLoading, value))
+            {
+                RaiseLoadingChanged();
+            }
+        }
+    }
+
+    /// <summary>Nothing drawn yet: a skeleton the size of the graph and its legend, so neither moves the page when it arrives (#688).</summary>
+    public bool ShowSkeleton => IsLoading && CurrentSvg is null;
+
+    /// <summary>Another graph or window is on its way; the one being left stays until it comes.</summary>
+    public bool ShowReloading => IsLoading && CurrentSvg is not null;
+
+    private void RaiseLoadingChanged()
+    {
+        OnPropertyChanged(nameof(ShowSkeleton));
+        OnPropertyChanged(nameof(ShowReloading));
+        OnPropertyChanged(nameof(HasSidePanel));
     }
 
     public string? ErrorMessage
@@ -328,6 +357,30 @@ public sealed class GraphsSectionViewModel : ObservableObject
 
     public bool HasError => !string.IsNullOrEmpty(_errorMessage);
 
+    /// <summary>Asks again for whatever failed (#688).</summary>
+    public RelayCommand RetryCommand { get; }
+
+    /// <summary>What the graph list was being loaded to show, so a retry after it fails still opens the graph that was asked for.</summary>
+    private (string? GraphName, (string IfName, string GraphType)? PortGraph) _requested;
+
+    private void Retry()
+    {
+        if (!_hasLoadedOnce)
+        {
+            StartLoadingTypes(_requested.GraphName, _requested.PortGraph);
+            return;
+        }
+
+        _ = LoadSelectedGraphAsync();
+    }
+
+    private Task StartLoadingTypes(string? graphName, (string IfName, string GraphType)? portGraph = null)
+    {
+        _hasLoadedOnce = true;
+        _requested = (graphName, portGraph);
+        return _loadTypesTask = LoadGraphTypesAsync(graphName, portGraph);
+    }
+
     /// <summary>
     /// Loads the available graph types on first visit to this section only
     /// - same lazy-on-first-visit shape as DeviceDetailViewModel's own
@@ -341,8 +394,8 @@ public sealed class GraphsSectionViewModel : ObservableObject
             return;
         }
 
-        _hasLoadedOnce = true;
-        _loadTypesTask = LoadGraphTypesAsync(selectGraphName: null);
+        // After a failure, what was asked for then is still what to show.
+        _ = StartLoadingTypes(_requested.GraphName, _requested.PortGraph);
     }
 
     /// <summary>
@@ -359,15 +412,18 @@ public sealed class GraphsSectionViewModel : ObservableObject
     {
         if (!_hasLoadedOnce)
         {
-            _hasLoadedOnce = true;
-            _loadTypesTask = LoadGraphTypesAsync(graphName);
-            await _loadTypesTask.ConfigureAwait(true);
+            await StartLoadingTypes(graphName).ConfigureAwait(true);
             return;
         }
 
         if (_loadTypesTask is { } task)
         {
             await task.ConfigureAwait(true);
+            if (!_hasLoadedOnce)
+            {
+                _requested = (graphName, null);
+                return;
+            }
         }
 
         if (SelectedSource?.IsPort == true)
@@ -455,6 +511,7 @@ public sealed class GraphsSectionViewModel : ObservableObject
         catch (LibreNmsApiException ex)
         {
             _logger.LogWarning(ex, "Could not load graph types for device {DeviceId}", _deviceId);
+            _hasLoadedOnce = false;
             ErrorMessage = GraphErrors.Describe(ex);
             IsLoading = false;
         }
