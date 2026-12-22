@@ -126,6 +126,13 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
         ShowDevicesTab();
     }
 
+    public void ShowLocationsNeedingCoordinates()
+    {
+        Main.Locations.SearchText = string.Empty;
+        Main.Locations.ShowOnlyNeedingAttention = true;
+        ShowMainTab(MainTab.Locations);
+    }
+
     public void ShowVulnerabilities(VulnerabilityNavigationFilter? filter = null)
     {
         ShowMain();

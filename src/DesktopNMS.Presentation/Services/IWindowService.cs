@@ -121,6 +121,9 @@ public interface IWindowService
     /// <summary>The Devices tab filtered to an explicit set of device IDs - e.g. unsupported/missing-version devices from Vulnerabilities (#782).</summary>
     void ShowDevicesByIds(IReadOnlyCollection<int> deviceIds) { }
 
+    /// <summary>The Locations tab showing the locations with missing or shared coordinates - the Geographical map's way to fix devices it can't place (#689).</summary>
+    void ShowLocationsNeedingCoordinates() { }
+
     /// <summary>Shows the main window on Devices -> Vulnerabilities and optionally applies a filter (#751, #782).</summary>
     void ShowVulnerabilities(DesktopNMS.ViewModels.VulnerabilityNavigationFilter? filter = null) { }
 

@@ -1,0 +1,271 @@
+using Avalonia;
+using Avalonia.Automation;
+using Avalonia.Automation.Peers;
+using Avalonia.Automation.Provider;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Input;
+using Avalonia.Markup.Xaml;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using DesktopNMS.Presentation.Tests;
+using DesktopNMS.Views.Maps;
+using Xunit;
+using Location = DesktopNMS.Core.Models.Location;
+
+namespace DesktopNMS.Avalonia.Tests;
+
+/// <summary>The Geographical map fits, names and lists every location (#689).</summary>
+public sealed class GeoMapViewTests
+{
+    [AvaloniaTheory]
+    [InlineData(1280, 800)]
+    [InlineData(1920, 1080)]
+    [InlineData(800, 500)]
+    public void Every_pin_is_in_view_on_open_and_after_a_resize(double width, double height)
+    {
+        using var shown = new Shown(width, height);
+        shown.AssertEveryPinInView();
+
+        shown.Window.Width = width * 0.8;
+        shown.Window.Height = height * 0.8;
+        shown.Settle();
+        shown.AssertEveryPinInView();
+    }
+
+    [AvaloniaFact]
+    public void Sites_across_the_world_all_fit()
+    {
+        using var shown = new Shown(1100, 520, host =>
+        {
+            host.Locations[0] = new Location { Id = 1, Name = "Tromso", Latitude = 69.6, Longitude = 18.9 };
+            host.Locations[1] = new Location { Id = 2, Name = "Auckland", Latitude = -36.8, Longitude = 174.7 };
+            host.Locations[2] = new Location { Id = 3, Name = "Punta-Arenas", Latitude = -53.1, Longitude = -70.9 };
+        });
+
+        Assert.Equal(3, shown.Pins.Count);
+        shown.AssertEveryPinInView();
+    }
+
+    [AvaloniaFact]
+    public void A_poll_leaves_a_moved_map_alone_and_reopening_fits_it_again()
+    {
+        using var shown = new Shown();
+        shown.Canvas.ZoomIn();
+        shown.Canvas.ZoomIn();
+        shown.Canvas.ZoomIn();
+        shown.Settle();
+        var moved = shown.Pins.Select(shown.Centre).ToList();
+        Assert.Contains(moved, p => !new Rect(shown.Canvas.Bounds.Size).Contains(p));
+
+        shown.Host.Fleet[4] = GeoMapTestHost.At(5, "warehouse-sw-01", 3, up: false);
+        shown.Host.Poll();
+        shown.Settle();
+        Assert.Equal(moved, shown.Pins.Select(shown.Centre));
+
+        shown.Host.Map.OnShown();
+        shown.Settle();
+        shown.AssertEveryPinInView();
+    }
+
+    [AvaloniaFact]
+    public void Pins_are_announced_and_can_be_pressed_by_assistive_technology()
+    {
+        using var shown = new Shown();
+        var peers = ControlAutomationPeer.CreatePeerForElement(shown.Canvas).GetChildren();
+
+        Assert.Equal(["Branch-North, 2 devices, 1 down", "HQ-DC1, 2 devices", "Warehouse-1, 1 device"], peers.Select(p => p.GetName()).Order());
+        Assert.All(peers, p => Assert.Equal(AutomationControlType.Button, p.GetAutomationControlType()));
+
+        ((IInvokeProvider)peers.Single(p => p.GetName().StartsWith("Branch", StringComparison.Ordinal))).Invoke();
+        shown.Settle();
+        Assert.Equal("Branch-North", shown.Host.Map.SelectionTitle);
+    }
+
+    [AvaloniaFact]
+    public void Every_button_and_box_has_a_name_in_both_panels()
+    {
+        using var shown = new Shown(setUp: host => host.Fleet.Add(GeoMapTestHost.At(6, "store-sw-01", 4)));
+        shown.AssertNamed();
+
+        shown.Host.Map.SelectLocationCommand.Execute(shown.Host.Map.ListedPins[0]);
+        shown.Settle();
+        shown.AssertNamed();
+        Assert.True(shown.View.FindControl<Border>("UnplacedNotice")!.IsEffectivelyVisible);
+    }
+
+    [AvaloniaFact]
+    public void Clicking_a_pin_opens_its_devices_and_clicking_the_map_goes_back()
+    {
+        using var shown = new Shown();
+        var pin = shown.Pin("Warehouse-1");
+
+        shown.Click(shown.Centre(pin));
+        Assert.Equal("Warehouse-1", shown.Host.Map.SelectionTitle);
+
+        shown.Click(new Point(30, 30));
+        Assert.False(shown.Host.Map.HasSelection);
+    }
+
+    [AvaloniaFact]
+    public void The_keyboard_moves_between_pins_and_opens_one()
+    {
+        using var shown = new Shown();
+        shown.Pin("HQ-DC1").Focus(NavigationMethod.Tab);
+
+        shown.Press(Key.Up);
+        Assert.True(shown.Pin("Branch-North").IsFocused || shown.Pin("Warehouse-1").IsFocused);
+
+        // Page Down goes round all of them, wherever they are.
+        var visited = new HashSet<string>();
+        for (var i = 0; i < 3; i++)
+        {
+            shown.Press(Key.PageDown);
+            visited.Add(shown.Pins.Single(p => p.IsFocused).LabelText);
+        }
+
+        Assert.Equal(3, visited.Count);
+
+        shown.Press(Key.Enter);
+        Assert.Equal(shown.Pins.Single(p => p.IsFocused).LabelText, shown.Host.Map.SelectionTitle);
+        shown.Press(Key.Escape);
+        Assert.False(shown.Host.Map.HasSelection);
+    }
+
+    [AvaloniaFact]
+    public void Opening_a_location_from_the_list_and_going_back_keeps_the_keyboard_focus()
+    {
+        using var shown = new Shown();
+        Button Row() => shown.View.FindControl<ItemsControl>("LocationList")!.GetVisualDescendants().OfType<Button>().First();
+
+        Row().Focus(NavigationMethod.Tab);
+        shown.Press(Key.Enter);
+        Assert.True(shown.View.FindControl<Button>("BackButton")!.IsFocused);
+
+        shown.Press(Key.Enter);
+        Assert.False(shown.Host.Map.HasSelection);
+        Assert.True(Row().IsFocused);
+    }
+
+    [AvaloniaFact]
+    public void Locations_too_close_to_separate_share_a_pin_naming_them_both()
+    {
+        using var shown = new Shown(setUp: host =>
+            host.Locations[2] = new Location { Id = 3, Name = "Warehouse-1", Latitude = 53.801, Longitude = -1.551 });
+
+        var merged = Assert.Single(shown.Pins, p => p.Pins.Count == 2);
+        Assert.Equal("2 locations: Branch-North, Warehouse-1, 3 devices, 1 down", AutomationProperties.GetName(merged));
+        Assert.Equal("2 locations", merged.LabelText);
+
+        shown.Click(shown.Centre(merged));
+        Assert.Equal("2 locations", shown.Host.Map.SelectionTitle);
+        Assert.True(shown.Host.Map.IsMergedSelection);
+    }
+
+    [AvaloniaFact]
+    public void Pin_names_never_overlap()
+    {
+        using var shown = new Shown(setUp: host =>
+        {
+            for (var i = 0; i < 12; i++)
+            {
+                host.Locations.Add(new Location { Id = 10 + i, Name = $"Neighbouring-Site-{i}", Latitude = 52 + (i % 4 * 0.25), Longitude = -1 - (i / 4 * 0.4) });
+                host.Fleet.Add(GeoMapTestHost.At(100 + i, $"site-sw-{i}", 10 + i));
+            }
+        });
+
+        var labels = shown.Pins.Where(p => p.Label != GeoPinLabel.Hidden)
+            .Select(p => p.LabelBounds(p.Label).Translate((Vector)shown.Centre(p))).ToList();
+        Assert.NotEmpty(labels);
+        Assert.All(shown.Pins, p => Assert.False(p.ClipToBounds, "a pin's name is drawn outside its bounds"));
+        Assert.All(labels, a => Assert.DoesNotContain(labels, b => a != b && a.Intersects(b)));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("Dark")]
+    [InlineData("Light")]
+    public void No_text_is_below_12_px(string theme)
+    {
+        using var shown = new Shown(theme: theme == "Dark" ? ThemeVariant.Dark : ThemeVariant.Light);
+        Assert.All(shown.View.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible && !string.IsNullOrEmpty(t.Text)),
+            t => Assert.True(t.FontSize >= 12, $"'{t.Text}' is {t.FontSize} px"));
+    }
+
+    /// <summary>The view in a themed window, laid out as beside the expanded navigation rail.</summary>
+    private sealed class Shown : IDisposable
+    {
+        public Shown(double width = 1072, double height = 720, Action<GeoMapTestHost>? setUp = null, ThemeVariant? theme = null)
+        {
+            setUp?.Invoke(Host);
+            View = new GeoMapView { DataContext = Host.Map };
+            Window = new Window { Width = width, Height = height, RequestedThemeVariant = theme ?? ThemeVariant.Dark, Content = View };
+            var palette = (ResourceDictionary)AvaloniaXamlLoader.Load(new Uri("avares://DesktopNMS.Avalonia.Tests/Themes/Palette.axaml"));
+            palette["BodyFont"] = palette["DisplayFont"] = palette["MonoFont"] = FontFamily.Default;
+            Window.Resources.MergedDictionaries.Add(palette);
+            Window.Styles.Add((Styles)AvaloniaXamlLoader.Load(new Uri("avares://DesktopNMS.Avalonia.Tests/Themes/Styles.axaml")));
+            Window.Show();
+            Host.Load();
+            Settle();
+        }
+
+        public GeoMapTestHost Host { get; } = new();
+
+        public GeoMapView View { get; }
+
+        public Window Window { get; }
+
+        public GeoMapCanvas Canvas => View.FindControl<GeoMapCanvas>("MapCanvas")!;
+
+        public IReadOnlyList<GeoMapPin> Pins => Canvas.Markers;
+
+        public GeoMapPin Pin(string name) => Pins.Single(p => p.LabelText == name);
+
+        /// <summary>A pin's centre on the canvas, as actually laid out.</summary>
+        public Point Centre(GeoMapPin pin) => pin.Bounds.Center;
+
+        public void Settle()
+        {
+            Dispatcher.UIThread.RunJobs();
+            Window.UpdateLayout();
+            Dispatcher.UIThread.RunJobs();
+        }
+
+        public void Click(Point onCanvas)
+        {
+            var point = Canvas.TranslatePoint(onCanvas, Window)!.Value;
+            Window.MouseMove(point);
+            Window.MouseDown(point, MouseButton.Left);
+            Window.MouseUp(point, MouseButton.Left);
+            Settle();
+        }
+
+        public void Press(Key key)
+        {
+            Window.KeyPress(key, RawInputModifiers.None, PhysicalKey.None, null);
+            Window.KeyRelease(key, RawInputModifiers.None, PhysicalKey.None, null);
+            Settle();
+        }
+
+        public void AssertEveryPinInView()
+        {
+            var view = new Rect(Canvas.Bounds.Size);
+            Assert.NotEmpty(Pins);
+            Assert.All(Pins, p => Assert.True(view.Contains(p.Bounds), $"{p.LabelText} at {p.Bounds} is outside {view}"));
+        }
+
+        public void AssertNamed()
+        {
+            Assert.All(View.GetVisualDescendants().OfType<Control>().Where(c => c is Button or TextBox or ComboBox && c.IsEffectivelyVisible && c.TemplatedParent is null),
+                c => Assert.False(string.IsNullOrWhiteSpace(ControlAutomationPeer.CreatePeerForElement(c).GetName()), $"{c.GetType().Name} '{c.Name}' has no name"));
+        }
+
+        public void Dispose()
+        {
+            Window.Close();
+            Host.Dispose();
+        }
+    }
+}

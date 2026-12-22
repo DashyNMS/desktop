@@ -73,6 +73,7 @@ public sealed class NavRailAndStatusBarTests : IDisposable
     [InlineData(MainTab.Locations, "Dash", "Devices", 12, "OK", 10, 10, "")]
     [InlineData(MainTab.Neighbours, "Dash", "Devices", 12, "OK", 10, 10, "")]
     [InlineData(MainTab.MapsNetwork, "Dash", "Devices", 12, "OK", 10, 10, "")]
+    [InlineData(MainTab.MapsGeographical, "Dash", "Devices", 12, "OK", 10, 10, GeoMapViewModel.StatusBarHint)]
     [InlineData(MainTab.LogsEvents, "Dash", "Devices", 12, "OK", 10, 10, "")]
     [InlineData(MainTab.Rules, "Dash", "Devices", 12, "OK", 10, 10, "")]
     [InlineData(MainTab.Templates, "Dash", "Devices", 12, "OK", 10, 10, "")]
