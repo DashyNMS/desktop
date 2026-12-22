@@ -62,6 +62,8 @@ After adding or removing a provider, changing its connection or editing its mode
 
 **Settings → Providers** lists the providers you've added and any DashyNMS finds: an agent installed on this computer, ChatGPT once you've signed in, or Codex installed for ChatGPT. A provider you remove stays off the list, even when DashyNMS finds it again. With none listed, the page says so and offers **Add provider**.
 
+Choose a provider to see whose account it uses. An email address is masked, so it isn't given away in a screenshot or a shared screen. Choose **Show email** to see it.
+
 In **Settings → Providers**, choose a **Default provider** and select **Save**. New chats and dashboard requests use that provider when it's ready. Until you choose one, or when yours isn't ready, they use the first provider that is. Removing the default provider makes the next one in the list the default. Existing chats keep their provider. Each provider's **Default setup** sets its model and reasoning level for new chats, and **Available models** chooses which of its models the picker shows.
 
 To change it for one chat, use the model picker beside the question box. It has a tab for each provider that's ready, the provider's models, and, where the model has them, reasoning levels. More reasoning gives more careful answers, but they take longer and use more of your plan.
@@ -74,9 +76,9 @@ Each chat keeps the provider it started with. If you move a chat that already ha
 2. Type a question and press **Enter** (**Shift+Enter** for a new line). Choose **Stop** while an answer is running to cancel it.
 3. Choose **Detail** beside the model picker to set how much answers say, from **Brief** through **Balanced** and **Detailed** to **Full report**. You can set the default and toggle **Colour status indicators** in **Settings → Intelligence**.
 
-Use the **Chats** sidebar on the left to start a **New conversation** (**Ctrl+N**), switch between saved chats, or pin, rename and delete them. To keep a single temporary conversation in memory instead of saving chats, turn on **Single chat mode** in **Settings → Intelligence** and use **Reset temporary conversation** (**Ctrl+N**) to clear it. You can also turn **Show Intelligence** off there to hide the tab and stop its network tools, or turn **Show Dashy Companion** on for the mascot beside the question box.
+Use the **Chats** sidebar on the left to start a **New conversation** (**Ctrl+N**), switch between saved chats, or pin, rename and delete them. Each shows when it was last used, and pointing at its title shows the latest message. To keep a single temporary conversation in memory instead of saving chats, turn on **Single chat mode** in **Settings → Intelligence** and use **Reset temporary conversation** (**Ctrl+N**) to clear it. You can also turn **Show Intelligence** off there to hide the tab and stop its network tools, or turn **Show Dashy Companion** on for the mascot beside the question box.
 
-To focus a chat on specific devices, ports, groups, locations or alerts, add them under **Spotlight** in the **Context** sidebar on the right, or right-click a device, alert or other item anywhere in DashyNMS and choose **Ask Intelligence**. The **Context** sidebar also lists devices mentioned in the chat with their current state, their open alerts, and **Looked at** (what tools were called).
+To focus a chat on specific devices, ports, groups, locations or alerts, add them under **Spotlight** in the **Context** sidebar on the right, or right-click a device, alert or other item anywhere in DashyNMS and choose **Ask Intelligence**. The **Context** sidebar also lists devices mentioned in the chat with their current state, their open alerts, and **Looked at** (what tools were called). Choose the target beside a mentioned device to focus the chat on it.
 
 To share or archive a conversation, choose the share icon (**Export this chat**) in the conversation header and pick **Save as PDF…** or **Save as Markdown…**.
 

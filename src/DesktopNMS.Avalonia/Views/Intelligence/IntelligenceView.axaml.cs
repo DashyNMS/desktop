@@ -21,6 +21,9 @@ public partial class IntelligenceView : UserControl
     /// <summary>Narrower than this, the context sidebar steps aside so the conversation keeps its room.</summary>
     private const double SidebarMinWidth = 1000;
 
+    /// <summary>What the chat list adds to that: less than its own width, so widening it (#692) didn't undock the context sidebar at 1280.</summary>
+    private const double ChatListAllowance = 220;
+
     private IntelligenceViewModel? _model;
     private bool _drawerOpen;
     private IInputElement? _drawerReturnFocus;
@@ -60,7 +63,7 @@ public partial class IntelligenceView : UserControl
         }
     }
 
-    private bool HasRoomForContext => Root.Bounds.Width >= SidebarMinWidth + (_model?.ShowSavedChats == true ? ChatSidebar.Width : 0);
+    private bool HasRoomForContext => Root.Bounds.Width >= SidebarMinWidth + (_model?.ShowSavedChats == true ? ChatListAllowance : 0);
 
     private void OnShowContextClick(object? sender, RoutedEventArgs e)
     {

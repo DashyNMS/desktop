@@ -147,6 +147,8 @@
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/VulnerabilitiesSection.axaml.cs" Link="Views/DeviceDetail/VulnerabilitiesSection.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/VulnerabilitiesSection.axaml" Link="Views/DeviceDetail/VulnerabilitiesSection.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/PlatformText.cs" Link="Infrastructure/PlatformText.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Intelligence/IntelligenceChatList.axaml.cs" Link="Views/Intelligence/IntelligenceChatList.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/Intelligence/IntelligenceChatList.axaml" Link="Views/Intelligence/IntelligenceChatList.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Intelligence/ProviderIcon.cs" Link="Views/Intelligence/ProviderIcon.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/QrCodeView.cs" Link="Views/QrCodeView.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/SmileAndWaveOverlay.cs" Link="Views/SmileAndWaveOverlay.cs" />

@@ -35,15 +35,29 @@
                 <TextBlock Text="{Binding Label}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextSecondaryBrush}" />
             </DataTemplate>
             <DataTemplate DataType="vm:IntelligenceChatItemViewModel">
-                <Grid ColumnDefinitions="*,Auto">
+                <!-- The title has the row's whole width and two lines (#692); the latest message is in its tooltip. -->
+                <Panel>
                     <StackPanel IsVisible="{Binding !IsRenaming}">
                         <DockPanel>
-                            <fi:SymbolIcon DockPanel.Dock="Left" Symbol="Pin" FontSize="11" Foreground="{DynamicResource AccentBrush}" Margin="0,0,5,0"
-                                           VerticalAlignment="Center" IsVisible="{Binding IsPinned}" />
-                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+                            <fi:SymbolIcon DockPanel.Dock="Left" Symbol="Pin" FontSize="12" Foreground="{DynamicResource AccentBrush}" Margin="0,3,5,0"
+                                           VerticalAlignment="Top" IsVisible="{Binding IsPinned}" />
+                            <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis">
+                                <ToolTip.Tip>
+                                    <StackPanel MaxWidth="320" Spacing="4">
+                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Preview}" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </ToolTip.Tip>
+                            </TextBlock>
                         </DockPanel>
-                        <TextBlock Text="{Binding Preview}" Classes="subtle" FontSize="11" Margin="0,4,0,0" TextTrimming="CharacterEllipsis" MaxLines="1" />
-                        <TextBlock Text="{Binding LastActivity}" Classes="subtle" FontSize="11" Margin="0,4,0,0" ToolTip.Tip="Latest message activity (local time)" />
+                        <DockPanel Margin="0,2,0,0">
+                            <Button DockPanel.Dock="Right" Classes="icon" Width="24" Height="24" ToolTip.Tip="Delete chat"
+                                    AutomationProperties.Name="{Binding Title, StringFormat='Delete chat: {0}'}"
+                                    Command="{Binding #Chats.((vm:IntelligenceChatListViewModel)DataContext).DeleteChatCommand}" CommandParameter="{Binding}">
+                                <fi:SymbolIcon Symbol="Delete" FontSize="12" />
+                            </Button>
+                            <TextBlock Text="{Binding LastActivity}" Classes="subtle" FontSize="12" VerticalAlignment="Center" ToolTip.Tip="{Binding LastActivityInFull}" />
+                        </DockPanel>
                     </StackPanel>
                     <StackPanel IsVisible="{Binding IsRenaming}">
                         <TextBox Classes="chatName" Text="{Binding #Chats.((vm:IntelligenceChatListViewModel)DataContext).ChatNameDraft}" MaxLength="80"
@@ -53,12 +67,7 @@
                             <Button Padding="8,4" Command="{Binding #Chats.((vm:IntelligenceChatListViewModel)DataContext).CancelChatNameCommand}"><TextBlock Text="Cancel" /></Button>
                         </StackPanel>
                     </StackPanel>
-                    <Button Grid.Column="1" Classes="icon" Width="22" Height="22" Margin="4,0,0,0" VerticalAlignment="Center"
-                            ToolTip.Tip="Delete chat" AutomationProperties.Name="Delete chat"
-                            Command="{Binding #Chats.((vm:IntelligenceChatListViewModel)DataContext).DeleteChatCommand}" CommandParameter="{Binding}">
-                        <fi:SymbolIcon Symbol="Delete" FontSize="12" />
-                    </Button>
-                </Grid>
+                </Panel>
             </DataTemplate>
         </ListBox.DataTemplates>
     </ListBox>

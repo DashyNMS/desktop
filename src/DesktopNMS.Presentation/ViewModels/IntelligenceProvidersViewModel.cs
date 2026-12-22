@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
+using System.Text.RegularExpressions;
 using DesktopNMS.Core.Configuration;
 using DesktopNMS.Infrastructure;
 using DesktopNMS.Services.Intelligence.Agents;
@@ -294,10 +295,11 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
 }
 
 /// <summary>One provider in Settings › Providers: its line in the list and its details.</summary>
-public sealed class IntelligenceProviderEntryViewModel : ObservableObject
+public sealed partial class IntelligenceProviderEntryViewModel : ObservableObject
 {
     private readonly IntelligenceProvidersViewModel _owner;
     private bool _isSelected;
+    private bool _isAccountShown;
 
     internal IntelligenceProviderEntryViewModel(IntelligenceProvidersViewModel owner, string id, string name, string requirement)
     {
@@ -310,6 +312,11 @@ public sealed class IntelligenceProviderEntryViewModel : ObservableObject
         {
             if (ShowAdd) _owner.AddProviderCommand.Execute(this);
             else if (ShowInstall && InstallPage is { } page) _owner.Open(page);
+        });
+        ToggleAccountCommand = new RelayCommand(() =>
+        {
+            _isAccountShown = !_isAccountShown;
+            RaiseAccount();
         });
         UseSignInCommand = new RelayCommand(() => Connection = AppSettings.IntelligenceConnectionSignIn);
         UseCodexCommand = new RelayCommand(() => Connection = AppSettings.IntelligenceConnectionCodex);
@@ -371,6 +378,36 @@ public sealed class IntelligenceProviderEntryViewModel : ObservableObject
 
     /// <summary>Add provider shows Install: not installed yet, and not in the list.</summary>
     public bool ShowInstall => CanAdd && !IsInstalled;
+
+    /// <summary>
+    /// Whose account answers, with an email address masked until it's asked for
+    /// (#692), as Settings is often open in a screenshot or a shared screen.
+    /// Each opening of Settings starts masked.
+    /// </summary>
+    public string? AccountText => _isAccountShown ? Route?.AccountText : MaskEmail(Route?.AccountText);
+
+    public bool HasAccount => !string.IsNullOrEmpty(Route?.AccountText);
+
+    /// <summary>There's an address to show or hide; a GitHub user name or an API key note has none.</summary>
+    public bool HasMaskedAccount => HasAccount && MaskEmail(Route!.AccountText) != Route.AccountText;
+
+    public string AccountToggleText => _isAccountShown ? "Hide email" : "Show email";
+
+    public RelayCommand ToggleAccountCommand { get; }
+
+    /// <summary>"Signed in as someone@example.net (ChatGPT Plus)" → "Signed in as s•••@••• (ChatGPT Plus)". The domain goes too, as it can name an employer.</summary>
+    internal static string? MaskEmail(string? account) => account is null ? null : EmailPattern().Replace(account, "$1•••@•••");
+
+    [GeneratedRegex(@"([^\s@(])[^\s@]*@[^\s@)]+")]
+    private static partial Regex EmailPattern();
+
+    private void RaiseAccount()
+    {
+        OnPropertyChanged(nameof(AccountText));
+        OnPropertyChanged(nameof(HasAccount));
+        OnPropertyChanged(nameof(HasMaskedAccount));
+        OnPropertyChanged(nameof(AccountToggleText));
+    }
 
     public RelayCommand UseSignInCommand { get; }
 
@@ -519,6 +556,7 @@ public sealed class IntelligenceProviderEntryViewModel : ObservableObject
             OnPropertyChanged(name);
         }
 
+        RaiseAccount();
         Agent?.RaiseDefaults();
     }
 

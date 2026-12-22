@@ -1203,8 +1203,11 @@
                                     <!-- ChatGPT through DashyNMS's own sign-in. -->
                                     <StackPanel IsVisible="{Binding UsesSignIn}" Classes="providerSection">
                                         <TextBlock Text="Account" FontWeight="SemiBold" />
-                                        <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,2,0,8" Text="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).Intelligence.SignedInAsText}"
-                                                   IsVisible="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).Intelligence.IsSignedIn}" />
+                                        <WrapPanel Margin="0,2,0,8" IsVisible="{Binding HasAccount}">
+                                            <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,0,10,0" VerticalAlignment="Center" Text="{Binding AccountText}" />
+                                            <Button Classes="link" FontSize="12" VerticalAlignment="Center" Content="{Binding AccountToggleText}" Command="{Binding ToggleAccountCommand}"
+                                                    IsVisible="{Binding HasMaskedAccount}" />
+                                        </WrapPanel>
                                         <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,2,0,8" Text="Sign in through your browser. DashyNMS never sees your ChatGPT password. Needs Plus or Pro."
                                                    IsVisible="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).Intelligence.IsSignedOut}" />
                                         <WrapPanel>
@@ -1222,8 +1225,11 @@
                                     <!-- An agent on this computer: Codex for ChatGPT, Claude Code, or another. -->
                                     <StackPanel IsVisible="{Binding IsAgentRoute}" Classes="providerSection">
                                         <TextBlock Text="Account" FontWeight="SemiBold" />
-                                        <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,2,0,0" Text="{Binding Agent.Provider.AccountText, FallbackValue=''}"
-                                                   IsVisible="{Binding Agent.Provider.AccountText, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}" />
+                                        <WrapPanel Margin="0,2,0,0" IsVisible="{Binding HasAccount}">
+                                            <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,0,10,0" VerticalAlignment="Center" Text="{Binding AccountText}" />
+                                            <Button Classes="link" FontSize="12" VerticalAlignment="Center" Content="{Binding AccountToggleText}" Command="{Binding ToggleAccountCommand}"
+                                                    IsVisible="{Binding HasMaskedAccount}" />
+                                        </WrapPanel>
                                         <TextBlock TextWrapping="Wrap" Margin="0,4,0,0" Text="{Binding Agent.Provider.DetailText, FallbackValue=''}" IsVisible="{Binding Agent.Provider.HasDetail, FallbackValue=False}" />
                                         <Border Background="{DynamicResource SurfaceAltBrush}" CornerRadius="6" Padding="10,4,4,4" Margin="0,8,0,0" HorizontalAlignment="Left"
                                                 IsVisible="{Binding Agent.Provider.HasSetupCommand, FallbackValue=False}">
