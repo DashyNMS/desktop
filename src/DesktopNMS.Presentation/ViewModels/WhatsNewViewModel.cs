@@ -163,8 +163,10 @@ public sealed class WhatsNewTabViewModel : ObservableObject
     }
 }
 
-public sealed class WhatsNewItemViewModel
+public sealed class WhatsNewItemViewModel : ObservableObject
 {
+    private bool _isExpanded;
+
     /// <summary>Icon names WhatsNew.md can use (a trailing "{name}"), as Segoe Fluent Icons glyphs.</summary>
     private static readonly Dictionary<string, string> Glyphs = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -214,6 +216,7 @@ public sealed class WhatsNewItemViewModel
         Title = item.Title;
         Text = item.Text;
         Tone = tone;
+        ToggleCommand = new RelayCommand(() => IsExpanded = !IsExpanded);
         Icon = item.Icon is { } named && Glyphs.ContainsKey(named)
             ? named.ToLowerInvariant()
             : tone switch
@@ -237,6 +240,25 @@ public sealed class WhatsNewItemViewModel
     public string Text { get; }
 
     public bool HasText => !string.IsNullOrWhiteSpace(Text);
+
+    /// <summary>Whether a long change shows in full. Cards start at a few lines each, so one long change can't push the rest off the page (#693).</summary>
+    public bool IsExpanded
+    {
+        get => _isExpanded;
+        private set
+        {
+            if (!SetProperty(ref _isExpanded, value)) return;
+            OnPropertyChanged(nameof(ToggleText));
+            OnPropertyChanged(nameof(ToggleName));
+        }
+    }
+
+    public string ToggleText => IsExpanded ? "Show less" : "Show more";
+
+    /// <summary>The button's name for screen readers, as every card's says the same.</summary>
+    public string ToggleName => $"{ToggleText}: {Title}";
+
+    public RelayCommand ToggleCommand { get; }
 
     public WhatsNewTone Tone { get; }
 

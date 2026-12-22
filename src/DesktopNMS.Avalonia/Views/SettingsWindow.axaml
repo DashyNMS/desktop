@@ -938,9 +938,8 @@
                                 <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0"
                                            Text="LibreNMS's own 'mydomain' discovery setting, if configured - used as one of the ways a device is matched to its Unimus entry. Not required; LibreNMS's API doesn't expose this, so it has to be entered here too if it's set." />
                                 <Grid ColumnDefinitions="Auto,*" Margin="0,16,0,0">
-                                    <Button Content="Test connection" Command="{Binding TestUnimusConnectionCommand}" Padding="10,6" />
-                                    <TextBlock Grid.Column="1" Text="{Binding UnimusTestStatusText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="12,0,0,0"
-                                               Classes="ok" Classes.error="{Binding !UnimusTestSucceeded}" IsVisible="{Binding HasUnimusTestStatus}" />
+                                    <Button Content="Test connection" Command="{Binding TestUnimusConnectionCommand}" Padding="10,6" VerticalAlignment="Top" />
+                                    <views:IntegrationTestStatus Grid.Column="1" DataContext="{Binding UnimusTest}" Margin="12,0,0,0" />
                                 </Grid>
                             </StackPanel>
                         </Border>
@@ -1001,9 +1000,8 @@
                                 <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0"
                                            Text="Match every IP address on a device, not just its hostname and primary address, against the source of a message." />
                                 <Grid ColumnDefinitions="Auto,*" Margin="0,16,0,0">
-                                    <Button Content="Test connection" Command="{Binding TestGraylogConnectionCommand}" Padding="10,6" />
-                                    <TextBlock Grid.Column="1" Text="{Binding GraylogTestStatusText}" TextWrapping="Wrap" VerticalAlignment="Center" Margin="12,0,0,0"
-                                               Classes="ok" Classes.error="{Binding !GraylogTestSucceeded}" IsVisible="{Binding HasGraylogTestStatus}" />
+                                    <Button Content="Test connection" Command="{Binding TestGraylogConnectionCommand}" Padding="10,6" VerticalAlignment="Top" />
+                                    <views:IntegrationTestStatus Grid.Column="1" DataContext="{Binding GraylogTest}" Margin="12,0,0,0" />
                                 </Grid>
                             </StackPanel>
                         </Border>
@@ -1273,10 +1271,15 @@
                                     <!-- Which models the picker shows. -->
                                     <StackPanel IsVisible="{Binding HasModels}" Classes="providerSection">
                                         <DockPanel Margin="0,0,0,6">
-                                            <TextBlock DockPanel.Dock="Right" Classes="subtle" FontSize="12" Text="{Binding ModelsSummary}" VerticalAlignment="Center" />
-                                            <TextBlock Text="Available models" FontWeight="SemiBold" />
+                                            <Button DockPanel.Dock="Right" Name="ModelsToggle" Classes="link" FontSize="12" VerticalAlignment="Center" Margin="12,0,0,0"
+                                                    Content="{Binding ModelsToggleText}" Command="{Binding ToggleModelsCommand}"
+                                                    AutomationProperties.Name="{Binding ModelsToggleName}" />
+                                            <StackPanel>
+                                                <TextBlock Text="Available models" FontWeight="SemiBold" />
+                                                <TextBlock Classes="subtle" Text="{Binding ModelsSummary}" Margin="0,2,0,0" />
+                                            </StackPanel>
                                         </DockPanel>
-                                        <ItemsControl ItemsSource="{Binding Models}">
+                                        <ItemsControl ItemsSource="{Binding Models}" IsVisible="{Binding ShowModels}">
                                             <ItemsControl.ItemTemplate>
                                                 <DataTemplate x:DataType="vm:IntelligenceProviderEntryViewModel+ModelSwitch">
                                                     <DockPanel Margin="0,2">
@@ -1379,9 +1382,18 @@
                                 <CheckBox Content="Download updates automatically" IsChecked="{Binding DownloadUpdatesAutomatically}"
                                           IsVisible="{Binding CanDownloadUpdates}" />
                                 <TextBlock Text="{Binding DownloadUpdatesDescription}" Classes="subtle" TextWrapping="Wrap" />
-                                <TextBlock Text="Update channel" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <TextBlock Text="Update channel" VerticalAlignment="Center" />
+                                    <Border Name="TestingChannelTag" Classes="stateTag warn" IsVisible="{Binding IsTestingUpdateChannel}">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <fi:SymbolIcon Symbol="Warning" />
+                                            <TextBlock Text="May not work" />
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
                                 <ComboBox ItemsSource="{Binding UpdateChannelOptions}" SelectedItem="{Binding SelectedUpdateChannel}"
-                                          DisplayMemberBinding="{ReflectionBinding Label}" MinWidth="140" AutomationProperties.Name="Update channel" />
+                                          DisplayMemberBinding="{ReflectionBinding Label}" MinWidth="200" AutomationProperties.Name="Update channel"
+                                          AutomationProperties.HelpText="{Binding UpdateChannelDescription}" />
                                 <TextBlock Text="{Binding UpdateChannelDescription}" Classes="subtle" TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>

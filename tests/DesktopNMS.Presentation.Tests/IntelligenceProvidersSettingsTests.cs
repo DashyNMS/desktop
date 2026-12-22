@@ -57,6 +57,20 @@ public sealed class IntelligenceProvidersSettingsTests
     }
 
     [Fact]
+    public async Task Model_switches_stay_closed_until_they_are_asked_for()
+    {
+        var (providers, agent, _) = await CreateAsync();
+        var entry = providers.Listed.Single(e => e.Id == agent.Id);
+
+        Assert.False(entry.ShowModels);
+        Assert.Equal("Choose models", entry.ModelsToggleText);
+
+        entry.ToggleModelsCommand.Execute(null);
+        Assert.True(entry.ShowModels);
+        Assert.Equal($"Hide models for {entry.Name}", entry.ModelsToggleName);
+    }
+
+    [Fact]
     public async Task An_account_email_is_masked_until_it_is_asked_for()
     {
         var (providers, _, _) = await CreateAsync(account: "Signed in as someone@example.net (Claude Pro)");

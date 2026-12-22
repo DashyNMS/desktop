@@ -73,6 +73,12 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/FilterFacetSection.axaml" Link="Views/FilterFacetSection.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceFilterFacetSection.axaml.cs" Link="Views/DeviceFilterFacetSection.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceFilterFacetSection.axaml" Link="Views/DeviceFilterFacetSection.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/IntegrationTestStatus.axaml.cs" Link="Views/IntegrationTestStatus.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/IntegrationTestStatus.axaml" Link="Views/IntegrationTestStatus.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/ClampedTextBlock.cs" Link="Views/ClampedTextBlock.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/PortCardPanel.cs" Link="Views/DeviceDetail/PortCardPanel.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/WhatsNewWindow.axaml.cs" Link="Views/WhatsNewWindow.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/WhatsNewWindow.axaml" Link="Views/WhatsNewWindow.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/EmptyState.axaml.cs" Link="Views/EmptyState.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/EmptyState.axaml" Link="Views/EmptyState.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/GridLayoutMemory.cs" Link="Infrastructure/GridLayoutMemory.cs" />
