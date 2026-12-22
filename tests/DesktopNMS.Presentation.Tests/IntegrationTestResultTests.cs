@@ -1,6 +1,10 @@
 using System.Net;
+using System.Net.Security;
 using System.Net.Sockets;
 using System.Reflection;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text;
 using DesktopNMS.Core.Alerting;
 using DesktopNMS.Core.Api;
@@ -83,30 +87,56 @@ public sealed class IntegrationTestResultTests
         Assert.False(dialog.UnimusTest.HasResult);
     }
 
-    [Fact]
-    public void A_certificate_accepted_during_a_test_can_be_saved()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_certificate_met_during_a_test_is_saved_only_if_accepted(bool accept)
     {
-        var dialog = Dialog("https://192.0.2.10", trustCertificates: true, out var draft);
-        Assert.False(dialog.SaveCommand.CanExecute(null));
+        using var server = new Server(untrustedTls: true);
+        server.Answer.SetResult("""{"total":1,"streams":[{"id":"a","title":"All"}]}""");
+        var asked = 0;
+        var dialog = Dialog(server.Address, trustCertificate: () => { asked++; return accept; });
 
-        Assert.True(dialog.TryTrustCertificate("Graylog", Certificate, draft.Graylog.TrustedCertificates));
+        dialog.TestGraylogConnectionCommand.Execute(null);
+        await Until(() => !dialog.IsTestingGraylogConnection);
 
-        Assert.True(dialog.HasUnsavedChanges);
-        Assert.True(dialog.SaveCommand.CanExecute(null));
+        Assert.Equal(1, asked);
+        Assert.Equal(accept, dialog.GraylogTest.IsPassed);
+        Assert.Equal(accept, dialog.HasUnsavedChanges);
+        Assert.Equal(accept, dialog.SaveCommand.CanExecute(null));
     }
 
-    [Fact]
-    public void A_certificate_turned_down_changes_nothing()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task A_certificate_met_after_the_details_changed_is_not_offered(bool unimus)
     {
-        var dialog = Dialog("https://192.0.2.10", trustCertificates: false, out var draft);
+        using var server = new Server(untrustedTls: true);
+        var asked = 0;
+        var dialog = Dialog(server.Address, trustCertificate: () => { asked++; return true; });
+        if (unimus)
+        {
+            dialog.UnimusUrl = server.Address;
+            dialog.UnimusTokenInput = "token";
+            dialog.UnimusAllowUntrustedCertificate = true;
+            dialog.TestUnimusConnectionCommand.Execute(null);
+            await server.Connected.Task;
+            dialog.UnimusUrl = "https://unimus.example.net";
+        }
+        else
+        {
+            dialog.TestGraylogConnectionCommand.Execute(null);
+            await server.Connected.Task;
+            dialog.GraylogServer = "https://logs.example.net";
+        }
 
-        Assert.False(dialog.TryTrustCertificate("Graylog", Certificate, draft.Graylog.TrustedCertificates));
+        server.Answer.SetResult("{}");
+        await Until(() => !dialog.IsTestingGraylogConnection && !dialog.IsTestingUnimusConnection);
 
-        Assert.False(dialog.HasUnsavedChanges);
+        Assert.Equal(0, asked);
+        Assert.False(dialog.GraylogTest.HasResult);
+        Assert.False(dialog.UnimusTest.HasResult);
     }
-
-    private static CertificateDetails Certificate { get; } = new("logs.example.net", new string('A', 64), "CN=logs.example.net", "CN=logs.example.net",
-        DateTime.UnixEpoch, DateTime.UnixEpoch.AddYears(100), System.Net.Security.SslPolicyErrors.RemoteCertificateChainErrors, false);
 
     [Fact]
     public void Edge_is_marked_as_a_testing_channel_and_stable_as_recommended()
@@ -130,11 +160,10 @@ public sealed class IntegrationTestResultTests
         Assert.True(condition());
     }
 
-    private static SettingsViewModel Dialog(string graylog) => Dialog(graylog, trustCertificates: false, out _);
-
-    private static SettingsViewModel Dialog(string graylog, bool trustCertificates, out AppSettings draft)
+    private static SettingsViewModel Dialog(string graylog, Func<bool>? trustCertificate = null)
     {
         var current = new AppSettings();
+        current.Graylog.AllowUntrustedCertificate = trustCertificate is not null;
         current.Graylog.Server = graylog;
         current.Graylog.Username = "someone";
         var settings = new Settings(current);
@@ -147,14 +176,11 @@ public sealed class IntegrationTestResultTests
         var updates = Proxy<IUpdateCheckService>((method, _) =>
             method.Name == nameof(IUpdateCheckService.CheckAsync) ? Task.FromResult(new UpdateCheckResult(true, null, false)) : null);
 
-        var windows = Proxy<IWindowService>((method, _) => method.Name == nameof(IWindowService.ConfirmTrustCertificate) ? trustCertificates : null);
-        var dialog = new SettingsViewModel(settings, Proxy<IStartupRegistration>(), Proxy<IAlertNotificationService>(), updates,
+        var windows = Proxy<IWindowService>((method, _) => method.Name == nameof(IWindowService.ConfirmTrustCertificate) ? trustCertificate!() : null);
+        return new SettingsViewModel(settings, Proxy<IStartupRegistration>(), Proxy<IAlertNotificationService>(), updates,
             windows, Proxy<ISessionService>(), client, Proxy<IUnimusApi>(), Proxy<IUnimusTokenProtector>(),
             Proxy<IUnimusDeviceResolver>(), Proxy<IGraylogApi>(), Proxy<IGraylogPasswordProtector>((method, _) => method.Name == "Load" ? "secret" : null),
             Proxy<ICustomMapStore>(), intelligence);
-        // What the page edits: the fingerprint is added to it, not to a property.
-        draft = (AppSettings)typeof(SettingsViewModel).GetField("_draft", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(dialog)!;
-        return dialog;
     }
 
     private static T Proxy<T>(Func<MethodInfo, object?[]?, object?>? handler = null) where T : class
@@ -164,33 +190,79 @@ public sealed class IntegrationTestResultTests
         return proxy;
     }
 
-    /// <summary>A Graylog on this computer that answers one request, when the test says so.</summary>
+    /// <summary>A Graylog on this computer that answers when the test says so, over HTTP or with a certificate nobody trusts.</summary>
     private sealed class Server : IDisposable
     {
         private readonly TcpListener _listener = new(IPAddress.Loopback, 0);
+        private readonly X509Certificate2? _certificate;
 
-        public Server()
+        public Server(bool untrustedTls = false)
         {
+            _certificate = untrustedTls ? SelfSigned() : null;
             _listener.Start();
             _ = ServeAsync();
         }
 
+        /// <summary>A request has arrived and is waiting for <see cref="Answer"/>.</summary>
+        public TaskCompletionSource Connected { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
         public TaskCompletionSource<string> Answer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
-        public string Address => $"http://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}";
+        public string Address => $"{(_certificate is null ? "http" : "https")}://127.0.0.1:{((IPEndPoint)_listener.LocalEndpoint).Port}";
 
-        public void Dispose() => _listener.Stop();
+        public void Dispose()
+        {
+            _listener.Stop();
+            _certificate?.Dispose();
+        }
 
         private async Task ServeAsync()
         {
-            using var client = await _listener.AcceptTcpClientAsync();
-            var stream = client.GetStream();
+            while (true)
+            {
+                using var client = await _listener.AcceptTcpClientAsync();
+                Connected.TrySetResult();
+                var body = await Answer.Task;
+                try
+                {
+                    await AnswerAsync(client.GetStream(), body);
+                }
+                catch (Exception ex) when (ex is IOException or AuthenticationException)
+                {
+                    // The app turned the certificate down and hung up; it may try again.
+                }
+            }
+        }
+
+        private async Task AnswerAsync(Stream stream, string body)
+        {
+            if (_certificate is not null)
+            {
+                var tls = new SslStream(stream);
+                await tls.AuthenticateAsServerAsync(_certificate);
+                stream = tls;
+            }
+
             var buffer = new byte[4096];
             var request = "";
-            while (!request.Contains("\r\n\r\n")) request += Encoding.ASCII.GetString(buffer, 0, await stream.ReadAsync(buffer));
-            var body = await Answer.Task;
+            while (!request.Contains("\r\n\r\n"))
+            {
+                var read = await stream.ReadAsync(buffer);
+                if (read == 0) return;
+                request += Encoding.ASCII.GetString(buffer, 0, read);
+            }
+
             await stream.WriteAsync(Encoding.UTF8.GetBytes(
                 $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\n\r\n{body}"));
+        }
+
+        /// <summary>Exported and loaded again, as Windows can't serve TLS with a key that only lives in memory.</summary>
+        private static X509Certificate2 SelfSigned()
+        {
+            using var key = RSA.Create(2048);
+            var request = new CertificateRequest("CN=logs.example.net", key, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            using var certificate = request.CreateSelfSigned(DateTimeOffset.UtcNow.AddDays(-1), DateTimeOffset.UtcNow.AddDays(1));
+            return X509CertificateLoader.LoadPkcs12(certificate.Export(X509ContentType.Pfx), null);
         }
     }
 

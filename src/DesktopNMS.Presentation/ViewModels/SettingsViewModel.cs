@@ -1425,7 +1425,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
                 }
                 catch (UnimusApiException ex)
                 {
-                    if (attempt == 0 && TryTrustCertificate("Unimus", ex.UntrustedCertificate, _draft.Unimus.TrustedCertificates))
+                    // Not once the details have changed: the certificate would be trusted for, and
+                    // the retry sent to, a server this test never tried.
+                    if (attempt == 0 && UnimusTest.State == IntegrationTestState.Running && TryTrustCertificate("Unimus", ex.UntrustedCertificate, _draft.Unimus.TrustedCertificates))
                     {
                         continue;
                     }
@@ -1748,7 +1750,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     /// trust it. On yes, adds it to <paramref name="trustedCertificates"/> (part of
     /// this draft, saved with it) and returns true, so the caller tests again (#189).
     /// </summary>
-    internal bool TryTrustCertificate(string service, CertificateDetails? certificate, List<string> trustedCertificates)
+    private bool TryTrustCertificate(string service, CertificateDetails? certificate, List<string> trustedCertificates)
     {
         if (certificate is null || !_windows.ConfirmTrustCertificate(service, certificate))
         {
@@ -1799,7 +1801,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
                 }
                 catch (GraylogApiException ex)
                 {
-                    if (attempt == 0 && TryTrustCertificate("Graylog", ex.UntrustedCertificate, _draft.Graylog.TrustedCertificates))
+                    // Not once the details have changed: the certificate would be trusted for, and
+                    // the retry sent to, a server this test never tried.
+                    if (attempt == 0 && GraylogTest.State == IntegrationTestState.Running && TryTrustCertificate("Graylog", ex.UntrustedCertificate, _draft.Graylog.TrustedCertificates))
                     {
                         connection = GraylogConnection.FromSettings(_draft.Graylog, password, out _) ?? connection;
                         continue;
