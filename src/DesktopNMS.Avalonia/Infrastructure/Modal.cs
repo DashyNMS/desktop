@@ -70,6 +70,10 @@ public static class Modal
             _open--;
             scrim?.Dispose();
         };
+
+        // The dialog style's own only applies once it's shown, and until then
+        // it would be measured against whichever screen (0, 0) is on.
+        window.WindowStartupLocation = WindowStartupLocation.CenterOwner;
         FitToScreen(window, owner);
         _ = window.ShowDialog(owner);
     }
