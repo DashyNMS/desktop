@@ -58,6 +58,12 @@ public sealed class GeoMapCanvas : Control
     /// <summary>The last fit's zoom, which may be further out than the world covers the window when sites span the globe.</summary>
     private double _fitZoom = double.MaxValue;
 
+    /// <summary>
+    /// Where the last fit was centred. It can lie past the usual limit at the
+    /// edge of the world, and moving the map from there mustn't make it jump back.
+    /// </summary>
+    private MapPoint _fitCentre = new(128, 128);
+
     private Point _pressPoint;
     private Point _lastPoint;
     private bool _isPanning;
@@ -143,8 +149,9 @@ public sealed class GeoMapCanvas : Control
 
         // Staying within the world mustn't push a pin near its edge (a site in
         // Fiji, say) out of view: go past the edge by as little as that takes.
+        _fitCentre = new MapPoint(128, 128);
         ClampView();
-        _centre = new MapPoint(
+        _centre = _fitCentre = new MapPoint(
             Math.Min(Math.Max(_centre.X, right - (((Bounds.Width / 2) - padRight) / Scale)), left + (((Bounds.Width / 2) - padLeft) / Scale)),
             Math.Min(Math.Max(_centre.Y, bottom - (((Bounds.Height / 2) - padBottom) / Scale)), top + (((Bounds.Height / 2) - padTop) / Scale)));
 
@@ -594,19 +601,24 @@ public sealed class GeoMapCanvas : Control
     /// <summary>
     /// Keeps the window entirely over the map: zoom no further out than
     /// <see cref="MinZoomForView"/>, and the centre far enough from each edge
-    /// of the world that half a window's width and height still fit inside it.
+    /// of the world that half a window's width and height still fit inside it,
+    /// or as far past that as the last fit went to show every pin.
     /// </summary>
     private void ClampView()
     {
         _zoom = Math.Clamp(_zoom, MinZoomForView, MaxZoom);
 
-        var halfWidth = Bounds.Width / 2 / Scale;
-        var halfHeight = Bounds.Height / 2 / Scale;
-        var size = (double)WebMercator.TileSize;
-
         _centre = new MapPoint(
-            halfWidth * 2 >= size ? size / 2 : Math.Clamp(_centre.X, halfWidth, size - halfWidth),
-            halfHeight * 2 >= size ? size / 2 : Math.Clamp(_centre.Y, halfHeight, size - halfHeight));
+            Clamp(_centre.X, Bounds.Width / 2 / Scale, _fitCentre.X),
+            Clamp(_centre.Y, Bounds.Height / 2 / Scale, _fitCentre.Y));
+
+        static double Clamp(double centre, double half, double fitted)
+        {
+            const double middle = WebMercator.TileSize / 2.0;
+            var low = Math.Min(half, middle);
+            var high = Math.Max(WebMercator.TileSize - half, middle);
+            return Math.Clamp(centre, Math.Min(low, fitted), Math.Max(high, fitted));
+        }
     }
 
     /// <summary>Groups the pins for screen readers under the map's own name.</summary>

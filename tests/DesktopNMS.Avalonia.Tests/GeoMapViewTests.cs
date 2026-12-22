@@ -69,6 +69,28 @@ public sealed class GeoMapViewTests
     }
 
     [AvaloniaFact]
+    public void Dragging_a_map_fitted_past_the_edge_of_the_world_does_not_make_it_jump()
+    {
+        using var shown = new Shown(1072, 720, host =>
+        {
+            host.Fleet.RemoveAll(d => d.LocationId == 3);
+            host.Locations[1] = new Location { Id = 2, Name = "Far-Away-Island-Site", Latitude = -18.1, Longitude = 178.4 };
+        });
+        var before = shown.Centre(shown.Pin("Far-Away-Island-Site"));
+
+        var window = TopLevel.GetTopLevel(shown.Canvas)!;
+        var start = shown.Canvas.TranslatePoint(new Point(shown.Canvas.Bounds.Width / 2, 30), window)!.Value;
+        window.MouseDown(start, MouseButton.Left);
+        window.MouseMove(start + new Point(10, 0));
+        window.MouseUp(start + new Point(10, 0), MouseButton.Left);
+        shown.Settle();
+
+        var after = shown.Centre(shown.Pin("Far-Away-Island-Site"));
+        Assert.Equal(before.X + 10, after.X, 1.0);
+        Assert.Equal(before.Y, after.Y, 1.0);
+    }
+
+    [AvaloniaFact]
     public void A_poll_leaves_a_moved_map_alone_and_reopening_fits_it_again()
     {
         using var shown = new Shown();
