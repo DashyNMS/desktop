@@ -90,6 +90,33 @@ public sealed class GeoMapViewTests
         Assert.Equal(before.Y, after.Y, 1.0);
     }
 
+    [AvaloniaTheory]
+    [InlineData(-74.0, 0)]
+    [InlineData(74.0, 0)]
+    [InlineData(-179.9999, 80)]
+    [InlineData(179.9999, 140)]
+    public void Zooming_out_from_a_single_site_leaves_no_blank_map_beyond_what_its_name_needs(double longitude, double allowed)
+    {
+        using var shown = new Shown(1072, 720, host =>
+        {
+            host.Fleet.RemoveAll(d => d.LocationId != 2);
+            host.Locations[1] = new Location { Id = 2, Name = "Only-Site", Latitude = 40.7, Longitude = longitude };
+        });
+        for (var i = 0; i < 20; i++)
+        {
+            shown.Canvas.ZoomOut();
+        }
+
+        shown.Settle();
+
+        // Fully zoomed out, the world is as wide as the map's longer side.
+        var size = shown.Canvas.Bounds.Size;
+        var world = Math.Max(size.Width, size.Height);
+        var left = shown.Centre(Assert.Single(shown.Pins)).X - ((longitude + 180) / 360 * world);
+        Assert.True(left <= allowed + 1, $"{left} px blank on the left");
+        Assert.True(size.Width - (left + world) <= allowed + 1, $"{size.Width - left - world} px blank on the right");
+    }
+
     [AvaloniaFact]
     public void A_poll_leaves_a_moved_map_alone_and_reopening_fits_it_again()
     {

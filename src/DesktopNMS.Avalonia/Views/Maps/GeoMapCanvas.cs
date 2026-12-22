@@ -59,10 +59,10 @@ public sealed class GeoMapCanvas : Control
     private double _fitZoom = double.MaxValue;
 
     /// <summary>
-    /// Where the last fit was centred. It can lie past the usual limit at the
-    /// edge of the world, and moving the map from there mustn't make it jump back.
+    /// How far, in pixels, the last fit left the window past each edge of the
+    /// world. Moving the map may keep that much, so it doesn't jump, but no more.
     /// </summary>
-    private MapPoint _fitCentre = new(128, 128);
+    private Thickness _fitOverrun;
 
     private Point _pressPoint;
     private Point _lastPoint;
@@ -149,11 +149,19 @@ public sealed class GeoMapCanvas : Control
 
         // Staying within the world mustn't push a pin near its edge (a site in
         // Fiji, say) out of view: go past the edge by as little as that takes.
-        _fitCentre = new MapPoint(128, 128);
+        _fitOverrun = default;
         ClampView();
-        _centre = _fitCentre = new MapPoint(
+        _centre = new MapPoint(
             Math.Min(Math.Max(_centre.X, right - (((Bounds.Width / 2) - padRight) / Scale)), left + (((Bounds.Width / 2) - padLeft) / Scale)),
             Math.Min(Math.Max(_centre.Y, bottom - (((Bounds.Height / 2) - padBottom) / Scale)), top + (((Bounds.Height / 2) - padTop) / Scale)));
+
+        var worldStart = ToScreen(new MapPoint(0, 0));
+        var worldEnd = ToScreen(new MapPoint(WebMercator.TileSize, WebMercator.TileSize));
+        _fitOverrun = new Thickness(
+            Math.Max(0, worldStart.X),
+            Math.Max(0, worldStart.Y),
+            Math.Max(0, Bounds.Width - worldEnd.X),
+            Math.Max(0, Bounds.Height - worldEnd.Y));
 
         Redraw();
     }
@@ -609,15 +617,16 @@ public sealed class GeoMapCanvas : Control
         _zoom = Math.Clamp(_zoom, MinZoomForView, MaxZoom);
 
         _centre = new MapPoint(
-            Clamp(_centre.X, Bounds.Width / 2 / Scale, _fitCentre.X),
-            Clamp(_centre.Y, Bounds.Height / 2 / Scale, _fitCentre.Y));
+            Clamp(_centre.X, Bounds.Width / 2, _fitOverrun.Left, _fitOverrun.Right),
+            Clamp(_centre.Y, Bounds.Height / 2, _fitOverrun.Top, _fitOverrun.Bottom));
 
-        static double Clamp(double centre, double half, double fitted)
+        double Clamp(double centre, double half, double overrunStart, double overrunEnd)
         {
             const double middle = WebMercator.TileSize / 2.0;
-            var low = Math.Min(half, middle);
-            var high = Math.Max(WebMercator.TileSize - half, middle);
-            return Math.Clamp(centre, Math.Min(low, fitted), Math.Max(high, fitted));
+            return Math.Clamp(
+                centre,
+                Math.Min((half - overrunStart) / Scale, middle),
+                Math.Max(WebMercator.TileSize - ((half - overrunEnd) / Scale), middle));
         }
     }
 
