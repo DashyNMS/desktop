@@ -800,7 +800,8 @@ public sealed class AdvisoryService : IAdvisoryService
 
     private sealed record FirstSeenEntry(int DeviceId, string CveId, DateTimeOffset FirstDetectedAt);
 
-    private static (string AccountId, string ConnectionId) BuildScope(LibreNmsConnection connection, bool isDemoMode)
+    /// <summary>Core's IDs for a connection's stored results, shared with the bundled network tools that read them.</summary>
+    internal static (string AccountId, string ConnectionId) BuildScope(LibreNmsConnection connection, bool isDemoMode)
     {
         if (isDemoMode)
         {

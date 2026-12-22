@@ -47,6 +47,8 @@ public sealed partial class McpToolHost : IIntelligenceTools, IAsyncDisposable
     private readonly ILogger<McpToolHost> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private readonly DesktopNMS.Core.Sensors.SensorDefinitionStore? _sensorDefinitions;
+    private readonly DesktopNMS.Core.Services.Advisories.VulnerabilityDefinitionStore? _vulnerabilityDefinitions;
+    private readonly bool _demo;
     private readonly McpToolProcessStart _start;
 
     private Generation? _current;
@@ -66,8 +68,11 @@ public sealed partial class McpToolHost : IIntelligenceTools, IAsyncDisposable
         IUnimusTokenProtector unimusToken,
         IGraylogPasswordProtector graylogPassword,
         ILoggerFactory loggerFactory,
-        DesktopNMS.Core.Sensors.SensorDefinitionStore? sensorDefinitions = null)
-        : this(session, settings, unimusToken, graylogPassword, loggerFactory, sensorDefinitions, start: null, callTimeout: null)
+        DesktopNMS.Core.Sensors.SensorDefinitionStore? sensorDefinitions = null,
+        DesktopNMS.Core.Services.Advisories.VulnerabilityDefinitionStore? vulnerabilityDefinitions = null,
+        DesktopNMS.Demo.DemoMode? demo = null)
+        : this(session, settings, unimusToken, graylogPassword, loggerFactory, sensorDefinitions, start: null, callTimeout: null,
+            vulnerabilityDefinitions, demo)
     {
     }
 
@@ -79,10 +84,14 @@ public sealed partial class McpToolHost : IIntelligenceTools, IAsyncDisposable
         ILoggerFactory loggerFactory,
         DesktopNMS.Core.Sensors.SensorDefinitionStore? sensorDefinitions,
         McpToolProcessStart? start,
-        TimeSpan? callTimeout)
+        TimeSpan? callTimeout,
+        DesktopNMS.Core.Services.Advisories.VulnerabilityDefinitionStore? vulnerabilityDefinitions = null,
+        DesktopNMS.Demo.DemoMode? demo = null)
     {
         _session = session;
         _sensorDefinitions = sensorDefinitions;
+        _vulnerabilityDefinitions = vulnerabilityDefinitions;
+        _demo = demo?.IsActive == true;
         _settings = settings;
         _unimusToken = unimusToken;
         _graylogPassword = graylogPassword;
@@ -268,6 +277,7 @@ public sealed partial class McpToolHost : IIntelligenceTools, IAsyncDisposable
             settings.Add(new("DASHYNMS_SENSOR_DEFINITIONS_SETTINGS", _sensorDefinitions.Paths.SettingsFile));
         }
 
+        settings.AddRange(AdvisoryResults(connection, _vulnerabilityDefinitions?.Paths, AppPaths.DataDirectory, _demo));
         return settings;
     }
 

@@ -80,6 +80,16 @@ To focus a chat on specific devices, ports, groups, locations or alerts, add the
 
 To share or archive a conversation, choose the share icon (**Export this chat**) in the conversation header and pick **Save as PDF…** or **Save as Markdown…**.
 
+## Ask about firmware vulnerabilities
+
+Once you've turned on [vulnerability checks](devices.md#review-potential-cves), you can ask:
+
+- Which devices does CVE-2026-12345 affect?
+- Which vulnerabilities should we look at first?
+- Which devices couldn't be checked, and why?
+
+Answers use the same results as **Devices → Vulnerabilities**. They say when the check ran and how many devices it settled. A potential match means the firmware version is in the published range, not that the device has been compromised. While checks are off, the answer says so. Demo mode doesn't offer this.
+
 ## Give Dashy a personality
 
 In **Settings → Intelligence → Personality**, describe how you'd like Dashy to sound, for example "Be blunt and brief. Lead with what's broken." Tick **Use a custom personality** and apply. While it's on, **Custom personality** shows under the question box.
@@ -113,7 +123,9 @@ If an agent tries to use anything else, DashyNMS stops the answer and says so.
 
 ## What's sent and what's kept
 
-Your questions, and what DashyNMS looks up to answer them, go to the company behind the provider: OpenAI for ChatGPT and Codex (or, for Codex, whichever model provider its own configuration names), Anthropic for Claude Code, GitHub for Copilot (which passes them on to the chosen model's maker) and Google for Gemini. That includes device names, addresses, alerts, ports and log lines, and your personality description if you've set one. Passwords, tokens and SNMP communities are never sent. Config backups are summarised unless you choose otherwise in **Settings → Intelligence**.
+Your questions, and what DashyNMS looks up to answer them, go to the company behind the provider: OpenAI for ChatGPT and Codex (or, for Codex, whichever model provider its own configuration names), Anthropic for Claude Code, GitHub for Copilot (which passes them on to the chosen model's maker) and Google for Gemini. That includes device names, addresses, alerts, ports, firmware vulnerabilities and log lines, and your personality description if you've set one. Passwords, tokens and SNMP communities are never sent. Config backups are summarised unless you choose otherwise in **Settings → Intelligence**.
+
+This is separate from [vulnerability checks](devices.md#review-potential-cves), which send your firmware versions to NVD. DashyNMS's own lookup never contacts NVD or CISA: it reads results already on this computer, and those go to your provider. With **Allow web search** on, the provider may also search the web for its answer.
 
 DashyNMS keeps saved chats encrypted on this computer. The agents also keep their own record of each saved chat in their own folders, as they do for any conversation, and deleting a chat in DashyNMS leaves that record where it is. **Single chat mode** keeps one temporary chat:
 

@@ -39,6 +39,31 @@ public sealed class McpToolHostGenerationTests
     }
 
     [Fact]
+    public async Task Vulnerability_results_are_the_signed_in_connection_s_and_are_dropped_on_sign_out()
+    {
+        var harness = new Harness(Network("token-a"));
+        var pending = harness.HoldNextCall(ignoresCancellation: true);
+        var lookup = harness.Host.CallAsync("firmware_vulnerabilities", NoArguments, CancellationToken.None);
+        await harness.CallStarted;
+        harness.Session.Connection = null;
+        harness.Session.Raise();
+        pending.SetResult(new IntelligenceToolResult("{\"status\":\"ok\",\"summary\":\"from account A\"}", false));
+        Assert.Equal(McpToolHost.Discarded, (await lookup).Output);
+
+        harness.Session.Connection = Network("token-b");
+        await harness.Host.GetToolsAsync(CancellationToken.None);
+
+        var accounts = harness.Started.Select(p => p.Value("DASHYNMS_ADVISORIES_ACCOUNT")).ToList();
+        Assert.Equal(2, accounts.Distinct().Count());
+        Assert.All(accounts, account => Assert.DoesNotContain("token-", account, StringComparison.Ordinal));
+        Assert.Equal("https://a.example", harness.Started[0].Value("DASHYNMS_ADVISORIES_CONNECTION"));
+    }
+
+    [Fact]
+    public void Demo_mode_leaves_the_lookup_out_rather_than_say_checks_are_off()
+        => Assert.Equal([new("MCP_TOOLS_DENY", "firmware_vulnerabilities")], McpToolHost.AdvisoryResults(Network("token-a"), null, "/data", demo: true));
+
+    [Fact]
     public async Task The_same_address_with_another_token_and_A_to_B_to_A_each_get_a_fresh_server()
     {
         var harness = new Harness(Network("token-a"));
@@ -271,7 +296,7 @@ public sealed class McpToolHostGenerationTests
 
     private sealed class Harness
     {
-        private readonly Queue<TaskCompletionSource<IntelligenceToolResult>> _heldCalls = new();
+        private readonly Queue<(TaskCompletionSource<IntelligenceToolResult> Result, bool IgnoresCancellation)> _heldCalls = new();
         private readonly SemaphoreSlim _heldCallsStarted = new(0);
         private TaskCompletionSource? _heldStart;
         private bool _startIgnoresCancellation;
@@ -294,10 +319,11 @@ public sealed class McpToolHostGenerationTests
         public Task CallStarted => _callStarted.Task;
         public Task StartRequested => _startRequested.Task;
 
-        public TaskCompletionSource<IntelligenceToolResult> HoldNextCall()
+        /// <param name="ignoresCancellation">The result arrives even after the server was told to stop, so only the host can drop it.</param>
+        public TaskCompletionSource<IntelligenceToolResult> HoldNextCall(bool ignoresCancellation = false)
         {
             var held = new TaskCompletionSource<IntelligenceToolResult>(TaskCreationOptions.RunContinuationsAsynchronously);
-            lock (_heldCalls) _heldCalls.Enqueue(held);
+            lock (_heldCalls) _heldCalls.Enqueue((held, ignoresCancellation));
             return held;
         }
 
@@ -330,16 +356,17 @@ public sealed class McpToolHostGenerationTests
 
         public async Task<IntelligenceToolResult> CallAsync(CancellationToken cancellationToken)
         {
-            TaskCompletionSource<IntelligenceToolResult>? held;
+            (TaskCompletionSource<IntelligenceToolResult> Result, bool IgnoresCancellation) held;
             lock (_heldCalls) _heldCalls.TryDequeue(out held);
-            if (held is null) return new IntelligenceToolResult("{\"status\":\"ok\"}", false);
+            if (held.Result is null) return new IntelligenceToolResult("{\"status\":\"ok\"}", false);
             _callStarted.TrySetResult();
             _heldCallsStarted.Release();
+            if (held.IgnoresCancellation) return await held.Result.Task;
 
             // Like a transport that may ignore cancellation: the result can still arrive later.
             var cancelled = new TaskCompletionSource<IntelligenceToolResult>();
             await using var registration = cancellationToken.Register(() => cancelled.TrySetCanceled(cancellationToken));
-            return await await Task.WhenAny(held.Task, cancelled.Task);
+            return await await Task.WhenAny(held.Result.Task, cancelled.Task);
         }
     }
 
@@ -350,7 +377,7 @@ public sealed class McpToolHostGenerationTests
         public bool Disposed { get; private set; }
         public string? Version => "1.1.0";
         public Task Completion => _exited.Task;
-        public IReadOnlyList<IntelligenceTool> Tools { get; } = new[] { "find_device", "device_sensors" }
+        public IReadOnlyList<IntelligenceTool> Tools { get; } = new[] { "find_device", "device_sensors", "firmware_vulnerabilities" }
             .Select(name => new IntelligenceTool(name, name, JsonDocument.Parse("{\"type\":\"object\"}").RootElement)).ToList();
 
         public string? Value(string key) => settings.LastOrDefault(p => p.Key == key).Value;
