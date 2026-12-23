@@ -181,7 +181,7 @@ public sealed class DeviceEditAndDeleteTests
         PollerGroup = 0,
     };
 
-    private static (DeviceDetailViewModel ViewModel, IWindowService Windows, ILibreNmsClient Client) CreateDeviceDetail(
+    internal static (DeviceDetailViewModel ViewModel, IWindowService Windows, ILibreNmsClient Client) CreateDeviceDetail(
         Device device,
         Func<string, string, string, string, string, bool>? onConfirmTyped = null,
         Action? onDelete = null,

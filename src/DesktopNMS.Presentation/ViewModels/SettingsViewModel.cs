@@ -3270,6 +3270,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         ApplyUnimusConfiguration();
         ApplyGraylogConfiguration();
 
+        // The Ports page switches its own layout too (#695), so only a choice
+        // made in this dialog replaces the one in use. Read after
+        // the awaits above, during which the page can still be used.
+        if (_draft.PortsLayout == _savedBaseline.PortsLayout)
+        {
+            _draft.PortsLayout = _store.Current.PortsLayout;
+            OnPropertyChanged(nameof(SelectedPortsLayout));
+        }
+
         Intelligence.PrepareChatModeChange(_draft.IntelligenceSingleChatMode);
         // The dialog stays editable after Apply. Never let later, unsaved
         // edits mutate the running app's settings through shared references.

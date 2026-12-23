@@ -92,7 +92,7 @@ public sealed record PortStatus(PortCondition Condition, bool IsUp, bool IsOperD
     /// <summary>Both sides have a reading, so zero errors can be claimed.</summary>
     public bool ErrorsKnown => ErrorsIn is not null && ErrorsOut is not null;
 
-    /// <summary>The label beside the status dot, in the table and on the card.</summary>
+    /// <summary>The label beside the table's status dot and in the card's status tag.</summary>
     public string Label => Condition switch
     {
         PortCondition.Errored => IsUp ? "Up · errors" : IsOperDown ? "Down · errors" : "Errors",
@@ -551,6 +551,22 @@ public sealed class PortsLayoutPreference : ObservableObject, IDisposable
     }
 
     public bool ShowTable => !ShowCards;
+
+    /// <summary>
+    /// Remembers the layout picked on the Ports page (#695) for every device.
+    /// Saved quietly, as Group by is, so nothing else re-applies its settings.
+    /// </summary>
+    public void Choose(bool cards)
+    {
+        if (cards == ShowCards)
+        {
+            return;
+        }
+
+        _settings.Current.PortsLayout = cards ? AppSettings.PortsLayoutCards : AppSettings.PortsLayoutTable;
+        _settings.SaveQuietly();
+        ShowCards = cards;
+    }
 
     private void OnSettingsChanged(object? sender, AppSettings settings) => ShowCards = IsCards(settings);
 

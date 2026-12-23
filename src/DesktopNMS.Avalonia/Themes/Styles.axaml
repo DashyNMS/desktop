@@ -671,6 +671,14 @@
         <Setter Property="Foreground" Value="{DynamicResource MaintenanceTagForegroundBrush}" />
     </Style>
 
+    <!-- A tag with no state on a card (#694, #695), outlined on the page's surface:
+         grey on the card's own grey disappears, and falls short of AA in the light theme. -->
+    <Style Selector="Border.stateTag.plain">
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
     <!-- Active-count badge pill inside toolbar buttons (#667). -->
     <Style Selector="Border.countPill">
         <Setter Property="Background" Value="{DynamicResource AccentFillBrush}" />

@@ -31,18 +31,22 @@ Device Details shows each device's logo from LibreNMS in its header by default. 
 
 ### See ports as a table or cards
 
-The Ports view shows a table by default, with every detail in columns you can sort. To scan a long list of ports at a glance, open **Settings → Devices** and set **Ports layout** to **Cards**. An open device switches straight away.
+The Ports view shows a table by default, with every detail in columns you can sort. To scan a long list of ports at a glance, choose **Cards** above the list. Your choice is remembered for every device. You can also set it in **Settings → Devices** under **Ports layout**.
 
-Each card shows the port's name and description, its status and speed, traffic and errors in and out, and its VLANs. The coloured edge and dot match the table's Status column, which sorts and groups by the same status:
+To narrow the list, choose **Up**, **Down** or **Errors** beside the search box. Each shows how many ports the device has in that state. A port with errors is counted under **Errors** whether it's up or down, so the numbers add up to **All**. **Other** appears when the device has ports that are disabled, not monitored or in an unknown state.
 
-- **Up · errors**, **Down · errors** or **Errors** in red: errors were counted in either direction, on a port that is up, down, or in another state such as testing. The side with errors is red too.
+Each card shows the port's name and description, its status, traffic in and out, errors, speed and VLANs. The status tag matches the table's Status column, which sorts and groups by the same status:
+
+- **Up · errors**, **Down · errors** or **Errors** in red: errors were counted in either direction, on a port that is up, down, or in another state such as testing. The whole card is tinted red, and its errors say which side they are on, such as **4 in**.
 - **Down** in amber: the port is enabled, its link is down and no errors were counted.
 - **Up** in green: the link is up with no errors.
 - **Disabled**, **Not monitored** or **Unknown** in grey: someone shut the port down, LibreNMS doesn't poll it or ignores it, or its state isn't known. **Up · readings unavailable** is also grey, because without error readings the port can't be called healthy.
 
-A reading LibreNMS hasn't sent says **Unavailable** rather than zero, and traffic is not shown while a port is not up. VLANs come from the memberships LibreNMS reports for the device. If it reports none, a port's own VLAN is shown as its access/native VLAN. If it reports them but not for this port, the card says **Not reported**.
+A reading LibreNMS hasn't sent says **Unavailable** rather than zero, and traffic shows a dash while a port is not up. VLANs come from the memberships LibreNMS reports for the device. If it reports none, a port's own VLAN is shown as its access/native VLAN. If it reports them but not for this port, the card says **VLANs not reported**.
 
-Search, **Group by**, export and the graphs under the list work the same with cards. Group by **VLAN** follows the VLANs each card shows: a **Trunk** group first for ports carrying more than one VLAN, then one group per VLAN in number order for ports carrying only that VLAN, and **No VLAN** last for ports with none to show. Select a card, or move to it with Tab and press Enter or Space, to show that port's graphs.
+Search, the state filter, **Group by**, export and the graphs under the list work the same with cards. Group by **VLAN** follows the VLANs each card shows: a **Trunk** group first for ports carrying more than one VLAN, then one group per VLAN in number order for ports carrying only that VLAN, and **No VLAN** last for ports with none to show. Select a card, or move to it with Tab and press Enter or Space, to show that port's graphs.
+
+**VLANs**, **FDB** and **ARP** say how many rows they have beside the search box, such as "3 of 24 VLANs" while you're searching. **Export** saves the rows shown.
 
 A graph shows the history collected by LibreNMS. An empty graph can mean the device or measurement is new, or that LibreNMS has no samples for the selected period.
 

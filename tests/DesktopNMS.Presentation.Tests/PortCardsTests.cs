@@ -148,8 +148,8 @@ public sealed class PortCardsTests
         raw.IfOperStatus = "down";
         var down = Item(raw);
 
-        Assert.Equal("Not shown", down.TrafficInText);
-        Assert.Equal("Not shown", down.TrafficOutText);
+        Assert.Equal("–", down.TrafficInText);
+        Assert.Equal("–", down.TrafficOutText);
     }
 
     [Fact]

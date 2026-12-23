@@ -606,7 +606,7 @@
                                 <ComboBox ItemsSource="{Binding PortsLayoutOptions}" SelectedItem="{Binding SelectedPortsLayout}"
                                           DisplayMemberBinding="{ReflectionBinding Label}" MinWidth="140" AutomationProperties.Name="Ports layout" />
                                 <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,6,0,0"
-                                           Text="How the Ports tab in device details shows a device's ports. Table shows every detail in columns you can sort. Cards show each port's status, speed, traffic, errors and VLANs at a glance, several to a row. Search, Group by, export and port graphs work the same in both." />
+                                           Text="How the Ports tab in device details shows a device's ports. Table shows every detail in columns you can sort. Cards show each port's status, speed, traffic, errors and VLANs at a glance, several to a row. Search, Group by, export and port graphs work the same in both. You can also switch on the Ports page itself." />
                             </StackPanel>
                         </Border>
                         <!-- #57: how Network Search writes MAC addresses, shown as LibreNMS shows the choice - an example address. -->

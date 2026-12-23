@@ -291,6 +291,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         // of being scaled down into illegibility.
         OverviewGraph = new SingleGraphViewModel(deviceId, "device_icmp_perf", GraphTimeRange.LastDay, width: 420, height: 160, client, logger);
 
+        PortStates = new PortStateFilter(OnPortFilterChanged);
         PortsView = new FilteredView(Ports);
         PortsView.Filter = FilterPortEntry;
 
@@ -689,10 +690,47 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     /// <summary>The Ports tab's cards: the layout setting, followed live, and the cards in their groups - see <see cref="PortCardList"/>.</summary>
     public PortCardList PortCards { get; }
 
-    /// <summary>The Ports tab shows cards rather than the table.</summary>
-    public bool IsPortCardLayout => PortCards.IsCardLayout;
+    /// <summary>The Ports tab shows cards rather than the table. Set by the page's Cards/Table switch (#695), whose buttons write false as the other is picked.</summary>
+    public bool IsPortCardLayout
+    {
+        get => PortCards.IsCardLayout;
+        set
+        {
+            if (value)
+            {
+                PortCards.Layout.Choose(cards: true);
+            }
+        }
+    }
 
-    public bool IsPortTableLayout => PortCards.IsTableLayout;
+    public bool IsPortTableLayout
+    {
+        get => PortCards.IsTableLayout;
+        set
+        {
+            if (value)
+            {
+                PortCards.Layout.Choose(cards: false);
+            }
+        }
+    }
+
+    /// <summary>All, Up, Down, Errors and Other, with their counts (#695).</summary>
+    public PortStateFilter PortStates { get; }
+
+    /// <summary>Why the list is empty although the device has ports.</summary>
+    public string PortsNoMatchesHint => PortStates.Selected == PortStateChoice.All ? "Clear the search to see them all."
+        : string.IsNullOrWhiteSpace(PortSearchText) ? "Choose All to see every port."
+        : "Clear the search or choose All to see every port.";
+
+    private void OnPortFilterChanged()
+    {
+        PortsView.Refresh();
+        OnPropertyChanged(nameof(HasVisiblePorts));
+        OnPropertyChanged(nameof(ShowPortsNoMatchesMessage));
+        OnPropertyChanged(nameof(PortsNoMatchesHint));
+        OnPropertyChanged(nameof(PortsExportHint));
+    }
 
     /// <summary>The showing ports as cards in the table's groups; empty while the table is showing.</summary>
     public IReadOnlyList<PortCardGroup> PortCardGroups => PortCards.Groups;
@@ -745,9 +783,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _portSearchText, value))
             {
-                PortsView.Refresh();
-                OnPropertyChanged(nameof(HasVisiblePorts));
-                OnPropertyChanged(nameof(ShowPortsNoMatchesMessage));
+                OnPortFilterChanged();
             }
         }
     }
@@ -762,6 +798,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             {
                 VlansView.Refresh();
                 OnPropertyChanged(nameof(HasVisibleVlans));
+                OnPropertyChanged(nameof(VlansCountText));
+                OnPropertyChanged(nameof(VlansExportHint));
                 OnPropertyChanged(nameof(ShowVlansNoMatchesMessage));
             }
         }
@@ -777,6 +815,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             {
                 FdbView.Refresh();
                 OnPropertyChanged(nameof(HasVisibleFdbEntries));
+                OnPropertyChanged(nameof(FdbCountText));
+                OnPropertyChanged(nameof(FdbExportHint));
                 OnPropertyChanged(nameof(ShowFdbNoMatchesMessage));
             }
         }
@@ -792,6 +832,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             {
                 ArpView.Refresh();
                 OnPropertyChanged(nameof(HasVisibleArpEntries));
+                OnPropertyChanged(nameof(ArpCountText));
+                OnPropertyChanged(nameof(ArpExportHint));
                 OnPropertyChanged(nameof(ShowArpNoMatchesMessage));
             }
         }
@@ -2180,6 +2222,11 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         SelectedSection = DeviceDetailSection.Ports;
         if (Ports.FirstOrDefault(p => p.Model.PortId == portId) is { } loaded)
         {
+            if (!PortStates.Matches(loaded))
+            {
+                PortStates.ShowAll();
+            }
+
             SelectedPort = loaded;
             return;
         }
@@ -3492,8 +3539,14 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
                 _portNamesByPortId[item.Model.PortId] = item.Model.DisplayName;
             }
 
+            if (_portToSelect is not null)
+            {
+                PortStates.ShowAll();
+            }
+
             var selectedPortId = _portToSelect ?? _selectedPort?.Model.PortId;
             _portToSelect = null;
+            PortStates.Count(portItems);
             Ports.ReplaceAll(portItems);
 
             // A refresh keeps the port that was picked, and its graphs.
@@ -3530,6 +3583,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
             OnPropertyChanged(nameof(HasPorts));
             OnPropertyChanged(nameof(HasVisiblePorts));
+            OnPropertyChanged(nameof(PortsExportHint));
             OnPropertyChanged(nameof(ShowPortsEmptyMessage));
             OnPropertyChanged(nameof(ShowPortsNoMatchesMessage));
             OnPropertyChanged(nameof(PortsUpCount));
@@ -3561,6 +3615,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(IsLoadingPorts));
             OnPropertyChanged(nameof(ShowPortsNav));
             OnPropertyChanged(nameof(ShowPortsEmptyMessage));
+            OnPropertyChanged(nameof(ShowPortsNoMatchesMessage));
             OnPropertyChanged(nameof(HasNetworkSection));
         }
     }
@@ -3641,6 +3696,45 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         new[] { "Time", "Rule", "Severity", "State", "Detail" },
         () => (AlertHistoryExportRows?.Invoke() ?? AlertHistoryList.View.Cast<AlertLogItemViewModel>())
             .Select(a => CsvExport.Row(a.TimeText, a.RuleName, a.SeverityText, a.StateText, a.DetailText)));
+
+    // The counts beside each table's search, and on its Export button (#695).
+
+    public string PortsExportHint => ExportHint(PortsView);
+
+    public string VlansCountText => RowCountText(VlansView, VlanEntries.Count, "VLAN", "VLANs");
+
+    public string VlansExportHint => ExportHint(VlansView);
+
+    public string FdbCountText => RowCountText(FdbView, FdbEntries.Count, "FDB entry", "FDB entries");
+
+    public string FdbExportHint => ExportHint(FdbView);
+
+    public string ArpCountText => RowCountText(ArpView, ArpEntries.Count, "ARP entry", "ARP entries");
+
+    public string ArpExportHint => ExportHint(ArpView);
+
+    private static string ExportHint(FilteredView view) => ExportHint(view.Cast<object>().Count());
+
+    internal static string ExportHint(int rows) => rows switch
+    {
+        0 => "No rows to export",
+        1 => "Export the 1 row shown",
+        _ => $"Export the {rows.ToString("N0", CultureInfo.CurrentCulture)} rows shown",
+    };
+
+    private static string RowCountText(FilteredView view, int total, string one, string many) => RowCountText(view.Cast<object>().Count(), total, one, many);
+
+    /// <summary>"24 VLANs", or "3 of 24 VLANs" while a search hides some; nothing before there are any.</summary>
+    internal static string RowCountText(int shown, int total, string one, string many)
+    {
+        if (total == 0)
+        {
+            return string.Empty;
+        }
+
+        var all = $"{total.ToString("N0", CultureInfo.CurrentCulture)} {(total == 1 ? one : many)}";
+        return shown == total ? all : $"{shown.ToString("N0", CultureInfo.CurrentCulture)} of {all}";
+    }
 
     public CsvExport PortsCsv => _portsCsv ??= new CsvExport(
         () => $"{Name}-ports",
@@ -3868,6 +3962,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
             OnPropertyChanged(nameof(HasVlans));
             OnPropertyChanged(nameof(HasVisibleVlans));
+            OnPropertyChanged(nameof(VlansCountText));
+            OnPropertyChanged(nameof(VlansExportHint));
             OnPropertyChanged(nameof(ShowVlansEmptyMessage));
             OnPropertyChanged(nameof(ShowVlansNoMatchesMessage));
         }
@@ -3911,6 +4007,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
             OnPropertyChanged(nameof(HasFdbEntries));
             OnPropertyChanged(nameof(HasVisibleFdbEntries));
+            OnPropertyChanged(nameof(FdbCountText));
+            OnPropertyChanged(nameof(FdbExportHint));
             OnPropertyChanged(nameof(ShowFdbEmptyMessage));
             OnPropertyChanged(nameof(ShowFdbNoMatchesMessage));
         }
@@ -3949,6 +4047,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
             OnPropertyChanged(nameof(HasArpEntries));
             OnPropertyChanged(nameof(HasVisibleArpEntries));
+            OnPropertyChanged(nameof(ArpCountText));
+            OnPropertyChanged(nameof(ArpExportHint));
             OnPropertyChanged(nameof(ShowArpEmptyMessage));
             OnPropertyChanged(nameof(ShowArpNoMatchesMessage));
         }
@@ -4356,6 +4456,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     private bool FilterPortEntry(object item) =>
         item is PortItemViewModel entry
+        && PortStates.Matches(entry)
         && (string.IsNullOrWhiteSpace(PortSearchText) || entry.Matches(PortSearchText.Trim()));
 
     private bool FilterVlanEntry(object item) =>
@@ -5314,13 +5415,49 @@ public sealed class PortItemViewModel
     /// <summary>e.g. "Up", "Up · errors", "Disabled" - the words beside the status dot.</summary>
     public string StatusLabel => Status.Label;
 
-    /// <summary>The status dot's, and the card edge's, colour.</summary>
+    /// <summary>The colour of the table's status dot and the card's status tag.</summary>
     public AlertSeverity StatusTone => Status.Tone;
+
+    public bool IsErrored => Status.Condition == PortCondition.Errored;
+
+    public bool IsToneOk => StatusTone == AlertSeverity.Ok;
+
+    public bool IsToneWarning => StatusTone == AlertSeverity.Warning;
+
+    /// <summary>Grey: nobody can or should act on it.</summary>
+    public bool IsTonePlain => StatusTone == AlertSeverity.Unknown;
+
+    /// <summary>The card's last line, "10 Gbps · VLANs 10, 20". A port that isn't up has no speed to miss, so nothing is said of it.</summary>
+    public string CardFactsText => HasCardSpeed ? $"{CardSpeedText} · {CardVlansText}" : CardVlansText;
+
+    private bool HasCardSpeed => IsUp || _port.IfSpeed is > 0;
+
+    private string CardVlansText => CarriedVlans().Numbers.Count switch
+    {
+        0 => "VLANs not reported",
+        1 => "VLAN " + VlansText,
+        _ => "VLANs " + VlansText,
+    };
+
+    /// <summary>
+    /// The card's errors in one value: "0", or the side they are on, "4 in",
+    /// a line each when both have some.
+    /// Zero needs a reading on both sides.
+    /// </summary>
+    public string CardErrorsText => (HasErrorsIn, HasErrorsOut) switch
+    {
+        (true, true) => $"{ErrorsInText} in\n{ErrorsOutText} out",
+        (true, false) => ErrorsInText + " in",
+        (false, true) => ErrorsOutText + " out",
+        _ => Status.ErrorsKnown ? "0" : "Unavailable",
+    };
+
+    public bool HasCardErrors => HasErrorsIn || HasErrorsOut;
 
     /// <summary>The card's speed: says so when it is missing rather than showing a dash or zero.</summary>
     public string CardSpeedText => _port.IfSpeed is > 0 ? SpeedText : "Speed unavailable";
 
-    /// <summary>Inbound traffic on the card: not shown while the port isn't up, since it would only be stale.</summary>
+    /// <summary>Inbound traffic on the card: a dash while the port isn't up, since it would only be stale.</summary>
     public string TrafficInText => TrafficText(_port.IfInOctetsRate);
 
     public string TrafficOutText => TrafficText(_port.IfOutOctetsRate);
@@ -5388,8 +5525,16 @@ public sealed class PortItemViewModel
             }
 
             parts.Add(StatusLabel);
-            parts.Add(CardSpeedText);
-            parts.Add($"traffic in {TrafficInText}, out {TrafficOutText}");
+            if (HasCardSpeed)
+            {
+                parts.Add(CardSpeedText);
+            }
+
+            if (IsUp)
+            {
+                parts.Add($"traffic in {TrafficInText}, out {TrafficOutText}");
+            }
+
             parts.Add($"errors in {ErrorsInText}, out {ErrorsOutText}");
             parts.Add($"VLANs {VlansText}");
             return string.Join(", ", parts);
@@ -5400,7 +5545,7 @@ public sealed class PortItemViewModel
     {
         if (!IsUp)
         {
-            return "Not shown";
+            return "–";
         }
 
         if (octetsPerSecond is not { } rate || !double.IsFinite(rate) || rate < 0)
