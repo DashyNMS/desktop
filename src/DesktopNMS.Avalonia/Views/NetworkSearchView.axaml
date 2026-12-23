@@ -71,12 +71,6 @@
             <Setter Property="Padding" Value="8,1" />
             <Setter Property="Margin" Value="0,0,6,4" />
         </Style>
-        <!-- A tag with no state, outlined on the page's surface: grey on grey falls short of AA in the light theme. -->
-        <Style Selector="Border.stateTag.plain">
-            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
-            <Setter Property="BorderThickness" Value="1" />
-        </Style>
         <!-- A step on the way to an endpoint (#694): the same card, one line shorter. -->
         <Style Selector="Button.neighbourCard.step">
             <Setter Property="Padding" Value="12,8" />

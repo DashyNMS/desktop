@@ -6,13 +6,28 @@
              x:Class="DesktopNMS.Views.DeviceDetail.NetworkTablesSections"
              x:DataType="vm:DeviceDetailViewModel">
 
+    <UserControl.Styles>
+        <Style Selector="TextBlock.mono">
+            <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
+            <Setter Property="FontSize" Value="13" />
+        </Style>
+    </UserControl.Styles>
+
     <!-- Device Details' VLANs, FDB and ARP: three plain tables, one showing at a time. -->
     <Panel>
         <!-- ==================== VLANs ==================== -->
         <Grid Margin="24" RowDefinitions="Auto,*" IsVisible="{Binding IsVlansSelected}">
-            <Grid Margin="0,0,0,10" ColumnDefinitions="*,Auto">
-                <TextBox Classes="search" PlaceholderText="Search VLANs" Text="{Binding VlanSearchText, Delay=200}" ToolTip.Tip="Search by VLAN number, name or port" Width="320" HorizontalAlignment="Left" />
-                <views:CsvExportButton Grid.Column="1" Export="{Binding VlansCsv}" VerticalAlignment="Center" />
+            <Grid Margin="0,0,0,10">
+                <!-- The search box gives way first, so the count and Export stay whole in a narrow window. -->
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1000*" MaxWidth="320" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox Classes="search" PlaceholderText="Search VLANs" AutomationProperties.Name="Search VLANs" Text="{Binding VlanSearchText, Delay=200}" ToolTip.Tip="Search by VLAN number, name or port" />
+                <TextBlock Grid.Column="1" Text="{Binding VlansCountText}" Classes="subtle" Margin="12,0" VerticalAlignment="Center" />
+                <views:CsvExportButton Grid.Column="3" ShowLabel="True" Export="{Binding VlansCsv}" ScopeHint="{Binding VlansExportHint}" VerticalAlignment="Center" />
             </Grid>
             <Panel Grid.Row="1">
                 <DataGrid infra:GridLayoutMemory.Key="DeviceDetail.Vlans" ItemsSource="{Binding VlansView}" IsVisible="{Binding HasVisibleVlans}">
@@ -52,9 +67,17 @@
 
         <!-- ==================== FDB ==================== -->
         <Grid Margin="24" RowDefinitions="Auto,*" IsVisible="{Binding IsFdbSelected}">
-            <Grid Margin="0,0,0,10" ColumnDefinitions="*,Auto">
-                <TextBox Classes="search" PlaceholderText="Search the FDB" Text="{Binding FdbSearchText, Delay=200}" ToolTip.Tip="Search by MAC address, port or VLAN" Width="320" HorizontalAlignment="Left" />
-                <views:CsvExportButton Grid.Column="1" Export="{Binding FdbCsv}" VerticalAlignment="Center" />
+            <Grid Margin="0,0,0,10">
+                <!-- The search box gives way first, so the count and Export stay whole in a narrow window. -->
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1000*" MaxWidth="320" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox Classes="search" PlaceholderText="Search the FDB" AutomationProperties.Name="Search the FDB" Text="{Binding FdbSearchText, Delay=200}" ToolTip.Tip="Search by MAC address, port or VLAN" />
+                <TextBlock Grid.Column="1" Text="{Binding FdbCountText}" Classes="subtle" Margin="12,0" VerticalAlignment="Center" />
+                <views:CsvExportButton Grid.Column="3" ShowLabel="True" Export="{Binding FdbCsv}" ScopeHint="{Binding FdbExportHint}" VerticalAlignment="Center" />
             </Grid>
             <Panel Grid.Row="1">
                 <DataGrid infra:GridLayoutMemory.Key="DeviceDetail.Fdb" ItemsSource="{Binding FdbView}" IsVisible="{Binding HasVisibleFdbEntries}">
@@ -62,7 +85,7 @@
                         <DataGridTemplateColumn Header="MAC address" Width="150" SortMemberPath="MacAddressText">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate x:DataType="vm:FdbItemViewModel">
-                                    <TextBlock Text="{Binding MacAddressText}" Margin="8,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding MacAddressText}" Classes="mono" Margin="8,0" VerticalAlignment="Center" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
@@ -78,7 +101,7 @@
                                 <DataTemplate x:DataType="vm:FdbItemViewModel">
                                     <StackPanel Margin="8,4" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding VlanText}" />
-                                        <TextBlock Text="{Binding VlanNameText}" Classes="subtle" FontSize="11" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasVlanName}" />
+                                        <TextBlock Text="{Binding VlanNameText}" Classes="subtle" TextTrimming="CharacterEllipsis" IsVisible="{Binding HasVlanName}" />
                                     </StackPanel>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -100,9 +123,17 @@
 
         <!-- ==================== ARP ==================== -->
         <Grid Margin="24" RowDefinitions="Auto,*" IsVisible="{Binding IsArpSelected}">
-            <Grid Margin="0,0,0,10" ColumnDefinitions="*,Auto">
-                <TextBox Classes="search" PlaceholderText="Search the ARP table" Text="{Binding ArpSearchText, Delay=200}" ToolTip.Tip="Search by IP address, MAC address or port" Width="320" HorizontalAlignment="Left" />
-                <views:CsvExportButton Grid.Column="1" Export="{Binding ArpCsv}" VerticalAlignment="Center" />
+            <Grid Margin="0,0,0,10">
+                <!-- The search box gives way first, so the count and Export stay whole in a narrow window. -->
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1000*" MaxWidth="320" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBox Classes="search" PlaceholderText="Search the ARP table" AutomationProperties.Name="Search the ARP table" Text="{Binding ArpSearchText, Delay=200}" ToolTip.Tip="Search by IP address, MAC address or port" />
+                <TextBlock Grid.Column="1" Text="{Binding ArpCountText}" Classes="subtle" Margin="12,0" VerticalAlignment="Center" />
+                <views:CsvExportButton Grid.Column="3" ShowLabel="True" Export="{Binding ArpCsv}" ScopeHint="{Binding ArpExportHint}" VerticalAlignment="Center" />
             </Grid>
             <Panel Grid.Row="1">
                 <DataGrid infra:GridLayoutMemory.Key="DeviceDetail.Arp" ItemsSource="{Binding ArpView}" IsVisible="{Binding HasVisibleArpEntries}">
@@ -110,14 +141,14 @@
                         <DataGridTemplateColumn Header="IP address" Width="160" SortMemberPath="Ipv4AddressText">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate x:DataType="vm:ArpItemViewModel">
-                                    <TextBlock Text="{Binding Ipv4AddressText}" Margin="8,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Ipv4AddressText}" Classes="mono" Margin="8,0" VerticalAlignment="Center" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>
                         <DataGridTemplateColumn Header="MAC address" Width="150" SortMemberPath="MacAddressText">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate x:DataType="vm:ArpItemViewModel">
-                                    <TextBlock Text="{Binding MacAddressText}" Margin="8,0" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding MacAddressText}" Classes="mono" Margin="8,0" VerticalAlignment="Center" />
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
                         </DataGridTemplateColumn>

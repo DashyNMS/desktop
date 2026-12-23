@@ -24,6 +24,7 @@
 - **Clearer Groups page.** Filter static or dynamic groups in one click, read each rule on one line, and find every action under More. {device}
 - **Start a custom map from a device group.** Lay a group's devices out in one click, and nothing is saved until you press Save. {map}
 - **Alert templates with a live preview.** Pick a template to see its rules beside it, and insert variables while a preview shows how the alert will read. {bell}
+- **Find the ports with errors in one click.** A device's Ports page now filters by Up, Down or Errors, and switches between cards and a table in place. {ports}
 - **See the way to any address.** Network Search now draws the path from router to switch to port, ready to open or copy, and says what each source found. {networksearch}
 - **Alert rules you can read at a glance.** Each rule now says what it checks in plain words, with the SQL a click away and delete tucked safely behind More. {bell}
 - **Readable accent swatches, grouped notifications and threshold summaries.** Settings → Theme now pairs accent swatches and custom hex with a live WCAG AA button contrast readout, Notifications groups into Which alerts, How and Other events, and Health thresholds shows current bands on each header. {look}
