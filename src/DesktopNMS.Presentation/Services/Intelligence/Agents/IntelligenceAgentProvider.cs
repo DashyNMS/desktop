@@ -68,7 +68,9 @@ public sealed record AgentCapabilities(bool WebSearch, bool Images, bool Usage);
 /// conversation, or null to start one; <see cref="Preamble"/> carries an earlier
 /// conversation's visible questions and answers when the user moved it here.
 /// <see cref="WebSearch"/> is Settings' web search choice, already checked
-/// against the notice that describes it.
+/// against the notice that describes it. <see cref="Account"/> is the
+/// <see cref="AgentProviderStatus.AccountKey"/> the question was meant for,
+/// where a provider can be pointed elsewhere while one is being prepared.
 /// </summary>
 public sealed record AgentTurn(
     string Question,
@@ -78,7 +80,8 @@ public sealed record AgentTurn(
     string? Session,
     bool Temporary,
     string? Preamble = null,
-    bool WebSearch = false);
+    bool WebSearch = false,
+    string? Account = null);
 
 /// <summary>The agent's session to continue next time, and its latest usage if it reported any.</summary>
 public sealed record AgentTurnResult(string? Session, AgentUsage? Usage);

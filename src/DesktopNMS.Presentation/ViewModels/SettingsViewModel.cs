@@ -3313,6 +3313,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         OnPropertyChanged(nameof(ShowSavedServerTokenState));
         OnPropertyChanged(nameof(ShowServerTokenInput));
         RefreshDirtyState();
+        if (IntelligenceProviders.KeyProblem is { } keyProblem)
+        {
+            // Everything else is saved. Settings stays open, as closing would lose the key that was typed.
+            _windows.ShowError("Local model API key", keyProblem);
+            close = false;
+        }
+
         if (close) RequestClose?.Invoke(this, true);
         else Applied?.Invoke(this, EventArgs.Empty);
     }

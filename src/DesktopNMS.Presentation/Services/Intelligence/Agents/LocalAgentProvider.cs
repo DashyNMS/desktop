@@ -111,8 +111,13 @@ public sealed class LocalAgentProvider : IAgentProvider
             {
                 if (check != _checks) return;
 
-                // Another server never gets what was said to this one.
-                if (_connection?.Address != connection?.Address) _sessions.Clear();
+                // Another server never gets what was said to this one, and its models of the same name are its own.
+                if (_connection?.Address != connection?.Address)
+                {
+                    _sessions.Clear();
+                    _withoutTools.Clear();
+                }
+
                 _connection = connection;
                 if (models is not null) _models = models;
             }
@@ -138,7 +143,7 @@ public sealed class LocalAgentProvider : IAgentProvider
                     Detail: "The server answered but has no chat models. Download one there, then test the connection again.");
             }
 
-            return new AgentProviderStatus(AgentProviderState.Ready, AccountKey: CodexAgentProvider.Digest("local", server.Api.AbsoluteUri), AccountText: server.Display);
+            return new AgentProviderStatus(AgentProviderState.Ready, AccountKey: Account(server), AccountText: server.Display);
         }
         catch (AgentProviderException ex)
         {
@@ -151,6 +156,8 @@ public sealed class LocalAgentProvider : IAgentProvider
             return new AgentProviderStatus(AgentProviderState.Unavailable, Detail: Unreachable(server) + " It didn't answer in time.");
         }
     }
+
+    private static string Account(LocalModelAddress server) => CodexAgentProvider.Digest("local", server.Api.AbsoluteUri);
 
     public Task<IReadOnlyList<AgentModel>> ListModelsAsync(CancellationToken cancellationToken)
     {
@@ -215,6 +222,9 @@ public sealed class LocalAgentProvider : IAgentProvider
         lock (_sync)
         {
             connection = _connection ?? throw new AgentProviderException("The local model server isn't connected. Test the connection in Settings › Providers.", IntelligenceFailure.Network);
+
+            // Settings can try another server while a question is being prepared: it goes to the one it was asked of, or nowhere.
+            if (turn.Account is { } account && account != Account(connection.Address)) throw new AgentProviderException("The local model server changed before the question was sent. Ask again.", IntelligenceFailure.Network);
             lifetime = _lifetime.Token;
             if (turn.Session is null) messages = new();
             else if (_sessions.TryGetValue(turn.Session, out var kept)) messages = kept.Messages.ToList();
@@ -317,8 +327,11 @@ public sealed class LocalAgentProvider : IAgentProvider
                 // Asked again without them, and remembered, so the picker says so from here on.
                 lock (_sync)
                 {
-                    _withoutTools.Add(turn.Model);
-                    ModelsChanged = true;
+                    if (_connection?.Address == asking.Connection.Address)
+                    {
+                        _withoutTools.Add(turn.Model);
+                        ModelsChanged = true;
+                    }
                 }
 
                 offered = null;
@@ -340,6 +353,9 @@ public sealed class LocalAgentProvider : IAgentProvider
             }
 
             if (round >= MaxRounds) throw new AgentProviderException($"{turn.Model} kept looking things up without answering. Ask something narrower, or choose another model.", IntelligenceFailure.Model);
+
+            // Only what was offered is run: a model said to answer from the chat alone doesn't get to look things up.
+            if (!request.ContainsKey("tools")) throw new AgentProviderException($"{turn.Model} asked to look something up, though it was given no network tools. Try again, or choose a model with tool support.", IntelligenceFailure.Model);
             messages.Add(new JsonObject { ["role"] = "assistant", ["content"] = reply.Text, ["tool_calls"] = new JsonArray(reply.Calls.Select(c => (JsonNode)c.ToJson()).ToArray()) });
             var images = new List<JsonObject>();
             var readable = false;
@@ -393,7 +409,12 @@ public sealed class LocalAgentProvider : IAgentProvider
             if (response.Content.Headers.ContentType?.MediaType is "application/json")
             {
                 // A server that doesn't stream answers all at once.
-                Read(await ReadJsonAsync(response, silence.Token).ConfigureAwait(false), "message", reply, text, asking);
+                var whole = await ReadJsonAsync(response, silence.Token).ConfigureAwait(false);
+                Read(whole, "message", reply, text, asking);
+                if ((whole as JsonObject)?["choices"] is not JsonArray { Count: > 0 } choices || (choices[0] as JsonObject)?["message"] is not JsonObject)
+                {
+                    throw new AgentProviderException($"The server at {connection.Address.Display} sent a reply DashyNMS couldn't read. Check its log, then try again.", IntelligenceFailure.Network);
+                }
             }
             else
             {

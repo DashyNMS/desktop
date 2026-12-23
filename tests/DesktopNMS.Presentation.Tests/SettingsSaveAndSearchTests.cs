@@ -542,6 +542,127 @@ public sealed class SettingsSaveAndSearchTests
         Assert.Contains(server.Requests, r => r.Authorization == $"Bearer {typed}");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_key_tested_with_one_server_is_not_sent_to_the_next_address_entered(bool saveInstead)
+    {
+        const string typed = "synthetic-key";
+        var server = new LocalAgentProviderTests.Server();
+        await using var provider = server.Provider();
+        var dialog = CreateDialog(new MemorySettingsStore(new AppSettings()), connected: true, provider);
+        var local = LocalModel(dialog);
+        local.ServerAddress = "https://models.example.net";
+        local.ApiKeyInput = typed;
+        await CheckAsync(local);
+        Assert.Contains(server.Requests, r => r.Authorization == $"Bearer {typed}");
+
+        // An address that isn't one yet, tested in between, doesn't make the key anyone's.
+        server.Requests.Clear();
+        local.ServerAddress = "not an address";
+        await CheckAsync(local);
+        local.ServerAddress = "https://other.example.net";
+        if (saveInstead) await ApplyAsync(dialog);
+        else await CheckAsync(local);
+        await WaitAsync(() => !local.Provider.IsChecking);
+
+        Assert.Equal(saveInstead, dialog.IntelligenceProviders.KeyProblem is not null);
+        Assert.False(local.HasStoredKey);
+        Assert.NotEmpty(server.Requests);
+        Assert.All(server.Requests, r => Assert.Null(r.Authorization));
+        Assert.Empty(local.ApiKeyInput);
+        Assert.Contains("another server", local.ApiKeyStatus);
+        local.ApiKeyInput = typed;
+        Assert.DoesNotContain("another server", local.ApiKeyStatus);
+    }
+
+    [Fact]
+    public async Task A_key_that_cannot_be_stored_stays_unsaved_and_one_that_cannot_be_deleted_still_shows()
+    {
+        const string typed = "synthetic-key";
+        var server = new LocalAgentProviderTests.Server();
+        var keys = new LocalAgentProviderTests.Keys { Locked = true };
+        await using var provider = server.Provider(keys);
+        var dialog = CreateDialog(new MemorySettingsStore(new AppSettings()), connected: true, provider);
+        var local = LocalModel(dialog);
+        local.ServerAddress = "https://models.example.net";
+        local.ApiKeyInput = typed;
+
+        await ApplyAsync(dialog);
+        Assert.Equal(typed, local.ApiKeyInput);
+        Assert.False(local.HasStoredKey);
+        Assert.True(dialog.HasUnsavedChanges);
+
+        keys.Locked = false;
+        await ApplyAsync(dialog);
+        Assert.True(local.HasStoredKey);
+        Assert.False(dialog.HasUnsavedChanges);
+
+        keys.Locked = true;
+        dialog.IntelligenceProviders.All.Single(e => e.Id == AppSettings.IntelligenceProviderLocal).RemoveCommand.Execute(null);
+        await ApplyAsync(dialog);
+        Assert.NotNull(dialog.IntelligenceProviders.KeyProblem);
+        Assert.True(local.HasStoredKey);
+    }
+
+    [Fact]
+    public async Task Clearing_the_key_during_a_check_takes_it_from_that_check_too()
+    {
+        const string typed = "synthetic-key";
+        var server = new LocalAgentProviderTests.Server { SlowHost = "models.example.net", Slow = new TaskCompletionSource() };
+        var keys = new LocalAgentProviderTests.Keys { Saved = new("https://models.example.net", typed) };
+        await using var provider = server.Provider(keys);
+        var settings = new AppSettings();
+        settings.IntelligenceProviders[AppSettings.IntelligenceProviderLocal] = new() { Added = true, Endpoint = "https://models.example.net" };
+        var windows = Proxy<IWindowService>((method, _) => method.Name == nameof(IWindowService.Confirm) ? true : null);
+        var local = LocalModel(CreateDialog(new MemorySettingsStore(settings), connected: true, windows, provider));
+        local.CheckCommand.Execute(null);
+        Assert.False(local.CheckCommand.CanExecute(null));
+        Assert.Single(server.Requests);
+
+        local.ClearApiKeyCommand.Execute(null);
+
+        Assert.Null(keys.Saved);
+        Assert.Equal([$"Bearer {typed}", null], server.Requests.Select(r => r.Authorization));
+        server.Slow.SetResult();
+        await WaitAsync(() => !local.Provider.IsChecking);
+        Assert.True(local.Provider.IsReady);
+    }
+
+    [Fact]
+    public async Task Reverting_to_a_saved_server_that_is_away_says_so()
+    {
+        var server = new LocalAgentProviderTests.Server();
+        await using var provider = server.Provider();
+        var settings = new AppSettings();
+        settings.IntelligenceProviders[AppSettings.IntelligenceProviderLocal] = new() { Added = true, Endpoint = "https://models.example.net" };
+        var dialog = CreateDialog(new MemorySettingsStore(settings), connected: true, provider);
+        var local = LocalModel(dialog);
+        local.ServerAddress = "https://other.example.net";
+        await CheckAsync(local);
+
+        server.Unreachable = HttpRequestError.ConnectionError;
+        dialog.RevertCommand.Execute(null);
+        await WaitAsync(() => LocalModel(dialog).ConnectionProblem is not null);
+
+        Assert.Contains("https://models.example.net", LocalModel(dialog).ConnectionProblem);
+    }
+
+    private static IntelligenceAgentSettingsViewModel LocalModel(SettingsViewModel dialog)
+        => dialog.IntelligenceProviders.All.Single(e => e.Id == AppSettings.IntelligenceProviderLocal).Agent!;
+
+    private static async Task CheckAsync(IntelligenceAgentSettingsViewModel local)
+    {
+        local.CheckCommand.Execute(null);
+        await WaitAsync(() => !local.Provider.IsChecking);
+    }
+
+    private static async Task WaitAsync(Func<bool> until)
+    {
+        for (var i = 0; i < 200 && !until(); i++) await Task.Delay(10);
+        Assert.True(until());
+    }
+
     private static async Task ApplyAsync(SettingsViewModel dialog)
     {
         var applied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -551,6 +672,9 @@ public sealed class SettingsSaveAndSearchTests
     }
 
     private static SettingsViewModel CreateDialog(ISettingsStore store, bool connected, params IAgentProvider[] agents)
+        => CreateDialog(store, connected, Proxy<IWindowService>(), agents);
+
+    private static SettingsViewModel CreateDialog(ISettingsStore store, bool connected, IWindowService windows, params IAgentProvider[] agents)
     {
         var devices = Proxy<IDeviceCache>((method, _) => method.Name == "get_All" ? Array.Empty<Device>() : null);
         var client = Proxy<ILibreNmsClient>();
@@ -574,7 +698,7 @@ public sealed class SettingsSaveAndSearchTests
             Proxy<IStartupRegistration>(),
             Proxy<IAlertNotificationService>(),
             updates,
-            Proxy<IWindowService>(),
+            windows,
             session,
             client,
             Proxy<IUnimusApi>(),

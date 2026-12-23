@@ -126,10 +126,12 @@ internal static class IntelligenceObjectMenu
     private static IntelligenceChatRequest? Find(IntelligenceMenuHost host, IReadOnlyList<Control> ancestors, ContextRequestedEventArgs e)
     {
         IntelligenceChatRequest? found = null;
-        foreach (var control in ancestors)
+        for (var i = 0; i < ancestors.Count; i++)
         {
+            var control = ancestors[i];
             var value = control is IIntelligenceTargetSource source ? source.IntelligenceTarget(e.TryGetPosition(control, out var at) ? at : null)
                 : control.Tag is SpotlightOption or IntelligenceSubject ? control.Tag
+                : IsWithinSubject(ancestors, i) ? null
                 : control.DataContext;
             if (host.Request(value) is not { } request) continue;
             if (found is null) found = request;
@@ -138,6 +140,21 @@ internal static class IntelligenceObjectMenu
         }
 
         return found;
+    }
+
+    /// <summary>
+    /// Something further out with the same DataContext says what it shows, so
+    /// that comes before the DataContext: a backup's text is about the backup,
+    /// though everything in it inherits the device's window.
+    /// </summary>
+    private static bool IsWithinSubject(IReadOnlyList<Control> ancestors, int index)
+    {
+        for (var i = index + 1; i < ancestors.Count && ReferenceEquals(ancestors[i].DataContext, ancestors[index].DataContext); i++)
+        {
+            if (ancestors[i].Tag is SpotlightOption or IntelligenceSubject) return true;
+        }
+
+        return false;
     }
 
     private static MenuItem? Existing(ContextMenu menu) => menu.Items.OfType<MenuItem>().FirstOrDefault(i => Equals(i.Tag, ItemTag));

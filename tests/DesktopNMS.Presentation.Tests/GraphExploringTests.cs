@@ -301,6 +301,43 @@ public sealed class GraphExploringTests
         Assert.Equal(2 * count, graphs.Requests.Count);
     }
 
+    [Fact]
+    public async Task Asking_about_a_graph_is_about_the_one_on_show_while_another_loads()
+    {
+        var (graphs, vm) = await GraphsOnPortAsync(canCompare: true);
+        var shown = vm.IntelligenceSubject!.Attachment!;
+        var slow = new TaskCompletionSource<string>();
+        graphs.Next = slow.Task;
+
+        vm.TimeRange.Step(-1);
+        Assert.Equal(shown.Fields["from"], vm.IntelligenceSubject!.Attachment!.Fields["from"]);
+
+        slow.SetResult(Traffic(compared: false, "new"));
+        await Task.Yield();
+        Assert.Contains("new", vm.CurrentSvg);
+        Assert.NotEqual(shown.Fields["from"], vm.IntelligenceSubject!.Attachment!.Fields["from"]);
+    }
+
+    [Fact]
+    public async Task Asking_about_a_port_graph_is_about_the_window_its_image_covers()
+    {
+        var graphs = new FakeGraphs(canCompare: true);
+        var panel = new PortGraphsPanelViewModel(Client(graphs), Settings(), NullLogger.Instance);
+        panel.Show(7, "1/1/5", "1/1/5", string.Empty);
+        var first = panel.Graphs[0];
+        var shown = first.IntelligenceSubject!.Attachment!.Fields["from"];
+        var slow = new TaskCompletionSource<string>();
+        graphs.Next = slow.Task;
+
+        panel.TimeRange.Step(-1);
+        Assert.Equal(shown, first.IntelligenceSubject!.Attachment!.Fields["from"]);
+        Assert.NotEqual(shown, panel.Graphs[1].IntelligenceSubject!.Attachment!.Fields["from"]);
+
+        slow.SetResult(Traffic(compared: false, "new"));
+        await Task.Yield();
+        Assert.NotEqual(shown, first.IntelligenceSubject!.Attachment!.Fields["from"]);
+    }
+
     private static async Task<(FakeGraphs Graphs, GraphsSectionViewModel ViewModel)> GraphsOnPortAsync(bool canCompare)
     {
         var graphs = new FakeGraphs(canCompare);

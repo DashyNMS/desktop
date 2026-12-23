@@ -164,6 +164,7 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
                 _chatProvider = AppSettings.IntelligenceProviderLocal;
                 _providerSession = null;
                 Composer!.Restore(null, null);
+                if (Chats.SelectedChat is { } waiting) waiting.Data.Model = null;
                 OnPropertyChanged(nameof(ChatProvider));
             }
         });
@@ -991,6 +992,7 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
     {
         var provider = Providers.First(p => p.Id == model.Provider);
         var agent = provider.Agent!;
+        var account = provider.Status.AccountKey;
         var webSearch = provider.Capabilities.WebSearch && IntelligenceConsent.AllowsWebSearch(_settings.Current);
         var instructions = IntelligenceInstructions.Build(detail, spotlight, webSearch,
             IntelligencePersonality.Effective(_settings.Current), webSearchSupported: provider.Capabilities.WebSearch);
@@ -1003,7 +1005,7 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
             try
             {
                 var turn = new AgentTurn(question, model.Id, effort, instructions, _providerSession, temporary,
-                    _providerSession is null ? Preamble(answer) : null, webSearch);
+                    _providerSession is null ? Preamble(answer) : null, webSearch, account);
                 try
                 {
                     result = await agent.AskAsync(turn, tools, listener, cancellationToken).ConfigureAwait(true);

@@ -47,18 +47,22 @@ public sealed class DeviceRediscoveryViewModel : ObservableObject, IDisposable
     /// <param name="isDisabled">Whether LibreNMS has the device disabled, which it never discovers.</param>
     /// <param name="logger">Records a check that failed.</param>
     /// <param name="time">The clock; the system's when null.</param>
-    public DeviceRediscoveryViewModel(int deviceId, ILibreNmsClient client, Action refresh, Func<bool> isDisabled, ILogger logger, TimeProvider? time = null)
+    public DeviceRediscoveryViewModel(int deviceId, ILibreNmsClient client, ICommand refresh, Func<bool> isDisabled, ILogger logger, TimeProvider? time = null)
     {
         _deviceId = deviceId;
         _client = client;
         _isDisabled = isDisabled;
         _logger = logger;
         _time = time ?? TimeProvider.System;
-        RefreshCommand = new RelayCommand(() =>
+
+        // Unavailable while Device Details is already loading: that load may have started before discovery finished.
+        var refreshCommand = new RelayCommand(() =>
         {
             Dismiss();
-            refresh();
-        });
+            refresh.Execute(null);
+        }, () => refresh.CanExecute(null));
+        refresh.CanExecuteChanged += (_, _) => refreshCommand.RaiseCanExecuteChanged();
+        RefreshCommand = refreshCommand;
         DismissCommand = new RelayCommand(Dismiss);
     }
 
@@ -124,6 +128,9 @@ public sealed class DeviceRediscoveryViewModel : ObservableObject, IDisposable
             {
                 await Task.Delay(wait, _time, cancellationToken).ConfigureAwait(true);
                 var now = await ReadAsync(cancellationToken).ConfigureAwait(true);
+
+                // Dismissed as the answer arrived: it stays dismissed.
+                cancellationToken.ThrowIfCancellationRequested();
                 if (!now.Succeeded) continue;
                 if (now.LastDiscovered is null)
                 {

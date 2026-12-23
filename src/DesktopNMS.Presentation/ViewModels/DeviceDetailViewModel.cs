@@ -324,7 +324,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         OpenSshCommand = new RelayCommand(() => OpenExternal("ssh"), () => CanOpenExternally);
 
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => _session.IsConnected && !IsBusy);
-        Rediscovery = new DeviceRediscoveryViewModel(deviceId, client, () => RefreshCommand.Execute(null), () => _device?.Disabled == true, logger);
+        Rediscovery = new DeviceRediscoveryViewModel(deviceId, client, RefreshCommand, () => _device?.Disabled == true, logger);
         RediscoverCommand = new AsyncRelayCommand(RediscoverAsync, () => _session.IsConnected && !IsRediscovering && !Rediscovery.IsWaiting);
         Rediscovery.PropertyChanged += OnRediscoveryChanged;
         ScheduleMaintenanceCommand = new RelayCommand(ScheduleMaintenance, () => _session.IsConnected);

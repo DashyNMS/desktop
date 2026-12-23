@@ -168,6 +168,37 @@ public sealed class IntelligenceObjectMenuTests
     }
 
     [AvaloniaFact]
+    public void What_a_panel_says_it_shows_comes_before_the_device_everything_in_it_inherits()
+    {
+        var text = new Button { Content = "Backup text" };
+        var backup = new IntelligenceSubject(null, new("Config backup", "Backup", new Dictionary<string, string> { ["backup_id"] = "8" }));
+        var panel = new Border { Tag = backup, Child = text };
+        var window = new Window { Content = new Border { DataContext = new DevicePickerItem(12, "Switch"), Child = panel } };
+        IntelligenceChatRequest? opened = null;
+        Attach(window, request => opened = request);
+        window.Show();
+        try
+        {
+            void Ask()
+            {
+                text.RaiseEvent(new ContextRequestedEventArgs());
+                Assert.IsType<MenuItem>(text.ContextMenu!.Items[0]).Command!.Execute(null);
+                text.ContextMenu.Close();
+            }
+
+            Ask();
+            Assert.Equal("8", opened!.Attachment!.Fields["backup_id"]);
+            Assert.Equal(12, opened.Target!.Id);
+
+            panel.Tag = null;
+            Ask();
+            Assert.Null(opened!.Attachment);
+            Assert.Equal(12, opened.Target!.Id);
+        }
+        finally { window.Close(); }
+    }
+
+    [AvaloniaFact]
     public void A_map_answers_for_the_node_or_link_under_the_pointer()
     {
         var a = new MapNode(1) { Name = "edge-01", X = 100, Y = 100 };

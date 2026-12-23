@@ -166,8 +166,10 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
     {
         if (_ifName is not { } ifName) return null;
         var port = _portId is { } id ? new Port { PortId = id, DeviceId = _deviceId, IfName = ifName } : null;
-        return new(IntelligenceObjectTargets.From(port) ?? IntelligenceObjectTargets.Create(new("device", _deviceId), "Device"),
-            IntelligenceAttachments.ForGraph($"{graph.Title} · {ifName}", graph.GraphType, TimeRange.ToFixedRange(), _deviceId, null, port));
+        var target = IntelligenceObjectTargets.From(port) ?? IntelligenceObjectTargets.Create(new("device", _deviceId), "Device");
+        return new(target, graph.ShownWindow is { } window
+            ? IntelligenceAttachments.ForGraph($"{graph.Title} · {ifName}", graph.GraphType, window, _deviceId, null, port)
+            : null);
     }
 
     public GraphTimeRangeViewModel TimeRange { get; }
@@ -351,7 +353,7 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
                 // A newer port or window has been asked for since: this reply is stale.
                 if (version == _version)
                 {
-                    graph.Show(GraphSvgTheming.ApplyCurrentTheme(image.Svg), null, GraphPlotArea.Find(image.Svg));
+                    graph.Show(GraphSvgTheming.ApplyCurrentTheme(image.Svg), null, GraphPlotArea.Find(image.Svg), range);
                     graph.IsOffered = true;
                 }
             }
@@ -479,8 +481,14 @@ public sealed class PortGraphViewModel : ObservableObject
         IsLoading = true;
     }
 
-    public void Show(string? svg, string? error, GraphPlotArea? plotArea = null)
+    /// <summary>The window the image on show covers, which can be the last one while another loads. Null without an image.</summary>
+    public GraphTimeRange? ShownWindow => Svg is null ? null : _shownWindow;
+
+    private GraphTimeRange? _shownWindow;
+
+    public void Show(string? svg, string? error, GraphPlotArea? plotArea = null, GraphTimeRange? window = null)
     {
+        _shownWindow = window;
         Svg = svg;
         ErrorMessage = error;
         PlotArea = plotArea ?? GraphPlotArea.Whole;

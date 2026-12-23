@@ -279,6 +279,44 @@ public sealed class LocalAgentProviderTests
         Assert.False(chat.Provider.ModelsChanged);
     }
 
+    [Fact]
+    public async Task One_servers_refusal_of_tools_says_nothing_about_another_servers_model_of_the_same_name()
+    {
+        var server = new Server();
+        server.Refuse(400, "chat does not support tools");
+        server.Reply(Text("I can't look that up."), Finish("stop"));
+        await using var chat = await Chat.StartAsync(server);
+        await chat.AskAsync("Overview");
+
+        await chat.Provider.CheckAsync("https://other.example.net", default);
+
+        Assert.True(Assert.Single(await chat.Provider.ListModelsAsync(default)).Tools);
+    }
+
+    [Fact]
+    public async Task A_lookup_asked_for_when_no_tools_were_offered_never_runs()
+    {
+        var server = new Server();
+        server.Refuse(400, "chat does not support tools");
+        server.Reply(Call(0, "call-1", "network_overview", "{}"), Finish("tool_calls"));
+        await using var chat = await Chat.StartAsync(server);
+
+        Assert.Contains("given no network tools", (await Assert.ThrowsAsync<AgentProviderException>(() => chat.AskAsync("Overview"))).Message);
+        Assert.Equal(0, chat.Tools.Calls);
+    }
+
+    [Fact]
+    public async Task A_question_meant_for_one_server_is_never_sent_to_another()
+    {
+        var server = new Server();
+        await using var chat = await Chat.StartAsync(server);
+        var account = (await chat.Provider.CheckAsync("https://models.example.net", default)).AccountKey;
+        await chat.Provider.CheckAsync("https://other.example.net", default);
+
+        Assert.Contains("changed before the question was sent", (await Assert.ThrowsAsync<AgentProviderException>(() => chat.AskAsync("Overview", account: account))).Message);
+        Assert.Empty(server.Asked);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
@@ -403,6 +441,20 @@ public sealed class LocalAgentProviderTests
     }
 
     [Theory]
+    [InlineData("{")]
+    [InlineData("{}")]
+    [InlineData("[]")]
+    [InlineData("""{"choices":[{}]}""")]
+    public async Task A_whole_reply_that_cannot_be_read_fails_the_answer(string json)
+    {
+        var server = new Server();
+        server.Whole(json);
+        await using var chat = await Chat.StartAsync(server);
+
+        Assert.Contains("couldn't read", (await Assert.ThrowsAsync<AgentProviderException>(() => chat.AskAsync("How many?"))).Message);
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task Stopping_or_retiring_ends_an_answer_at_once(bool retire)
@@ -448,8 +500,19 @@ public sealed class LocalAgentProviderTests
     {
         public LocalModelKey? Saved { get; set; }
         public LocalModelKey? Load() => Saved;
-        public void Save(LocalModelKey key) => Saved = key;
-        public void Clear() => Saved = null;
+        /// <summary>The computer's secret storage can't be written to.</summary>
+        public bool Locked { get; set; }
+        public bool Save(LocalModelKey key)
+        {
+            if (!Locked) Saved = key;
+            return !Locked;
+        }
+
+        public bool Clear()
+        {
+            if (!Locked) Saved = null;
+            return !Locked;
+        }
     }
 
     internal sealed record Received(string Path, string? Authorization);
@@ -529,11 +592,11 @@ public sealed class LocalAgentProviderTests
             return chat;
         }
 
-        public async Task<AgentTurnResult> AskAsync(string question, string? session = null, bool temporary = false, CancellationToken stop = default)
+        public async Task<AgentTurnResult> AskAsync(string question, string? session = null, bool temporary = false, CancellationToken stop = default, string? account = null)
         {
             Listener.Deltas.Clear();
             using (_session.BeginTurn(Listener, stop))
-                return await Provider.AskAsync(new AgentTurn(question, "chat", null, "Instructions", session, temporary, null, false), _session, Listener, stop);
+                return await Provider.AskAsync(new AgentTurn(question, "chat", null, "Instructions", session, temporary, null, false, account), _session, Listener, stop);
         }
 
         public async ValueTask DisposeAsync()

@@ -59,10 +59,11 @@ internal static class IntelligenceAttachments
             ("connected_to", switchName), ("connected_to_device_id", neighbour.SwitchDeviceId > 0 ? neighbour.SwitchDeviceId : null), ("port", portName));
 
     /// <summary>A graph and the window it shows. The times are in UTC, as the network tools take them.</summary>
-    public static IntelligenceAttachment ForGraph(string title, string graphType, GraphTimeRange window, int deviceId, string? deviceName, Port? port)
+    public static IntelligenceAttachment ForGraph(string title, string graphType, GraphTimeRange window, int deviceId, string? deviceName, Port? port, int? sensorId = null, string? sensorName = null)
         => Attach(Graph, title, ("graph", title), ("graph_type", graphType),
             ("from", window.Start?.ToUniversalTime()), ("to", window.End?.ToUniversalTime()),
-            ("device_id", deviceId), ("device", deviceName), ("port_id", port?.PortId), ("port", port?.DisplayName));
+            ("device_id", deviceId), ("device", deviceName), ("port_id", port?.PortId), ("port", port?.DisplayName),
+            ("sensor_id", sensorId), ("sensor", sensorName));
 
     private static string? Text(object? value) => value switch
     {

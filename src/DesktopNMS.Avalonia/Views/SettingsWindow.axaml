@@ -1254,7 +1254,7 @@
                                                    Text="Ollama, LM Studio or any server with an OpenAI-compatible API. Questions and lookup results go to this address and nowhere else." />
                                         <TextBox Text="{Binding Agent.ServerAddress, FallbackValue=''}" PlaceholderText="http://localhost:11434" AutomationProperties.Name="Server address" />
                                         <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,6,0,0" IsVisible="{Binding Agent.IsUnencrypted, FallbackValue=False}"
-                                                   Text="This connection isn't encrypted, so what's looked up on your network can be read on the way to the server. Use https if the server supports it." />
+                                                   Text="This connection isn't encrypted, so what's looked up on your network, and an API key if you enter one, can be read on the way to the server. Use https if the server supports it." />
 
                                         <TextBlock Text="API key (optional)" FontWeight="SemiBold" Margin="0,14,0,4" />
                                         <DockPanel>

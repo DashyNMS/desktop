@@ -91,9 +91,9 @@ public sealed class LocalModelKeyStore(ISecretProtector protector, ILogger<Local
         }
     }
 
-    public void Save(LocalModelKey key) => _file.Save(JsonSerializer.SerializeToUtf8Bytes(key));
+    public bool Save(LocalModelKey key) => _file.Save(JsonSerializer.SerializeToUtf8Bytes(key));
 
-    public void Clear() => _file.Clear();
+    public bool Clear() => _file.Clear();
 }
 
 /// <summary>The ChatGPT sign-in, in the data folder - so signing out of DashyNMS removes it with everything else.</summary>

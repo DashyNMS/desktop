@@ -28,17 +28,9 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
         {
             if (Provider.SetupCommandText is { } command) UiPlatform.Clipboard.SetText(command);
         }, () => Provider.HasSetupCommand);
-        CheckCommand = new AsyncRelayCommand(() =>
-        {
-            // A path that isn't saved yet is checked on the live provider; Detach puts the saved one back if it's never applied.
-            _checked = true;
-            _checkedPath = _lastLocation = Location;
-            if (_local is not null) _local.UnsavedKey = ApiKeyInput.Length > 0 && Address is { } address ? new(address.Origin, ApiKeyInput) : null;
-            return _pendingCheck = Provider.CheckAsync(CancellationToken.None, Location ?? (IsLocal ? string.Empty : null));
-        }, () => !Provider.IsChecking);
+        CheckCommand = new AsyncRelayCommand(CheckEnteredAsync, () => !Provider.IsChecking);
         _local = provider.Agent as LocalAgentProvider;
         _storedKey = _local?.Keys.Load();
-        _lastLocation = Location;
         ClearApiKeyCommand = new RelayCommand(ClearApiKey, () => HasStoredKey);
         _originalModel = Chosen?.Model;
         ((INotifyPropertyChanged)Provider).PropertyChanged += OnProviderChanged;
@@ -47,10 +39,27 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
 
     private string? _checkedPath;
 
-    /// <summary>The address the live status is about, so a problem isn't still shown once another is typed.</summary>
-    private string? _lastLocation;
     private bool _checked;
     private Task _pendingCheck = Task.CompletedTask;
+
+    /// <summary>
+    /// Checks what's entered here on the live provider, before it's saved;
+    /// <see cref="Detach"/> puts the saved one back if it's never applied. It
+    /// takes over from a check still running.
+    /// </summary>
+    private Task CheckEnteredAsync()
+    {
+        DropKeyForAnotherServer();
+        _checked = true;
+        _checkedPath = Location;
+        if (_local is not null)
+        {
+            _local.UnsavedKey = ApiKeyInput.Length > 0 && Address is { } address ? new(address.Origin, ApiKeyInput) : null;
+            if (_local.UnsavedKey is { } sent) _testedKeyOrigin = sent.Origin;
+        }
+
+        return _pendingCheck = Provider.CheckAsync(CancellationToken.None, Location ?? (IsLocal ? string.Empty : null));
+    }
 
     /// <summary>The model as saved, so choosing the one shown at open again puts back "unset" rather than saving it.</summary>
     private string? _originalModel;
@@ -123,6 +132,7 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
     internal void Revert()
     {
         ApiKeyInput = string.Empty;
+        SetKeyNote(null);
         RestoreCheckedPath(Location);
         OnPropertyChanged(nameof(ExecutablePath));
         OnPropertyChanged(nameof(ServerAddress));
@@ -203,8 +213,33 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
         set
         {
             if (!SetProperty(ref _apiKeyInput, value?.Trim() ?? string.Empty)) return;
+            _testedKeyOrigin = null;
+            SetKeyNote(null);
             _owner.RaiseDraftChanged();
         }
+    }
+
+    /// <summary>The server the key typed was already sent to by a test: from then on it's that server's.</summary>
+    private string? _testedKeyOrigin;
+
+    /// <summary>What happened to the key that the person has to know, in place of the usual line under it.</summary>
+    private string? _keyNote;
+
+    private void SetKeyNote(string? note)
+    {
+        if (_keyNote == note) return;
+        _keyNote = note;
+        OnPropertyChanged(nameof(ApiKeyStatus));
+    }
+
+    /// <summary>A key tested with one server isn't carried to another by editing the address: it has to be entered again.</summary>
+    /// <returns>True when a key was dropped, so the person has to be told.</returns>
+    private bool DropKeyForAnotherServer()
+    {
+        if (_testedKeyOrigin is null || Address is not { } address || address.Origin == _testedKeyOrigin) return false;
+        ApiKeyInput = string.Empty;
+        SetKeyNote("The key you entered was for another server, so it wasn't sent to this one. Enter this server's key if it needs one.");
+        return true;
     }
 
     private LocalModelAddress? Address => LocalModelAddress.Parse(ServerAddress, out _);
@@ -212,7 +247,7 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
     /// <summary>A key is stored for the server entered - one for another server isn't sent to this one.</summary>
     public bool HasStoredKey => _storedKey is { } key && key.Origin == Address?.Origin;
 
-    public string ApiKeyStatus => HasStoredKey
+    public string ApiKeyStatus => _keyNote is { } note ? note : HasStoredKey
         ? "A key is saved for this server. Leave blank to keep it."
         : "Only if your server asks for one. It's kept encrypted on this computer.";
 
@@ -234,7 +269,7 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
         {
             if (Provider.IsChecking || IsConnected) return null;
             LocalModelAddress.Parse(ServerAddress, out var error);
-            return error ?? (Provider.State == AgentProviderState.Unavailable && _lastLocation != Location ? null : Provider.DetailText);
+            return error ?? (Provider.State == AgentProviderState.Unavailable && Provider.CheckedLocation != Location ? null : Provider.DetailText);
         }
     }
 
@@ -266,10 +301,13 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
     private void ClearApiKey()
     {
         if (_local is null || !_owner.Confirm("Clear API key", $"Remove the saved API key for {_storedKey?.Origin} from this computer? {Confirmations.CannotBeUndone}", "Clear")) return;
-        _local.Keys.Clear();
-        _storedKey = null;
+        var cleared = _local.Keys.Clear();
+        if (cleared) _storedKey = null;
+        SetKeyNote(cleared ? null : "The saved key couldn't be removed from this computer. Try Clear again.");
         RaiseConnection();
-        CheckCommand.Execute(null);
+
+        // Not through the command, which waits its turn: a check already running holds the key that was just removed.
+        _ = CheckEnteredAsync();
     }
 
     /// <summary>
@@ -283,17 +321,27 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
     {
         if (_local is null) return false;
         var tested = _local.UnsavedKey is not null;
+        KeyProblem = DropKeyForAnotherServer()
+            ? "The API key you entered was tested with another server, so it wasn't saved for this one. Your other changes were saved. Enter this server's key if it needs one."
+            : null;
         _local.UnsavedKey = null;
         var typed = ApiKeyInput;
         if (Chosen?.Added == false)
         {
-            if (_storedKey is not null) _local.Keys.Clear();
-            _storedKey = null;
+            if (_storedKey is null || _local.Keys.Clear()) _storedKey = null;
+            else KeyProblem = "The local model was removed, but its API key couldn't be deleted from this computer. Add it again and choose Clear to try once more.";
         }
         else if (typed.Length > 0 && Address is { } address)
         {
-            _storedKey = new LocalModelKey(address.Origin, typed);
-            _local.Keys.Save(_storedKey);
+            var key = new LocalModelKey(address.Origin, typed);
+            if (!_local.Keys.Save(key))
+            {
+                // Left in the box, still unsaved, so it can be tried again.
+                KeyProblem = "The API key couldn't be saved on this computer. Your other changes were saved. Try Save again.";
+                return tested;
+            }
+
+            _storedKey = key;
         }
         else
         {
@@ -304,6 +352,9 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
         RaiseConnection();
         return Chosen?.Added != false;
     }
+
+    /// <summary>Why the last <see cref="ApplyKey"/> couldn't store or delete the key, or null when it did.</summary>
+    internal string? KeyProblem { get; private set; }
 
     /// <summary>The model new chats start with on this provider; the first listed when unset.</summary>
     public string? DefaultModel

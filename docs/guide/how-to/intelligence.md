@@ -64,19 +64,19 @@ A local model answers from a server you run, on this computer or elsewhere on yo
 1. Start your server and download a chat model that supports tools.
 2. In **Settings → Providers**, choose **Add provider**, then **Local model**.
 3. Enter the **Server address**, such as `http://localhost:11434` for Ollama or `http://localhost:1234` for LM Studio. DashyNMS connects to it directly, not through a proxy.
-4. Enter an **API key** only if your server asks for one. DashyNMS encrypts it on this computer and sends it only to the server you entered it for.
+4. Enter an **API key** only if your server asks for one. DashyNMS encrypts it on this computer and sends it only to the server you entered it for. If you change the address after testing a key, enter the new server's key.
 5. Choose **Test connection**. It shows how many models it found, such as **Connected · 3 models**, or what to fix.
 6. Choose a **Default model** and select **Save**. After downloading another model, choose **Test connection** again to list it.
 
 What a model can do decides how useful its answers are. Ollama reports this, and DashyNMS shows it under the default model. Other servers may not, so check the model's own page:
 
 - **Tools**: needed to look anything up on your network. Without them, a model answers only from what you tell it, and a note under the question box says so.
-- **Images**: needed to read graphs. Without them, you still see the graph, but the model can't.
+- **Images**: needed to read graphs. Without them, you still see the graph, but the model can't. DashyNMS sends graphs only to a model the server reports as able to read images, which servers other than Ollama may not do.
 - **Context length**: how much the model can read at once. Questions, instructions and lookup results all count. Aim for at least 32,000 tokens. Ollama's default is often much lower; raise it by setting `OLLAMA_CONTEXT_LENGTH=32768` where Ollama runs, which uses more memory.
 
 Local models can't search the web here. They vary widely, and a small model can misread results that a hosted one wouldn't, so check answers against what was looked up.
 
-If the server isn't on this computer and its address starts with `http`, what's looked up crosses your network unencrypted. Use `https` with a certificate this computer trusts where you can.
+If the server isn't on this computer and its address starts with `http`, what's looked up crosses your network unencrypted, and so does the API key if you entered one. Use `https` with a certificate this computer trusts where you can.
 
 If the local model is your default and its server isn't answering, DashyNMS doesn't send your question to another provider. Start the server, or pick another model yourself in the model picker.
 

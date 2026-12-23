@@ -62,6 +62,13 @@ public partial class IntelligenceView : UserControl
         _model?.RecheckLocal();
     }
 
+    /// <summary>The main window keeps every tab's view and shows one, so opening the tab again is only a change of visibility.</summary>
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsVisibleProperty && IsVisible) _model?.RecheckLocal();
+    }
+
     private void OnModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(IntelligenceViewModel.IsSidebarOpen) or nameof(IntelligenceViewModel.ShowConversation) or nameof(IntelligenceViewModel.IsSingleChatMode))

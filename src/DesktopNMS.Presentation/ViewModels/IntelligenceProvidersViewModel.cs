@@ -188,6 +188,9 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
     /// <summary>Stores or drops the local model's key, just before the rest of Settings is applied. True when the server should be checked with it.</summary>
     internal bool ApplyKeys() => LocalModel?.ApplyKey() == true;
 
+    /// <summary>Why <see cref="ApplyKeys"/> couldn't store or delete the key, or null when it did.</summary>
+    internal string? KeyProblem => LocalModel?.KeyProblem;
+
     internal event Action? DraftChanged;
 
     /// <summary>The list changed - a provider added, removed or found - so the default shown may have too.</summary>

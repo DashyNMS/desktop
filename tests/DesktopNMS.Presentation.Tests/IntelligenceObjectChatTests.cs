@@ -140,6 +140,53 @@ public sealed class IntelligenceObjectChatTests
     }
 
     [Fact]
+    public void A_question_being_written_is_a_chat_to_add_to()
+    {
+        using var server = new IntelligenceSpotlightAlertTests.AlertServer(faults: false);
+        using var model = Model(server, out _);
+        model.Chats.EnsureScope();
+        Assert.Null(model.ObjectChatTitle);
+
+        model.Composer.Question = "Half-written question";
+
+        Assert.NotNull(model.ObjectChatTitle);
+    }
+
+    [Fact]
+    public async Task A_full_chat_takes_nothing_more_and_offers_no_question_about_it()
+    {
+        using var server = new IntelligenceSpotlightAlertTests.AlertServer(faults: false);
+        using var model = Model(server, out _);
+        model.Chats.EnsureScope();
+        for (var i = 0; i < IntelligenceAttachment.MaxPerQuestion; i++) Assert.True(model.Composer.Attach(Line(i)));
+
+        await model.StartObjectChatAsync(new(null, model.ObjectServer!, model.ObjectChatScope) { Attachment = Line(99) }, currentChat: true, draft: "Explain");
+
+        Assert.Contains("Remove one", model.ErrorText, StringComparison.Ordinal);
+        Assert.Empty(model.Composer.Question);
+        Assert.Empty(model.Composer.SubjectQuestions);
+        Assert.DoesNotContain(model.Composer.Attachments, a => a.Title == "Line 99");
+    }
+
+    [Fact]
+    public void A_new_chat_is_blank_and_leaves_one_with_only_an_attachment_as_it_was()
+    {
+        using var server = new IntelligenceSpotlightAlertTests.AlertServer(faults: false);
+        using var model = Model(server, out _);
+        model.Chats.EnsureScope();
+        model.Composer.Attach(Line(1));
+        var kept = model.Chats.SelectedChat;
+
+        model.Chats.NewChat();
+
+        Assert.NotSame(kept, model.Chats.SelectedChat);
+        Assert.Empty(model.Composer.Attachments);
+        Assert.Single(kept!.Data.Attachments);
+    }
+
+    private static IntelligenceAttachment Line(int number) => new("Log line", $"Line {number}", new Dictionary<string, string> { ["message"] = $"Line {number}" });
+
+    [Fact]
     public void Actions_show_only_while_intelligence_is_on_and_something_can_answer()
     {
         using var server = new IntelligenceSpotlightAlertTests.AlertServer(faults: false);

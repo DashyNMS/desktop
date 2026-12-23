@@ -14,8 +14,8 @@ public sealed partial class IntelligenceViewModel
     /// <summary>Offered only while something can answer (#331).</summary>
     public bool ShowObjectActions => _settings.Current.IntelligenceEnabled && HasReadyProvider;
 
-    /// <summary>The open chat's name while it has something to add to - a conversation, or things to ask about; null for an empty one, where a new chat is the same.</summary>
-    public string? ObjectChatTitle => Messages.Count > 0 || Composer.HasChips ? Chats.SelectedChat?.Title : null;
+    /// <summary>The open chat's name while it has something to add to - a conversation, a question being written, or things to ask about; null for an empty one, where a new chat is the same.</summary>
+    public string? ObjectChatTitle => Messages.Count > 0 || Composer.HasChips || !string.IsNullOrWhiteSpace(Composer.Question) ? Chats.SelectedChat?.Title : null;
 
     public IntelligenceChatRequest? ObjectRequest(object? value, string? sourceServer)
     {
@@ -57,6 +57,14 @@ public sealed partial class IntelligenceViewModel
             {
                 // Another chat was opened while the object was being checked: it isn't the one that was named.
                 if (!ReferenceEquals(chat, Chats.SelectedChat)) return;
+
+                // No room: nothing is added, and no question is offered about something that isn't there.
+                if (request.Attachment is { } wantedAttachment && !Composer.CanAttach(wantedAttachment))
+                {
+                    ErrorText = $"A question can carry {IntelligenceAttachment.MaxPerQuestion} attachments. Remove one and try again.";
+                    return;
+                }
+
                 if (target is not null && !Context.AddSpotlight(target)) { ErrorText = "Spotlight is full. Remove an object and try again."; return; }
             }
             else
@@ -67,10 +75,7 @@ public sealed partial class IntelligenceViewModel
             }
 
             ErrorText = null;
-            if (request.Attachment is { } attachment && !Composer.Attach(attachment))
-            {
-                ErrorText = $"A question can carry {IntelligenceAttachment.MaxPerQuestion} attachments. Remove one and try again.";
-            }
+            if (request.Attachment is { } attachment) Composer.Attach(attachment);
 
             if (draft is not null && string.IsNullOrWhiteSpace(Composer.Question)) Composer.Question = draft;
             Composer.OfferQuestions(IntelligenceSubjectQuestions.For(new(target, request.Attachment)));

@@ -1,5 +1,6 @@
 using DesktopNMS.Core.Api;
 using DesktopNMS.Core.Models;
+using DesktopNMS.Infrastructure;
 using DesktopNMS.ViewModels;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -17,7 +18,9 @@ public sealed class DeviceRediscoveryTests : IDisposable
     private bool _refuse;
     private bool _unreadable;
     private bool _disabled;
+    private bool _canRefresh = true;
     private int _reads;
+    private Action? _onRead;
     private int _refreshes;
 
     public DeviceRediscoveryTests()
@@ -31,7 +34,7 @@ public sealed class DeviceRediscoveryTests : IDisposable
             _ => null,
         });
         var client = Proxy<ILibreNmsClient>((method, _) => method.Name == "get_Devices" ? devices : null);
-        _rediscovery = new DeviceRediscoveryViewModel(12, client, () => _refreshes++, () => _disabled, NullLogger.Instance, _clock);
+        _rediscovery = new DeviceRediscoveryViewModel(12, client, new RelayCommand(() => _refreshes++, () => _canRefresh), () => _disabled, NullLogger.Instance, _clock);
     }
 
     public void Dispose() => _rediscovery.Dispose();
@@ -107,6 +110,32 @@ public sealed class DeviceRediscoveryTests : IDisposable
     }
 
     [Fact]
+    public async Task A_check_that_answers_after_the_banner_is_dismissed_does_not_bring_it_back()
+    {
+        await _rediscovery.RequestAsync(CancellationToken.None);
+        _lastDiscovered = Earlier.AddHours(1);
+        _onRead = () => _rediscovery.DismissCommand.Execute(null);
+        _clock.Tick();
+
+        Assert.False(_rediscovery.IsVisible);
+    }
+
+    [Fact]
+    public async Task Refreshing_waits_for_a_refresh_already_running()
+    {
+        await _rediscovery.RequestAsync(CancellationToken.None);
+        _lastDiscovered = Earlier.AddHours(1);
+        _clock.Tick();
+        _canRefresh = false;
+
+        Assert.False(_rediscovery.RefreshCommand.CanExecute(null));
+        Assert.True(_rediscovery.IsFinished);
+
+        _canRefresh = true;
+        Assert.True(_rediscovery.RefreshCommand.CanExecute(null));
+    }
+
+    [Fact]
     public async Task A_disabled_device_says_why_it_is_not_running()
     {
         _disabled = true;
@@ -130,6 +159,7 @@ public sealed class DeviceRediscoveryTests : IDisposable
     private Task<Device?> Read()
     {
         _reads++;
+        _onRead?.Invoke();
         return _unreadable
             ? Task.FromException<Device?>(new LibreNmsApiException("Unreachable"))
             : Task.FromResult<Device?>(new Device { DeviceId = 12, LastDiscovered = _lastDiscovered });

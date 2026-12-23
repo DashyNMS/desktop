@@ -266,6 +266,7 @@ public sealed class IntelligenceProviderViewModel : ObservableObject
     {
         if (Agent is null) return;
         var check = Interlocked.Increment(ref _checks);
+        var location = executablePath ?? _executablePath?.Invoke();
 
         // A ready provider keeps its state, account and models while it's checked again: showing it
         // as checking would take it out of the picker and its chats out of the list, and stop an answer.
@@ -277,7 +278,7 @@ public sealed class IntelligenceProviderViewModel : ObservableObject
         AgentUsage? usage = null;
         try
         {
-            status = await Agent.CheckAsync(executablePath ?? _executablePath?.Invoke(), cancellationToken).ConfigureAwait(true);
+            status = await Agent.CheckAsync(location, cancellationToken).ConfigureAwait(true);
             if (status.IsReady)
             {
                 models = await Agent.ListModelsAsync(cancellationToken).ConfigureAwait(true);
@@ -302,8 +303,12 @@ public sealed class IntelligenceProviderViewModel : ObservableObject
         if (check != Volatile.Read(ref _checks)) return;
         ReplaceModels(models.Select(m => IntelligenceModelOption.FromAgent(Id, m)));
         Usage = usage;
+        CheckedLocation = string.IsNullOrEmpty(location) ? null : location;
         Status = status;
     }
+
+    /// <summary>The executable or address <see cref="Status"/> is about; null for the one found automatically.</summary>
+    internal string? CheckedLocation { get; private set; }
 
     /// <summary>A different executable is a different agent: it's offered again only once its own check finishes.</summary>
     internal void MarkUnchecked()

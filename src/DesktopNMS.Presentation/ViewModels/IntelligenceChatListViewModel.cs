@@ -288,7 +288,7 @@ public sealed class IntelligenceChatListViewModel : ObservableObject, IDisposabl
             Chats.Clear();
         }
         var draft = force ? null : Chats.FirstOrDefault(chat => chat.Data.Messages.Count == 0
-            && string.IsNullOrWhiteSpace(chat.Data.Draft) && !chat.Data.IsRenamed);
+            && string.IsNullOrWhiteSpace(chat.Data.Draft) && chat.Data.Attachments.Count == 0 && !chat.Data.IsRenamed);
         if (draft is not null)
         {
             if (draft != SelectedChat) SelectedChat = draft;

@@ -133,11 +133,14 @@ public sealed class IntelligenceComposerViewModel : ObservableObject
     /// <summary>Attaches something to the next question; false when it's full. Attaching the same thing twice is attaching it once.</summary>
     internal bool Attach(IntelligenceAttachment attachment)
     {
-        if (Attachments.Any(a => Same(a, attachment))) return true;
-        if (Attachments.Count >= IntelligenceAttachment.MaxPerQuestion) return false;
-        Attachments.Add(attachment);
+        if (!CanAttach(attachment)) return false;
+        if (!Attachments.Any(a => Same(a, attachment))) Attachments.Add(attachment);
         return true;
     }
+
+    /// <summary>There's room for it, or it's already attached.</summary>
+    internal bool CanAttach(IntelligenceAttachment attachment)
+        => Attachments.Count < IntelligenceAttachment.MaxPerQuestion || Attachments.Any(a => Same(a, attachment));
 
     internal void ReplaceAttachments(IEnumerable<IntelligenceAttachment> attachments)
     {

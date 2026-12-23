@@ -83,7 +83,7 @@ public sealed class DashboardIntelligence(IntelligenceViewModel intelligence, IS
                 await using var bridge = new AgentToolBridge(new SnapshotTools(evidence.Json), logger);
                 using var tools = await bridge.OpenSessionAsync(lifetime.Token).ConfigureAwait(true);
                 var listener = new Answer();
-                var turn = new AgentTurn(request, model.Id, effort, instructions, Session: null, Temporary: true);
+                var turn = new AgentTurn(request, model.Id, effort, instructions, Session: null, Temporary: true, Account: account);
                 CheckScope();
                 using (tools.BeginTurn(listener, lifetime.Token))
                     await agent.AskAsync(turn, tools, listener, lifetime.Token).ConfigureAwait(true);

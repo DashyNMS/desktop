@@ -67,7 +67,9 @@ public interface ILocalModelKeyStore
 {
     LocalModelKey? Load();
 
-    void Save(LocalModelKey key);
+    /// <summary>False when it couldn't be stored; what was there before still is.</summary>
+    bool Save(LocalModelKey key);
 
-    void Clear();
+    /// <summary>False when it couldn't be deleted.</summary>
+    bool Clear();
 }
