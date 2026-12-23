@@ -598,7 +598,6 @@ public sealed class NetworkSearchPageTests
         public void ShowSettingsSection(SettingsSection section) { }
         public void ShowDeviceFiltersDialog() { }
         public void ShowNetworkSearchFiltersDialog() { }
-        public void ShowAlertFiltersDialog() { }
         public bool ShowSignInDialog() => false;
         public bool ShowAddDeviceDialog() => false;
         public bool ShowBulkAddDevicesDialog() => false;

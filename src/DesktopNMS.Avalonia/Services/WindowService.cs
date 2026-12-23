@@ -630,14 +630,6 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
         Modal.Show(window, Owner());
     }
 
-    /// <summary>Live: MainViewModel is a singleton, so its GroupFilter is the one filtering the grid.</summary>
-    public void ShowAlertFiltersDialog()
-    {
-        var window = new AlertFiltersWindow { DataContext = services.GetRequiredService<MainViewModel>() };
-        WindowPlacementMemory.Attach(window, services.GetRequiredService<ISettingsStore>());
-        Modal.Show(window, Owner());
-    }
-
     public bool ShowAddDeviceDialog()
     {
         var window = new AddDeviceWindow(services.GetRequiredService<AddDeviceViewModel>());

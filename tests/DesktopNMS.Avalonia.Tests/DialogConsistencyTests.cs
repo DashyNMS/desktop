@@ -30,7 +30,6 @@ public sealed class DialogConsistencyTests
     {
         typeof(AddDeviceWindow),
         typeof(AddDevicesToGroupWindow),
-        typeof(AlertFiltersWindow),
         typeof(AlertTemplateEditorWindow),
         typeof(ConfirmDialog),
         typeof(DeviceFiltersWindow),
@@ -96,7 +95,7 @@ public sealed class DialogConsistencyTests
             .Where(file => file.Root.Name.LocalName == "Window" && !topLevel.Contains(file.Name))
             .ToList();
 
-        Assert.True(dialogs.Count >= 19, $"Expected at least 19 dialogs, found {dialogs.Count}.");
+        Assert.True(dialogs.Count >= 18, $"Expected at least 18 dialogs, found {dialogs.Count}.");
         foreach (var (name, root) in dialogs)
         {
             var classes = ((string?)root.Attribute("Classes") ?? string.Empty).Split(' ');

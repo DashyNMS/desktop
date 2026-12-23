@@ -153,9 +153,6 @@ public interface IWindowService
     /// <summary>Network Search's filters (#57) - live, like the Devices tab's, so nothing to report back.</summary>
     void ShowNetworkSearchFiltersDialog();
 
-    /// <summary>The Alerts tab's equivalent of <see cref="ShowDeviceFiltersDialog"/> - its device group filter (issue #162), live like the Devices one.</summary>
-    void ShowAlertFiltersDialog();
-
     /// <summary>Shows the sign-in dialog. Returns true if a session was established.</summary>
     bool ShowSignInDialog();
 

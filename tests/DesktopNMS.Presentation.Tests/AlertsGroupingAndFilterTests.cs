@@ -11,7 +11,7 @@ namespace DesktopNMS.Presentation.Tests;
 
 /// <summary>
 /// Unit tests for #671: rule-grouped alerts, draft-backed device-group filter
-/// dialog with Apply/Reset and count, and alert item display helpers.
+/// dropdown with Apply/Reset and count, and alert item display helpers.
 /// </summary>
 public sealed class AlertsGroupingAndFilterTests
 {
@@ -39,7 +39,7 @@ public sealed class AlertsGroupingAndFilterTests
     }
 
     [Fact]
-    public void AlertFilterDialogViewModel_keeps_changes_in_draft_until_apply()
+    public void AlertFilterPopoverViewModel_keeps_changes_in_draft_until_apply()
     {
         var appliedCount = 0;
         var facet = new FilterFacet(() => { });
@@ -50,7 +50,7 @@ public sealed class AlertsGroupingAndFilterTests
             ("wan", "WAN", 2),
         });
 
-        var dialog = new AlertFilterDialogViewModel(facet, () => appliedCount++);
+        var dialog = new AlertFilterPopoverViewModel(facet, () => appliedCount++);
         dialog.Open();
 
         Assert.Equal("Apply", dialog.ApplyButtonText);
@@ -78,7 +78,7 @@ public sealed class AlertsGroupingAndFilterTests
     }
 
     [Fact]
-    public void AlertFilterDialogViewModel_reset_restores_every_group()
+    public void AlertFilterPopoverViewModel_reset_restores_every_group()
     {
         var appliedCount = 0;
         var facet = new FilterFacet(() => { });
@@ -89,7 +89,7 @@ public sealed class AlertsGroupingAndFilterTests
         });
         facet.IsolateOne("core", notify: false);
 
-        var dialog = new AlertFilterDialogViewModel(facet, () => appliedCount++);
+        var dialog = new AlertFilterPopoverViewModel(facet, () => appliedCount++);
         dialog.Open();
 
         Assert.Equal("Apply (1)", dialog.ApplyButtonText);
