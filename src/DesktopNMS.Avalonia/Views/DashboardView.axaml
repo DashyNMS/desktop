@@ -1785,21 +1785,25 @@
                 </StackPanel>
             </Border>
 
-            <!-- Right-hand widget picker drawer (#674): sits beside the grid so it never covers it. -->
-            <views:WidgetPickerDrawer Name="WidgetPickerDrawer" Grid.Column="1"
-                                      DataContext="{Binding WidgetPicker}"
-                                      IsVisible="{Binding $parent[views:DashboardView].((vm:DashboardViewModel)DataContext).IsWidgetPickerOpen}" />
+            <!-- Right-hand widget picker drawer (#674): sits beside the grid so it never covers it, and slides in and out
+                 with the grid making room (#726). The code-behind gives it its picker, which it keeps until it's out of sight.
+                 A closed picker acts on nothing, and Create widget turns itself off, so the drawer needn't grey out as it leaves. -->
+            <views:SlidingPanel Name="WidgetPickerPanel" Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right"
+                                Duration="0:0:0.2" DisablesWhileClosing="False" IsOpen="{Binding IsWidgetPickerOpen}">
+                <views:WidgetPickerDrawer Name="WidgetPickerDrawer" DataContext="{x:Null}" />
+            </views:SlidingPanel>
 
             <!-- The builder docked beside the canvas (#770, #771): a single widget from the start, or a whole-dashboard
                  proposal under review, so the preview on the canvas stays in view. -->
             <!-- Width follows the window (code-behind). Tab cycles inside only while a whole-dashboard proposal locks the
                  canvas; a single widget's builder lets Tab carry on into the dashboard it leaves usable. -->
-            <Border Name="BuilderDock" Grid.Column="1" Width="460" Margin="0,4,20,14" IsVisible="{Binding ShowBuilderPanel}">
+            <!-- Right-aligned, like the set-up panel, so it stays put while the picker slides away behind it (#726). -->
+            <Border Name="BuilderDock" Grid.Column="1" Width="460" HorizontalAlignment="Right" Margin="0,4,20,14" IsVisible="{Binding ShowBuilderPanel}">
                 <views:DashboardBuilderView Name="BuilderPanel" IsDocked="True" DataContext="{Binding Builder}" />
             </Border>
 
             <!-- The set-up panel (#275): one widget's options, the widget updating beside it. -->
-            <Border Grid.Column="1" Width="380" Margin="0,4,20,14" Background="{DynamicResource SurfaceBrush}"
+            <Border Name="SetUpDock" Grid.Column="1" Width="380" HorizontalAlignment="Right" Margin="0,4,20,14" Background="{DynamicResource SurfaceBrush}"
                     BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="8" IsVisible="{Binding HasSetUpWidget}">
                 <DockPanel>
                     <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="16,12">

@@ -1,13 +1,15 @@
 using Avalonia;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using DesktopNMS.Infrastructure;
 
 namespace DesktopNMS.Views;
 
 /// <summary>
-/// Slides its content open and closed (#719), pushing what's below it along:
-/// a section's sub-pages in the navigation rail. Only the height is animated,
+/// Slides its content open and closed (#719), pushing what's beside it along:
+/// a section's sub-pages in the navigation rail, or the dashboard's widget
+/// picker (#726). Only the height, or the width when horizontal, is animated,
 /// so whatever opened it has already happened. Changing direction part-way
 /// carries on from where it is, and with reduced motion, or while it can't be
 /// seen, it changes at once.
@@ -21,14 +23,24 @@ public sealed class SlidingPanel : Decorator
 {
     public static readonly StyledProperty<bool> IsOpenProperty = AvaloniaProperty.Register<SlidingPanel, bool>(nameof(IsOpen));
 
-    private static readonly TimeSpan Duration = TimeSpan.FromMilliseconds(150);
+    /// <summary>Vertical uncovers the content downwards; horizontal brings it in from the right.</summary>
+    public static readonly StyledProperty<Orientation> OrientationProperty = AvaloniaProperty.Register<SlidingPanel, Orientation>(nameof(Orientation), Orientation.Vertical);
+
+    public static readonly StyledProperty<TimeSpan> DurationProperty = AvaloniaProperty.Register<SlidingPanel, TimeSpan>(nameof(Duration), TimeSpan.FromMilliseconds(150));
+
+    /// <summary>
+    /// Whether content on its way out is disabled, not only deaf to clicks.
+    /// Turned off where nothing in it can act once closed, so a large panel
+    /// doesn't grey out as it leaves.
+    /// </summary>
+    public static readonly StyledProperty<bool> DisablesWhileClosingProperty = AvaloniaProperty.Register<SlidingPanel, bool>(nameof(DisablesWhileClosing), true);
 
     /// <summary>The most one frame moves it on, so a late frame slows the slide instead of skipping it.</summary>
     private static readonly TimeSpan LongestStep = TimeSpan.FromMilliseconds(34);
 
     private static readonly CubicEaseOut Easing = new();
 
-    /// <summary>How much of the content's height shows, from 0 to 1.</summary>
+    /// <summary>How much of the content shows, from 0 to 1.</summary>
     private double _openness;
     private double _from;
     private double _progress = 1;
@@ -42,6 +54,26 @@ public sealed class SlidingPanel : Decorator
         get => GetValue(IsOpenProperty);
         set => SetValue(IsOpenProperty, value);
     }
+
+    public Orientation Orientation
+    {
+        get => GetValue(OrientationProperty);
+        set => SetValue(OrientationProperty, value);
+    }
+
+    public TimeSpan Duration
+    {
+        get => GetValue(DurationProperty);
+        set => SetValue(DurationProperty, value);
+    }
+
+    public bool DisablesWhileClosing
+    {
+        get => GetValue(DisablesWhileClosingProperty);
+        set => SetValue(DisablesWhileClosingProperty, value);
+    }
+
+    private bool IsHorizontal => Orientation == Orientation.Horizontal;
 
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
@@ -86,14 +118,20 @@ public sealed class SlidingPanel : Decorator
             return default;
         }
 
-        child.Measure(availableSize.WithHeight(double.PositiveInfinity));
-        return child.DesiredSize.WithHeight(child.DesiredSize.Height * _openness);
+        child.Measure(IsHorizontal ? availableSize.WithWidth(double.PositiveInfinity) : availableSize.WithHeight(double.PositiveInfinity));
+        return IsHorizontal
+            ? child.DesiredSize.WithWidth(child.DesiredSize.Width * _openness)
+            : child.DesiredSize.WithHeight(child.DesiredSize.Height * _openness);
     }
 
     protected override Size ArrangeOverride(Size finalSize)
     {
-        // At its full height, so the content is uncovered rather than squashed.
-        Child?.Arrange(new Rect(0, 0, finalSize.Width, Child.DesiredSize.Height));
+        // At its full size, so the content is uncovered rather than squashed.
+        if (Child is { } child)
+        {
+            child.Arrange(new Rect(IsHorizontal ? finalSize.WithWidth(child.DesiredSize.Width) : finalSize.WithHeight(child.DesiredSize.Height)));
+        }
+
         return finalSize;
     }
 
@@ -155,8 +193,8 @@ public sealed class SlidingPanel : Decorator
 
     /// <summary>
     /// Closed content is gone for the keyboard and screen readers. On its way
-    /// out it is disabled, so nothing in it can be picked by any means: a
-    /// click, a key press where the focus was, or an accessibility tool.
+    /// out it is normally disabled, so nothing in it can be picked by any means:
+    /// a click, a key press where the focus was, or an accessibility tool.
     /// </summary>
     private void UpdateContent()
     {
@@ -166,6 +204,7 @@ public sealed class SlidingPanel : Decorator
         }
 
         child.IsVisible = IsOpen || _openness > 0;
-        IsEnabled = IsOpen;
+        IsHitTestVisible = IsOpen;
+        IsEnabled = IsOpen || !DisablesWhileClosing;
     }
 }

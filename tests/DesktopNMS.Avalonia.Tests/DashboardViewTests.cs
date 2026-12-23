@@ -9,6 +9,7 @@ using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Markup.Xaml;
@@ -493,6 +494,111 @@ public sealed class DashboardViewTests
         }
         finally
         {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public async Task WidgetPickerDrawer_slides_beside_the_grid_and_out_again_with_its_cards()
+    {
+        using var harness = CreateDashboard(DemoWidgets());
+        var vm = harness.ViewModel;
+        vm.EditCommand.Execute(null);
+        var view = new DashboardView { DataContext = vm };
+        var window = HostWithTheme(view, 1440, 900);
+        window.Show();
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var canvas = view.GetVisualDescendants().OfType<ScrollViewer>().Single(s => s.Name == "CanvasScroll");
+            var panel = view.GetVisualDescendants().OfType<SlidingPanel>().Single(p => p.Name == "WidgetPickerPanel");
+            var drawer = (WidgetPickerDrawer)panel.Child!;
+            Assert.False(drawer.IsVisible);
+
+            var part = await SlideAsync(() => vm.AddWidgetCommand.Execute(null), 480);
+            Assert.InRange(part, 1, 479);
+            Assert.True(drawer.GetVisualDescendants().OfType<TextBox>().Single(b => b.Name == "SearchBox").IsFocused);
+
+            var picker = vm.WidgetPicker!;
+            var create = drawer.GetVisualDescendants().OfType<Button>().Single(b => AutomationProperties.GetName(b) == "Create widget");
+            Assert.True(create.IsEffectivelyEnabled);
+            part = await SlideAsync(vm.CloseWidgetPicker, 0);
+            Assert.False(create.IsEffectivelyEnabled);
+            Assert.InRange(part, 1, 479);
+            Assert.False(drawer.IsVisible);
+            Assert.True(view.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "AddWidgetsEditButton").IsFocused);
+
+            // Quick toggling, here part-way through, ends where it was last asked to.
+            vm.AddWidgetCommand.Execute(null);
+            Assert.NotSame(picker, drawer.DataContext);
+            await FrameAsync();
+            await FrameAsync();
+            vm.CloseWidgetPicker();
+            await FrameAsync();
+            await SlideAsync(() => vm.AddWidgetCommand.Execute(null), 480);
+            Assert.Same(vm.WidgetPicker, drawer.DataContext);
+
+            // Leaving edit mode closes it too.
+            await SlideAsync(() => vm.DoneCommand.Execute(null), 0);
+
+            async Task<double> SlideAsync(Action act, double end)
+            {
+                act();
+                var between = 0d;
+                for (var i = 0; i < 200 && (i < 2 || panel.Bounds.Width != end); i++)
+                {
+                    await FrameAsync();
+                    if (panel.Bounds.Width is > 0 and < 480) between = panel.Bounds.Width;
+                    if (panel.Bounds.Width > 0)
+                    {
+                        Assert.True(canvas.Bounds.Right <= panel.Bounds.X + 0.5, "The drawer covered the grid.");
+                        Assert.NotNull(drawer.DataContext);
+                        Assert.True(drawer.IsEffectivelyEnabled);
+                    }
+                }
+
+                Assert.Equal(end, panel.Bounds.Width);
+                return between;
+            }
+
+            async Task FrameAsync()
+            {
+                await Task.Delay(10);
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+                Dispatcher.UIThread.RunJobs();
+                view.UpdateLayout();
+            }
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
+    public void WidgetPickerDrawer_opens_and_closes_at_once_with_reduced_motion()
+    {
+        ReducedMotion.Override = true;
+        using var harness = CreateDashboard(DemoWidgets());
+        harness.ViewModel.EditCommand.Execute(null);
+        var view = new DashboardView { DataContext = harness.ViewModel };
+        var window = HostWithTheme(view, 1440, 900);
+        window.Show();
+        try
+        {
+            var panel = view.GetVisualDescendants().OfType<SlidingPanel>().Single(p => p.Name == "WidgetPickerPanel");
+            harness.ViewModel.AddWidgetCommand.Execute(null);
+            view.UpdateLayout();
+            Assert.Equal(480, panel.Bounds.Width);
+
+            harness.ViewModel.CloseWidgetPicker();
+            view.UpdateLayout();
+            Assert.Equal(0, panel.Bounds.Width);
+            Assert.False(panel.Child!.IsVisible);
+        }
+        finally
+        {
+            ReducedMotion.Override = false;
             window.Close();
         }
     }
