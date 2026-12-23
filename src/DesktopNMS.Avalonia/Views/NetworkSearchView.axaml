@@ -71,6 +71,18 @@
             <Setter Property="Padding" Value="8,1" />
             <Setter Property="Margin" Value="0,0,6,4" />
         </Style>
+        <!-- A tag with no state, outlined on the page's surface: grey on grey falls short of AA in the light theme. -->
+        <Style Selector="Border.stateTag.plain">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+        </Style>
+        <!-- A step on the way to an endpoint (#694): the same card, one line shorter. -->
+        <Style Selector="Button.neighbourCard.step">
+            <Setter Property="Padding" Value="12,8" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
     </UserControl.Styles>
 
     <Grid RowDefinitions="Auto,Auto,*,Auto">
@@ -88,26 +100,31 @@
                             <KeyBinding Gesture="Enter" Command="{Binding SearchCommand}" />
                         </TextBox.KeyBindings>
                     </TextBox>
-                    <Button Grid.Column="1" Classes="icon" Margin="6,0,0,0" VerticalAlignment="Center"
+                    <Button Grid.Column="1" Classes="primary" Margin="8,0,0,0" VerticalAlignment="Center"
                             Command="{Binding SearchCommand}" ToolTip.Tip="Search (Enter)" AutomationProperties.Name="Search">
-                        <fi:SymbolIcon Symbol="Search" />
+                        <TextBlock Text="Search" />
                     </Button>
 
                     <Rectangle Grid.Column="2" Classes="toolbarSeparator" Margin="10,4" />
 
-                    <!-- One trigger for every filter; the dot shows one's hiding something. As on the Devices tab. -->
-                    <Panel Grid.Column="3" VerticalAlignment="Center">
-                        <Button Classes="icon" Command="{Binding ShowFiltersCommand}" ToolTip.Tip="Filter results by source, router or whether they're monitored"
-                                AutomationProperties.Name="{Binding FiltersButtonName}">
-                            <fi:SymbolIcon Symbol="Filter" />
-                        </Button>
-                        <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentBrush}" HorizontalAlignment="Right" VerticalAlignment="Top"
-                                 Margin="0,4,4,0" IsHitTestVisible="False" IsVisible="{Binding IsFiltersActive}" />
-                    </Panel>
+                    <!-- Dimmed until there's something to filter or export, and saying what they're waiting for (#694). -->
+                    <Button Grid.Column="3" VerticalAlignment="Center" Padding="10,6" Command="{Binding ShowFiltersCommand}"
+                            ToolTip.Tip="{Binding FiltersTip}" ToolTip.ShowOnDisabled="True"
+                            AutomationProperties.Name="{Binding FiltersButtonName}" AutomationProperties.HelpText="{Binding FiltersTip}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Filter" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Filters" VerticalAlignment="Center" />
+                            <Ellipse Width="7" Height="7" Fill="{DynamicResource AccentBrush}" VerticalAlignment="Center" IsVisible="{Binding IsFiltersActive}" />
+                        </StackPanel>
+                    </Button>
 
-                    <Button Grid.Column="4" Classes="icon" Margin="4,0,0,0" VerticalAlignment="Center" ToolTip.Tip="Export what's shown: this result, or this page's rows the filters leave" AutomationProperties.Name="Export results"
-                            IsEnabled="{Binding HasResults}">
-                        <fi:SymbolIcon Symbol="Share" />
+                    <Button Grid.Column="4" Margin="6,0,0,0" Padding="10,6" VerticalAlignment="Center" IsEnabled="{Binding HasResults}"
+                            ToolTip.Tip="{Binding ExportTip}" ToolTip.ShowOnDisabled="True"
+                            AutomationProperties.Name="Export results" AutomationProperties.HelpText="{Binding ExportTip}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Share" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Export" VerticalAlignment="Center" />
+                        </StackPanel>
                         <Button.Flyout>
                             <MenuFlyout Placement="BottomEdgeAlignedRight">
                                 <MenuItem Header="Copy as CSV" Command="{Binding CopyCsvCommand}" />
@@ -161,9 +178,36 @@
                 </StackPanel>
 
                 <!-- ======================== Nothing searched yet ======================== -->
-                <views:EmptyState IsVisible="{Binding IsIdle}" Icon="CompassNorthwest" Margin="0,40,0,0"
-                                  Title="Find anything on the network"
-                                  Hint="Search an IP address, a network (192.0.2.0/24), a MAC address in any format, or a device name to see where it's connected: the switch port, its VLAN, the uplinks it passes through and the router that knows it. Press Enter with the box empty for a list of known endpoints. Ctrl+Shift+F (⌘⇧F on macOS) opens this from anywhere." />
+                <StackPanel IsVisible="{Binding IsIdle}" Margin="0,48,0,0" Spacing="14" HorizontalAlignment="Center">
+                    <fi:SymbolIcon Symbol="CompassNorthwest" FontSize="32" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
+                    <TextBlock Text="Find anything on the network" Classes="cardTitle" FontSize="16" HorizontalAlignment="Center" />
+                    <TextBlock Text="See the switch port it's connected to, its VLAN, and the router that knows it." Classes="subtle"
+                               TextWrapping="Wrap" TextAlignment="Center" />
+                    <ItemsControl ItemsSource="{Binding Examples}" HorizontalAlignment="Center">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:SearchExample">
+                                <Button Classes="chip" Margin="4" Padding="12,6" CommandParameter="{Binding}"
+                                        Command="{Binding $parent[ItemsControl].((vm:NetworkSearchViewModel)DataContext).UseExampleCommand}"
+                                        ToolTip.Tip="Put this in the search box to edit" AutomationProperties.Name="{Binding AccessibleName}">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <TextBlock Text="{Binding Label}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Value}" Classes="mono" FontSize="12" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Paste a list of addresses to search them all at once, or type a device name." Classes="subtle" TextWrapping="Wrap" TextAlignment="Center" />
+                        <TextBlock Text="Press Enter with the box empty to list known endpoints. Ctrl+Shift+F (⌘⇧F on macOS) opens this page from anywhere." Classes="subtle"
+                                   TextWrapping="Wrap" TextAlignment="Center" />
+                    </StackPanel>
+                </StackPanel>
 
                 <!-- ======================== Nothing found ======================== -->
                 <Border Classes="card" IsVisible="{Binding IsNotFound}" Padding="18,16">
@@ -192,6 +236,55 @@
                     <ContentControl.ContentTemplate>
                         <DataTemplate x:DataType="vm:EndpointViewModel">
                             <StackPanel Spacing="14">
+
+                                <!-- The answer in one line: what was found, and the way to it (#694). -->
+                                <Border Classes="card">
+                                    <StackPanel Spacing="12">
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding Title}" Classes="mono" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,10,0" />
+                                                <Border Classes="stateTag" Classes.up="{Binding IsPortKnown}" Classes.warn="{Binding IsOnlyOnUplinks}" Classes.plain="{Binding IsPlainResult}" Margin="0,2,10,2">
+                                                    <TextBlock Text="{Binding ResultText}" />
+                                                </Border>
+                                                <TextBlock Text="{Binding FactsText}" Classes="subtle" TextWrapping="Wrap" VerticalAlignment="Center" IsVisible="{Binding HasFacts}" />
+                                            </WrapPanel>
+                                            <Button Grid.Column="1" Margin="12,0,0,0" Padding="10,6" VerticalAlignment="Top" Command="{Binding CopyPathCommand}"
+                                                    ToolTip.Tip="Copy this result and its path as text" AutomationProperties.Name="Copy this result and its path">
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <fi:SymbolIcon Symbol="Copy" FontSize="14" VerticalAlignment="Center" />
+                                                    <TextBlock Text="Copy" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+                                        <ItemsControl ItemsSource="{Binding Path}" IsVisible="{Binding HasPath}" AutomationProperties.Name="Path to this endpoint">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel Orientation="Horizontal" LineSpacing="8" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:PathStepViewModel">
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <fi:SymbolIcon Symbol="ChevronRight" FontSize="14" Margin="8,0" VerticalAlignment="Center"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding IsLinked}" />
+                                                        <fi:SymbolIcon Symbol="MoreHorizontal" FontSize="14" Margin="8,0" VerticalAlignment="Center"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}" IsVisible="{Binding IsGap}"
+                                                                       ToolTip.Tip="LibreNMS hasn't discovered how these connect. There may be other switches between them." />
+                                                        <Button Classes="neighbourCard step" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding ToolTip}"
+                                                                AutomationProperties.Name="{Binding AccessibleName}">
+                                                            <StackPanel Spacing="2" MaxWidth="300">
+                                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Text="{Binding Detail}" Classes="subtle" FontSize="12" TextWrapping="Wrap" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                        <TextBlock Text="Links between devices couldn't be read, so switches on the way may be missing." Classes="subtle" TextWrapping="Wrap"
+                                                   IsVisible="{Binding LinksFailed}" />
+                                    </StackPanel>
+                                </Border>
 
                                 <!-- A monitored device in brief, as Device Details' neighbour cards show one. -->
                                 <ContentControl Content="{Binding Device}" IsVisible="{Binding IsMonitored}">
@@ -577,12 +670,14 @@
 
         <!-- ======================== Status bar ======================== -->
         <!-- What was checked, the way the Dashboard shows when it was updated:
-             each source's dot and word, details on hover. -->
+             each source and how much of this result it gave, details on hover.
+             Only a source with a match is green, so the bar never says
+             something was found when the page says it wasn't (#694). -->
         <Border Grid.Row="3" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,8"
                 IsVisible="{Binding HasCoverage}">
             <Grid ColumnDefinitions="*,Auto">
                 <DockPanel>
-                    <TextBlock DockPanel.Dock="Left" Text="Checked" Classes="subtle" VerticalAlignment="Top" Margin="0,0,14,0" />
+                    <TextBlock DockPanel.Dock="Left" Text="Checked" Classes="subtle" VerticalAlignment="Top" Margin="0,3,10,0" />
                     <ItemsControl ItemsSource="{Binding Coverage}" VerticalAlignment="Center">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
@@ -591,18 +686,18 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate x:DataType="vm:CoverageItemViewModel">
-                                <StackPanel Orientation="Horizontal" Spacing="5" Margin="0,0,14,0" Background="Transparent" ToolTip.Tip="{Binding Detail}"
-                                            AutomationProperties.Name="{Binding AccessibleText}" Focusable="True">
-                                    <Ellipse Width="7" Height="7" VerticalAlignment="Center"
-                                             Fill="{Binding Tone, Converter={x:Static views:Converters.SeverityToBrush}}" />
-                                    <TextBlock Text="{Binding Label}" Classes="subtle" />
-                                    <TextBlock Text="{Binding StateText}" Classes="subtle" Opacity="0.75" />
-                                </StackPanel>
+                                <Border Classes="stateTag" Classes.up="{Binding IsMatch}" Classes.warn="{Binding IsPartial}" Classes.down="{Binding IsFailure}" Classes.plain="{Binding IsPlain}"
+                                        Margin="0,1,6,1" ToolTip.Tip="{Binding Detail}" AutomationProperties.Name="{Binding AccessibleText}" Focusable="True">
+                                    <StackPanel Orientation="Horizontal" Spacing="5">
+                                        <TextBlock Text="{Binding Label}" />
+                                        <TextBlock Text="{Binding StateText}" FontWeight="Normal" />
+                                    </StackPanel>
+                                </Border>
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
                 </DockPanel>
-                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" Margin="14,0,0,0" VerticalAlignment="Top">
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="14" Margin="14,3,0,0" VerticalAlignment="Top">
                     <TextBlock Text="{Binding FilteredText}" Classes="subtle" IsVisible="{Binding FilteredText, Converter={x:Static ObjectConverters.IsNotNull}}" />
                     <TextBlock Text="{Binding SearchedText}" Classes="subtle" />
                 </StackPanel>
