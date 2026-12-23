@@ -24,6 +24,7 @@
 - **Clearer Groups page.** Filter static or dynamic groups in one click, read each rule on one line, and find every action under More. {device}
 - **Start a custom map from a device group.** Lay a group's devices out in one click, and nothing is saved until you press Save. {map}
 - **Alert templates with a live preview.** Pick a template to see its rules beside it, and insert variables while a preview shows how the alert will read. {bell}
+- **See which disk is filling up.** A device's Resources page lists its fullest file systems first and marks any over its limit, and Inventory leaves out the sensors until you want them. {device}
 - **Find the ports with errors in one click.** A device's Ports page now filters by Up, Down or Errors, and switches between cards and a table in place. {ports}
 - **See the way to any address.** Network Search now draws the path from router to switch to port, ready to open or copy, and says what each source found. {networksearch}
 - **Alert rules you can read at a glance.** Each rule now says what it checks in plain words, with the SQL a click away and delete tucked safely behind More. {bell}
