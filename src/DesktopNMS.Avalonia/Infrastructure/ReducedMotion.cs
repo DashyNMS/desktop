@@ -83,7 +83,20 @@ internal static class ReducedMotion
                 RedirectStandardError = true,
                 UseShellExecute = false,
             });
-            return process is not null && process.StandardOutput.ReadToEnd().Trim() == "false";
+            if (process is null)
+            {
+                return false;
+            }
+
+            var output = process.StandardOutput.ReadToEndAsync();
+            if (!output.Wait(TimeSpan.FromSeconds(5)))
+            {
+                // Stuck, so don't leave it running for as long as the app does.
+                process.Kill();
+                return false;
+            }
+
+            return output.Result.Trim() == "false";
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException or IOException)
         {

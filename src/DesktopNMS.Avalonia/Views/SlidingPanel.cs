@@ -1,7 +1,6 @@
 using Avalonia;
 using Avalonia.Animation.Easings;
 using Avalonia.Controls;
-using Avalonia.Input;
 using DesktopNMS.Infrastructure;
 
 namespace DesktopNMS.Views;
@@ -62,6 +61,11 @@ public sealed class SlidingPanel : Decorator
             {
                 Finish();
             }
+        }
+        else if (change.Property == IsVisibleProperty && !IsVisible)
+        {
+            // Shown again before the next frame, it must be where it was going, not part-way.
+            Finish();
         }
         else if (change.Property == ChildProperty)
         {
@@ -149,7 +153,11 @@ public sealed class SlidingPanel : Decorator
         InvalidateMeasure();
     }
 
-    /// <summary>Closed content is gone for the keyboard and screen readers, and content on its way out can't be picked.</summary>
+    /// <summary>
+    /// Closed content is gone for the keyboard and screen readers. On its way
+    /// out it is disabled, so nothing in it can be picked by any means: a
+    /// click, a key press where the focus was, or an accessibility tool.
+    /// </summary>
     private void UpdateContent()
     {
         if (Child is not { } child)
@@ -158,7 +166,6 @@ public sealed class SlidingPanel : Decorator
         }
 
         child.IsVisible = IsOpen || _openness > 0;
-        child.IsHitTestVisible = IsOpen;
-        KeyboardNavigation.SetTabNavigation(this, IsOpen ? KeyboardNavigationMode.Continue : KeyboardNavigationMode.None);
+        IsEnabled = IsOpen;
     }
 }

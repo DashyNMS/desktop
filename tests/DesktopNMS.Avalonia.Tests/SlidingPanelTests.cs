@@ -28,7 +28,7 @@ public sealed class SlidingPanelTests : IDisposable
         // Neither has jumped to its end, and the closing one can no longer be picked from.
         Assert.True(first.Bounds.Height > 0);
         Assert.True(second.Bounds.Height < FullHeight);
-        Assert.False(first.Child!.IsHitTestVisible);
+        Assert.False(first.Child!.IsEffectivelyEnabled);
         Assert.True(second.Child!.IsVisible);
 
         await Settle(window, () => first.Bounds.Height == 0 && second.Bounds.Height == FullHeight);
@@ -52,14 +52,16 @@ public sealed class SlidingPanelTests : IDisposable
         var height = first.Bounds.Height;
         first.IsOpen = !first.IsOpen;
         second.IsOpen = !second.IsOpen;
+        window.UpdateLayout();
+        Assert.Equal(height, first.Bounds.Height);
         await Frame(window);
-        Assert.InRange(first.Bounds.Height, height, FullHeight);
+        Assert.InRange(first.Bounds.Height, height, FullHeight - 1);
         first.IsOpen = false;
         second.IsOpen = true;
 
         await Settle(window, () => first.Bounds.Height == 0 && second.Bounds.Height == FullHeight);
         Assert.False(first.Child!.IsVisible);
-        Assert.True(second.Child!.IsHitTestVisible);
+        Assert.True(second.Child!.IsEffectivelyEnabled);
         window.Close();
     }
 
@@ -92,6 +94,44 @@ public sealed class SlidingPanelTests : IDisposable
 
         Assert.Equal(0, first.Bounds.Height);
         Assert.Equal(FullHeight, second.Bounds.Height);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task Hiding_the_rail_part_way_ends_the_slide()
+    {
+        var (window, first, second) = Rail();
+        first.IsOpen = false;
+        second.IsOpen = true;
+        await Settle(window, () => first.Bounds.Height is > 0 and < FullHeight);
+
+        first.IsVisible = second.IsVisible = false;
+        first.IsVisible = second.IsVisible = true;
+        window.UpdateLayout();
+
+        Assert.Equal(0, first.Bounds.Height);
+        Assert.Equal(FullHeight, second.Bounds.Height);
+        window.Close();
+    }
+
+    [AvaloniaFact]
+    public void A_focused_page_cannot_be_opened_once_its_list_is_closing()
+    {
+        var (window, first, _) = Rail();
+        var clicks = 0;
+        var inside = new Button { Height = FullHeight };
+        inside.Click += (_, _) => clicks++;
+        first.Child = inside;
+        window.UpdateLayout();
+        inside.Focus();
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+        Assert.Equal(1, clicks);
+
+        first.IsOpen = false;
+        Assert.True(inside.IsVisible);
+        window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+
+        Assert.Equal(1, clicks);
         window.Close();
     }
 
