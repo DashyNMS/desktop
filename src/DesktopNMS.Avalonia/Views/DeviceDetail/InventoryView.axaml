@@ -10,26 +10,29 @@
          flattened into grid rows that indent by depth and fold under an arrow,
          with everything LibreNMS has for the selected one underneath. -->
     <Grid RowDefinitions="Auto,Auto,*,Auto">
-        <Grid Margin="0,0,0,4" ColumnDefinitions="*,Auto">
-            <TextBlock Text="Inventory" Classes="heading" VerticalAlignment="Center" />
-            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+        <Grid Margin="0,0,0,10">
+            <!-- The search box gives way first, so the buttons stay whole in a narrow window. -->
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1000*" MaxWidth="320" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+            <TextBox Classes="search" PlaceholderText="Search the inventory" AutomationProperties.Name="Search the inventory" Text="{Binding SearchText, Delay=200}"
+                     ToolTip.Tip="Search by name, description, model, serial, type or firmware" />
+            <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" Margin="12,0,0,0">
                 <Button Command="{Binding ExpandAllCommand}" Padding="10,6"><TextBlock Text="Expand all" /></Button>
                 <Button Command="{Binding CollapseAllCommand}" Padding="10,6"><TextBlock Text="Collapse all" /></Button>
             </StackPanel>
         </Grid>
 
-        <StackPanel Grid.Row="1" Margin="0,0,0,10">
-            <TextBlock Text="{Binding SummaryText}" Classes="subtle" Margin="0,0,0,10" />
-            <StackPanel Orientation="Horizontal">
-                <TextBox Classes="search" PlaceholderText="Search the inventory" Text="{Binding SearchText, Delay=200}"
-                         ToolTip.Tip="Search by name, description, model, serial, type or firmware" Width="300" />
-                <CheckBox IsChecked="{Binding ShowPorts}" VerticalAlignment="Center" Margin="14,0,0,0"
-                          ToolTip.Tip="Ports are listed in the Ports section too, so they're hidden here unless you ask"
-                          IsVisible="{Binding HasPorts}">
-                    <TextBlock Text="{Binding ShowPortsText}" />
-                </CheckBox>
-            </StackPanel>
-        </StackPanel>
+        <!-- #696: ports and sensors have their own sections, so they're left out until asked for. -->
+        <WrapPanel Grid.Row="1" Margin="0,0,0,6" ItemSpacing="8" IsVisible="{Binding HasInventory}">
+            <TextBlock Text="{Binding SummaryText}" Classes="subtle" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,4,6" />
+            <ToggleButton Classes="statusFilter" IsChecked="{Binding HideSensors}" IsVisible="{Binding HasSensors}" Margin="0,0,0,6"
+                          Content="Hide sensors" ToolTip.Tip="Sensors and their readings are in the Sensors section" />
+            <ToggleButton Classes="statusFilter" IsChecked="{Binding HidePorts}" IsVisible="{Binding HasPorts}" Margin="0,0,0,6"
+                          Content="Hide ports" ToolTip.Tip="Ports are in the Ports section" />
+        </WrapPanel>
 
         <Panel Grid.Row="2" MinHeight="120">
             <DataGrid Name="RowsGrid" ItemsSource="{Binding Rows}" SelectedItem="{Binding SelectedRow}" CanUserSortColumns="False" SelectionMode="Single">
@@ -40,7 +43,7 @@
                                 <StackPanel Orientation="Horizontal" Margin="{Binding Depth, Converter={x:Static views:Converters.DepthToIndent}}" VerticalAlignment="Center">
                                     <!-- The expand arrow - a fixed-width slot either way, so names line up. -->
                                     <Panel Width="26">
-                                        <Button Classes="icon" Width="22" Height="22" Padding="0" IsVisible="{Binding HasVisibleChildren}"
+                                        <Button Classes="icon" Width="22" Height="22" Padding="0" IsVisible="{Binding HasVisibleChildren}" AutomationProperties.Name="{Binding ToggleName}"
                                                 Command="{Binding #RowsGrid.((vm:InventorySectionViewModel)DataContext).ToggleCommand}"
                                                 CommandParameter="{Binding}">
                                             <Panel>
@@ -51,21 +54,21 @@
                                     </Panel>
                                     <StackPanel VerticalAlignment="Center" Margin="4,3,8,3">
                                         <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{Binding Description}" Classes="subtle" FontSize="11" TextTrimming="CharacterEllipsis"
+                                        <TextBlock Text="{Binding Description}" Classes="subtle" TextTrimming="CharacterEllipsis"
                                                    IsVisible="{Binding Description, Converter={x:Static ObjectConverters.IsNotNull}}" />
                                     </StackPanel>
                                 </StackPanel>
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
-                    <DataGridTextColumn Header="Type" Width="110" Binding="{Binding TypeText}" />
-                    <DataGridTextColumn Header="Model" Width="130" Binding="{Binding Model}" />
+                    <DataGridTextColumn Header="Type" Width="130" Binding="{Binding TypeText}" />
+                    <DataGridTextColumn Header="Model" Width="150" Binding="{Binding Model}" FontFamily="{DynamicResource MonoFont}" FontSize="13" />
                     <DataGridTemplateColumn Header="Serial number" Width="170">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:InventoryRowViewModel">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0" Spacing="6">
-                                    <TextBlock Text="{Binding SerialText}" FontFamily="{DynamicResource MonoFont}" VerticalAlignment="Center" />
-                                    <Button Classes="icon" Width="22" Height="22" Padding="0" ToolTip.Tip="Copy serial number" IsVisible="{Binding HasSerial}"
+                                    <TextBlock Text="{Binding SerialText}" FontFamily="{DynamicResource MonoFont}" FontSize="13" VerticalAlignment="Center" />
+                                    <Button Classes="icon" Width="22" Height="22" Padding="0" ToolTip.Tip="Copy serial number" AutomationProperties.Name="{Binding CopySerialName}" IsVisible="{Binding HasSerial}"
                                             Command="{Binding #RowsGrid.((vm:InventorySectionViewModel)DataContext).CopySerialCommand}"
                                             CommandParameter="{Binding}">
                                         <fi:SymbolIcon Symbol="Copy" FontSize="13" />

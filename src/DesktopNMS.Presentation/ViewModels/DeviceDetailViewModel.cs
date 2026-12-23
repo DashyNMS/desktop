@@ -344,6 +344,11 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         ShowProcessorGraphCommand = new RelayCommand(() => ShowGraph("device_processor"));
         ShowMempoolGraphCommand = new RelayCommand(() => ShowGraph("device_mempool"));
         ShowStorageGraphCommand = new RelayCommand(() => ShowGraph("device_storage"));
+        ToggleAllStorageCommand = new RelayCommand(() =>
+        {
+            _showAllStorage = !_showAllStorage;
+            OnStorageShownChanged();
+        });
         ShowPingGraphCommand = new RelayCommand(() => ShowGraph("device_icmp_perf"));
         SelectAlertsCommand = new RelayCommand(() => SelectedSection = DeviceDetailSection.Alerts);
         SelectVulnerabilitiesCommand = new RelayCommand(() => SelectedSection = DeviceDetailSection.Vulnerabilities, () => Vulnerabilities is not null);
@@ -2505,7 +2510,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         .Take(4)
         .ToList();
 
-    /// <summary>CPU, memory, the fullest disk and the PoE budget, as bars.</summary>
+    /// <summary>CPU, memory, the fullest disk and the PoE budget, as bars, in the colours the Resources page gives them (#696).</summary>
     public IReadOnlyList<OverviewResourceRow> OverviewResources
     {
         get
@@ -2513,17 +2518,18 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             var rows = new List<OverviewResourceRow>();
             if (CpuUsagePercent is { } cpu)
             {
-                rows.Add(OverviewResourceRow.Percent("CPU", cpu));
+                // An average of several processors is judged by the strictest limit any of them has.
+                rows.Add(OverviewResourceRow.Percent("CPU", cpu, ResourceSeverity.Evaluate(cpu, Processors.Min(p => p.WarningPercent), warnWhenUnset: false)));
             }
 
-            if (MemoryUsagePercent is { } memory)
+            if (OverviewMempool is { } memory)
             {
-                rows.Add(OverviewResourceRow.Percent("Memory", memory));
+                rows.Add(OverviewResourceRow.Percent("Memory", memory.UsagePercent, memory.Severity));
             }
 
-            if (DiskUsagePercent is { } disk)
+            if (Storage.MaxBy(s => s.UsagePercent) is { } disk)
             {
-                rows.Add(OverviewResourceRow.Percent("Storage", disk));
+                rows.Add(OverviewResourceRow.Percent("Storage", disk.UsagePercent, disk.Severity));
             }
 
             foreach (var poe in PoeBudgets.Take(2))
@@ -2829,6 +2835,61 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     public bool HasStorage => Storage.Count > 0;
 
+    /// <summary>How many file systems the Storage card lists before "Show all" (#696).</summary>
+    private const int StorageShownAtFirst = 3;
+
+    private bool _showAllStorage;
+
+    /// <summary>The fullest few of <see cref="Storage"/>, or all of it once asked for: most of a device's file systems are near-empty and say nothing.</summary>
+    public IReadOnlyList<StorageItemViewModel> VisibleStorage =>
+        _showAllStorage ? Storage.ToList() : Storage.Take(StorageShownAtFirst).ToList();
+
+    public bool CanShowAllStorage => Storage.Count > StorageShownAtFirst;
+
+    /// <summary>What the list leaves out, beside <see cref="ShowAllStorageText"/>.</summary>
+    public string StorageShownText => _showAllStorage ? $"Showing all {Storage.Count}, fullest first" : $"Showing the {StorageShownAtFirst} fullest of {Storage.Count}";
+
+    public string ShowAllStorageText => _showAllStorage ? "Show fewer" : $"Show all {Storage.Count}";
+
+    public RelayCommand ToggleAllStorageCommand { get; }
+
+    /// <summary>"14 · 1 over its limit": the ones over count even while they're not among those showing.</summary>
+    public string StorageCountText => Storage.Count(IsOverLimit) switch
+    {
+        0 => Storage.Count.ToString(CultureInfo.CurrentCulture),
+        1 => $"{Storage.Count} · 1 over its limit",
+        var over => $"{Storage.Count} · {over} over their limits",
+    };
+
+    /// <summary>The Storage card's border: the worst file system's colour.</summary>
+    public bool IsStorageWarning => !IsStorageCritical && Storage.Any(IsOverLimit);
+
+    public bool IsStorageCritical => Storage.Any(s => s.Severity == AlertSeverity.Critical);
+
+    private static bool IsOverLimit(StorageItemViewModel volume) => volume.Severity is AlertSeverity.Warning or AlertSeverity.Critical;
+
+    private void OnStorageShownChanged()
+    {
+        OnPropertyChanged(nameof(VisibleStorage));
+        OnPropertyChanged(nameof(CanShowAllStorage));
+        OnPropertyChanged(nameof(StorageShownText));
+        OnPropertyChanged(nameof(ShowAllStorageText));
+        OnPropertyChanged(nameof(StorageCountText));
+        OnPropertyChanged(nameof(IsStorageWarning));
+        OnPropertyChanged(nameof(IsStorageCritical));
+    }
+
+    /// <summary>Lists the file systems fullest first (#696); one without a reading goes last.</summary>
+    internal void ShowStorage(IEnumerable<StorageVolume> volumes)
+    {
+        Storage.ReplaceAll(volumes
+            .OrderByDescending(s => s.UsagePercent ?? -1)
+            .ThenBy(s => s.Description, StringComparer.OrdinalIgnoreCase)
+            .Select(s => new StorageItemViewModel(s)));
+        OnPropertyChanged(nameof(HasStorage));
+        OnStorageShownChanged();
+    }
+
     /// <summary>Average usage across every CPU/core LibreNMS reports, or null when the device has none.</summary>
     public double? CpuUsagePercent => Processors.Count > 0 ? Processors.Average(p => p.UsagePercent) : null;
 
@@ -2838,10 +2899,11 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     /// arbitrary vendor's naming cannot be relied on and the fullest pool is
     /// the one worth surfacing at a glance regardless.
     /// </summary>
-    public double? MemoryUsagePercent => Mempools.Count == 0
-        ? null
-        : (Mempools.FirstOrDefault(m => m.Description.Contains("Physical", StringComparison.OrdinalIgnoreCase))
-            ?? Mempools.OrderByDescending(m => m.UsagePercent).First()).UsagePercent;
+    public double? MemoryUsagePercent => OverviewMempool?.UsagePercent;
+
+    private MempoolItemViewModel? OverviewMempool =>
+        Mempools.FirstOrDefault(m => m.Description.Contains("Physical", StringComparison.OrdinalIgnoreCase))
+        ?? Mempools.MaxBy(m => m.UsagePercent);
 
     /// <summary>The fullest volume, since that is the one worth surfacing at a glance regardless of how many others are healthy.</summary>
     public double? DiskUsagePercent => Storage.Count > 0 ? Storage.Max(s => s.UsagePercent) : null;
@@ -4107,19 +4169,11 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
                 }
             }
 
-            using (Storage.BeginBatch())
-            {
-                Storage.Clear();
-                foreach (var volume in storageTask.Result.OrderBy(s => s.Description, StringComparer.OrdinalIgnoreCase))
-                {
-                    Storage.Add(new StorageItemViewModel(volume));
-                }
-            }
+            ShowStorage(storageTask.Result);
 
             OnPropertyChanged(nameof(HasResources));
             OnPropertyChanged(nameof(HasProcessors));
             OnPropertyChanged(nameof(HasMempools));
-            OnPropertyChanged(nameof(HasStorage));
             OnPropertyChanged(nameof(CpuUsagePercent));
             OnPropertyChanged(nameof(MemoryUsagePercent));
             OnPropertyChanged(nameof(DiskUsagePercent));
@@ -5975,8 +6029,8 @@ public sealed record OverviewResourceRow(string Label, string ValueText, double 
     /// <summary>The bar, as a percentage for PercentToStarWidth.</summary>
     public double PercentValue => Fraction * 100;
 
-    public static OverviewResourceRow Percent(string label, double percent) =>
-        new(label, $"{percent:0}%", Math.Clamp(percent / 100.0, 0, 1), ResourceSeverity.Evaluate(percent, null));
+    public static OverviewResourceRow Percent(string label, double percent, AlertSeverity severity) =>
+        new(label, $"{percent:0}%", Math.Clamp(percent / 100.0, 0, 1), severity);
 }
 
 /// <summary>One row in a device's Resources tab - one CPU/core.</summary>
@@ -5992,8 +6046,14 @@ public sealed class ProcessorItemViewModel
 
     public string UsageText => _processor.UsagePercent is { } percent ? $"{percent:0.#}%" : "-";
 
+    public double? WarningPercent => _processor.WarningPercent;
+
     // An unset processor limit means it was removed in LibreNMS (librenms#20768), so this CPU doesn't warn.
     public AlertSeverity Severity => ResourceSeverity.Evaluate(_processor.UsagePercent, _processor.WarningPercent, warnWhenUnset: false);
+
+    public string LimitText => ResourceSeverity.Describe(_processor.WarningPercent, warnWhenUnset: false);
+
+    public string AccessibleName => ResourceSeverity.AccessibleName(Description, UsageText, Severity);
 }
 
 /// <summary>One row in a device's Resources tab - one memory pool.</summary>
@@ -6012,6 +6072,10 @@ public sealed class MempoolItemViewModel
     public string DetailText => ResourceByteFormat.FormatUsedOfTotal(_mempool.UsedBytes, _mempool.TotalBytes);
 
     public AlertSeverity Severity => ResourceSeverity.Evaluate(_mempool.UsagePercent, _mempool.WarningPercent);
+
+    public string LimitText => ResourceSeverity.Describe(_mempool.WarningPercent);
+
+    public string AccessibleName => ResourceSeverity.AccessibleName(Description, UsageText, Severity);
 }
 
 /// <summary>One row in a device's Resources tab - one disk/filesystem.</summary>
@@ -6030,6 +6094,10 @@ public sealed class StorageItemViewModel
     public string DetailText => ResourceByteFormat.FormatUsedOfTotal(_volume.UsedBytes, _volume.TotalBytes);
 
     public AlertSeverity Severity => ResourceSeverity.Evaluate(_volume.UsagePercent, _volume.WarningPercent);
+
+    public string LimitText => ResourceSeverity.Describe(_volume.WarningPercent);
+
+    public string AccessibleName => ResourceSeverity.AccessibleName(Description, UsageText, Severity);
 }
 
 /// <summary>
@@ -6155,14 +6223,15 @@ file static class DurationFormat
 /// Shared severity rule for CPU/memory/disk rows. Unlike <see cref="Sensor"/>,
 /// LibreNMS only tracks one boundary for these (a single "warning" percent,
 /// no separate critical) - so a configured boundary reads as Warning, and a
-/// device left unconfigured falls back to fixed, generic bands. Either way,
-/// a reading at or past 95% is always Critical: however it is configured,
-/// that is no longer a warning.
+/// device left unconfigured warns from 80% (#696). From 90% a reading is
+/// Critical, unless LibreNMS was told to allow more than that, and at or past
+/// 95% it always is: however it is configured, that is no longer a warning.
 /// </summary>
 file static class ResourceSeverity
 {
     private const double AlwaysCriticalAt = 95;
-    private const double DefaultWarningAt = 90;
+    private const double CriticalAt = 90;
+    private const double DefaultWarningAt = 80;
 
     public static AlertSeverity Evaluate(double? usagePercent, double? warningPercent, bool warnWhenUnset = true)
     {
@@ -6171,7 +6240,7 @@ file static class ResourceSeverity
             return AlertSeverity.Unknown;
         }
 
-        if (percent >= AlwaysCriticalAt)
+        if (percent >= CriticalFrom(warningPercent))
         {
             return AlertSeverity.Critical;
         }
@@ -6184,6 +6253,30 @@ file static class ResourceSeverity
         var warning = warningPercent ?? DefaultWarningAt;
         return percent >= warning ? AlertSeverity.Warning : AlertSeverity.Ok;
     }
+
+    private static double CriticalFrom(double? warningPercent) => warningPercent > CriticalAt ? AlwaysCriticalAt : CriticalAt;
+
+    /// <summary>When a bar changes colour, and whose limit it is, for its tooltip.</summary>
+    public static string Describe(double? warningPercent, bool warnWhenUnset = true)
+    {
+        var critical = CriticalFrom(warningPercent);
+        return warningPercent switch
+        {
+            null when !warnWhenUnset => $"Red from {critical:0.#}%. LibreNMS has no warning limit for this.",
+            null => $"Amber from {DefaultWarningAt:0.#}%, red from {critical:0.#}%.",
+            { } limit when limit >= critical => $"Red from {critical:0.#}%.",
+            { } limit => $"Amber from {limit:0.#}%, the limit set in LibreNMS, and red from {critical:0.#}%.",
+        };
+    }
+
+    /// <summary>A bar for a screen reader, which can't see its colour: "/var, 86%, warning".</summary>
+    public static string AccessibleName(string description, string usage, AlertSeverity severity) => severity switch
+    {
+        AlertSeverity.Critical => $"{description}, {usage}, critical",
+        AlertSeverity.Warning => $"{description}, {usage}, warning",
+        AlertSeverity.Unknown => $"{description}, no reading",
+        _ => $"{description}, {usage}",
+    };
 }
 
 /// <summary>Human-readable "12.3 GB / 64 GB" for a memory pool or disk volume.</summary>
@@ -6255,6 +6348,8 @@ public sealed class PoeBudgetItemViewModel
     public string? RemainingText => _row.RemainingWatts is { } remaining ? $"{Watts(remaining)} spare" : null;
 
     public AlertSeverity Severity => ResourceSeverity.Evaluate(_row.Percent, null);
+
+    public string AccessibleName => ResourceSeverity.AccessibleName(Label, PercentText, Severity);
 
     private static string Watts(double watts) => watts.ToString(watts >= 100 ? "N0" : "0.#", CultureInfo.CurrentCulture) + " W";
 }

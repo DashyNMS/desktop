@@ -54,6 +54,14 @@ Under each graph are its values as of LibreNMS's last poll, in and out: traffic,
 
 A fifth graph, **PoE draw**, appears where the switch keeps Power over Ethernet history for the port: consumption, peak, allocated and available watts. Most switches don't, so most ports show four graphs. A switch's own PoE budget is under **Resources**, and the **PoE budgets** dashboard widget compares switches.
 
+## Check resources and hardware
+
+Open **Resources** under **Hardware** to see how much of its processors, memory, storage and Power over Ethernet budget a device is using. **Storage** lists the three fullest file systems first. Select **Show all** to see the rest, and **View graph** on a card for its history.
+
+A bar is amber from 80% and red from 90%. If LibreNMS has a warning limit for that memory pool, processor or file system, the bar turns amber there instead, and a limit above 90% also moves red to 95%. A processor without a limit in LibreNMS turns red from 90% but never amber. Point at a processor, memory or storage bar to see its limits. **Overview** uses the same colours. The **Storage** card is outlined in the same colours when a file system is over its limit, and says how many are.
+
+Open **Inventory** to see what the device is made of: chassis, power supplies, fans, modules and their serial numbers. **Hide sensors** and **Hide ports** start on, because **Sensors** and **Ports** list those in more detail. Turn either off to see them in the tree, and to include them in a search. The line above the tree counts every entry, hidden or not.
+
 ## Check a transceiver
 
 Open **Transceivers** under **Hardware** to see a device's pluggable optics, worst first. Each row shows its port and whether the link is up, the module's type, vendor, model, serial number, wavelength, reach and connector where the module reports them, and its receive and transmit power. Search by port, vendor, model or serial number, and use **Export** to copy or save the rows shown as CSV.

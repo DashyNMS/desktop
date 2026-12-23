@@ -114,7 +114,7 @@ If a sensor cannot be found, check whether it appears in Health. DashyNMS can on
 
 ## Watch PoE budgets
 
-Add **PoE budgets** to see how much of its Power over Ethernet budget each switch is using, fullest first. A stack or a switch with several power supplies has a bar for each, and the count of powered devices shows where the switch reports it. A switch that reports only the power it uses shows its watts without a bar. Switches without PoE readings aren't listed. The widget uses the sensors the dashboard already reads, so it adds no load on LibreNMS. Select a switch to open it.
+Add **PoE budgets** to see how much of its Power over Ethernet budget each switch is using, fullest first. A stack or a switch with several power supplies has a bar for each, and the count of powered devices shows where the switch reports it. A switch that reports only the power it uses shows its watts without a bar. Switches without PoE readings aren't listed. The widget uses the sensors the dashboard already reads, so it adds no load on LibreNMS. Select a switch to open it. A bar is amber from 80% and red from 90%.
 
 ## Watch optics at risk
 
