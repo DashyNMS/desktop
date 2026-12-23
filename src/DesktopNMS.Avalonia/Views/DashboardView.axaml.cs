@@ -112,6 +112,7 @@ public partial class DashboardView : UserControl
             _viewModel.PropertyChanged += OnBuilderChanged;
         }
 
+        WidgetPickerDrawer.DataContext = _viewModel?.WidgetPicker;
         WatchSlots(_viewModel?.Builder?.Slots);
         UpdateBuilderDock();
         UpdateCanvasExtent();
@@ -239,6 +240,12 @@ public partial class DashboardView : UserControl
                 else Focus();
             }, DispatcherPriority.Input);
         }
+        // A closed picker is kept, so the drawer slides out with its cards still in it rather than empty (#726).
+        if (e.PropertyName == nameof(DashboardViewModel.WidgetPicker) && _viewModel?.WidgetPicker is { } picker)
+        {
+            WidgetPickerDrawer.DataContext = picker;
+        }
+
         if (e.PropertyName == nameof(DashboardViewModel.IsWidgetPickerOpen)
             && _viewModel is { IsWidgetPickerOpen: false, IsEditMode: true })
         {

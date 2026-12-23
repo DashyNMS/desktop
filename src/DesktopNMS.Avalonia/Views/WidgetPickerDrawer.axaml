@@ -169,7 +169,8 @@
                     <fi:SymbolIcon Symbol="Dismiss" FontSize="14" />
                 </Button>
                 <Button Name="CreateWidgetButton" DockPanel.Dock="Right" Margin="0,0,10,0" CommandParameter="widget"
-                        AutomationProperties.Name="Create widget" Command="{Binding $parent[views:DashboardView].((vm:DashboardViewModel)DataContext).OpenBuilderCommand}">
+                        AutomationProperties.Name="Create widget" Command="{Binding $parent[views:DashboardView].((vm:DashboardViewModel)DataContext).OpenBuilderCommand}"
+                        IsEnabled="{Binding $parent[views:DashboardView].((vm:DashboardViewModel)DataContext).IsWidgetPickerOpen}">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <fi:SymbolIcon Symbol="Add" FontSize="14" VerticalAlignment="Center" />
                         <TextBlock Text="Create widget…" />
