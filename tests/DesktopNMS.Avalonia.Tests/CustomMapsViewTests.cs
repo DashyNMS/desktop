@@ -175,6 +175,17 @@ public sealed class CustomMapsViewTests
         shown.Settle();
         Assert.Equal(shown.Map.NodeDefaults.BackgroundColour, shown.Map.Nodes[0].BackgroundColour, ignoreCase: true);
         Assert.False(reset.IsEnabled);
+
+        // Half-typed text over the default can be cleared too.
+        var box = shown.Named<TextBox>().Single(b => AutomationProperties.GetName(b) == "Fill colour");
+        var colour = box.Text;
+        box.Text = "#12";
+        shown.Settle();
+        Assert.True(reset.IsEnabled);
+        reset.RaiseEvent(new global::Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+        shown.Settle();
+        Assert.Equal(colour, box.Text, ignoreCase: true);
+        Assert.False(reset.IsEnabled);
     }
 
     [AvaloniaFact]

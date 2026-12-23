@@ -43,12 +43,15 @@ public partial class ColourField : UserControl
             {
                 Value = colour;
             }
+
+            UpdateReset();
         };
         ResetButton.Click += (_, _) =>
         {
             if (DefaultValue is { } colour)
             {
                 Value = colour;
+                Input.Text = colour; // half-typed text goes too, even where the colour itself never changed
             }
         };
     }
@@ -105,7 +108,8 @@ public partial class ColourField : UserControl
     private void UpdateReset()
     {
         ResetButton.IsVisible = DefaultValue is not null;
-        ResetButton.IsEnabled = !string.Equals(Value, DefaultValue, StringComparison.OrdinalIgnoreCase);
+        ResetButton.IsEnabled = !string.Equals(Value, DefaultValue, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(CustomMapColours.TryNormalise(Input.Text), DefaultValue, StringComparison.OrdinalIgnoreCase);
         ToolTip.SetTip(ResetButton, $"Reset to the default, {DefaultValue}");
     }
 }

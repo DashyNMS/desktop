@@ -91,6 +91,20 @@ public sealed class CustomMapRoutesTests
     }
 
     [Fact]
+    public void Swapping_a_right_angled_link_s_ends_keeps_its_corners()
+    {
+        var link = new CustomMapEdge { Node1Id = "a", Node2Id = "b", Routing = CustomMapRouting.RightAngles, MidX = 0, MidY = 0 };
+        var swapped = new CustomMapEdge { Node1Id = "b", Node2Id = "a", Routing = CustomMapRouting.RightAngles, MidX = 0, MidY = 0 };
+
+        var one = CustomMapRoutes.Build(link, new(0, 0), new(100, 100));
+        var other = CustomMapRoutes.Build(swapped, new(100, 100), new(0, 0));
+
+        // A midpoint on a node adds a step of no length, which isn't drawn.
+        Assert.Equal(one.FromNode1.Distinct(), other.FromNode2.Distinct());
+        Assert.Equal(one.FromNode2.Distinct(), other.FromNode1.Distinct());
+    }
+
+    [Fact]
     public void Links_dropped_on_a_node_or_with_bends_in_one_place_still_have_a_route()
     {
         var (map, edge) = Link();

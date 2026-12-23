@@ -758,7 +758,22 @@ public sealed class CustomMapCanvas : Control
     private static List<Point> FromNodeEdge(IReadOnlyList<MapSpot> half, CustomMapNode node, NodeShape shape)
     {
         var points = half.Select(p => new Point(p.X, p.Y)).ToList();
-        if (points.Count > 1)
+
+        // A bend dropped on the node itself: the line shows from where it finally leaves, or an
+        // arrow pointing out to the node would be hidden behind it.
+        var centre = points[0]; // as drawn, which trails the node itself while it wobbles
+        var hidden = false;
+        while (points.Count > 2 && IsOnNode(points[1], centre, node, shape))
+        {
+            points.RemoveAt(0);
+            hidden = true;
+        }
+
+        if (hidden && !IsOnNode(points[1], centre, node, shape))
+        {
+            points[0] = WhereItLeaves(points[0], points[1], centre, node, shape);
+        }
+        else if (points.Count > 1)
         {
             points[0] = ClipToNode(points[0], points[1], node, shape);
         }
@@ -877,8 +892,7 @@ public sealed class CustomMapCanvas : Control
         var halfW = shape.Body.Width / 2;
         var halfH = shape.Body.Height / 2;
         double reach;
-        if (node.Style is CustomMapNodeStyles.Circle or CustomMapNodeStyles.Dot or CustomMapNodeStyles.Ellipse
-            or CustomMapNodeStyles.DeviceImageCircle or CustomMapNodeStyles.ImageCircle)
+        if (IsRound(node))
         {
             // An ellipse's radius in this direction.
             reach = 1 / Math.Sqrt(Math.Pow(direction.X / halfW, 2) + Math.Pow(direction.Y / halfH, 2));
@@ -892,6 +906,41 @@ public sealed class CustomMapCanvas : Control
 
         // Never past the midpoint, however big the node.
         return centre + (direction * Math.Min(reach, length - 1));
+    }
+
+    /// <summary>Whether a point is on the node's body - by its circle or its box, as <see cref="ClipToNode"/> has it.</summary>
+    private static bool IsOnNode(Point point, Point centre, CustomMapNode node, NodeShape shape)
+    {
+        if (node.Style == CustomMapNodeStyles.Text)
+        {
+            return false;
+        }
+
+        var x = Math.Abs(point.X - centre.X) / (shape.Body.Width / 2);
+        var y = Math.Abs(point.Y - centre.Y) / (shape.Body.Height / 2);
+        return IsRound(node) ? (x * x) + (y * y) < 1 : x < 1 && y < 1;
+    }
+
+    private static bool IsRound(CustomMapNode node) => node.Style is CustomMapNodeStyles.Circle or CustomMapNodeStyles.Dot or CustomMapNodeStyles.Ellipse
+        or CustomMapNodeStyles.DeviceImageCircle or CustomMapNodeStyles.ImageCircle;
+
+    /// <summary>Where a line from a point on the node to one off it crosses the edge, to well under a pixel.</summary>
+    private static Point WhereItLeaves(Point on, Point off, Point centre, CustomMapNode node, NodeShape shape)
+    {
+        for (var i = 0; i < 16; i++)
+        {
+            var middle = (on + off) / 2;
+            if (IsOnNode(middle, centre, node, shape))
+            {
+                on = middle;
+            }
+            else
+            {
+                off = middle;
+            }
+        }
+
+        return off;
     }
 
     private static void DrawArrow(DrawingContext context, IBrush brush, Point tip, Vector direction, double size)

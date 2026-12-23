@@ -445,9 +445,17 @@ public sealed class CustomMapLiveView : ObservableObject, IDisposable
                     return false;
                 }
 
-                foreach (var port in ports.OfType<Port>())
+                foreach (var (id, read, port) in ports)
                 {
-                    _ports[port.PortId] = port;
+                    if (port is not null)
+                    {
+                        _ports[id] = port;
+                    }
+                    else if (read)
+                    {
+                        // Gone from LibreNMS: its last traffic isn't live any more. A failed read keeps it, as for a device's ports.
+                        _ports.Remove(id);
+                    }
                 }
             }
 
@@ -459,16 +467,20 @@ public sealed class CustomMapLiveView : ObservableObject, IDisposable
         }
     }
 
-    private async Task<Port?> FetchPortAsync(int portId)
+    private async Task<(int Id, bool Read, Port? Port)> FetchPortAsync(int portId)
     {
         try
         {
-            return await _client.Ports.GetAsync(portId).ConfigureAwait(false);
+            return (portId, true, await _client.Ports.GetAsync(portId).ConfigureAwait(false));
+        }
+        catch (LibreNmsApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return (portId, true, null);
         }
         catch (LibreNmsApiException ex)
         {
             _logger.LogWarning(ex, "Could not load port {PortId} on a custom map", portId);
-            return null;
+            return (portId, false, null);
         }
     }
 

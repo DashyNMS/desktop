@@ -25,6 +25,8 @@ public sealed class CustomMapEditingTests : IDisposable
     private readonly CustomMapsViewModel _maps;
     private readonly List<int> _portsRead = [];
     private bool _confirm = true;
+    private bool _portsGone;
+    private bool _readFails;
 
     public CustomMapEditingTests()
     {
@@ -54,7 +56,7 @@ public sealed class CustomMapEditingTests : IDisposable
     private Task<Port?> ReadOne(int portId)
     {
         _portsRead.Add(portId);
-        return Task.FromResult<Port?>(PortOn(portId / 100));
+        return _readFails ? Task.FromException<Port?>(new LibreNmsApiException("Synthetic")) : Task.FromResult(_portsGone ? null : PortOn(portId / 100));
     }
 
     public void Dispose()
@@ -300,6 +302,45 @@ public sealed class CustomMapEditingTests : IDisposable
         Assert.Equal([80.0, 120.0], map.Edges.Select(e => e.MidY).Order());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_port_s_direction_is_settled_once_the_new_end_s_ports_load(bool chosenByHand)
+    {
+        var map = Edit(m => m.Edges[0].PortId = 300);
+        var edge = map.Edges[0];
+        var editor = new CustomMapEdgeEditor(map, edge, MapEditorScope.One, map.EdgeDefaults, [new(null, "Either end")], () => { })
+        {
+            Ports = [new(300, "Port #300")], // not known to be on sw3 yet
+        };
+
+        editor.To = editor.Ends.Single(e => e.NodeId == "n3");
+        Assert.False(edge.Reverse);
+        if (chosenByHand)
+        {
+            editor.Reverse = true;
+            editor.Reverse = false;
+        }
+
+        editor.Ports = [new(300, "sw3: ge-0/0/3", 2)];
+        Assert.Equal(!chosenByHand, edge.Reverse);
+    }
+
+    [Fact]
+    public void Moving_the_other_end_leaves_a_direction_chosen_by_hand()
+    {
+        var map = Edit(m => (m.Edges[0].PortId, m.Edges[0].Reverse) = (100, true));
+        var editor = new CustomMapEdgeEditor(map, map.Edges[0], MapEditorScope.One, map.EdgeDefaults, [new(null, "Either end")], () => { })
+        {
+            Ports = [new(100, "Port #100")],
+        };
+
+        editor.To = editor.Ends.Single(e => e.NodeId == "n3");
+        editor.Ports = [new(100, "sw1: ge-0/0/1", 1)];
+
+        Assert.True(map.Edges[0].Reverse);
+    }
+
     [Fact]
     public async Task A_port_on_another_device_can_be_picked_and_still_loads_when_the_map_is_reopened()
     {
@@ -320,6 +361,14 @@ public sealed class CustomMapEditingTests : IDisposable
         await _maps.Live.RefreshPortsAsync();
         Assert.Contains(700, _portsRead);
         Assert.Equal(7, _maps.Live.PortOf(_maps.Map!.Edges[0])?.DeviceId);
+
+        // One failed read keeps the last reading; a port LibreNMS no longer has isn't shown as live.
+        _readFails = true;
+        await _maps.Live.RefreshPortsAsync(force: true);
+        Assert.NotNull(_maps.Live.PortOf(_maps.Map!.Edges[0]));
+        (_readFails, _portsGone) = (false, true);
+        await _maps.Live.RefreshPortsAsync(force: true);
+        Assert.Null(_maps.Live.PortOf(_maps.Map!.Edges[0]));
         Assert.NotNull(editor);
     }
 

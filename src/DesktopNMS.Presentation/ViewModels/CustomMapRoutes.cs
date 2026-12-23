@@ -56,7 +56,7 @@ public static class CustomMapRoutes
         line.Add(node2);
         if (edge.Routing == CustomMapRouting.RightAngles)
         {
-            line = Square(line);
+            line = Square(edge, line);
         }
 
         // Without bends the halves meet at the midpoint, wherever it's been
@@ -108,6 +108,22 @@ public static class CustomMapRoutes
         }
 
         return (line[0], 0);
+    }
+
+    /// <summary>
+    /// A link's corners, the same whichever way round it was drawn: where two
+    /// ways are as good, swapping its ends mustn't change its shape.
+    /// </summary>
+    private static List<MapSpot> Square(CustomMapEdge edge, List<MapSpot> stops)
+    {
+        if (string.CompareOrdinal(edge.Node1Id, edge.Node2Id) <= 0)
+        {
+            return Square(stops);
+        }
+
+        var line = Square(Enumerable.Reverse(stops).ToList());
+        line.Reverse();
+        return line;
     }
 
     /// <summary>
@@ -242,7 +258,7 @@ public static class CustomMapRoutes
         var a = map.Nodes.First(n => n.Id == edge.Node1Id);
         var b = map.Nodes.First(n => n.Id == edge.Node2Id);
         var stops = edge.Waypoints.Select(w => new MapSpot(w.X, w.Y)).Prepend(new(a.X, a.Y)).Append(new(b.X, b.Y)).ToList();
-        var line = edge.Routing == CustomMapRouting.RightAngles ? Square(stops) : stops;
+        var line = edge.Routing == CustomMapRouting.RightAngles ? Square(edge, stops) : stops;
 
         var legs = new List<List<MapSpot>>();
         var at = 0;

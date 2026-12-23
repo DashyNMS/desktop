@@ -530,8 +530,21 @@ public sealed class CustomMapEdgeEditor : ObservableObject
             OnPropertyChanged(nameof(Reverse));
         }
 
+        // Which device it's on may not be known until the new end's ports have loaded.
+        if (Edge.PortId is not null && PortEnd == 0)
+        {
+            _movedTo.Add(end.NodeId);
+        }
+        else
+        {
+            _movedTo.Clear();
+        }
+
         _changed();
     }
+
+    /// <summary>The nodes ends moved to before the port's device was known; its direction is settled once the ports arrive.</summary>
+    private readonly HashSet<string> _movedTo = [];
 
     private int PortEnd => _ports.FirstOrDefault(p => p.PortId is not null && p.PortId == Edge.PortId)?.End ?? 0;
 
@@ -588,6 +601,17 @@ public sealed class CustomMapEdgeEditor : ObservableObject
             _ports = value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(Port));
+
+            if (_movedTo.Count > 0 && PortEnd is > 0 and var end)
+            {
+                // Still on the end that didn't move: its direction was right already.
+                if (_movedTo.Contains(end == 1 ? Edge.Node1Id : Edge.Node2Id))
+                {
+                    Reverse = end == 2;
+                }
+
+                _movedTo.Clear();
+            }
         }
     }
 
@@ -738,6 +762,7 @@ public sealed class CustomMapEdgeEditor : ObservableObject
             }
 
             Edge.PortId = value.PortId;
+            _movedTo.Clear();
 
             // Traffic is seen from the port's own end, so a port on the second
             // node's device reads the other way round (#786).
@@ -755,7 +780,11 @@ public sealed class CustomMapEdgeEditor : ObservableObject
     public bool Reverse
     {
         get => Edge.Reverse;
-        set => Set(value, Edge.Reverse, v => Edge.Reverse = v);
+        set
+        {
+            _movedTo.Clear(); // chosen by hand, which stands
+            Set(value, Edge.Reverse, v => Edge.Reverse = v);
+        }
     }
 
     public MapChoice? LineStyle
