@@ -55,8 +55,6 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/AddDeviceWindow.axaml" Link="Views/AddDeviceWindow.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/AddDevicesToGroupWindow.axaml.cs" Link="Views/AddDevicesToGroupWindow.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/AddDevicesToGroupWindow.axaml" Link="Views/AddDevicesToGroupWindow.axaml" />
-    <Compile Include="../../src/DesktopNMS.Avalonia/Views/AlertFiltersWindow.axaml.cs" Link="Views/AlertFiltersWindow.axaml.cs" />
-    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/AlertFiltersWindow.axaml" Link="Views/AlertFiltersWindow.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/AlertTemplateEditorWindow.axaml.cs" Link="Views/AlertTemplateEditorWindow.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/AlertTemplateEditorWindow.axaml" Link="Views/AlertTemplateEditorWindow.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceFiltersWindow.axaml.cs" Link="Views/DeviceFiltersWindow.axaml.cs" />

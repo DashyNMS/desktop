@@ -13,7 +13,7 @@ Use Alerts to work out what needs attention and leave a note for the next person
 5. Switch between **Flat list** and **Group by rule** when many devices trigger the same rule. Each rule group shows its count and lets you expand its alerts, **Filter** the flat list to that rule, or acknowledge every active alert for that rule together.
 6. Select an alert to read its details.
 
-Choose **Filters** to narrow the list by device group. Tick the groups you want, then choose **Apply** (or **Reset** to show every group again). The **Filters** button shows a count badge while a group filter is active. Clear search and filters if an expected alert is missing. Counts and lists only cover devices your LibreNMS account can see, so an empty list on a restricted account does not guarantee the whole network is clear.
+Choose **Filters** to narrow the list by device group. It opens under the button, so you can still see the list, and shows the number of alerts in each group. Tick the groups you want, then choose **Apply** (or **Reset** to show every group again). Press Esc or click elsewhere to close it without changing anything. The **Filters** button shows a count badge while a group filter is active. Clear search and filters if an expected alert is missing. Counts and lists only cover devices your LibreNMS account can see, so an empty list on a restricted account does not guarantee the whole network is clear.
 
 ## Work out why it fired
 
