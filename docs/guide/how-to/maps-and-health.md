@@ -38,16 +38,48 @@ Use **Settings → Window and start-up → Default map** to choose which map ope
 1. Open **Maps** and choose **Custom Maps**.
 2. Start a map. With no map open, choose **Create map** for a blank canvas, **Choose group** to lay out a device group's devices for you, or **Import…** to open a LibreNMS `.map` file. The **+** beside **Custom maps** also starts a blank map.
 3. A new map isn't saved until you choose **Save**. Until then its title says "not saved yet", and **Cancel** discards it without leaving anything behind.
-4. To change a saved map, choose **Edit**. Add nodes and links, then arrange the layout. Name the map, then set its canvas, link and legend options under **Canvas**, **Links** and **Legend**.
+4. To change a saved map, choose **Edit**. Add nodes and links, then arrange the layout. Name the map, then set its canvas, node, link and legend options under **Canvas**, **Nodes**, **Links** and **Legend**.
 5. Choose **Save** to keep your changes. Custom maps are saved locally on your computer.
+
+#### Shape a link
+
+Select a link to change it in the panel on the right.
+
+- **Bend it:** choose **Add bend**, then drag the round handle on the map. Drag one of the smaller handles between bends to pull out another. Double-click a bend to remove it, or use the **X** beside its position in the panel.
+- **Right angles:** under **Route**, choose **Right angles** to run the link across and down instead of straight between its points.
+- **Arrows:** **Arrows** follows the map's own setting unless you choose inwards, outwards or none for this link.
+- **Put it back:** **Reset route** makes the link straight again. **Recentre** puts the midpoint back halfway. Where several links join the same two nodes, it sets them side by side.
+- **Ends:** change **From** and **To** to move the link to other nodes, or swap them with the button beside them. The link keeps its port and still shows the same traffic.
+- **Port:** the list offers ports from the devices at both ends. To use a port on another device, choose that device under **List ports from**.
+
+Traffic colours and labels follow the bends.
+
+A map with bends, right angles or a link's own arrows needs DashyNMS 2.1 or later. Earlier versions don't open it, so they can't lose those settings. Other maps still open in earlier versions.
+
+#### Change several nodes at once
+
+Hold **Ctrl** (or **Cmd** on macOS) and click nodes to select several, or press **Ctrl+A** with the map focused to select them all. Drag one to move them together. The panel changes the style, size, font and colours of all of them, and says **Mixed** where they differ. **Delete** removes them with their links.
+
+#### Set how new nodes and links look
+
+In the map's settings, choose **Edit node defaults** under **Nodes** or **Edit link defaults** under **Links**. Nodes and links already on the map don't change. The arrow beside a colour puts it back to its default.
+
+#### Choose icons and legend colours
+
+Set a node's **Style** to **Icon** to choose a router, switch, firewall, server, cloud, radio tower, satellite dish, battery and more. Icons look the same on Windows, macOS and Linux. **Image (circular)** crops your own picture to a circle.
+
+To colour links in steps instead of a gradient, open **Legend** in the map's settings and turn on **Use my own colour steps**. Set the colour for **Unknown**, **Down** and each percentage, and choose **Add step** for more.
+
+#### Edit with the keyboard
 
 While editing, you can use the keyboard:
 
 - **V**, **N** and **L** choose **Select**, **Add node** and **Add link**, and **Ctrl+S** saves.
-- With the map focused, **Tab** and **Shift+Tab** move between nodes. Past the last node, Tab moves on to the rest of the page.
-- Arrow keys move the selected node, and **Shift** with an arrow key moves it one pixel.
+- With the map focused, **Tab** and **Shift+Tab** move between nodes, then links. Past the last link, Tab moves on to the rest of the page.
+- Arrow keys move the selected nodes, or the selected link's midpoint or bend. **Shift** with an arrow key moves them one pixel.
+- **Page Up** and **Page Down** pick a bend on the selected link, and **Ctrl+A** selects every node.
 - **Enter** places a node in the middle of the map with **Add node**, or links to the selected node with **Add link**.
-- **Delete** removes the selection, and **Esc** returns to **Select**.
+- **Delete** removes the selected bend, link or nodes, and **Esc** returns to **Select**.
 
 ### Read a custom map
 

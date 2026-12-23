@@ -352,13 +352,13 @@ public sealed class CustomMapLiveView : ObservableObject, IDisposable
             .Distinct()
             .ToList();
 
-        if (deviceIds.Count == 0)
+        if (_map.Edges.All(e => e.PortId is null))
         {
             return;
         }
 
         var fetched = _map;
-        var current = await FetchPortsAsync(deviceIds).ConfigureAwait(true);
+        var current = await FetchPortsAsync(deviceIds).ConfigureAwait(true) && await FetchOtherPortsAsync(fetched).ConfigureAwait(true);
 
         // The map or the connection may have changed while these were read;
         // its own refresh was turned away meanwhile, so read again now
@@ -410,6 +410,77 @@ public sealed class CustomMapLiveView : ObservableObject, IDisposable
         finally
         {
             _isFetchingPorts = false;
+        }
+    }
+
+    /// <summary>
+    /// Reads the links' ports that aren't on either end's device (#786), one
+    /// by one: the map holds only a port's id, so there's no device to ask.
+    /// False when the connection changed while reading.
+    /// </summary>
+    private async Task<bool> FetchOtherPortsAsync(CustomMapDocument map)
+    {
+        var devices = map.Nodes.ToDictionary(n => n.Id, n => n.DeviceId);
+        var portIds = map.Edges
+            .Where(e => e.PortId is { } id
+                && (!_ports.TryGetValue(id, out var known)
+                    || (known.DeviceId != devices.GetValueOrDefault(e.Node1Id) && known.DeviceId != devices.GetValueOrDefault(e.Node2Id))))
+            .Select(e => e.PortId!.Value)
+            .Distinct()
+            .ToList();
+        if (portIds.Count == 0)
+        {
+            return true;
+        }
+
+        _isFetchingPorts = true;
+        var connection = _source.Connection;
+        try
+        {
+            foreach (var batch in portIds.Chunk(4))
+            {
+                var ports = await Task.WhenAll(batch.Select(FetchPortAsync)).ConfigureAwait(true);
+                if (connection != _source.Connection)
+                {
+                    return false;
+                }
+
+                foreach (var (id, read, port) in ports)
+                {
+                    if (port is not null)
+                    {
+                        _ports[id] = port;
+                    }
+                    else if (read)
+                    {
+                        // Gone from LibreNMS: its last traffic isn't live any more. A failed read keeps it, as for a device's ports.
+                        _ports.Remove(id);
+                    }
+                }
+            }
+
+            return true;
+        }
+        finally
+        {
+            _isFetchingPorts = false;
+        }
+    }
+
+    private async Task<(int Id, bool Read, Port? Port)> FetchPortAsync(int portId)
+    {
+        try
+        {
+            return (portId, true, await _client.Ports.GetAsync(portId).ConfigureAwait(false));
+        }
+        catch (LibreNmsApiException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            return (portId, true, null);
+        }
+        catch (LibreNmsApiException ex)
+        {
+            _logger.LogWarning(ex, "Could not load port {PortId} on a custom map", portId);
+            return (portId, false, null);
         }
     }
 

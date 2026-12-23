@@ -9,6 +9,7 @@
 - **Zoom, pan and compare a previous period.** Drag across a graph to zoom, step back a period at a time, and see last week's traffic dashed beside this week's on LibreNMS 26.12 or later. {chart}
 - **Custom maps on dashboards.** Pin a live custom map to a dashboard as a widget or a full-page dashboard, with nodes coloured by device status and links by traffic. {map}
 - **Explore custom maps.** Hover for a device's state or a link's traffic, right-click a node to open its device, ports or graphs, and hide names before taking a screenshot. {map}
+- **Draw custom maps your way.** Bend links or run them at right angles, move and restyle several nodes together, and choose from 22 icons and your own legend colours. {map}
 - **See what happened on a graph.** Outages, reboots, port changes and alerts are marked along a device's graphs, with Graylog and Unimus changes where you use them. {chart}
 - **Discards and PoE on each port.** Port graphs show the latest discards, broadcast and multicast, a PoE draw graph appears where the switch keeps one, and a PoE budgets widget shows which switches are nearly full. {ports}
 - **Check optics and spot those at risk.** Device Details lists each transceiver with its light levels lane by lane, Health ranks dBm readings by how close they are to a limit, and an At-risk optics widget keeps watch. {health}

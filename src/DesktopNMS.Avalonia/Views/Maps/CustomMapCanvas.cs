@@ -24,8 +24,8 @@ public readonly record struct CustomMapHit(string? NodeId, string? EdgeId)
 /// (its Width × Height, like LibreNMS's) under one scale and offset, so text
 /// and lines zoom with the diagram. Viewing: pan, zoom, click a node for
 /// details, double-click to open it. Editing: drag nodes (snapped to the
-/// map's grid), link midpoints and the legend; click to select for the
-/// properties panel.
+/// map's grid, several together), link midpoints and bends, and the legend;
+/// click to select for the properties panel.
 /// </summary>
 public sealed class CustomMapCanvas : Control
 {
@@ -43,6 +43,14 @@ public sealed class CustomMapCanvas : Control
 
     public static readonly StyledProperty<string?> SelectedEdgeIdProperty =
         AvaloniaProperty.Register<CustomMapCanvas, string?>(nameof(SelectedEdgeId));
+
+    /// <summary>Every selected node (#786), when a host can select several; otherwise <see cref="SelectedNodeId"/> alone.</summary>
+    public static readonly StyledProperty<IReadOnlySet<string>?> SelectedNodeIdsProperty =
+        AvaloniaProperty.Register<CustomMapCanvas, IReadOnlySet<string>?>(nameof(SelectedNodeIds));
+
+    /// <summary>The selected link's picked bend (#757), or -1.</summary>
+    public static readonly StyledProperty<int> SelectedBendProperty =
+        AvaloniaProperty.Register<CustomMapCanvas, int>(nameof(SelectedBend), -1);
 
     public static readonly StyledProperty<int> RenderVersionProperty =
         AvaloniaProperty.Register<CustomMapCanvas, int>(nameof(RenderVersion));
@@ -65,9 +73,6 @@ public sealed class CustomMapCanvas : Control
     public static readonly StyledProperty<Func<CustomMapHit, CustomMapHoverText?>?> DescribeProperty =
         AvaloniaProperty.Register<CustomMapCanvas, Func<CustomMapHit, CustomMapHoverText?>?>(nameof(Describe));
 
-    /// <summary>The Segoe Fluent Icons glyph the device-image styles use - the app has no copy of LibreNMS's per-OS images.</summary>
-    private const string DeviceGlyph = "";
-
     private const double MinScale = 0.05;
 
     /// <summary>Text smaller than this on screen, in pixels, isn't drawn - it can't be read.</summary>
@@ -75,10 +80,9 @@ public sealed class CustomMapCanvas : Control
     private const double MaxScale = 8;
     private const double DragThreshold = 3;
 
-    private static readonly FontFamily IconFont = new("Segoe Fluent Icons, Segoe MDL2 Assets");
-
     private readonly Dictionary<string, Rect> _nodeBounds = new();
     private readonly Dictionary<string, Bitmap?> _images = new();
+    private readonly Dictionary<(string Symbol, string Colour), IImage> _symbols = new();
     private readonly Dictionary<string, IBrush> _brushes = new(StringComparer.OrdinalIgnoreCase);
     private readonly JiggleSimulation<CustomMapNode> _jiggle;
     private Rect? _legendBounds;
@@ -90,11 +94,15 @@ public sealed class CustomMapCanvas : Control
     private bool _moved;
     private DragKind _drag;
 
-    /// <summary>A node, link midpoint or the legend is being dragged - so Ctrl+S waits for it to land (#684).</summary>
-    public bool IsDragging => _drag is DragKind.Node or DragKind.Midpoint or DragKind.Legend;
+    /// <summary>A node, link midpoint or bend, or the legend is being dragged - so Ctrl+S waits for it to land (#684).</summary>
+    public bool IsDragging => _drag is DragKind.Node or DragKind.Midpoint or DragKind.Bend or DragKind.NewBend or DragKind.Legend;
     private CustomMapNode? _dragNode;
     private CustomMapEdge? _dragEdge;
+    private int _dragBend;
     private Vector _grabOffset;
+
+    /// <summary>One of several selected nodes was pressed: a click picks just it, but a drag moves them all, so it waits to see which.</summary>
+    private string? _clickOnRelease;
 
     private enum DragKind
     {
@@ -102,12 +110,14 @@ public sealed class CustomMapCanvas : Control
         Pan,
         Node,
         Midpoint,
+        Bend,
+        NewBend,
         Legend,
     }
 
     static CustomMapCanvas()
     {
-        AffectsRender<CustomMapCanvas>(MapProperty, VisualsProperty, IsEditingProperty, SelectedNodeIdProperty, SelectedEdgeIdProperty, RenderVersionProperty, TileTemplateProperty, ShowLegendProperty);
+        AffectsRender<CustomMapCanvas>(MapProperty, VisualsProperty, IsEditingProperty, SelectedNodeIdProperty, SelectedEdgeIdProperty, SelectedNodeIdsProperty, SelectedBendProperty, RenderVersionProperty, TileTemplateProperty, ShowLegendProperty);
         FocusableProperty.OverrideDefaultValue<CustomMapCanvas>(true);
     }
 
@@ -127,6 +137,10 @@ public sealed class CustomMapCanvas : Control
 
     public string? SelectedEdgeId { get => GetValue(SelectedEdgeIdProperty); set => SetValue(SelectedEdgeIdProperty, value); }
 
+    public IReadOnlySet<string>? SelectedNodeIds { get => GetValue(SelectedNodeIdsProperty); set => SetValue(SelectedNodeIdsProperty, value); }
+
+    public int SelectedBend { get => GetValue(SelectedBendProperty); set => SetValue(SelectedBendProperty, value); }
+
     public int RenderVersion { get => GetValue(RenderVersionProperty); set => SetValue(RenderVersionProperty, value); }
 
     public IMapTiles? Tiles { get => GetValue(TilesProperty); set => SetValue(TilesProperty, value); }
@@ -144,7 +158,16 @@ public sealed class CustomMapCanvas : Control
 
     public event EventHandler<string>? NodeClicked;
 
+    /// <summary>A node pressed with Ctrl (or Cmd) held while editing: add it to the selection or take it out (#786).</summary>
+    public event EventHandler<string>? NodeToggled;
+
     public event EventHandler<string>? NodeActivated;
+
+    /// <summary>A bend of the selected link was pressed (#757).</summary>
+    public event EventHandler<(string EdgeId, int Bend)>? BendClicked;
+
+    /// <summary>A bend was double-clicked, to take it out (#757).</summary>
+    public event EventHandler<(string EdgeId, int Bend)>? BendRemoved;
 
     public event EventHandler<string>? EdgeClicked;
 
@@ -515,9 +538,10 @@ public sealed class CustomMapCanvas : Control
                     context.DrawRectangle(fill, pen, body, 6, 6);
                 }
 
-                var glyph = node.Style == CustomMapNodeStyles.Icon ? GlyphFor(node.Icon) : DeviceGlyph;
-                var icon = new FormattedText(glyph, CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(IconFont), r * 1.1, BrushFor(visual.Border));
-                context.DrawText(icon, new Point(centre.X - (icon.Width / 2), centre.Y - (icon.Height / 2)));
+                // The app has no copy of LibreNMS's per-OS images, so a device image is the general device symbol.
+                // Muted grey on muted grey disappears in the dark theme, so an unknown one takes the darker text colour.
+                CustomMapSymbols.Draw(context, SymbolFor(node.Style == CustomMapNodeStyles.Icon ? node.Icon : null, dashed ? visual.Text : visual.Border),
+                    new Rect(centre.X - (r * 0.65), centre.Y - (r * 0.65), r * 1.3, r * 1.3));
                 break;
         }
 
@@ -539,7 +563,7 @@ public sealed class CustomMapCanvas : Control
 
         _nodeBounds[node.Id] = body;
 
-        if (node.Id == SelectedNodeId)
+        if (IsSelected(node.Id))
         {
             var ring = new Pen(Resource("AccentBrush", Brushes.DodgerBlue), 2.5 / _scale);
             context.DrawRectangle(null, ring, body.Inflate(5), 6, 6);
@@ -584,6 +608,8 @@ public sealed class CustomMapCanvas : Control
                 break;
         }
     }
+
+    private bool IsSelected(string nodeId) => nodeId == SelectedNodeId || SelectedNodeIds?.Contains(nodeId) == true;
 
     private static Rect Cover(Bitmap image, Rect box)
     {
@@ -646,60 +672,148 @@ public sealed class CustomMapCanvas : Control
     }
 
     /// <summary>
-    /// A link as LibreNMS draws it: two halves meeting at the midpoint (a
-    /// little gap between them - the map's edge separation), each coloured
-    /// by one direction's traffic, arrows pointing in to the middle (or out
-    /// to the ends with "reverse arrows"), labels on each half.
+    /// A link as LibreNMS draws it: two halves with a little gap between them
+    /// (the map's edge separation), each coloured by one direction's traffic,
+    /// with its own label. They run through any bends (#757) and meet at the
+    /// midpoint, or halfway along a link with bends. Arrows point in to where
+    /// they meet, out to the ends, or are left off.
     /// </summary>
     private void DrawEdge(DrawingContext context, CustomMapDocument map, CustomMapEdge edge, (CustomMapNode Node, NodeShape Shape) end1, (CustomMapNode Node, NodeShape Shape) end2)
     {
         var visual = Visuals.Edges.GetValueOrDefault(edge.Id) ?? new CustomMapEdgeVisual("#7D8590", "#7D8590", 1.5, 1.5, edge.Label, string.Empty);
         var (a, b) = (end1.Node, end2.Node);
 
-        // While either end is still jiggling (#207) the midpoint lags further
+        // While either end is still jiggling (#207) the bends lag further
         // than the ends, so the link bows like a rubber band.
         var offsetA = _jiggle.Offset(a);
         var offsetB = _jiggle.Offset(b);
-        var mid = new Point(edge.MidX, edge.MidY) + ((offsetA + offsetB) * 0.85);
+        var route = CustomMapRoutes.Build(edge, new(a.X + offsetA.X, a.Y + offsetA.Y), new(b.X + offsetB.X, b.Y + offsetB.Y), Spot((offsetA + offsetB) * 0.85));
 
         // Each end stops at its node's edge rather than its centre (#784), so
         // an arrowhead pointing out to the node isn't hidden behind it.
-        var from = ClipToNode(new Point(a.X, a.Y) + offsetA, mid, a, end1.Shape);
-        var to = ClipToNode(new Point(b.X, b.Y) + offsetB, mid, b, end2.Shape);
-        var gap = map.EdgeSeparation / 2.0;
+        var from = FromNodeEdge(route.FromNode1, a, end1.Shape);
+        var to = FromNodeEdge(route.FromNode2, b, end2.Shape);
+        var selected = edge.Id == SelectedEdgeId;
 
-        if (edge.Id == SelectedEdgeId)
+        if (selected)
         {
-            var glow = new Pen(Resource("AccentBrush", Brushes.DodgerBlue), Math.Max(visual.WidthFrom, visual.WidthTo) + (6 / _scale)) { LineCap = PenLineCap.Round };
+            var glow = new Pen(Resource("AccentBrush", Brushes.DodgerBlue), Math.Max(visual.WidthFrom, visual.WidthTo) + (6 / _scale), lineCap: PenLineCap.Round, lineJoin: PenLineJoin.Round);
             using (context.PushOpacity(0.45))
             {
-                context.DrawLine(glow, from, mid);
-                context.DrawLine(glow, mid, to);
+                context.DrawGeometry(null, glow, Line([.. from, .. Enumerable.Reverse(to).Skip(1)]));
             }
         }
 
-        DrawHalf(context, map, edge, from, mid, gap, visual.ColourFrom, visual.WidthFrom, visual.LabelFrom);
-        DrawHalf(context, map, edge, to, mid, gap, visual.ColourTo, visual.WidthTo, visual.LabelTo);
+        var arrows = map.ArrowsOf(edge);
+        DrawHalf(context, map, edge, arrows, from, visual.ColourFrom, visual.WidthFrom, visual.LabelFrom);
+        DrawHalf(context, map, edge, arrows, to, visual.ColourTo, visual.WidthTo, visual.LabelTo);
 
         if (IsEditing)
         {
-            // The midpoint handle - drag it to bend the link.
-            var handle = new Pen(Resource("AccentBrush", Brushes.DodgerBlue), 1.5 / _scale);
-            context.DrawEllipse(Resource("SurfaceBrush", Brushes.Black), handle, mid, 5 / _scale, 5 / _scale);
+            DrawHandles(context, map, edge, selected);
         }
     }
 
-    private void DrawHalf(DrawingContext context, CustomMapDocument map, CustomMapEdge edge, Point end, Point mid, double gap, string colour, double width, string label)
+    /// <summary>
+    /// The round handles that shape a link. One with only a midpoint always
+    /// shows it; bends show once their link is selected, with a smaller, faint
+    /// one between each pair to pull a new bend from, so a dense map isn't
+    /// covered in them.
+    /// </summary>
+    private void DrawHandles(DrawingContext context, CustomMapDocument map, CustomMapEdge edge, bool selected)
     {
-        Vector direction = mid - end;
-        var length = direction.Length;
-        if (length < 1)
+        var accent = Resource("AccentBrush", Brushes.DodgerBlue);
+        var surface = Resource("SurfaceBrush", Brushes.Black);
+        if (edge.Waypoints.Count == 0)
+        {
+            context.DrawEllipse(surface, new Pen(accent, 1.5 / _scale), new Point(edge.MidX, edge.MidY), 5 / _scale, 5 / _scale);
+            return;
+        }
+
+        if (!selected)
         {
             return;
         }
 
-        direction = direction.Normalize();
-        var stop = mid - (direction * Math.Min(gap, length / 2));
+        using (context.PushOpacity(0.7))
+        {
+            foreach (var spot in CustomMapRoutes.NewBendSpots(map, edge))
+            {
+                context.DrawEllipse(surface, new Pen(accent, 1 / _scale), new Point(spot.X, spot.Y), 3.5 / _scale, 3.5 / _scale);
+            }
+        }
+
+        for (var i = 0; i < edge.Waypoints.Count; i++)
+        {
+            // The one the keys act on is filled and larger, so it doesn't rely on colour.
+            var picked = i == SelectedBend;
+            var radius = (picked ? 7 : 5) / _scale;
+            context.DrawEllipse(picked ? accent : surface, new Pen(picked ? surface : accent, 1.5 / _scale), new Point(edge.Waypoints[i].X, edge.Waypoints[i].Y), radius, radius);
+        }
+    }
+
+    private static MapSpot Spot(Vector vector) => new(vector.X, vector.Y);
+
+    /// <summary>One half of a route as points to draw, starting at the edge of its node.</summary>
+    private static List<Point> FromNodeEdge(IReadOnlyList<MapSpot> half, CustomMapNode node, NodeShape shape)
+    {
+        var points = half.Select(p => new Point(p.X, p.Y)).ToList();
+
+        // A bend dropped on the node itself: the line shows from where it finally leaves, or an
+        // arrow pointing out to the node would be hidden behind it.
+        var centre = points[0]; // as drawn, which trails the node itself while it wobbles
+        var hidden = false;
+        while (points.Count > 2 && IsOnNode(points[1], centre, node, shape))
+        {
+            points.RemoveAt(0);
+            hidden = true;
+        }
+
+        if (hidden && !IsOnNode(points[1], centre, node, shape))
+        {
+            points[0] = WhereItLeaves(points[0], points[1], centre, node, shape);
+        }
+        else if (points.Count > 1)
+        {
+            points[0] = ClipToNode(points[0], points[1], node, shape);
+        }
+
+        return points;
+    }
+
+    private static Geometry Line(IReadOnlyList<Point> points)
+    {
+        var geometry = new StreamGeometry();
+        using var g = geometry.Open();
+        g.BeginFigure(points[0], isFilled: false);
+        foreach (var point in points.Skip(1))
+        {
+            g.LineTo(point);
+        }
+
+        g.EndFigure(isClosed: false);
+        return geometry;
+    }
+
+    private void DrawHalf(DrawingContext context, CustomMapDocument map, CustomMapEdge edge, CustomMapArrows arrows, List<Point> points, string colour, double width, string label)
+    {
+        // A midpoint dropped on a node, or two bends in one place, leaves nothing to draw between them.
+        for (var i = points.Count - 1; i > 0; i--)
+        {
+            if (Point.Distance(points[i], points[i - 1]) < 1)
+            {
+                points.RemoveAt(i == points.Count - 1 ? i - 1 : i);
+            }
+        }
+
+        if (points.Count < 2)
+        {
+            return;
+        }
+
+        Vector last = points[^1] - points[^2];
+        var towardsMeeting = last.Normalize();
+        points[^1] -= towardsMeeting * Math.Min(map.EdgeSeparation / 2.0, last.Length / 2);
 
         var brush = BrushFor(colour);
         var pen = new Pen(brush, Math.Max(0.5, width), edge.LineStyle switch
@@ -707,20 +821,26 @@ public sealed class CustomMapCanvas : Control
             CustomMapLineStyle.Dashed => new DashStyle([4.0, 3.0], 0),
             CustomMapLineStyle.Dotted => new DashStyle([1.0, 2.0], 0),
             _ => null,
-        });
-        context.DrawLine(pen, end, stop);
+        }, lineJoin: PenLineJoin.Round);
+        context.DrawGeometry(null, pen, Line(points));
 
-        // Arrowhead: at the middle end pointing in, or (reversed) at the
-        // node end pointing out.
-        var arrowTip = map.ReverseArrows ? end + (direction * Math.Min(18, length / 3)) : stop;
-        var arrowDir = map.ReverseArrows ? -direction : direction;
-        DrawArrow(context, brush, arrowTip, arrowDir, Math.Max(6, width * 3));
+        if (arrows == CustomMapArrows.Inwards)
+        {
+            DrawArrow(context, brush, points[^1], towardsMeeting, Math.Max(6, width * 3));
+        }
+        else if (arrows == CustomMapArrows.Outwards)
+        {
+            Vector first = points[1] - points[0];
+            var direction = first.Normalize();
+            DrawArrow(context, brush, points[0] + (direction * Math.Min(18, first.Length / 3)), -direction, Math.Max(6, width * 3));
+        }
 
         if (!string.IsNullOrWhiteSpace(label) && edge.TextSize * _scale >= MinReadableText)
         {
             var text = new FormattedText(label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, new Typeface(FontFor(edge.TextFace)),
                 Math.Max(1, edge.TextSize), BrushFor(edge.TextColour));
-            var at = new Point((end.X + stop.X) / 2, (end.Y + stop.Y) / 2);
+            var (spot, runs) = CustomMapRoutes.LabelSpot(points.Select(p => new MapSpot(p.X, p.Y)).ToList());
+            var at = new Point(spot.X, spot.Y);
 
             // Along the line (#166): turned to the link, kept the right way
             // up, then lifted above it, left on it or dropped below it.
@@ -728,7 +848,7 @@ public sealed class CustomMapCanvas : Control
             var shift = 0.0;
             if (edge.TextAlign != CustomMapTextAlign.Horizontal)
             {
-                var degrees = Math.Atan2(direction.Y, direction.X) * 180 / Math.PI;
+                var degrees = Math.Atan2(runs.Y, runs.X) * 180 / Math.PI;
                 if (degrees > 90) degrees -= 180;
                 if (degrees < -90) degrees += 180;
                 turned = context.PushTransform(Matrix.CreateTranslation(-at.X, -at.Y) * Matrix.CreateRotation(degrees * Math.PI / 180) * Matrix.CreateTranslation(at.X, at.Y));
@@ -772,8 +892,7 @@ public sealed class CustomMapCanvas : Control
         var halfW = shape.Body.Width / 2;
         var halfH = shape.Body.Height / 2;
         double reach;
-        if (node.Style is CustomMapNodeStyles.Circle or CustomMapNodeStyles.Dot or CustomMapNodeStyles.Ellipse
-            or CustomMapNodeStyles.DeviceImageCircle or CustomMapNodeStyles.ImageCircle)
+        if (IsRound(node))
         {
             // An ellipse's radius in this direction.
             reach = 1 / Math.Sqrt(Math.Pow(direction.X / halfW, 2) + Math.Pow(direction.Y / halfH, 2));
@@ -787,6 +906,41 @@ public sealed class CustomMapCanvas : Control
 
         // Never past the midpoint, however big the node.
         return centre + (direction * Math.Min(reach, length - 1));
+    }
+
+    /// <summary>Whether a point is on the node's body - by its circle or its box, as <see cref="ClipToNode"/> has it.</summary>
+    private static bool IsOnNode(Point point, Point centre, CustomMapNode node, NodeShape shape)
+    {
+        if (node.Style == CustomMapNodeStyles.Text)
+        {
+            return false;
+        }
+
+        var x = Math.Abs(point.X - centre.X) / (shape.Body.Width / 2);
+        var y = Math.Abs(point.Y - centre.Y) / (shape.Body.Height / 2);
+        return IsRound(node) ? (x * x) + (y * y) < 1 : x < 1 && y < 1;
+    }
+
+    private static bool IsRound(CustomMapNode node) => node.Style is CustomMapNodeStyles.Circle or CustomMapNodeStyles.Dot or CustomMapNodeStyles.Ellipse
+        or CustomMapNodeStyles.DeviceImageCircle or CustomMapNodeStyles.ImageCircle;
+
+    /// <summary>Where a line from a point on the node to one off it crosses the edge, to well under a pixel.</summary>
+    private static Point WhereItLeaves(Point on, Point off, Point centre, CustomMapNode node, NodeShape shape)
+    {
+        for (var i = 0; i < 16; i++)
+        {
+            var middle = (on + off) / 2;
+            if (IsOnNode(middle, centre, node, shape))
+            {
+                on = middle;
+            }
+            else
+            {
+                off = middle;
+            }
+        }
+
+        return off;
     }
 
     private static void DrawArrow(DrawingContext context, IBrush brush, Point tip, Vector direction, double size)
@@ -816,7 +970,10 @@ public sealed class CustomMapCanvas : Control
         var unknown = legend.HideInvalid ? null : Text("No data", secondary);
         var rows = LinkUtilisation.LegendRows(legend).Where(r => r.Label != "Unknown").ToList();
         var top = legend.HideOverspeed ? 100 : 150;
-        var ticks = legend.Colours is { Count: > 0 }
+
+        // An imported map can have only Unknown or Down colours, which leaves no steps to show.
+        var stepped = legend.Colours is { Count: > 0 } && rows.Count > 0;
+        var ticks = stepped
             ? new[] { rows.First().Label.Trim(), rows.Last().Label.Trim() }
             : (legend.HideOverspeed ? new[] { "0%", "50%", "100%" } : new[] { "0%", "50%", "100%", "150%" });
         var tickTexts = ticks.Select(t => Text(t, secondary)).ToList();
@@ -840,7 +997,7 @@ public sealed class CustomMapCanvas : Control
 
         y += title.Height + 6;
         var bar = new Rect(x, y, barWidth, barHeight);
-        if (legend.Colours is { Count: > 0 })
+        if (stepped)
         {
             var step = barWidth / rows.Count;
             for (var i = 0; i < rows.Count; i++)
@@ -912,10 +1069,18 @@ public sealed class CustomMapCanvas : Control
         return brush;
     }
 
-    private static string GlyphFor(string? hex) =>
-        int.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var code) && code is > 0 and < 0x110000
-            ? char.ConvertFromUtf32(code)
-            : DeviceGlyph;
+    /// <summary>A node's symbol in one colour (#785), kept - a map draws the same few many times.</summary>
+    private IImage SymbolFor(string? icon, string colour)
+    {
+        var key = (CustomMapIcons.Resolve(icon), colour);
+        if (!_symbols.TryGetValue(key, out var symbol))
+        {
+            symbol = CustomMapSymbols.Create(icon, BrushFor(colour));
+            _symbols[key] = symbol;
+        }
+
+        return symbol;
+    }
 
     /// <summary>Decodes (once) an image embedded in the map.</summary>
     private Bitmap? ImageFor(CustomMapDocument map, string? id)
@@ -978,7 +1143,36 @@ public sealed class CustomMapCanvas : Control
     }
 
     private CustomMapEdge? HitMidpoint(Point map) =>
-        Map?.Edges.FirstOrDefault(e => Point.Distance(new Point(e.MidX, e.MidY), map) <= 8 / _scale);
+        Map?.Edges.FirstOrDefault(e => e.Waypoints.Count == 0 && Point.Distance(new Point(e.MidX, e.MidY), map) <= 8 / _scale);
+
+    /// <summary>The selected link's bend at this place (#757), or where a new one can be pulled out: its index, and whether it's new.</summary>
+    private (CustomMapEdge Edge, int Bend, bool IsNew)? HitBend(Point map)
+    {
+        if (Map is null || SelectedEdgeId is null || Map.Edges.FirstOrDefault(e => e.Id == SelectedEdgeId) is not { Waypoints.Count: > 0 } edge)
+        {
+            return null;
+        }
+
+        var reach = 8 / _scale;
+        for (var i = 0; i < edge.Waypoints.Count; i++)
+        {
+            if (Point.Distance(new Point(edge.Waypoints[i].X, edge.Waypoints[i].Y), map) <= reach)
+            {
+                return (edge, i, false);
+            }
+        }
+
+        var spots = CustomMapRoutes.NewBendSpots(Map, edge);
+        for (var i = 0; i < spots.Count; i++)
+        {
+            if (Point.Distance(new Point(spots[i].X, spots[i].Y), map) <= reach)
+            {
+                return (edge, i, true);
+            }
+        }
+
+        return null;
+    }
 
     private CustomMapEdge? HitEdge(Point map)
     {
@@ -992,8 +1186,11 @@ public sealed class CustomMapCanvas : Control
 
         return Map.Edges.FirstOrDefault(e =>
             nodes.TryGetValue(e.Node1Id, out var a) && nodes.TryGetValue(e.Node2Id, out var b)
-            && (DistanceToSegment(map, new Point(a.X, a.Y), new Point(e.MidX, e.MidY)) <= reach
-                || DistanceToSegment(map, new Point(b.X, b.Y), new Point(e.MidX, e.MidY)) <= reach));
+            && CustomMapRoutes.Build(e, new(a.X, a.Y), new(b.X, b.Y)) is var route
+            && (IsOn(route.FromNode1) || IsOn(route.FromNode2)));
+
+        bool IsOn(IReadOnlyList<MapSpot> half) => half.Zip(half.Skip(1))
+            .Any(leg => DistanceToSegment(map, new Point(leg.First.X, leg.First.Y), new Point(leg.Second.X, leg.Second.Y)) <= reach);
     }
 
     private static double DistanceToSegment(Point p, Point a, Point b)
@@ -1043,13 +1240,20 @@ public sealed class CustomMapCanvas : Control
         _moved = false;
         _drag = DragKind.Pan;
 
+        _clickOnRelease = null;
+
         var node = HitNode(map);
+        var bend = IsEditing ? HitBend(map) : null;
 
         if (e.ClickCount == 2)
         {
             _drag = DragKind.None;
             e.Handled = true;
-            if (node is not null)
+            if (bend is { IsNew: false } removed)
+            {
+                BendRemoved?.Invoke(this, (removed.Edge.Id, removed.Bend));
+            }
+            else if (node is not null)
             {
                 NodeActivated?.Invoke(this, node.Id);
             }
@@ -1068,18 +1272,38 @@ public sealed class CustomMapCanvas : Control
 
         if (IsEditing)
         {
-            if (HitMidpoint(map) is { } midEdge)
+            if (bend is { } picked)
+            {
+                // A new bend only joins the link once it's pulled, so a click leaves the line as it was.
+                _drag = picked.IsNew ? DragKind.NewBend : DragKind.Bend;
+                _dragEdge = picked.Edge;
+                _dragBend = picked.Bend;
+                BendClicked?.Invoke(this, (picked.Edge.Id, picked.IsNew ? -1 : picked.Bend));
+            }
+            else if (HitMidpoint(map) is { } midEdge)
             {
                 _drag = DragKind.Midpoint;
                 _dragEdge = midEdge;
                 EdgeClicked?.Invoke(this, midEdge.Id);
+            }
+            else if (node is not null && (e.KeyModifiers & (KeyModifiers.Control | KeyModifiers.Meta)) != 0)
+            {
+                _drag = DragKind.None;
+                NodeToggled?.Invoke(this, node.Id);
             }
             else if (node is not null)
             {
                 _drag = DragKind.Node;
                 _dragNode = node;
                 _grabOffset = new Point(node.X, node.Y) - map;
-                NodeClicked?.Invoke(this, node.Id);
+                if (SelectedNodeIds is { Count: > 1 } several && several.Contains(node.Id))
+                {
+                    _clickOnRelease = node.Id;
+                }
+                else
+                {
+                    NodeClicked?.Invoke(this, node.Id);
+                }
             }
             else if (_legendBounds is { } legend && legend.Contains(map))
             {
@@ -1123,7 +1347,7 @@ public sealed class CustomMapCanvas : Control
             var at = ToMap(screen);
             var overNode = Map is null ? null : HitNode(at);
             var overEdge = Map is null || overNode is not null || IsEditing ? null : HitEdge(at);
-            var overSomething = overNode is not null || overEdge?.PortId is not null || (IsEditing && Map is not null && HitMidpoint(at) is not null);
+            var overSomething = overNode is not null || overEdge?.PortId is not null || (IsEditing && Map is not null && (HitMidpoint(at) is not null || HitBend(at) is not null));
             Cursor = overSomething ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
             Hover(IsEditing ? default : new CustomMapHit(overNode?.Id, overEdge?.Id));
             return;
@@ -1147,19 +1371,23 @@ public sealed class CustomMapCanvas : Control
                 var target = map + _grabOffset;
                 var (x, y) = SnapToGrid(Map, target.X, target.Y);
                 var delta = new Vector(x - _dragNode.X, y - _dragNode.Y);
-                _dragNode.X = x;
-                _dragNode.Y = y;
 
-                // Links attached to the node keep their shape: each midpoint
-                // moves by half as much, so a straight link stays straight.
-                // "Recentre links" straightens bent ones.
-                foreach (var edge in Map.Edges.Where(ed => ed.Node1Id == _dragNode.Id || ed.Node2Id == _dragNode.Id))
-                {
-                    edge.MidX += delta.X / 2;
-                    edge.MidY += delta.Y / 2;
-                }
+                // Dragging one of several selected nodes takes them all, keeping their arrangement (#786).
+                IReadOnlySet<string> moving = SelectedNodeIds is { Count: > 1 } together && together.Contains(_dragNode.Id)
+                    ? together
+                    : new HashSet<string> { _dragNode.Id };
+                CustomMapRoutes.MoveNodes(Map, moving, delta.X, delta.Y);
+                _jiggle.Moved(_dragNode, delta, LinkedTo(Map, _dragNode).Where(n => !moving.Contains(n.Id)));
+                break;
 
-                _jiggle.Moved(_dragNode, delta, LinkedTo(Map, _dragNode));
+            case DragKind.NewBend when _dragEdge is not null && Map is not null:
+                _dragEdge.Waypoints.Insert(_dragBend, BendAt(Map, map));
+                _drag = DragKind.Bend;
+                BendClicked?.Invoke(this, (_dragEdge.Id, _dragBend));
+                break;
+
+            case DragKind.Bend when _dragEdge is not null && Map is not null && _dragBend < _dragEdge.Waypoints.Count:
+                _dragEdge.Waypoints[_dragBend] = BendAt(Map, map);
                 break;
 
             case DragKind.Midpoint when _dragEdge is not null:
@@ -1190,10 +1418,16 @@ public sealed class CustomMapCanvas : Control
         {
             BackgroundClicked?.Invoke(this, ToMap(e.GetPosition(this)));
         }
-        else if (_moved && _drag is DragKind.Node or DragKind.Midpoint or DragKind.Legend)
+        else if (_moved && IsDragging)
         {
             Moved?.Invoke(this, EventArgs.Empty);
         }
+        else if (_clickOnRelease is { } clicked)
+        {
+            NodeClicked?.Invoke(this, clicked);
+        }
+
+        _clickOnRelease = null;
 
         _drag = DragKind.None;
         _dragNode = null;
@@ -1288,6 +1522,12 @@ public sealed class CustomMapCanvas : Control
             ToolTip.SetIsOpen(this, false);
             ToolTip.SetTip(this, null);
         }
+    }
+
+    private static CustomMapPoint BendAt(CustomMapDocument map, Point at)
+    {
+        var (x, y) = SnapToGrid(map, at.X, at.Y);
+        return new CustomMapPoint(x, y);
     }
 
     private static (double X, double Y) SnapToGrid(CustomMapDocument map, double x, double y)

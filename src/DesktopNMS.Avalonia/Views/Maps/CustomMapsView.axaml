@@ -84,34 +84,50 @@
     </UserControl.Styles>
 
     <UserControl.DataTemplates>
-        <!-- ================= A node's properties ================= -->
+        <!-- ================= A node's properties: one, several, or the defaults (#786) ================= -->
         <DataTemplate DataType="vm:CustomMapNodeEditor">
             <StackPanel>
-                <TextBlock Text="Node" Classes="heading" />
+                <Button Classes="link" Padding="0" Margin="0,0,0,8" HorizontalAlignment="Left" IsVisible="{Binding IsDefaults}"
+                        Command="{Binding $parent[UserControl].((vm:CustomMapsViewModel)DataContext).ShowMapSettingsCommand}">
+                    <TextBlock Text="Back to map settings" />
+                </Button>
+                <TextBlock Text="{Binding Heading}" Classes="heading" />
+                <TextBlock Text="{Binding Note}" Classes="subtle" Margin="0,2,0,0" TextWrapping="Wrap" IsVisible="{Binding !IsOne}" />
 
-                <TextBlock Text="Label" Classes="field" />
-                <TextBox AutomationProperties.Name="Node label" Text="{Binding Label, Delay=250}" />
+                <StackPanel IsVisible="{Binding IsOne}">
+                    <TextBlock Text="Label" Classes="field" />
+                    <TextBox AutomationProperties.Name="Node label" Text="{Binding Label, Delay=250}" />
 
-                <TextBlock Text="Device" Classes="field" />
-                <AutoCompleteBox AutomationProperties.Name="Node device" ItemsSource="{Binding Devices}" SelectedItem="{Binding Device}" ValueMemberBinding="{ReflectionBinding Name}"
-                                 FilterMode="Contains" MinimumPrefixLength="0" ToolTip.Tip="Type to find a device - the node shows that device's state" />
+                    <TextBlock Text="Device" Classes="field" />
+                    <AutoCompleteBox AutomationProperties.Name="Node device" ItemsSource="{Binding Devices}" SelectedItem="{Binding Device}" ValueMemberBinding="{ReflectionBinding Name}"
+                                     FilterMode="Contains" MinimumPrefixLength="0" ToolTip.Tip="Type to find a device - the node shows that device's state" />
 
-                <TextBlock Text="Links to map" Classes="field" />
-                <ComboBox AutomationProperties.Name="Node links to map" ItemsSource="{Binding Maps}" SelectedItem="{Binding LinkedMap}" DisplayMemberBinding="{ReflectionBinding Name}" HorizontalAlignment="Stretch"
-                          ToolTip.Tip="Double-clicking the node opens this map, and it shows the worst state on that map" />
+                    <TextBlock Text="Links to map" Classes="field" />
+                    <ComboBox AutomationProperties.Name="Node links to map" ItemsSource="{Binding Maps}" SelectedItem="{Binding LinkedMap}" DisplayMemberBinding="{ReflectionBinding Name}" HorizontalAlignment="Stretch"
+                              ToolTip.Tip="Double-clicking the node opens this map, and it shows the worst state on that map" />
+                </StackPanel>
 
                 <TextBlock Text="Colours" Classes="field" />
                 <ComboBox AutomationProperties.Name="Node colours" ItemsSource="{x:Static vm:CustomMapNodeEditor.Colourings}" SelectedItem="{Binding Colouring}"
-                          DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" IsEnabled="{Binding HasStatus}"
+                          DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" PlaceholderText="{Binding MixedText}" IsEnabled="{Binding HasStatus}"
                           ToolTip.Tip="Live status colours the node green, red, blue, amber or grey by its device or linked map. Own colours keeps the fill, border and text below." />
                 <TextBlock Text="Link a device or map to show its status." Classes="subtle" Margin="0,4,0,0" TextWrapping="Wrap" IsVisible="{Binding !HasStatus}" />
 
                 <TextBlock Text="Style" Classes="field" />
-                <ComboBox AutomationProperties.Name="Node style" ItemsSource="{x:Static vm:CustomMapNodeEditor.Styles}" SelectedItem="{Binding Style}" DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" />
+                <ComboBox AutomationProperties.Name="Node style" ItemsSource="{x:Static vm:CustomMapNodeEditor.Styles}" SelectedItem="{Binding Style}" DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" PlaceholderText="{Binding MixedText}" />
 
                 <StackPanel IsVisible="{Binding IsIconStyle}">
                     <TextBlock Text="Icon" Classes="field" />
-                    <ComboBox AutomationProperties.Name="Node icon" ItemsSource="{x:Static vm:CustomMapNodeEditor.Icons}" SelectedItem="{Binding Icon}" DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" />
+                    <ComboBox AutomationProperties.Name="Node icon" ItemsSource="{x:Static vm:CustomMapNodeEditor.Icons}" SelectedItem="{Binding Icon}" HorizontalAlignment="Stretch" PlaceholderText="{Binding MixedText}">
+                        <ComboBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:MapChoice">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <maps:CustomMapSymbolView Symbol="{Binding Value}" Width="18" Height="18" />
+                                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ComboBox.ItemTemplate>
+                    </ComboBox>
                 </StackPanel>
 
                 <Button Padding="10,5" Margin="0,8,0,0" HorizontalAlignment="Left" IsVisible="{Binding IsImageStyle}"
@@ -122,78 +138,164 @@
                 <Grid ColumnDefinitions="*,10,*">
                     <StackPanel>
                         <TextBlock Text="Size" Classes="field" />
-                        <TextBox AutomationProperties.Name="Node size" Text="{Binding Size}" />
+                        <TextBox Classes="number" AutomationProperties.Name="Node size" Text="{Binding Size}" PlaceholderText="{Binding MixedText}" ToolTip.Tip="5 to 200" />
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                         <TextBlock Text="Border width" Classes="field" />
-                        <TextBox AutomationProperties.Name="Node border width" Text="{Binding BorderWidth}" />
+                        <TextBox Classes="number" AutomationProperties.Name="Node border width" Text="{Binding BorderWidth}" PlaceholderText="{Binding MixedText}" ToolTip.Tip="0 to 20" />
                     </StackPanel>
                 </Grid>
 
                 <Grid ColumnDefinitions="*,10,*">
                     <StackPanel>
                         <TextBlock Text="Font" Classes="field" />
-                        <TextBox AutomationProperties.Name="Node font" Text="{Binding TextFace}" />
+                        <TextBox AutomationProperties.Name="Node font" Text="{Binding TextFace}" PlaceholderText="{Binding MixedText}" />
                     </StackPanel>
                     <StackPanel Grid.Column="2">
                         <TextBlock Text="Font size" Classes="field" />
-                        <TextBox AutomationProperties.Name="Node font size" Text="{Binding TextSize}" />
+                        <TextBox Classes="number" AutomationProperties.Name="Node font size" Text="{Binding TextSize}" PlaceholderText="{Binding MixedText}" ToolTip.Tip="4 to 100" />
                     </StackPanel>
                 </Grid>
 
                 <TextBlock Text="Own colours (#RRGGBB)" Classes="field" />
-                <maps:ColourField Label="Text" Value="{Binding TextColour}" />
-                <maps:ColourField Label="Fill" Value="{Binding BackgroundColour}" Margin="0,6,0,0" />
-                <maps:ColourField Label="Border" Value="{Binding BorderColour}" Margin="0,6,0,0" />
+                <maps:ColourField Label="Text" Value="{Binding TextColour}" DefaultValue="{Binding DefaultTextColour}" Placeholder="{Binding MixedText}" />
+                <maps:ColourField Label="Fill" Value="{Binding BackgroundColour}" DefaultValue="{Binding DefaultBackgroundColour}" Placeholder="{Binding MixedText}" Margin="0,6,0,0" />
+                <maps:ColourField Label="Border" Value="{Binding BorderColour}" DefaultValue="{Binding DefaultBorderColour}" Placeholder="{Binding MixedText}" Margin="0,6,0,0" />
 
-                <Button Padding="10,5" Margin="0,16,0,0" HorizontalAlignment="Left"
+                <Button Padding="10,5" Margin="0,16,0,0" HorizontalAlignment="Left" IsVisible="{Binding IsOne}"
                         Command="{Binding $parent[UserControl].((vm:CustomMapsViewModel)DataContext).UseAsNodeDefaultCommand}">
                     <TextBlock Text="Use as default for new nodes" />
+                </Button>
+                <Button Padding="10,5" Margin="0,16,0,0" HorizontalAlignment="Left" IsVisible="{Binding IsSeveral}"
+                        Command="{Binding $parent[UserControl].((vm:CustomMapsViewModel)DataContext).DeleteSelectionCommand}">
+                    <TextBlock Text="{Binding DeleteText}" />
                 </Button>
             </StackPanel>
         </DataTemplate>
 
-        <!-- ================= A link's properties ================= -->
+        <!-- ================= A link's properties, or the defaults (#786) ================= -->
         <DataTemplate DataType="vm:CustomMapEdgeEditor">
             <StackPanel>
-                <TextBlock Text="Link" Classes="heading" />
-                <TextBlock Text="{Binding EndsText}" Classes="subtle" Margin="0,2,0,0" TextWrapping="Wrap" />
+                <Button Classes="link" Padding="0" Margin="0,0,0,8" HorizontalAlignment="Left" IsVisible="{Binding !IsOne}"
+                        Command="{Binding $parent[UserControl].((vm:CustomMapsViewModel)DataContext).ShowMapSettingsCommand}">
+                    <TextBlock Text="Back to map settings" />
+                </Button>
+                <TextBlock Text="{Binding Heading}" Classes="heading" />
+                <TextBlock Text="{Binding Note}" Classes="subtle" Margin="0,2,0,0" TextWrapping="Wrap" IsVisible="{Binding !IsOne}" />
 
-                <TextBlock Text="Port (colours the link by its traffic)" Classes="field" />
-                <AutoCompleteBox AutomationProperties.Name="Link port" ItemsSource="{Binding Ports}" SelectedItem="{Binding Port}" ValueMemberBinding="{ReflectionBinding Label}"
-                                 FilterMode="Contains" MinimumPrefixLength="0" />
+                <StackPanel IsVisible="{Binding IsOne}">
+                    <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto">
+                        <StackPanel>
+                            <TextBlock Text="From" Classes="field" />
+                            <ComboBox AutomationProperties.Name="Link from" ItemsSource="{Binding Ends}" SelectedItem="{Binding From}" DisplayMemberBinding="{ReflectionBinding Name}" HorizontalAlignment="Stretch" />
+                        </StackPanel>
+                        <StackPanel Grid.Row="1">
+                            <TextBlock Text="To" Classes="field" />
+                            <ComboBox AutomationProperties.Name="Link to" ItemsSource="{Binding Ends}" SelectedItem="{Binding To}" DisplayMemberBinding="{ReflectionBinding Name}" HorizontalAlignment="Stretch" />
+                        </StackPanel>
+                        <Button Grid.Column="1" Grid.RowSpan="2" Classes="icon" Margin="6,18,0,0" VerticalAlignment="Center" Command="{Binding SwapEndsCommand}"
+                                ToolTip.Tip="Swap the ends - the link still shows the same traffic" AutomationProperties.Name="Swap link ends">
+                            <fi:SymbolIcon Symbol="ArrowSort" />
+                        </Button>
+                    </Grid>
 
-                <CheckBox IsChecked="{Binding Reverse}" Margin="0,10,0,0"
-                          ToolTip.Tip="Swap which half shows inbound and which outbound - for a port on the far end of the link">
-                    <TextBlock Text="Reverse port direction" />
-                </CheckBox>
-                <CheckBox IsChecked="{Binding ShowPercent}" Margin="0,6,0,0"><TextBlock Text="Show percent usage" /></CheckBox>
-                <CheckBox IsChecked="{Binding ShowBps}" Margin="0,6,0,0"><TextBlock Text="Show bits per second" /></CheckBox>
+                    <TextBlock Text="Port (colours the link by its traffic)" Classes="field" />
+                    <AutoCompleteBox AutomationProperties.Name="Link port" ItemsSource="{Binding Ports}" SelectedItem="{Binding Port}" ValueMemberBinding="{ReflectionBinding Label}"
+                                     FilterMode="Contains" MinimumPrefixLength="0" />
 
-                <TextBlock Text="Label" Classes="field" />
-                <TextBox AutomationProperties.Name="Link label" Text="{Binding Label, Delay=250}" />
+                    <TextBlock Text="List ports from" Classes="field" />
+                    <AutoCompleteBox AutomationProperties.Name="List ports from" ItemsSource="{Binding PortDevices}" SelectedItem="{Binding PortDevice}" ValueMemberBinding="{ReflectionBinding Name}"
+                                     FilterMode="Contains" MinimumPrefixLength="0" ToolTip.Tip="Either end of the link, or type to find any other device" />
 
-                <TextBlock Text="Label position" Classes="field" />
-                <ComboBox AutomationProperties.Name="Link label position" ItemsSource="{x:Static vm:CustomMapEdgeEditor.TextAligns}" SelectedItem="{Binding TextAlign}" DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" />
+                    <CheckBox IsChecked="{Binding Reverse}" Margin="0,10,0,0"
+                              ToolTip.Tip="Swap which half shows inbound and which outbound. Set for you when you pick a port on the To end.">
+                        <TextBlock Text="Reverse port direction" />
+                    </CheckBox>
+                </StackPanel>
 
-                <TextBlock Text="Line style" Classes="field" />
-                <ComboBox AutomationProperties.Name="Link line style" ItemsSource="{x:Static vm:CustomMapEdgeEditor.LineStyles}" SelectedItem="{Binding LineStyle}" DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" />
-
-                <Grid ColumnDefinitions="*,10,*">
+                <Expander Classes="settingsGroup" Header="Route and arrows" IsExpanded="{Binding $parent[UserControl].((vm:CustomMapsViewModel)DataContext).Sections.Route}">
                     <StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="Route" Classes="field" />
+                            <!-- Named apart so each follows its own setting: sharing a group would let one link's choice
+                                 write to another's as the panel moves between them. -->
+                            <Border Classes="segmentedTrack">
+                                <UniformGrid Columns="2">
+                                    <RadioButton Classes="segmentedOption" GroupName="LinkRouteDirect" IsChecked="{Binding IsDirect}" HorizontalAlignment="Stretch" Content="Direct" AutomationProperties.Name="Direct route" />
+                                    <RadioButton Classes="segmentedOption" GroupName="LinkRouteRightAngles" IsChecked="{Binding IsRightAngles}" HorizontalAlignment="Stretch" Content="Right angles" AutomationProperties.Name="Right-angled route" />
+                                </UniformGrid>
+                            </Border>
+                        </StackPanel>
+
+                        <TextBlock Text="Arrows" Classes="field" />
+                        <ComboBox AutomationProperties.Name="Link arrows" ItemsSource="{Binding Arrows}" SelectedItem="{Binding Arrow}" DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" />
+
+                        <StackPanel IsVisible="{Binding IsOne}">
+                            <TextBlock Text="Bends (across, down)" Classes="field" IsVisible="{Binding HasBends}" />
+                            <ItemsControl ItemsSource="{Binding Bends}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:MapBendEditor">
+                                        <Grid ColumnDefinitions="*,6,*,4,Auto" Margin="0,0,0,6">
+                                            <TextBox Classes="number" MinWidth="0" Text="{Binding X}" AutomationProperties.Name="{Binding XName}" />
+                                            <TextBox Grid.Column="2" Classes="number" MinWidth="0" Text="{Binding Y}" AutomationProperties.Name="{Binding YName}" />
+                                            <Button Grid.Column="4" Classes="icon" Command="{Binding RemoveCommand}" ToolTip.Tip="{Binding RemoveName}" AutomationProperties.Name="{Binding RemoveName}">
+                                                <fi:SymbolIcon Symbol="Dismiss" />
+                                            </Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <WrapPanel ItemSpacing="6" LineSpacing="6" Margin="0,8,0,0">
+                                <Button Padding="10,5" Command="{Binding AddBendCommand}" ToolTip.Tip="Add a bend in the longest stretch, then drag it into place"><TextBlock Text="Add bend" /></Button>
+                                <Button Padding="10,5" Command="{Binding RecentreCommand}" ToolTip.Tip="Put the midpoint back halfway, beside any other links between these nodes"><TextBlock Text="Recentre" /></Button>
+                                <Button Padding="10,5" Command="{Binding ResetRouteCommand}" ToolTip.Tip="Back to a straight line: no bends, no right angles"><TextBlock Text="Reset route" /></Button>
+                            </WrapPanel>
+                        </StackPanel>
+                    </StackPanel>
+                </Expander>
+
+                <Expander Classes="settingsGroup" Header="Label" IsExpanded="{Binding $parent[UserControl].((vm:CustomMapsViewModel)DataContext).Sections.Label}">
+                    <StackPanel>
+                        <CheckBox IsChecked="{Binding ShowPercent}"><TextBlock Text="Show percent usage" /></CheckBox>
+                        <CheckBox IsChecked="{Binding ShowBps}" Margin="0,6,0,0"><TextBlock Text="Show bits per second" /></CheckBox>
+
+                        <StackPanel IsVisible="{Binding IsOne}">
+                            <TextBlock Text="Label" Classes="field" />
+                            <TextBox AutomationProperties.Name="Link label" Text="{Binding Label, Delay=250}" />
+                        </StackPanel>
+
+                        <TextBlock Text="Position" Classes="field" />
+                        <ComboBox AutomationProperties.Name="Link label position" ItemsSource="{x:Static vm:CustomMapEdgeEditor.TextAligns}" SelectedItem="{Binding TextAlign}" DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" />
+
+                        <Grid ColumnDefinitions="*,10,*">
+                            <StackPanel>
+                                <TextBlock Text="Font" Classes="field" />
+                                <TextBox AutomationProperties.Name="Link font" Text="{Binding TextFace}" />
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Font size" Classes="field" />
+                                <TextBox Classes="number" AutomationProperties.Name="Link font size" Text="{Binding TextSize}" ToolTip.Tip="4 to 100" />
+                            </StackPanel>
+                        </Grid>
+
+                        <TextBlock Text="Colour (#RRGGBB)" Classes="field" />
+                        <maps:ColourField Label="Text" Value="{Binding TextColour}" DefaultValue="{Binding DefaultTextColour}" />
+                    </StackPanel>
+                </Expander>
+
+                <Expander Classes="settingsGroup" Header="Line" IsExpanded="{Binding $parent[UserControl].((vm:CustomMapsViewModel)DataContext).Sections.Line}">
+                    <StackPanel>
+                        <StackPanel>
+                            <TextBlock Text="Style" Classes="field" />
+                            <ComboBox AutomationProperties.Name="Link line style" ItemsSource="{x:Static vm:CustomMapEdgeEditor.LineStyles}" SelectedItem="{Binding LineStyle}" DisplayMemberBinding="{ReflectionBinding Label}" HorizontalAlignment="Stretch" />
+                        </StackPanel>
+
                         <TextBlock Text="Width (blank = by speed)" Classes="field" />
                         <TextBox AutomationProperties.Name="Link width" Text="{Binding FixedWidth}" />
                     </StackPanel>
-                    <StackPanel Grid.Column="2">
-                        <TextBlock Text="Font size" Classes="field" />
-                        <TextBox AutomationProperties.Name="Link font size" Text="{Binding TextSize}" />
-                    </StackPanel>
-                </Grid>
+                </Expander>
 
-                <TextBlock Text="Label colour" Classes="field" />
-                <maps:ColourField Label="Text" Value="{Binding TextColour}" />
-
-                <Button Padding="10,5" Margin="0,16,0,0" HorizontalAlignment="Left"
+                <Button Padding="10,5" Margin="0,16,0,0" HorizontalAlignment="Left" IsVisible="{Binding IsOne}"
                         Command="{Binding $parent[UserControl].((vm:CustomMapsViewModel)DataContext).UseAsLinkDefaultCommand}">
                     <TextBlock Text="Use as default for new links" />
                 </Button>
@@ -207,12 +309,12 @@
                 <TextBlock Text="Select a node or link to edit it instead." Classes="subtle" Margin="0,2,0,0" />
 
                 <TextBlock Text="Name" Classes="field" />
-                <TextBox Text="{Binding Name, Delay=400}" AutomationProperties.Name="Map name" />
+                <TextBox Classes="required" Text="{Binding Name, Delay=400}" AutomationProperties.Name="Map name" />
 
                 <TextBlock Text="Menu group (maps in the same group are listed together)" Classes="field" />
                 <TextBox Text="{Binding MenuGroup, Delay=400}" AutomationProperties.Name="Menu group" />
 
-                <Expander Classes="settingsGroup" Header="Canvas">
+                <Expander Classes="settingsGroup" Header="Canvas" IsExpanded="{Binding $parent[UserControl].((vm:CustomMapsViewModel)DataContext).Sections.Canvas}">
                     <StackPanel>
                         <Grid ColumnDefinitions="*,10,*">
                             <StackPanel>
@@ -232,7 +334,7 @@
                         <ComboBox ItemsSource="{x:Static vm:CustomMapSettingsEditor.BackgroundTypes}" SelectedItem="{Binding BackgroundType}" DisplayMemberBinding="{ReflectionBinding Label}"
                                   HorizontalAlignment="Stretch" AutomationProperties.Name="Background" />
 
-                        <maps:ColourField Label="Colour" Value="{Binding BackgroundColour}" Margin="0,8,0,0" IsVisible="{Binding IsColourBackground}" />
+                        <maps:ColourField Label="Colour" Value="{Binding BackgroundColour}" DefaultValue="{x:Static vm:CustomMapSettingsEditor.DefaultBackgroundColour}" Margin="0,8,0,0" IsVisible="{Binding IsColourBackground}" />
 
                         <Button Padding="10,5" Margin="0,8,0,0" HorizontalAlignment="Left" IsVisible="{Binding IsImageBackground}"
                                 Command="{Binding $parent[UserControl].((vm:CustomMapsViewModel)DataContext).ChooseBackgroundImageCommand}">
@@ -256,29 +358,62 @@
                     </StackPanel>
                 </Expander>
 
-                <Expander Classes="settingsGroup" Header="Nodes">
+                <Expander Classes="settingsGroup" Header="Nodes" IsExpanded="{Binding $parent[UserControl].((vm:CustomMapsViewModel)DataContext).Sections.Nodes}">
                     <StackPanel>
                         <TextBlock Text="Colour nodes linked to a device or map by" Classes="field" />
                         <ComboBox ItemsSource="{x:Static vm:CustomMapSettingsEditor.Colourings}" SelectedItem="{Binding NodeColouring}" DisplayMemberBinding="{ReflectionBinding Label}"
                                   HorizontalAlignment="Stretch" AutomationProperties.Name="Colour linked nodes by" />
                         <TextBlock Text="Own colours keeps every node as drawn, here and on dashboards." Classes="subtle" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <Button Padding="10,5" Margin="0,10,0,0" HorizontalAlignment="Left" ToolTip.Tip="How new nodes on this map start out"
+                                Command="{Binding $parent[UserControl].((vm:CustomMapsViewModel)DataContext).EditNodeDefaultsCommand}">
+                            <TextBlock Text="Edit node defaults" />
+                        </Button>
                     </StackPanel>
                 </Expander>
 
-                <Expander Classes="settingsGroup" Header="Links">
+                <Expander Classes="settingsGroup" Header="Links" IsExpanded="{Binding $parent[UserControl].((vm:CustomMapsViewModel)DataContext).Sections.Links}">
                     <StackPanel>
                         <TextBlock Text="Link midpoint gap" Classes="field" />
                         <TextBox Text="{Binding EdgeSeparation}" AutomationProperties.Name="Link midpoint gap" />
                         <CheckBox IsChecked="{Binding ReverseArrows}" Margin="0,10,0,0"><TextBlock Text="Reverse arrows (point out from the middle)" TextWrapping="Wrap" /></CheckBox>
+                        <Button Padding="10,5" Margin="0,10,0,0" HorizontalAlignment="Left" ToolTip.Tip="How new links on this map start out"
+                                Command="{Binding $parent[UserControl].((vm:CustomMapsViewModel)DataContext).EditLinkDefaultsCommand}">
+                            <TextBlock Text="Edit link defaults" />
+                        </Button>
                     </StackPanel>
                 </Expander>
 
-                <Expander Classes="settingsGroup" Header="Legend">
+                <Expander Classes="settingsGroup" Header="Legend" IsExpanded="{Binding $parent[UserControl].((vm:CustomMapsViewModel)DataContext).Sections.Legend}">
                     <StackPanel>
                         <CheckBox IsChecked="{Binding ShowLegend}"><TextBlock Text="Show the link use key (drag it to move)" TextWrapping="Wrap" /></CheckBox>
                         <TextBlock Text="It appears once a link has a port to colour." Classes="subtle" Margin="0,4,0,0" TextWrapping="Wrap" />
                         <CheckBox IsChecked="{Binding LegendHideInvalid}" Margin="0,8,0,0"><TextBlock Text="Hide No data" /></CheckBox>
                         <CheckBox IsChecked="{Binding LegendHideOverspeed}" Margin="0,6,0,0"><TextBlock Text="Scale to 100% (hide overspeed)" /></CheckBox>
+
+                        <!-- Fixed colours by percentage in place of the gradient (#785). -->
+                        <CheckBox IsChecked="{Binding LegendUsesSteps}" Margin="0,6,0,0"><TextBlock Text="Use my own colour steps" /></CheckBox>
+                        <StackPanel IsVisible="{Binding LegendUsesSteps}" Margin="0,4,0,0">
+                            <TextBlock Text="Each colour applies from its percentage up to the next." Classes="subtle" Margin="0,0,0,2" TextWrapping="Wrap" />
+                            <ItemsControl ItemsSource="{Binding LegendSteps}" Focusable="False">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:MapLegendStep">
+                                        <Grid ColumnDefinitions="66,8,*,Auto" Margin="0,6,0,0">
+                                            <TextBlock Text="{Binding Title}" VerticalAlignment="Center" IsVisible="{Binding !CanMove}" />
+                                            <!-- Taken on leaving the box, as the steps then sort themselves. -->
+                                            <TextBox MinWidth="0" Text="{Binding Percent, UpdateSourceTrigger=LostFocus}" InnerRightContent="%" IsVisible="{Binding CanMove}"
+                                                     AutomationProperties.Name="{Binding PercentName}" />
+                                            <!-- An added step is removed rather than reset, which leaves room for its whole colour. -->
+                                            <maps:ColourField Grid.Column="2" Label="{Binding ColourName}" ShowLabel="False" Value="{Binding Colour}" DefaultValue="{Binding DefaultColour}" />
+                                            <Button Grid.Column="3" Classes="icon" Command="{Binding RemoveCommand}" IsVisible="{Binding CanMove}"
+                                                    ToolTip.Tip="{Binding RemoveName}" AutomationProperties.Name="{Binding RemoveName}">
+                                                <fi:SymbolIcon Symbol="Dismiss" />
+                                            </Button>
+                                        </Grid>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <Button Padding="10,5" Margin="0,8,0,0" HorizontalAlignment="Left" Command="{Binding AddLegendStepCommand}"><TextBlock Text="Add step" /></Button>
+                        </StackPanel>
                     </StackPanel>
                 </Expander>
             </StackPanel>
@@ -386,8 +521,8 @@
                                 ToolTip.Tip="Add a node (N)" AutomationProperties.Name="{Binding AddNodeToolName}"><TextBlock Text="Add node" /></Button>
                         <Button Classes="chip tool" Classes.selected="{Binding IsAddLinkTool}" Command="{Binding SelectToolCommand}" CommandParameter="AddLink" Margin="0,0,6,0"
                                 ToolTip.Tip="Add a link between two nodes (L)" AutomationProperties.Name="{Binding AddLinkToolName}"><TextBlock Text="Add link" /></Button>
-                        <Button Command="{Binding DeleteSelectionCommand}" Padding="10,6" ToolTip.Tip="Delete the selected node or link (Del)"><TextBlock Text="Delete" /></Button>
-                        <Button Command="{Binding RecentreLinksCommand}" Padding="10,6" Margin="0,0,10,0" ToolTip.Tip="Straighten every link - put its midpoint back halfway between its nodes">
+                        <Button Command="{Binding DeleteSelectionCommand}" Padding="10,6" ToolTip.Tip="Delete the selected nodes or link (Del)"><TextBlock Text="Delete" /></Button>
+                        <Button Command="{Binding RecentreLinksCommand}" Padding="10,6" Margin="0,0,10,0" ToolTip.Tip="Put every link's midpoint back halfway between its nodes. Links with bends keep them.">
                             <TextBlock Text="Recentre links" />
                         </Button>
                         <Button Classes="primary" Command="{Binding SaveMapCommand}" Padding="14,6" ToolTip.Tip="Save the map (Ctrl+S)"><TextBlock Text="Save" /></Button>
@@ -400,8 +535,9 @@
 
             <Border Grid.Row="1" Classes="canvasFrame" IsVisible="{Binding HasMap}">
                 <maps:CustomMapCanvas Name="MapCanvas" AutomationProperties.Name="Map canvas"
-                                      AutomationProperties.HelpText="Tab moves between nodes, arrow keys move the selected node, Enter places or links with the chosen tool." Map="{Binding Map}" Visuals="{Binding Visuals}" IsEditing="{Binding IsEditing}"
+                                      AutomationProperties.HelpText="Tab moves between nodes, then links. Arrow keys move the selection, Page Up and Page Down pick a link's bend, Control A selects every node, and Enter places or links with the chosen tool." Map="{Binding Map}" Visuals="{Binding Visuals}" IsEditing="{Binding IsEditing}"
                                       SelectedNodeId="{Binding SelectedNodeId, Mode=OneWay}" SelectedEdgeId="{Binding SelectedEdgeId, Mode=OneWay}"
+                                      SelectedNodeIds="{Binding SelectedNodeIds, Mode=OneWay}" SelectedBend="{Binding SelectedBend, Mode=OneWay}"
                                       RenderVersion="{Binding RenderVersion}" Tiles="{Binding Tiles}" TileTemplate="{Binding TileTemplate}"
                                       JiggleEnabled="{Binding JigglePhysics}" />
             </Border>

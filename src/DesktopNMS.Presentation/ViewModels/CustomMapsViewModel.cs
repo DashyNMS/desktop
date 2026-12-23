@@ -75,7 +75,9 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
     private CustomMapTool _tool;
     private string? _pendingLinkNodeId;
     private string? _selectedNodeId;
+    private IReadOnlySet<string> _selectedNodeIds = new HashSet<string>();
     private string? _selectedEdgeId;
+    private int _selectedBend = -1;
     private object? _editor;
     private int _renderVersion;
     private bool _suppressSelectionLoad;
@@ -128,6 +130,9 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         SelectToolCommand = new RelayCommand(p => Tool = p is CustomMapTool t ? t : Enum.TryParse<CustomMapTool>(p as string, out var parsed) ? parsed : CustomMapTool.Select);
         DeleteSelectionCommand = new RelayCommand(DeleteSelection, () => _isEditing && (_selectedNodeId is not null || _selectedEdgeId is not null));
         RecentreLinksCommand = new RelayCommand(RecentreLinks, () => _isEditing && _map?.Edges.Count > 0);
+        EditNodeDefaultsCommand = new RelayCommand(EditNodeDefaults);
+        EditLinkDefaultsCommand = new RelayCommand(EditLinkDefaults);
+        ShowMapSettingsCommand = new RelayCommand(() => Select(null, null));
         UseAsNodeDefaultCommand = new RelayCommand(UseAsNodeDefault);
         UseAsLinkDefaultCommand = new RelayCommand(UseAsLinkDefault);
         ChooseNodeImageCommand = new RelayCommand(ChooseNodeImage);
@@ -301,13 +306,28 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         CustomMapTool.AddNode => "Click on the map to place a node, or press Enter to place one in the middle.",
         CustomMapTool.AddLink when _pendingLinkNodeId is not null => "Now click the node to link it to, or Tab to it and press Enter.",
         CustomMapTool.AddLink => "Click the first node of the link, or Tab to it and press Enter.",
-        _ => "Drag nodes, link midpoints and the legend to arrange them. Click something to edit it.",
+        _ => "Drag nodes, round handles or the legend to move them. Click to edit, Ctrl+click for several nodes.",
     };
 
+    /// <summary>The selected node - the last one picked, when there are several.</summary>
     public string? SelectedNodeId
     {
         get => _selectedNodeId;
         private set => SetProperty(ref _selectedNodeId, value);
+    }
+
+    /// <summary>Every selected node (#786): several while editing, otherwise at most one.</summary>
+    public IReadOnlySet<string> SelectedNodeIds
+    {
+        get => _selectedNodeIds;
+        private set => SetProperty(ref _selectedNodeIds, value);
+    }
+
+    /// <summary>The selected link's bend that the arrow keys move and Delete removes (#757), or -1.</summary>
+    public int SelectedBend
+    {
+        get => _selectedBend;
+        private set => SetProperty(ref _selectedBend, value);
     }
 
     public string? SelectedEdgeId
@@ -325,14 +345,29 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         get => _editor;
         private set
         {
-            if (SetProperty(ref _editor, value))
+            if (ReferenceEquals(_editor, value))
             {
-                OnPropertyChanged(nameof(HasEditor));
+                return;
             }
+
+            // Cleared first, so the panel builds fresh boxes for the next one. Reusing them for
+            // another item of the same kind would write the last one's choices to it.
+            if (_editor is not null && value is not null)
+            {
+                _editor = null;
+                OnPropertyChanged();
+            }
+
+            _editor = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasEditor));
         }
     }
 
     public bool HasEditor => _editor is not null;
+
+    /// <summary>Which of the panel's folded sections are open, kept from one selection to the next.</summary>
+    public MapEditorSections Sections { get; } = new();
 
     /// <summary>While viewing: the clicked device node, for the details panel.</summary>
     public string? ViewSelectionName { get; private set; }
@@ -387,6 +422,14 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
     public RelayCommand DeleteSelectionCommand { get; }
 
     public RelayCommand RecentreLinksCommand { get; }
+
+    /// <summary>Edits how new nodes on this map start out, without needing one to copy (#786).</summary>
+    public RelayCommand EditNodeDefaultsCommand { get; }
+
+    public RelayCommand EditLinkDefaultsCommand { get; }
+
+    /// <summary>Back from the defaults to the map's own settings.</summary>
+    public RelayCommand ShowMapSettingsCommand { get; }
 
     public RelayCommand UseAsNodeDefaultCommand { get; }
 
@@ -506,9 +549,10 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
                 var edge = _map.EdgeDefaults.CopyStyle();
                 edge.Node1Id = a.Id;
                 edge.Node2Id = b.Id;
-                edge.MidX = (a.X + b.X) / 2;
-                edge.MidY = (a.Y + b.Y) / 2;
                 _map.Edges.Add(edge);
+
+                // Halfway, or beside any links already between the two (#786).
+                CustomMapRoutes.Place(_map, edge);
                 MarkChanged();
                 Tool = CustomMapTool.Select;
                 Select(null, edge.Id);
@@ -520,15 +564,71 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         Select(nodeId, null);
     }
 
+    /// <summary>Ctrl+click while editing (#786): adds the node to the selection, or takes it out.</summary>
+    public void OnNodeToggled(string nodeId)
+    {
+        if (!_isEditing || _tool != CustomMapTool.Select)
+        {
+            OnNodeClicked(nodeId);
+            return;
+        }
+
+        var ids = _selectedNodeIds.ToList();
+        if (!ids.Remove(nodeId))
+        {
+            ids.Add(nodeId);
+        }
+
+        SelectNodes(ids);
+    }
+
+    /// <summary>Ctrl+A while editing (#786).</summary>
+    public void SelectAllNodes()
+    {
+        if (_isEditing && _map is not null)
+        {
+            Tool = CustomMapTool.Select;
+            SelectNodes(_map.Nodes.Select(n => n.Id).ToList());
+        }
+    }
+
+    /// <summary>A bend's handle pressed on the map (#757), so the keys act on it.</summary>
+    public void OnBendClicked(string edgeId, int bend)
+    {
+        if (_isEditing && _tool == CustomMapTool.Select)
+        {
+            if (_selectedEdgeId != edgeId)
+            {
+                Select(null, edgeId);
+            }
+
+            SelectedBend = bend;
+        }
+    }
+
+    /// <summary>A bend double-clicked on the map: taken out.</summary>
+    public void OnBendRemoved(string edgeId, int bend)
+    {
+        if (_isEditing && _editor is CustomMapEdgeEditor { IsOne: true } editor && editor.Edge.Id == edgeId)
+        {
+            SelectedBend = -1;
+            editor.RemoveBend(bend);
+        }
+    }
+
     public void OnEdgeClicked(string edgeId)
     {
         if (!_isEditing)
         {
             ShowEdgeSelection(edgeId);
         }
-        else if (_tool == CustomMapTool.Select)
+        else if (_tool == CustomMapTool.Select && _selectedEdgeId != edgeId)
         {
             Select(null, edgeId);
+        }
+        else
+        {
+            SelectedBend = -1;
         }
     }
 
@@ -589,14 +689,18 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
     public IReadOnlyList<CustomMapMenuItem> EdgeMenu(string edgeId) => _isEditing ? [] : Actions.EdgeMenu(edgeId);
 
     /// <summary>After a drag in the editor (node, midpoint or legend) - the canvas has already moved it in the working copy.</summary>
-    public void OnMoved() => MarkChanged();
+    public void OnMoved()
+    {
+        (_editor as CustomMapEdgeEditor)?.RefreshRoute();
+        MarkChanged();
+    }
 
     /// <summary>Grid snapping for node placement - the map's NodeAlign.</summary>
     // ---------------------------------------------------------------- keyboard (#684)
 
     /// <summary>
     /// Moves the selection to the next (or previous) node in the order they
-    /// were added, for Tab on the map. False at either end, so Tab then
+    /// were added, then while editing the links likewise (#757), for Tab on the map. False at either end, so Tab then
     /// carries on out of the map rather than trapping the keyboard.
     /// </summary>
     public bool SelectNextNode(bool backwards)
@@ -606,11 +710,22 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        var index = _selectedNodeId is null ? -1 : _map.Nodes.FindIndex(n => n.Id == _selectedNodeId);
-        var next = index < 0 ? (backwards ? _map.Nodes.Count - 1 : 0) : index + (backwards ? -1 : 1);
-        if (next < 0 || next >= _map.Nodes.Count)
+        // Links can only be picked with the Select tool: Add link wants nodes.
+        var links = _isEditing && _tool == CustomMapTool.Select ? _map.Edges.Count : 0;
+        var count = _map.Nodes.Count + links;
+        var index = _selectedNodeId is not null ? _map.Nodes.FindIndex(n => n.Id == _selectedNodeId)
+            : _isEditing && _selectedEdgeId is not null ? _map.Nodes.Count + _map.Edges.FindIndex(e => e.Id == _selectedEdgeId)
+            : -1;
+        var next = index < 0 ? (backwards ? count - 1 : 0) : index + (backwards ? -1 : 1);
+        if (next < 0 || next >= count)
         {
             return false;
+        }
+
+        if (next >= _map.Nodes.Count)
+        {
+            Select(null, _map.Edges[next - _map.Nodes.Count].Id);
+            return true;
         }
 
         var id = _map.Nodes[next].Id;
@@ -626,6 +741,21 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
 
         return true;
     }
+
+    /// <summary>Page Up and Page Down while a link is selected (#757): the next bend along, for the arrow keys to move.</summary>
+    public bool SelectNextBend(bool backwards)
+    {
+        if (!_isEditing || SelectedEdge is not { Waypoints.Count: > 0 } edge)
+        {
+            return false;
+        }
+
+        var count = edge.Waypoints.Count;
+        SelectedBend = _selectedBend < 0 ? (backwards ? count - 1 : 0) : (_selectedBend + (backwards ? count - 1 : 1)) % count;
+        return true;
+    }
+
+    private CustomMapEdge? SelectedEdge => _selectedEdgeId is null ? null : _map?.Edges.FirstOrDefault(e => e.Id == _selectedEdgeId);
 
     /// <summary>
     /// Enter on the map, as a click would: places a node in the middle of the
@@ -669,31 +799,42 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Arrow keys while editing: moves the selected node a grid step (or 10 px with no grid; 1 px with Shift).</summary>
+    /// <summary>
+    /// Arrow keys while editing: moves the selected nodes, or the selected
+    /// link's bend or midpoint (#757), a grid step (or 10 px with no grid;
+    /// 1 px with Shift).
+    /// </summary>
     public void NudgeSelection(int dx, int dy, bool fine)
     {
-        if (!_isEditing || _map is null || _selectedNodeId is null)
-        {
-            return;
-        }
-
-        if (_map.Nodes.FirstOrDefault(n => n.Id == _selectedNodeId) is not { } node)
+        if (!_isEditing || _map is null)
         {
             return;
         }
 
         var step = fine ? 1 : _map.NodeAlign > 0 ? _map.NodeAlign : 10;
-        node.X += dx * step;
-        node.Y += dy * step;
-
-        // As a drag does: each attached link's midpoint moves half as far, so links stay straight.
-        foreach (var edge in _map.Edges.Where(e => e.Node1Id == node.Id || e.Node2Id == node.Id))
+        if (_selectedNodeIds.Count > 0)
         {
-            edge.MidX += dx * step / 2.0;
-            edge.MidY += dy * step / 2.0;
+            CustomMapRoutes.MoveNodes(_map, _selectedNodeIds, dx * step, dy * step);
+        }
+        else if (SelectedEdge is { Waypoints.Count: > 0 } bent)
+        {
+            // Nothing picked yet: the first bend, and it's shown as picked.
+            var bend = Math.Clamp(_selectedBend, 0, bent.Waypoints.Count - 1);
+            SelectedBend = bend;
+            var at = bent.Waypoints[bend];
+            bent.Waypoints[bend] = new CustomMapPoint(at.X + (dx * step), at.Y + (dy * step));
+        }
+        else if (SelectedEdge is { } edge)
+        {
+            edge.MidX += dx * step;
+            edge.MidY += dy * step;
+        }
+        else
+        {
+            return;
         }
 
-        MarkChanged();
+        OnMoved();
     }
 
     /// <summary>
@@ -1087,7 +1228,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
             Select(null, null);
             _ = _live.RefreshPortsAsync();
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or CustomMapFormatException)
         {
             _windows.ShowError("Save failed", ex.Message);
         }
@@ -1117,8 +1258,10 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
 
     private void Select(string? nodeId, string? edgeId)
     {
+        SelectedNodeIds = nodeId is null ? new HashSet<string>() : new HashSet<string> { nodeId };
         SelectedNodeId = nodeId;
         SelectedEdgeId = edgeId;
+        SelectedBend = -1;
         DeleteSelectionCommand.RaiseCanExecuteChanged();
 
         if (!_isEditing || _map is null)
@@ -1129,17 +1272,62 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
 
         if (nodeId is not null && _map.Nodes.FirstOrDefault(n => n.Id == nodeId) is { } node)
         {
-            Editor = new CustomMapNodeEditor(node, DeviceOptions(), LinkOptions(), MarkChanged);
+            Editor = NodeEditor([node], MapEditorScope.One);
         }
         else if (edgeId is not null && _map.Edges.FirstOrDefault(e => e.Id == edgeId) is { } edge)
         {
-            var editor = new CustomMapEdgeEditor(edge, EndsText(edge), PortOptions(edge), MarkChanged);
+            var editor = LinkEditor(edge, MapEditorScope.One);
+            editor.PortsNeeded += (_, _) => OfferPorts(editor);
+            editor.BendPicked += (_, bend) => SelectedBend = bend;
             Editor = editor;
-            _ = LoadPortsForEdgeAsync(edge, editor);
+            OfferPorts(editor);
         }
-        else
+        else if (_editor is not CustomMapSettingsEditor settings || !settings.IsFor(_map))
         {
             Editor = new CustomMapSettingsEditor(_map, MarkChanged);
+        }
+    }
+
+    /// <summary>Selects several nodes to move, change or delete together (#786).</summary>
+    private void SelectNodes(IReadOnlyList<string> ids)
+    {
+        if (ids.Count < 2)
+        {
+            Select(ids.FirstOrDefault(), null);
+            return;
+        }
+
+        SelectedNodeIds = ids.ToHashSet();
+        SelectedNodeId = ids[^1];
+        SelectedEdgeId = null;
+        SelectedBend = -1;
+        DeleteSelectionCommand.RaiseCanExecuteChanged();
+        Editor = NodeEditor(_map!.Nodes.Where(n => _selectedNodeIds.Contains(n.Id)).ToList(), MapEditorScope.Several);
+    }
+
+    private CustomMapNodeEditor NodeEditor(IReadOnlyList<CustomMapNode> nodes, MapEditorScope scope) =>
+        new(nodes, scope, scope == MapEditorScope.Defaults ? CustomMapNode.CreateDefault() : _map!.NodeDefaults,
+            scope == MapEditorScope.One ? DeviceOptions("(none)") : [], scope == MapEditorScope.One ? LinkOptions() : [], MarkChanged);
+
+    private CustomMapEdgeEditor LinkEditor(CustomMapEdge edge, MapEditorScope scope) =>
+        new(_map!, edge, scope, scope == MapEditorScope.Defaults ? CustomMapEdge.CreateDefault() : _map!.EdgeDefaults,
+            scope == MapEditorScope.One ? DeviceOptions("Either end of the link") : [], MarkChanged);
+
+    private void EditNodeDefaults()
+    {
+        if (_isEditing && _map is not null)
+        {
+            Select(null, null);
+            Editor = NodeEditor([_map.NodeDefaults], MapEditorScope.Defaults);
+        }
+    }
+
+    private void EditLinkDefaults()
+    {
+        if (_isEditing && _map is not null)
+        {
+            Select(null, null);
+            Editor = LinkEditor(_map.EdgeDefaults, MapEditorScope.Defaults);
         }
     }
 
@@ -1150,13 +1338,14 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (_selectedNodeId is { } nodeId)
+        if (_selectedNodeIds.Count > 0)
         {
-            _map.Nodes.RemoveAll(n => n.Id == nodeId);
-            _map.Edges.RemoveAll(e => e.Node1Id == nodeId || e.Node2Id == nodeId);
+            var ids = _selectedNodeIds;
+            _map.Nodes.RemoveAll(n => ids.Contains(n.Id));
+            _map.Edges.RemoveAll(e => ids.Contains(e.Node1Id) || ids.Contains(e.Node2Id));
 
-            // A link half-made from this node has nothing to start from now.
-            if (_pendingLinkNodeId == nodeId)
+            // A link half-made from one of these has nothing to start from now.
+            if (_pendingLinkNodeId is not null && ids.Contains(_pendingLinkNodeId))
             {
                 _pendingLinkNodeId = null;
                 OnPropertyChanged(nameof(ToolHint));
@@ -1171,7 +1360,20 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         MarkChanged();
     }
 
-    /// <summary>LibreNMS's "Re-Render Map": puts every link's midpoint back halfway between its nodes, straightening bent links.</summary>
+    /// <summary>The Delete key on the map: a picked bend goes before the link it's on (#757).</summary>
+    public void DeleteFromKeyboard()
+    {
+        if (_selectedBend >= 0 && _selectedEdgeId is { } edgeId)
+        {
+            OnBendRemoved(edgeId, _selectedBend);
+        }
+        else
+        {
+            DeleteSelection();
+        }
+    }
+
+    /// <summary>LibreNMS's "Re-Render Map": puts every link's midpoint back halfway between its nodes, parallel ones side by side. Bends were placed on purpose, so they stay.</summary>
     private void RecentreLinks()
     {
         if (_map is null)
@@ -1179,13 +1381,9 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var nodes = _map.Nodes.ToDictionary(n => n.Id);
         foreach (var edge in _map.Edges)
         {
-            var a = nodes[edge.Node1Id];
-            var b = nodes[edge.Node2Id];
-            edge.MidX = (a.X + b.X) / 2;
-            edge.MidY = (a.Y + b.Y) / 2;
+            CustomMapRoutes.Recentre(_map, edge);
         }
 
         MarkChanged();
@@ -1193,20 +1391,22 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
 
     private void UseAsNodeDefault()
     {
-        if (_map is not null && _editor is CustomMapNodeEditor editor)
+        if (_map is not null && _editor is CustomMapNodeEditor { IsOne: true } editor)
         {
             _map.NodeDefaults = editor.Node.CopyStyle();
             MarkChanged();
+            Select(editor.Node.Id, null); // the reset buttons go back to the new defaults
             _windows.ShowInformation("Node defaults", "New nodes on this map will now start with this node's look.");
         }
     }
 
     private void UseAsLinkDefault()
     {
-        if (_map is not null && _editor is CustomMapEdgeEditor editor)
+        if (_map is not null && _editor is CustomMapEdgeEditor { IsOne: true } editor)
         {
             _map.EdgeDefaults = editor.Edge.CopyStyle();
             MarkChanged();
+            Select(null, editor.Edge.Id); // the reset button goes back to the new defaults
             _windows.ShowInformation("Link defaults", "New links on this map will now start with this link's settings.");
         }
     }
@@ -1220,7 +1420,11 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
 
         var id = CustomMapDocument.NewId();
         _map.Images[id] = image;
-        editor.Node.ImageId = id;
+        foreach (var node in editor.Nodes)
+        {
+            node.ImageId = id;
+        }
+
         MarkChanged();
     }
 
@@ -1276,10 +1480,10 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         RenderVersion++;
     }
 
-    private IReadOnlyList<MapDeviceOption> DeviceOptions()
+    private IReadOnlyList<MapDeviceOption> DeviceOptions(string none)
     {
         var nameStyle = _settings.Current.DeviceNameStyle;
-        return new[] { new MapDeviceOption(null, "(none)") }
+        return new[] { new MapDeviceOption(null, none) }
             .Concat(_live.Devices.Values
                 .Select(d => new MapDeviceOption(d.DeviceId, nameStyle.Resolve(d, d.Hostname)))
                 .OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase))
@@ -1291,43 +1495,63 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
             .Concat(Maps.Where(m => m.Id != _map?.Id).Select(m => new MapLinkOption(m.Id, m.Name)))
             .ToList();
 
-    private string EndsText(CustomMapEdge edge)
+    /// <summary>
+    /// "(none)" plus every port on either end's device, as LibreNMS's link
+    /// editor offers - or on the one device chosen, whether or not it's on the
+    /// link (#786).
+    /// </summary>
+    private IReadOnlyList<MapPortOption> PortOptions(CustomMapEdgeEditor editor)
     {
-        string Name(string id) => _map?.Nodes.FirstOrDefault(n => n.Id == id)?.Label is { Length: > 0 } label ? label : "(unnamed)";
-        return $"{Name(edge.Node1Id)} ↔ {Name(edge.Node2Id)}";
-    }
-
-    /// <summary>"(none)" plus every port on either end's device, as LibreNMS's link editor offers.</summary>
-    private IReadOnlyList<MapPortOption> PortOptions(CustomMapEdge edge)
-    {
+        var edge = editor.Edge;
         var options = new List<MapPortOption> { new(null, "(none - plain line)") };
+        var ends = new[] { edge.Node1Id, edge.Node2Id }
+            .Select((id, i) => (End: i + 1, Node: _map?.Nodes.FirstOrDefault(n => n.Id == id)))
+            .Where(e => e.Node?.DeviceId is not null)
+            .Select(e => (e.End, DeviceId: e.Node!.DeviceId!.Value, Name: e.Node.Label))
+            .DistinctBy(e => e.DeviceId) // both nodes can stand for one device
+            .ToList();
+        var sources = editor.PortDevice?.DeviceId is { } chosen
+            ? [ends.FirstOrDefault(e => e.DeviceId == chosen, (End: 0, DeviceId: chosen, editor.PortDevice.Name))]
+            : ends;
 
-        foreach (var nodeId in new[] { edge.Node1Id, edge.Node2Id })
+        foreach (var (end, deviceId, name) in sources)
         {
-            if (_map?.Nodes.FirstOrDefault(n => n.Id == nodeId) is { DeviceId: { } deviceId } node
-                && _live.PortsOf(deviceId) is { } ports)
+            if (_live.PortsOf(deviceId) is { } ports)
             {
                 options.AddRange(ports
                     .Where(p => !p.Deleted)
                     .OrderBy(p => p.IfIndex ?? int.MaxValue)
-                    .Select(p => new MapPortOption(p.PortId, $"{node.Label}: {p.DisplayName}")));
+                    .Select(p => new MapPortOption(p.PortId, $"{name}: {p.DisplayName}", end)));
             }
         }
 
         // Keep a port the map already uses selectable even before its
-        // device's ports have loaded.
+        // device's ports have loaded, or while another device's are listed.
         if (edge.PortId is { } portId && options.All(o => o.PortId != portId))
         {
-            options.Add(new MapPortOption(portId, $"Port #{portId}"));
+            var port = _live.PortOf(edge);
+            var device = port is null ? null : _live.Devices.GetValueOrDefault(port.DeviceId);
+            var end = ends.FirstOrDefault(e => e.DeviceId == port?.DeviceId).End;
+            options.Add(new MapPortOption(portId, port is null ? $"Port #{portId}"
+                : device is null ? port.DisplayName
+                : $"{_settings.Current.DeviceNameStyle.Resolve(device, device.Hostname)}: {port.DisplayName}", end));
         }
 
         return options;
     }
 
-    private async Task LoadPortsForEdgeAsync(CustomMapEdge edge, CustomMapEdgeEditor editor)
+    /// <summary>Lists the ports already read, then reads any others the editor needs and lists them too.</summary>
+    private void OfferPorts(CustomMapEdgeEditor editor)
     {
-        var deviceIds = new[] { edge.Node1Id, edge.Node2Id }
-            .Select(id => _map?.Nodes.FirstOrDefault(n => n.Id == id)?.DeviceId)
+        editor.Ports = PortOptions(editor);
+        _ = LoadPortsForEdgeAsync(editor);
+    }
+
+    private async Task LoadPortsForEdgeAsync(CustomMapEdgeEditor editor)
+    {
+        var chosen = editor.PortDevice?.DeviceId;
+        var deviceIds = (chosen is not null ? [chosen] : new[] { editor.Edge.Node1Id, editor.Edge.Node2Id }
+                .Select(id => _map?.Nodes.FirstOrDefault(n => n.Id == id)?.DeviceId))
             .OfType<int>()
             .Distinct()
             .Where(id => _live.PortsOf(id) is null)
@@ -1342,7 +1566,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
 
         if (ReferenceEquals(_editor, editor))
         {
-            editor.Ports = PortOptions(edge);
+            editor.Ports = PortOptions(editor);
         }
     }
 
@@ -1360,6 +1584,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
         var node = _map?.Nodes.FirstOrDefault(n => n.Id == nodeId);
         var hover = _live.DescribeNode(nodeId, _settings.Current.DeviceNameStyle);
 
+        SelectedNodeIds = new HashSet<string> { nodeId };
         SelectedNodeId = nodeId;
         SelectedEdgeId = null;
         ViewSelectionName = hover?.Title;
@@ -1379,6 +1604,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
             return;
         }
 
+        SelectedNodeIds = new HashSet<string>();
         SelectedNodeId = null;
         SelectedEdgeId = edgeId;
         ViewSelectionName = hover.Title;
@@ -1409,6 +1635,7 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
     {
         if (!_isEditing)
         {
+            SelectedNodeIds = new HashSet<string>();
             SelectedNodeId = null;
             SelectedEdgeId = null;
         }

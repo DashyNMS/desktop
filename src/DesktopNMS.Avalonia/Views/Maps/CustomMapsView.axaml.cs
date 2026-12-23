@@ -3,6 +3,7 @@ using System.Collections.Specialized;
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
@@ -51,6 +52,9 @@ public partial class CustomMapsView : UserControl
 
         MapCanvas.BackgroundClicked += (_, p) => _viewModel?.OnBackgroundClicked(p.X, p.Y);
         MapCanvas.NodeClicked += (_, id) => _viewModel?.OnNodeClicked(id);
+        MapCanvas.NodeToggled += (_, id) => _viewModel?.OnNodeToggled(id);
+        MapCanvas.BendClicked += (_, at) => _viewModel?.OnBendClicked(at.EdgeId, at.Bend);
+        MapCanvas.BendRemoved += (_, at) => _viewModel?.OnBendRemoved(at.EdgeId, at.Bend);
         MapCanvas.NodeActivated += (_, id) => _viewModel?.OnNodeActivated(id);
         MapCanvas.EdgeClicked += (_, id) => _viewModel?.OnEdgeClicked(id);
         MapCanvas.EdgeActivated += (_, id) => _viewModel?.OnEdgeActivated(id);
@@ -65,6 +69,16 @@ public partial class CustomMapsView : UserControl
                 _viewModel?.BeginKeyboardTraversal();
             }
         };
+
+        // A number out of range, or no name, is ignored as it's typed; leaving the box puts back the
+        // one in use. Only a blank name, as one just typed may still be on its way to the map.
+        AddHandler(LostFocusEvent, (_, e) =>
+        {
+            if (e.Source is TextBox box && (box.Classes.Contains("number") || (box.Classes.Contains("required") && string.IsNullOrWhiteSpace(box.Text))))
+            {
+                BindingOperations.GetBindingExpressionBase(box, TextBox.TextProperty)?.UpdateTarget();
+            }
+        });
 
         // Tool keys and Ctrl+S anywhere on the page, but never while typing (#684).
         AddHandler(KeyDownEvent, OnPageKeyDown, RoutingStrategies.Tunnel);
@@ -165,9 +179,11 @@ public partial class CustomMapsView : UserControl
     /// <summary>
     /// The map's keyboard path (#684), only while the map itself has focus so
     /// it never eats keys in a text box: Delete removes the selection; Tab and
-    /// Shift+Tab step through the nodes and, past either end, leave the map;
-    /// Enter acts as a click with the current tool; arrows nudge the selected
-    /// node (Shift for a pixel); Esc returns to Select, then clears the selection.
+    /// Shift+Tab step through the nodes, then the links, and past either end
+    /// leave the map; Enter acts as a click with the current tool; arrows nudge
+    /// the selected nodes or bend (Shift for a pixel), and Page Up and Page
+    /// Down pick the bend (#757); Ctrl+A selects every node (#786); Esc returns
+    /// to Select, then clears the selection.
     /// </summary>
     private void OnCanvasKeyDown(object? sender, KeyEventArgs e)
     {
@@ -180,8 +196,15 @@ public partial class CustomMapsView : UserControl
         switch (e.Key)
         {
             case Key.Delete when _viewModel.DeleteSelectionCommand.CanExecute(null):
-                _viewModel.DeleteSelectionCommand.Execute(null);
+                _viewModel.DeleteFromKeyboard();
                 e.Handled = true;
+                break;
+            case Key.A when _viewModel.IsEditing && e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta:
+                _viewModel.SelectAllNodes();
+                e.Handled = true;
+                break;
+            case Key.PageUp or Key.PageDown when _viewModel.IsEditing:
+                e.Handled = _viewModel.SelectNextBend(backwards: e.Key == Key.PageUp);
                 break;
             case Key.Tab:
                 e.Handled = _viewModel.SelectNextNode(backwards: shift);
@@ -194,7 +217,7 @@ public partial class CustomMapsView : UserControl
                 _viewModel.Escape();
                 e.Handled = true;
                 break;
-            case Key.Left or Key.Right or Key.Up or Key.Down when _viewModel.IsEditing && _viewModel.SelectedNodeId is not null:
+            case Key.Left or Key.Right or Key.Up or Key.Down when _viewModel.IsEditing && (_viewModel.SelectedNodeId ?? _viewModel.SelectedEdgeId) is not null:
                 var (dx, dy) = e.Key switch { Key.Left => (-1, 0), Key.Right => (1, 0), Key.Up => (0, -1), _ => (0, 1) };
                 _viewModel.NudgeSelection(dx, dy, fine: shift);
                 e.Handled = true;
