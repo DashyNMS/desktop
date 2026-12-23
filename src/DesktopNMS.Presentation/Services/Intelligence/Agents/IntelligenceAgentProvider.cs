@@ -43,7 +43,9 @@ public sealed record AgentProviderStatus(
 }
 
 /// <summary>A model a provider offers, with the reasoning levels it accepts (empty when it has none to choose).</summary>
-public sealed record AgentModel(string Id, string Name, IReadOnlyList<string> Efforts, string? DefaultEffort = null, string? Description = null);
+/// <param name="Tools">Whether it can use the network tools; null when its server doesn't say. Every hosted model can.</param>
+/// <param name="Images">Whether it can look at graphs; null when its server doesn't say.</param>
+public sealed record AgentModel(string Id, string Name, IReadOnlyList<string> Efforts, string? DefaultEffort = null, string? Description = null, bool? Tools = null, bool? Images = null);
 
 /// <summary>
 /// How much of a usage window has gone, as the provider reported it. Null
@@ -66,7 +68,9 @@ public sealed record AgentCapabilities(bool WebSearch, bool Images, bool Usage);
 /// conversation, or null to start one; <see cref="Preamble"/> carries an earlier
 /// conversation's visible questions and answers when the user moved it here.
 /// <see cref="WebSearch"/> is Settings' web search choice, already checked
-/// against the notice that describes it.
+/// against the notice that describes it. <see cref="Account"/> is the
+/// <see cref="AgentProviderStatus.AccountKey"/> the question was meant for,
+/// where a provider can be pointed elsewhere while one is being prepared.
 /// </summary>
 public sealed record AgentTurn(
     string Question,
@@ -76,7 +80,8 @@ public sealed record AgentTurn(
     string? Session,
     bool Temporary,
     string? Preamble = null,
-    bool WebSearch = false);
+    bool WebSearch = false,
+    string? Account = null);
 
 /// <summary>The agent's session to continue next time, and its latest usage if it reported any.</summary>
 public sealed record AgentTurnResult(string? Session, AgentUsage? Usage);
@@ -134,7 +139,13 @@ public interface IAgentProvider : IAsyncDisposable
 
     AgentCapabilities Capabilities { get; }
 
-    /// <summary>Finds the executable (<paramref name="executablePath"/> when the user chose one), its version and its sign-in.</summary>
+    /// <summary>Answering showed a model can do less than was thought, so the list should be read again.</summary>
+    bool ModelsChanged => false;
+
+    /// <summary>
+    /// Finds the executable (<paramref name="executablePath"/> when the user chose one), its version and its sign-in.
+    /// For a model server it's the address instead.
+    /// </summary>
     Task<AgentProviderStatus> CheckAsync(string? executablePath, CancellationToken cancellationToken);
 
     /// <summary>The models this account can use. Only after a check found it ready.</summary>

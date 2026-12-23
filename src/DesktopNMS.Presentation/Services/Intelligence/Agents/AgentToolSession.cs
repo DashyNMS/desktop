@@ -139,7 +139,7 @@ public sealed class AgentToolSession : IDisposable
         };
     }
 
-    private async Task<JsonObject> ListToolsAsync(CancellationToken cancellationToken)
+    internal async Task<JsonObject> ListToolsAsync(CancellationToken cancellationToken)
     {
         var tools = await OfferedToolsAsync(cancellationToken).ConfigureAwait(false);
         var list = new JsonArray();
@@ -167,7 +167,7 @@ public sealed class AgentToolSession : IDisposable
         return tools;
     }
 
-    private async Task<JsonObject> CallToolAsync(JsonNode? parameters, CancellationToken cancellationToken)
+    internal async Task<JsonObject> CallToolAsync(JsonNode? parameters, CancellationToken cancellationToken)
     {
         var name = parameters?["name"] is JsonValue n && n.TryGetValue<string>(out var toolName) ? toolName : null;
         var arguments = parameters?["arguments"] is { } args ? args.ToJsonString() : "{}";

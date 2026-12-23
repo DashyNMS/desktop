@@ -379,7 +379,7 @@ public sealed class GroupsViewModel : ObservableObject
 
         if (failures == 0)
         {
-            _windows.ShowInformation("Rediscover requested", $"Rediscovery queued for all {deviceIds.Count} device(s) in '{item.Name}'.");
+            _windows.ShowInformation("Rediscover requested", $"Rediscovery requested for all {deviceIds.Count} device(s) in '{item.Name}'. LibreNMS runs it on its own schedule.");
         }
         else
         {

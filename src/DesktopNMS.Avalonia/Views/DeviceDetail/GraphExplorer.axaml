@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DesktopNMS.ViewModels"
              xmlns:views="using:DesktopNMS.Views"
+             xmlns:intel="using:DesktopNMS.Views.Intelligence"
              xmlns:fi="using:FluentIcons.Avalonia"
              x:Class="DesktopNMS.Views.DeviceDetail.GraphExplorer"
              x:DataType="vm:GraphsSectionViewModel">
@@ -169,6 +170,9 @@
                                 <TextBlock Text="Previous period" VerticalAlignment="Center" />
                             </StackPanel>
                         </ToggleButton>
+                        <Panel IsVisible="{Binding CurrentSvg, Converter={x:Static ObjectConverters.IsNotNull}}">
+                            <intel:ExplainGraphButton Width="30" Height="30" />
+                        </Panel>
                         <!-- Full screen has its own Leave full screen button. -->
                         <Button Classes="icon small" Width="30" Height="30" Command="{Binding FullScreenCommand}" IsVisible="{Binding !IsFullScreen}"
                                 ToolTip.Tip="Full screen (F)" AutomationProperties.Name="Full screen">

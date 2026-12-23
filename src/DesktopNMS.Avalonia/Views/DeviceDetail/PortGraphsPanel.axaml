@@ -2,6 +2,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:vm="using:DesktopNMS.ViewModels"
              xmlns:views="using:DesktopNMS.Views"
+             xmlns:intel="using:DesktopNMS.Views.Intelligence"
              xmlns:fi="using:FluentIcons.Avalonia"
              x:Class="DesktopNMS.Views.DeviceDetail.PortGraphsPanel"
              x:DataType="vm:PortGraphsPanelViewModel">
@@ -88,6 +89,10 @@
                                             ToolTip.Tip="Open in Graphs" AutomationProperties.Name="{Binding Title, StringFormat='Open {0} in Graphs'}">
                                         <fi:SymbolIcon Symbol="ArrowMaximize" FontSize="12" />
                                     </Button>
+                                    <!-- Nothing to explain until the graph is drawn. -->
+                                    <Panel DockPanel.Dock="Right" IsVisible="{Binding Svg, Converter={x:Static ObjectConverters.IsNotNull}}">
+                                        <intel:ExplainGraphButton Classes="maximise" Width="24" Height="24" Margin="0,0,2,0" />
+                                    </Panel>
                                     <TextBlock Text="{Binding Title}" Classes="section" Margin="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 </DockPanel>
                                 <Panel Grid.Row="1">

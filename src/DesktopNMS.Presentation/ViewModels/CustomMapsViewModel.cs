@@ -686,6 +686,8 @@ public sealed class CustomMapsViewModel : ObservableObject, IDisposable
     /// <summary>The right-click menu for a node or link (#784) - empty while editing, where a click selects instead.</summary>
     public IReadOnlyList<CustomMapMenuItem> NodeMenu(string nodeId) => _isEditing ? [] : Actions.NodeMenu(nodeId);
 
+    public object? SubjectOf(string? nodeId, string? edgeId) => _isEditing ? null : Actions.SubjectOf(nodeId, edgeId);
+
     public IReadOnlyList<CustomMapMenuItem> EdgeMenu(string edgeId) => _isEditing ? [] : Actions.EdgeMenu(edgeId);
 
     /// <summary>After a drag in the editor (node, midpoint or legend) - the canvas has already moved it in the working copy.</summary>

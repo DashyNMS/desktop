@@ -445,6 +445,9 @@ public sealed class LogFeedRowViewModel : ObservableObject
     /// <summary>Graylog's level as a dot colour; null for no dot.</summary>
     public AlertSeverity? Severity { get; }
 
+    /// <summary>An event's time in this computer's zone, for Intelligence: <see cref="FullTimeText"/> is for reading.</summary>
+    public DateTime? Local { get; init; }
+
     /// <summary>The entry itself - an <see cref="EventLogEntry"/> or a <see cref="GraylogMessage"/> - so a click can open it (#304).</summary>
     public object? Entry { get; init; }
 
@@ -537,6 +540,7 @@ public sealed class EventLogWidgetViewModel : LogFeedWidgetViewModel
                     severity: null)
                 {
                     Entry = e,
+                    Local = local,
                 };
             })
             .ToList();

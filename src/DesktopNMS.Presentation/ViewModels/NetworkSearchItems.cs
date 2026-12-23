@@ -38,6 +38,9 @@ public sealed class EndpointViewModel : ObservableObject
     private bool _connectionsCancelled;
     private IReadOnlyList<DeviceNeighbourItemViewModel>? _allConnections;
 
+    /// <summary>What the search found, for asking Intelligence about it.</summary>
+    public EndpointRecord Record => _record;
+
     public EndpointViewModel(EndpointRecord record, MacAddressFormat macFormat, IWindowService windows, bool serverTimestampsAreUtc, Func<string, Task> search,
         IReadOnlyList<SourceCoverage>? coverage = null)
     {
@@ -587,8 +590,12 @@ public sealed class LocationItemViewModel
 /// </summary>
 public sealed class DeviceCardFacts
 {
+    /// <summary>Null when this account can't see the device.</summary>
+    public int? DeviceId { get; }
+
     public DeviceCardFacts(Device? device, string name)
     {
+        DeviceId = device?.DeviceId;
         Name = name;
         Severity = device?.State switch
         {

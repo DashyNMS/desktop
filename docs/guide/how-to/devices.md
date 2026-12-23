@@ -166,7 +166,7 @@ Open **Locations** under **Devices** in the sidebar. The header counts your loca
 
 Open the device and choose **Edit** in its header to update its hostname, display name, type, description, location, contact, poller group, polling status, notes or SNMP settings. A sticky footer at the bottom of the form tracks unsaved changes and provides **Discard** and **Save changes** at any scroll position.
 
-Safe management actions (**Rediscover** and **Schedule maintenance…**) sit at the top of the Edit view. To permanently remove a device from LibreNMS, scroll to the **Danger zone** card at the bottom, choose **Delete device…**, and type the exact device name to confirm. Removing a device deletes its history and graphs and cannot be undone.
+**Rediscover** is in the device's header, whichever section is open. **Rediscover** and **Schedule maintenance…** also sit at the top of the Edit view. To permanently remove a device from LibreNMS, scroll to the **Danger zone** card at the bottom, choose **Delete device…**, and type the exact device name to confirm. Removing a device deletes its history and graphs and cannot be undone.
 
 For planned work, [schedule maintenance](maintenance.md) before making changes to the device.
 

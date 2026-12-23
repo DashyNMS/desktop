@@ -1345,6 +1345,7 @@ public sealed class GraylogMessageItemViewModel
 
         Id = message.Id;
         Level = message.Level;
+        Timestamp = message.Timestamp;
         LevelText = GraylogQuery.LevelText(message.Level);
         TimestampText = message.Timestamp is { } timestamp ? GraylogQuery.FormatTimestamp(timestamp, zone) : string.Empty;
 
@@ -1368,6 +1369,8 @@ public sealed class GraylogMessageItemViewModel
     }
 
     public string? Id { get; }
+
+    public DateTimeOffset? Timestamp { get; }
 
     public int? Level { get; }
 

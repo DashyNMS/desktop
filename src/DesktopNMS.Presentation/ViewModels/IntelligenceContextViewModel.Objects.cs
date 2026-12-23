@@ -26,6 +26,8 @@ public sealed partial class IntelligenceContextViewModel
             case "port":
                 return IntelligenceObjectTargets.From((await _client.Ports.ListForDeviceAsync(target.DeviceId!.Value, cancellationToken))
                     .SingleOrDefault(p => p.PortId == target.Id && p.DeviceId == target.DeviceId));
+            case "rule":
+                return IntelligenceObjectTargets.From((await _client.Rules.ListAsync(cancellationToken)).SingleOrDefault(r => r.Id == target.Id));
             case "alert":
             case "fault":
                 // The single-alert route can default to active alerts only, so every

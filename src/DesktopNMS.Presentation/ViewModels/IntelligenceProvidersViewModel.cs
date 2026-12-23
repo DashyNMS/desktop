@@ -174,7 +174,22 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
     /// <summary>Opens a provider's install page in the browser.</summary>
     internal void Open(Uri page) => _windows?.OpenUrl(page);
 
+    internal bool Confirm(string title, string message, string action) => _windows?.Confirm(title, message, action, destructive: true) == true;
+
     internal AppSettings Draft => _draft;
+
+    internal void RaiseDraftChanged() => DraftChanged?.Invoke();
+
+    private IntelligenceAgentSettingsViewModel? LocalModel => All.FirstOrDefault(e => e.IsLocal)?.Agent;
+
+    /// <summary>An API key was typed for the local model's server and not applied yet: unsaved, though it's in no settings file.</summary>
+    internal bool HasUnsavedKey => LocalModel is { ApiKeyInput.Length: > 0 } && _draft.IntelligenceProviders.GetValueOrDefault(AppSettings.IntelligenceProviderLocal)?.Added != false;
+
+    /// <summary>Stores or drops the local model's key, just before the rest of Settings is applied. True when the server should be checked with it.</summary>
+    internal bool ApplyKeys() => LocalModel?.ApplyKey() == true;
+
+    /// <summary>Why <see cref="ApplyKeys"/> couldn't store or delete the key, or null when it did.</summary>
+    internal string? KeyProblem => LocalModel?.KeyProblem;
 
     internal event Action? DraftChanged;
 
@@ -290,6 +305,7 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
         AppSettings.IntelligenceProviderClaudeCode => "A Claude plan or Anthropic API key",
         AppSettings.IntelligenceProviderCopilot => "Any Copilot plan, Free included",
         AppSettings.IntelligenceProviderGemini => "A Google account: free, AI Pro or Ultra",
+        AppSettings.IntelligenceProviderLocal => "Ollama, LM Studio or another server you run",
         _ => "Installed on this computer",
     };
 }
@@ -331,6 +347,9 @@ public sealed partial class IntelligenceProviderEntryViewModel : ObservableObjec
 
     public bool IsChatGpt => Id == AppSettings.IntelligenceProviderChatGpt;
 
+    /// <summary>A model server at an address (#318): it has no installation or sign-in to look for.</summary>
+    public bool IsLocal => Id == AppSettings.IntelligenceProviderLocal;
+
     /// <summary>In the provider list already - Add provider shows it as added and won't add it twice.</summary>
     public bool IsListed => _owner.Listed.Contains(this);
 
@@ -371,7 +390,7 @@ public sealed partial class IntelligenceProviderEntryViewModel : ObservableObjec
     };
 
     /// <summary>Installed on this computer, or needs no install - ChatGPT signs in from DashyNMS.</summary>
-    public bool IsInstalled => IsChatGpt || Route is { State: not AgentProviderState.NotInstalled and not AgentProviderState.Checking };
+    public bool IsInstalled => IsChatGpt || IsLocal || Route is { State: not AgentProviderState.NotInstalled and not AgentProviderState.Checking };
 
     /// <summary>Add provider shows Add: installed, and not in the list yet.</summary>
     public bool ShowAdd => CanAdd && IsInstalled;
@@ -459,9 +478,13 @@ public sealed partial class IntelligenceProviderEntryViewModel : ObservableObjec
 
     public bool IsAgentRoute => Agent is not null;
 
+    /// <summary>An agent installed on this computer, with an executable and its own sign-in.</summary>
+    public bool IsInstalledAgent => IsAgentRoute && !IsLocal;
+
     /// <summary>The bin's tooltip: what removing does for this provider.</summary>
     public string RemoveTip => IsChatGpt
         ? "Remove ChatGPT and disconnect DashyNMS's ChatGPT sign-in. Its chats are kept."
+        : IsLocal ? "Remove the local model and delete its saved API key. Its chats are kept."
         : $"Remove {Name}. Its sign-in stays with {Name} itself, and its chats are kept.";
 
     /// <summary>The list's second line: ready and on what plan, or what's wrong.</summary>
@@ -551,7 +574,7 @@ public sealed partial class IntelligenceProviderEntryViewModel : ObservableObjec
     {
         foreach (var (id, agent) in _agents)
         {
-            agent.Detach(saved.IntelligenceProviders.TryGetValue(id, out var chosen) ? chosen.ExecutablePath : null);
+            agent.Detach(IntelligenceViewModel.LocationOf(saved, id));
         }
     }
 
@@ -570,7 +593,7 @@ public sealed partial class IntelligenceProviderEntryViewModel : ObservableObjec
     {
         foreach (var name in new[]
                  {
-                     nameof(Connection), nameof(UsesSignIn), nameof(UsesCodex), nameof(Route), nameof(Agent), nameof(IsAgentRoute),
+                     nameof(Connection), nameof(UsesSignIn), nameof(UsesCodex), nameof(Route), nameof(Agent), nameof(IsAgentRoute), nameof(IsInstalledAgent),
                      nameof(StatusLine), nameof(IsReady), nameof(VersionText), nameof(Models), nameof(HasModels), nameof(ModelsSummary),
                      nameof(IsListed), nameof(CanAdd), nameof(AddNote), nameof(IsInstalled), nameof(ShowAdd), nameof(ShowInstall), nameof(ActionText), nameof(ActionName),
                  })

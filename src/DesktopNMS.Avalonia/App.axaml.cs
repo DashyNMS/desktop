@@ -983,6 +983,11 @@ public partial class App : Application
             System.IO.Path.Combine(AppPaths.DataDirectory, "intelligence", "agents", "gemini"),
             sp.GetRequiredService<ILogger<DesktopNMS.Services.Intelligence.Agents.GeminiAgentProvider>>()));
 
+        services.AddSingleton<DesktopNMS.Services.Intelligence.Agents.ILocalModelKeyStore, LocalModelKeyStore>();
+        services.AddSingleton<DesktopNMS.Services.Intelligence.Agents.IAgentProvider>(sp => new DesktopNMS.Services.Intelligence.Agents.LocalAgentProvider(
+            sp.GetRequiredService<DesktopNMS.Services.Intelligence.Agents.ILocalModelKeyStore>(),
+            sp.GetRequiredService<ILogger<DesktopNMS.Services.Intelligence.Agents.LocalAgentProvider>>()));
+
         services.AddSingleton<IAdvisoryNotificationPreferencesStore, AdvisoryNotificationPreferencesStore>();
         services.AddSingleton<IAdvisoryService, AdvisoryService>();
         services.AddSingleton<AdvisoryNotificationService>();

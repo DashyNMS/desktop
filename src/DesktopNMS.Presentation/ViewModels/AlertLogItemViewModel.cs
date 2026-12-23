@@ -24,6 +24,8 @@ public sealed class AlertLogItemViewModel : ExpandableAlertRow
 
     public int Id => _entry.Id;
 
+    public int RuleId => _entry.RuleId;
+
     /// <summary>What the Time column sorts by: its text would order by day of the month.</summary>
     public DateTime? Local => _entry.TimeLogged is { } t ? ServerTime.ToLocal(t, _serverTimestampsAreUtc) : null;
 

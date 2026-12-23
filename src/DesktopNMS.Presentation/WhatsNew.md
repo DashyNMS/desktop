@@ -3,6 +3,8 @@
 ## New
 - **Firmware vulnerabilities, notifications and dashboard widgets:** Opt in under Devices → Vulnerabilities or Device Details to match reported firmware against NIST NVD and CISA KEV, opt into once-per-match advisory notifications and lock-screen privacy under Settings → Notifications, inspect unsupported OS types and configure local mapping overrides in Settings → Vulnerability definitions, and pin configurable Vulnerabilities widgets (severity totals, critical CVEs, newly detected matches, affected devices and firmware coverage) to any dashboard. Ask Intelligence which devices a CVE affects and what to look at first. {shield}
 - **Dashboard builder:** Describe a dashboard and Intelligence builds it from live widgets, sized for your screen and checked before anything is applied. {grid}
+- **Use your own model with Intelligence.** Point DashyNMS at Ollama, LM Studio or another server you run, and questions go there and nowhere else. {intelligence}
+- **Ask Intelligence about what you're looking at.** Right-click a device, port, alert, log line or map node, or choose Explain this graph, and start from a suggested question. {intelligence}
 - **See problems at a glance in a honeycomb.** Custom widgets can show device states or sensor readings as coloured cells, problems first; select one to open the device. {grid}
 - **Spotlight any widget on a site.** Keep status, alerts, top talkers, wireless or sensors to a group or location, and put two sites side by side. {grid}
 - **Several dashboards.** Keep a dashboard for each job and switch between them from the title, or export one to share. {grid}
@@ -18,6 +20,7 @@
 - **Chats you can tell apart.** Intelligence shows longer chat titles and when you last used each one, and Settings masks the email you're signed in with. {intelligence}
 - **Help that's easier to follow.** Longer pages list their contents, suggest what to read next, and let you enlarge screenshots. {help}
 - **Alert history you can read.** A device's past alerts each say what happened in one line, with the raw values under Details and chips to filter by state. {bell}
+- **Rediscover a device and see when it's done.** The button is now in the device's header, and a banner tells you when LibreNMS has finished. {device}
 - **See how long a device has been down.** A down device's Overview leads with its down time and alerts, ready to acknowledge in place. {device}
 - **A device's sensors in one table.** Worst first, with status chips, grouping by measurement or component, and like sensors told apart by their index. {health}
 - **Spot locations with missing or stacked pins.** Locations flags any without coordinates or sharing them, so map pins land where they should. {map}

@@ -45,7 +45,9 @@ public sealed class DashboardIntelligence(IntelligenceViewModel intelligence, IS
         // The same choice as a new chat: the default provider when it's ready, else the first that is (#759).
         var selected = current.IntelligenceProvider;
         var model = intelligence.DefaultModel(null)
-            ?? throw new InvalidOperationException("Add a provider in Settings, then ask again.");
+            ?? throw new InvalidOperationException(selected == AppSettings.IntelligenceProviderLocal
+                ? "Your local model isn't available. Check its server in Settings › Providers, then ask again."
+                : "Add a provider in Settings, then ask again.");
         var route = model.Provider;
         var provider = intelligence.Providers.Single(item => item.Id == route);
         var account = provider.Status.AccountKey;
@@ -81,7 +83,7 @@ public sealed class DashboardIntelligence(IntelligenceViewModel intelligence, IS
                 await using var bridge = new AgentToolBridge(new SnapshotTools(evidence.Json), logger);
                 using var tools = await bridge.OpenSessionAsync(lifetime.Token).ConfigureAwait(true);
                 var listener = new Answer();
-                var turn = new AgentTurn(request, model.Id, effort, instructions, Session: null, Temporary: true);
+                var turn = new AgentTurn(request, model.Id, effort, instructions, Session: null, Temporary: true, Account: account);
                 CheckScope();
                 using (tools.BeginTurn(listener, lifetime.Token))
                     await agent.AskAsync(turn, tools, listener, lifetime.Token).ConfigureAwait(true);

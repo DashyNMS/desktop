@@ -23,6 +23,7 @@ public sealed class IntelligenceProviderViewModel : ObservableObject
 {
     private readonly ILogger? _logger;
     private readonly Func<string?>? _executablePath;
+    private readonly string _company;
     private AgentProviderStatus _status = AgentProviderStatus.Checking;
     private AgentUsage? _usage;
     private int _checks;
@@ -31,7 +32,7 @@ public sealed class IntelligenceProviderViewModel : ObservableObject
     {
         Id = id;
         Name = name;
-        Company = company;
+        _company = company;
         Capabilities = capabilities;
         Agent = agent;
         _executablePath = executablePath;
@@ -53,8 +54,8 @@ public sealed class IntelligenceProviderViewModel : ObservableObject
 
     public string Name { get; }
 
-    /// <summary>Who processes what's sent - named in the notice and Settings.</summary>
-    public string Company { get; }
+    /// <summary>Who processes what's sent - named in the notice and Settings. A local model's server is the one it's connected to now.</summary>
+    public string Company => IsLocal ? Agent!.Company : _company;
 
     public AgentCapabilities Capabilities { get; }
 
@@ -65,6 +66,7 @@ public sealed class IntelligenceProviderViewModel : ObservableObject
         AppSettings.IntelligenceProviderClaudeCode => "Uses Claude Code on this computer with its existing sign-in: your Claude plan or Anthropic API account. DashyNMS gives it only the read-only network tools; its own tools and your Claude Code settings are left out of these chats.",
         AppSettings.IntelligenceProviderCopilot => "Uses the GitHub Copilot CLI on this computer with its existing sign-in, on any Copilot plan. Questions go to GitHub, then to the company that makes the chosen model, and count against your plan's AI credits.",
         AppSettings.IntelligenceProviderGemini => "Uses Antigravity CLI on this computer with your Google account: free, AI Pro or Ultra. Questions go to Google and count against your plan's quota.",
+        AppSettings.IntelligenceProviderLocal => "Uses a model on your own server. Questions and lookup results go to its address and nowhere else.",
         _ => "Uses your own ChatGPT Plus or Pro plan. Sign in through your browser - DashyNMS never sees your ChatGPT password.",
     };
 
@@ -73,6 +75,9 @@ public sealed class IntelligenceProviderViewModel : ObservableObject
     public bool IsAgent => Agent is not null;
 
     public bool IsChatGpt => Id == AppSettings.IntelligenceProviderChatGpt;
+
+    /// <summary>A model server at an address (#318), rather than an agent installed on this computer.</summary>
+    public bool IsLocal => Id == AppSettings.IntelligenceProviderLocal;
 
     public ObservableCollection<IntelligenceModelOption> Models { get; } = new();
 
@@ -158,7 +163,7 @@ public sealed class IntelligenceProviderViewModel : ObservableObject
     public string StatusText => _status.State switch
     {
         AgentProviderState.Checking => "Checking…",
-        AgentProviderState.NotInstalled => "Not installed",
+        AgentProviderState.NotInstalled => IsLocal ? "Not set up" : "Not installed",
         AgentProviderState.SignedOut => IsChatGpt ? "Not connected" : "Signed out",
         AgentProviderState.Ready => "Ready",
         _ => "Unavailable",
@@ -175,6 +180,7 @@ public sealed class IntelligenceProviderViewModel : ObservableObject
             AppSettings.IntelligenceProviderGemini => OperatingSystem.IsWindows()
                 ? "Install Antigravity CLI, Google's terminal agent, sign in once with your Google account, then choose Check again."
                 : "Install Antigravity CLI, Google's terminal agent, with the installer on antigravity.google, sign in once, then choose Check again.",
+            AppSettings.IntelligenceProviderLocal => "Enter your server's address, then choose Test connection.",
             _ => null,
         },
         AgentProviderState.SignedOut when !IsChatGpt => $"{Name} is installed but not signed in. Sign in with the command below in a terminal, then choose Check again.",
@@ -260,6 +266,7 @@ public sealed class IntelligenceProviderViewModel : ObservableObject
     {
         if (Agent is null) return;
         var check = Interlocked.Increment(ref _checks);
+        var location = executablePath ?? _executablePath?.Invoke();
 
         // A ready provider keeps its state, account and models while it's checked again: showing it
         // as checking would take it out of the picker and its chats out of the list, and stop an answer.
@@ -271,7 +278,7 @@ public sealed class IntelligenceProviderViewModel : ObservableObject
         AgentUsage? usage = null;
         try
         {
-            status = await Agent.CheckAsync(executablePath ?? _executablePath?.Invoke(), cancellationToken).ConfigureAwait(true);
+            status = await Agent.CheckAsync(location, cancellationToken).ConfigureAwait(true);
             if (status.IsReady)
             {
                 models = await Agent.ListModelsAsync(cancellationToken).ConfigureAwait(true);
@@ -287,15 +294,21 @@ public sealed class IntelligenceProviderViewModel : ObservableObject
         {
             // An agent's output can hold paths or account detail: the type is enough to diagnose.
             _logger?.LogWarning("Intelligence: checking {Provider} failed ({ErrorType})", Id, ex.GetType().Name);
-            status = new AgentProviderStatus(AgentProviderState.Unavailable, Detail: $"DashyNMS couldn't check {Name}. Make sure it runs in a terminal, then choose Check again.");
+            status = new AgentProviderStatus(AgentProviderState.Unavailable, Detail: IsLocal
+                ? "DashyNMS couldn't check the server. Try Test connection again."
+                : $"DashyNMS couldn't check {Name}. Make sure it runs in a terminal, then choose Check again.");
         }
 
         Finished();
         if (check != Volatile.Read(ref _checks)) return;
         ReplaceModels(models.Select(m => IntelligenceModelOption.FromAgent(Id, m)));
         Usage = usage;
+        CheckedLocation = string.IsNullOrEmpty(location) ? null : location;
         Status = status;
     }
+
+    /// <summary>The executable or address <see cref="Status"/> is about; null for the one found automatically.</summary>
+    internal string? CheckedLocation { get; private set; }
 
     /// <summary>A different executable is a different agent: it's offered again only once its own check finishes.</summary>
     internal void MarkUnchecked()
@@ -303,6 +316,14 @@ public sealed class IntelligenceProviderViewModel : ObservableObject
         // A check of the old executable still running mustn't publish its account afterwards.
         Interlocked.Increment(ref _checks);
         Status = AgentProviderStatus.Checking;
+    }
+
+    /// <summary>Reads the models again when answering showed one can do less than its server said.</summary>
+    internal async Task RefreshChangedModelsAsync()
+    {
+        if (Agent is not { ModelsChanged: true } agent) return;
+        var models = await agent.ListModelsAsync(CancellationToken.None).ConfigureAwait(true);
+        ReplaceModels(models.Select(m => IntelligenceModelOption.FromAgent(Id, m)));
     }
 
     private void Finished()
@@ -314,7 +335,7 @@ public sealed class IntelligenceProviderViewModel : ObservableObject
     internal void ReplaceModels(IEnumerable<IntelligenceModelOption> models)
     {
         var list = models.ToList();
-        if (list.SequenceEqual(Models) && list.Select(m => m.Name).SequenceEqual(Models.Select(m => m.Name))) return;
+        if (list.SequenceEqual(Models) && list.Select(m => (m.Name, m.Tools, m.Images)).SequenceEqual(Models.Select(m => (m.Name, m.Tools, m.Images)))) return;
         Models.Clear();
         foreach (var model in list) Models.Add(model);
     }

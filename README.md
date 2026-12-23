@@ -66,7 +66,7 @@ You can copy or save CSV from the event and alert logs, Graylog, and each device
 
 ## Ask about your network
 
-Intelligence answers questions in plain words, using your own ChatGPT plan or an agent on your computer: Codex, Claude Code, GitHub Copilot or Gemini. Agents get only DashyNMS's read-only network tools, so they can look but can't change anything. Each answer shows what it checked, and you can export a chat as PDF or Markdown. Read more in the [Intelligence guide](docs/guide/how-to/intelligence.md).
+Intelligence answers questions in plain words, using your own ChatGPT plan or an agent on your computer: Codex, Claude Code, GitHub Copilot or Gemini. It can also use a model on your own server, such as Ollama or LM Studio. Agents get only DashyNMS's read-only network tools, so they can look but can't change anything. Each answer shows what it checked, and you can export a chat as PDF or Markdown. Read more in the [Intelligence guide](docs/guide/how-to/intelligence.md).
 
 ## And more
 

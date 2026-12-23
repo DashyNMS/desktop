@@ -143,6 +143,31 @@ public sealed class GraphsSectionViewModel : ObservableObject
     private GraphTarget TargetOf(GraphType graph, GraphSource? source)
         => source?.IfName is { } ifName ? GraphTarget.Port(_deviceId, ifName, graph.Name) : GraphTarget.Device(_deviceId, graph.Name);
 
+    /// <summary>
+    /// The graph on show as asked about: whose it is, which one and its window
+    /// (#331). Set with the image, which stays up while another one loads.
+    /// </summary>
+    public IntelligenceSubject? IntelligenceSubject { get; private set; }
+
+    /// <summary>What the image being rendered was loaded for.</summary>
+    private (GraphType Graph, GraphSource? Source, GraphTimeRange Window)? _loaded;
+
+    /// <summary>Puts an image on show, along with what it's of - one sensor's own graph included.</summary>
+    private void Display(string svg, GraphLegendEntry? sensor = null, GraphTimeRange? window = null)
+    {
+        CurrentSvg = svg;
+        if (_loaded is not var (graph, source, loadedWindow)) return;
+        var title = graph.Description + (source?.IfName is { } port ? " · " + port : null) + (sensor is null ? null : " · " + sensor.Name);
+        IntelligenceSubject = new(IntelligenceObjectTargets.From(source?.Port) ?? IntelligenceObjectTargets.Create(new("device", _deviceId), "Device"),
+            IntelligenceAttachments.ForGraph(title, graph.Name, window ?? loadedWindow, _deviceId, null, source?.Port, sensor?.SensorId, sensor?.Name));
+    }
+
+    private void ClearDisplay()
+    {
+        CurrentSvg = null;
+        IntelligenceSubject = null;
+    }
+
     public ObservableCollection<GraphType> AvailableGraphs { get; }
 
     public GraphTimeRangeViewModel TimeRange { get; }
@@ -611,6 +636,7 @@ public sealed class GraphsSectionViewModel : ObservableObject
             var axis = GraphPlotArea.Find(raw);
             _aggregateAxis = axis;
             _shownRange = range;
+            _loaded = (graph, source, range);
             PlotArea = axis ?? GraphPlotArea.Whole;
             Events?.SetGraph(range, axis);
             _entries = entries;
@@ -623,7 +649,7 @@ public sealed class GraphsSectionViewModel : ObservableObject
         {
             _logger.LogWarning(ex, "Could not load graph {GraphName} for device {DeviceId}", graph.Name, _deviceId);
             ErrorMessage = GraphErrors.Describe(ex);
-            CurrentSvg = null;
+            ClearDisplay();
             Legend.Clear();
             RaiseLegendChanged();
         }
@@ -636,7 +662,7 @@ public sealed class GraphsSectionViewModel : ObservableObject
         {
             _logger.LogWarning(ex, "Could not display graph {GraphName} for device {DeviceId}", graph.Name, _deviceId);
             ErrorMessage = "This graph couldn't be displayed. Try refreshing it or opening it in LibreNMS.";
-            CurrentSvg = null;
+            ClearDisplay();
             Legend.Clear();
             RaiseLegendChanged();
         }
@@ -731,7 +757,7 @@ public sealed class GraphsSectionViewModel : ObservableObject
         {
             _logger.LogWarning(ex, "Could not render a graph for device {DeviceId}", _deviceId);
             ErrorMessage = "This graph couldn't be displayed. Try refreshing it or opening it in LibreNMS.";
-            CurrentSvg = null;
+            ClearDisplay();
             Legend.Clear();
             RaiseLegendChanged();
         }
@@ -748,7 +774,7 @@ public sealed class GraphsSectionViewModel : ObservableObject
         if (_entries is not { } entries)
         {
             Legend.Clear();
-            CurrentSvg = GraphSvgTheming.Restyle(raw, comparison: compared).Svg;
+            Display(GraphSvgTheming.Restyle(raw, comparison: compared).Svg);
             RaiseLegendChanged();
             return;
         }
@@ -764,7 +790,7 @@ public sealed class GraphsSectionViewModel : ObservableObject
             _entries = null;
             _hidden.Clear();
             Legend.Clear();
-            CurrentSvg = GraphSvgTheming.Restyle(raw, comparison: compared).Svg;
+            Display(GraphSvgTheming.Restyle(raw, comparison: compared).Svg);
             RaiseLegendChanged();
             return;
         }
@@ -773,13 +799,12 @@ public sealed class GraphsSectionViewModel : ObservableObject
         SyncLegend(!TimeRange.ShowsPresent ? entries.Select(e => e with { Value = null }).ToList() : entries, styled.SeriesColours, styled.ComparisonSeries);
 
         var shown = entries.Where(e => !_hidden.Contains(e.Name)).ToList();
-        if (shown is [{ SensorId: { } sensorId } only] && entries.Count > 1 && SelectedGraph is { } graph)
+        if (shown is [{ SensorId: { } sensorId } only] && entries.Count > 1 && _loaded is var (graph, _, singleRange))
         {
-            // One sensor left: its own graph, so the scale fits it rather than every sensor.
+            // One sensor left: its own graph, so the scale fits it rather than every sensor. Of the graph on show, not one just chosen and still loading.
             try
             {
                 var colour = styled.SeriesColours[entries.ToList().IndexOf(only)];
-                var singleRange = TimeRange.ToFixedRange();
                 var single = await SensorRawAsync(graph.Name, sensorId, singleRange).ConfigureAwait(true);
                 if (version != _loadVersion || !_hidden.SetEquals(entries.Where(e => e != only).Select(e => e.Name)))
                 {
@@ -789,7 +814,7 @@ public sealed class GraphsSectionViewModel : ObservableObject
                 var singleAxis = GraphPlotArea.Find(single);
                 PlotArea = singleAxis ?? GraphPlotArea.Whole;
                 Events?.SetGraph(singleRange, singleAxis);
-                CurrentSvg = GraphSvgTheming.Restyle(single, mainColour: colour).Svg;
+                Display(GraphSvgTheming.Restyle(single, mainColour: colour).Svg, only, singleRange);
                 return;
             }
             catch (LibreNmsApiException ex)
@@ -810,7 +835,7 @@ public sealed class GraphsSectionViewModel : ObservableObject
             Events?.SetGraph(shownRange, _aggregateAxis);
         }
 
-        CurrentSvg = styled.Svg;
+        Display(styled.Svg);
     }
 
     private void SyncLegend(IReadOnlyList<GraphLegendEntry> entries, IReadOnlyList<string> colours, IReadOnlySet<int> comparison)

@@ -61,6 +61,7 @@ public sealed class ProviderIcon : ContentControl
         AppSettings.IntelligenceProviderClaudeCode => new PathIcon { Data = Claude, Width = Size, Height = Size, Foreground = ClaudeCoral },
         AppSettings.IntelligenceProviderCopilot => new PathIcon { Data = Copilot, Width = Size, Height = Size },
         AppSettings.IntelligenceProviderGemini => new PathIcon { Data = Gemini, Width = Size, Height = Size, Foreground = GeminiBlue },
+        AppSettings.IntelligenceProviderLocal => new SymbolIcon { Symbol = Symbol.Server, FontSize = Size },
         _ => new SymbolIcon { Symbol = Symbol.BotSparkle, FontSize = Size },
     };
 }

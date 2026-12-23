@@ -173,7 +173,7 @@ public partial class CustomMapsView : UserControl
         var items = hit.NodeId is { } node ? vm.NodeMenu(node)
             : hit.EdgeId is { } edge ? vm.EdgeMenu(edge)
             : [];
-        CustomMapMenus.Open(MapCanvas, hit, items, vm.IsViewing ? () => vm.EditMapCommand.Execute(null) : null);
+        CustomMapMenus.Open(MapCanvas, hit, items, vm.IsViewing ? () => vm.EditMapCommand.Execute(null) : null, vm.SubjectOf(hit.NodeId, hit.EdgeId));
     }
 
     /// <summary>
