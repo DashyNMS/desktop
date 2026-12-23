@@ -8,7 +8,7 @@
 - **Your own AI model.** Use Intelligence with Ollama, LM Studio or another server you run. {intelligence}
 - **Honeycomb widgets.** See device states or sensor readings as coloured cells. {grid}
 - **Spotlight on more widgets.** Keep a widget to one site, group or set of devices. {grid}
-- **Interactive graphs.** Zoom, pan and compare with the previous period. {chart}
+- **Interactive graphs.** Zoom and pan, and compare traffic with the previous period on LibreNMS 26.12 or later. {chart}
 - **Events on graphs.** See outages, reboots and alerts marked on a device's graphs. {chart}
 - **Live custom maps.** Nodes show device status, and maps can go on dashboards. {map}
 - **Custom map drawing.** Bend links, edit nodes together and pick from 22 icons. {map}
