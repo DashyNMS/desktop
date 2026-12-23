@@ -55,6 +55,13 @@ public partial class IntelligenceView : UserControl
         UpdateSidebar();
     }
 
+    /// <summary>The tab was opened: a local model's server may have been started since it was last looked for (#318).</summary>
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _model?.RecheckLocal();
+    }
+
     private void OnModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(IntelligenceViewModel.IsSidebarOpen) or nameof(IntelligenceViewModel.ShowConversation) or nameof(IntelligenceViewModel.IsSingleChatMode))

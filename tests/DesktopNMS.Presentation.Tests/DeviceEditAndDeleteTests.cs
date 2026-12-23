@@ -294,7 +294,7 @@ public sealed class DeviceEditAndDeleteTests
         return (SensorMonitor)ctor.Invoke(args);
     }
 
-    private static T Proxy<T>(Func<MethodInfo, object?[]?, object?>? handler = null) where T : class
+    internal static T Proxy<T>(Func<MethodInfo, object?[]?, object?>? handler = null) where T : class
     {
         var proxy = DispatchProxy.Create<T, Stub>();
         ((Stub)(object)proxy).Handler = handler;

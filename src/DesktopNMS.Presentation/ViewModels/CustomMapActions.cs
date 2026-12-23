@@ -122,6 +122,12 @@ public sealed class CustomMapActions
         return items;
     }
 
+    /// <summary>What a node or link is, for asking Intelligence about it (#331): its device, or its port. Null for one that's only drawn.</summary>
+    public object? SubjectOf(string? nodeId, string? edgeId)
+        => nodeId is not null ? Node(nodeId) is { DeviceId: { } id } node
+                ? IntelligenceObjectTargets.Create(new("device", id), _live.NameOf(node, _settings.Current.DeviceNameStyle) ?? "Device") : null
+            : edgeId is not null && Edge(edgeId) is { } edge ? _live.PortOf(edge) : null;
+
     /// <summary>A link's menu: its port, when it has one that has loaded.</summary>
     public IReadOnlyList<CustomMapMenuItem> EdgeMenu(string edgeId) =>
         Edge(edgeId) is { } edge && _live.PortOf(edge) is not null

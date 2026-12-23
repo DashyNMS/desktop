@@ -11,8 +11,13 @@ public sealed partial class IntelligenceViewModel : IIntelligenceChatHost
 {
     bool IIntelligenceChatHost.SingleChatMode => _settings.Current.IntelligenceSingleChatMode;
 
-    /// <summary>Where a new chat is saved: under the provider it starts with.</summary>
-    string? IIntelligenceChatHost.ChatScope => ScopeFor(DefaultModel(null)?.Provider ?? _chatProvider);
+    /// <summary>
+    /// Where a new chat is saved: under the provider it starts with. While the
+    /// local model it should start with isn't there, under one that is, so
+    /// there's still a chat in which to choose another.
+    /// </summary>
+    string? IIntelligenceChatHost.ChatScope => DefaultModel(null) is { } model ? ScopeFor(model.Provider)
+        : ScopeFor(_chatProvider) ?? Providers.Select(p => ScopeFor(p.Id)).FirstOrDefault(scope => scope is not null);
 
     IReadOnlyDictionary<string, string> IIntelligenceChatHost.ChatScopes => Providers
         .Select(p => (p.Id, Scope: ScopeFor(p.Id)))
@@ -62,11 +67,12 @@ public sealed partial class IntelligenceViewModel : IIntelligenceChatHost
         chat.Messages = Messages.Select(message => message.Save()).ToList();
         chat.Spotlight = Context.Spotlight.Select(option => new SavedChatSpotlight((int)option.Kind, option.Id, option.Name) { Object = option.Object }).ToList();
         chat.LookedAt = Context.LookedAt.ToList();
+        chat.Attachments = Composer.Attachments.ToList();
     }
 
     void IIntelligenceChatHost.Restore(SavedIntelligenceChat? chat)
     {
-        _chatProvider = chat?.Provider ?? (chat is null ? DefaultModel(null)?.Provider : null) ?? AppSettings.IntelligenceProviderChatGpt;
+        _chatProvider = chat?.Provider ?? (chat is null ? DefaultModel(null)?.Provider : null) ?? WithoutModel;
         _providerSession = chat?.ProviderSession;
 
         // Only ChatGPT's own chats carry its history; a moved chat starts without it.
@@ -81,6 +87,8 @@ public sealed partial class IntelligenceViewModel : IIntelligenceChatHost
                 Messages.Add(restored);
             }
         Composer.Question = chat?.Draft ?? string.Empty;
+        Composer.ReplaceAttachments(chat?.Attachments ?? new());
+        Composer.OfferQuestions(Array.Empty<string>());
         Composer.SelectedDetail = IntelligenceDetail.Normalize(chat?.ReplyStyle ?? _settings.Current.IntelligenceReplyStyle);
         CompanionOutfit = chat?.Outfit ?? DashyOutfit.Normal;
         var provider = Providers.FirstOrDefault(p => p.Id == _chatProvider);
@@ -92,17 +100,21 @@ public sealed partial class IntelligenceViewModel : IIntelligenceChatHost
         OnPropertyChanged(nameof(ChatProvider));
         Context.RestoreChatContext(chat?.Spotlight ?? new(), chat?.LookedAt ?? new(),
             Messages.Where(m => m.IsAssistant).Select(m => IntelligenceInlineMarkup.ToReadableText(m.Text, m.InlineReferences)));
+        RefreshChips();
         if (!Chats.IsReadOnly) ErrorText = null;
         RotateSuggestions();
         OnPropertyChanged(nameof(ShowSuggestions));
         RaiseCommands();
     }
 
+    /// <summary>The provider a chat belongs to until it has a model.</summary>
+    private string WithoutModel => PrefersLocal ? AppSettings.IntelligenceProviderLocal : AppSettings.IntelligenceProviderChatGpt;
+
     /// <summary>A new chat starts on the default provider - or the first that can answer - and its default model.</summary>
     SavedIntelligenceChat IIntelligenceChatHost.NewChat()
     {
         var model = DefaultModel(null);
-        var provider = model?.Provider ?? AppSettings.IntelligenceProviderChatGpt;
+        var provider = model?.Provider ?? WithoutModel;
         return new()
         {
             Provider = provider,

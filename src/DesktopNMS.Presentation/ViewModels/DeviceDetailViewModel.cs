@@ -324,7 +324,9 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         OpenSshCommand = new RelayCommand(() => OpenExternal("ssh"), () => CanOpenExternally);
 
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => _session.IsConnected && !IsBusy);
-        RediscoverCommand = new AsyncRelayCommand(RediscoverAsync, () => _session.IsConnected && !IsRediscovering);
+        Rediscovery = new DeviceRediscoveryViewModel(deviceId, client, () => RefreshCommand.Execute(null), () => _device?.Disabled == true, logger);
+        RediscoverCommand = new AsyncRelayCommand(RediscoverAsync, () => _session.IsConnected && !IsRediscovering && !Rediscovery.IsWaiting);
+        Rediscovery.PropertyChanged += OnRediscoveryChanged;
         ScheduleMaintenanceCommand = new RelayCommand(ScheduleMaintenance, () => _session.IsConnected);
         DeleteCommand = new AsyncRelayCommand(DeleteAsync, () => _session.IsConnected && !IsDeleting);
 
@@ -559,6 +561,9 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     /// <summary>Queues an on-demand LibreNMS rediscovery of this device - see <see cref="RediscoverAsync"/>.</summary>
     public AsyncRelayCommand RediscoverCommand { get; }
+
+    /// <summary>What LibreNMS has said about the rediscovery asked for here, for the banner over every section (#356).</summary>
+    public DeviceRediscoveryViewModel Rediscovery { get; }
 
     /// <summary>Opens the "Schedule maintenance" dialog for this device - see <see cref="ScheduleMaintenance"/>.</summary>
     public RelayCommand ScheduleMaintenanceCommand { get; }
@@ -1225,11 +1230,17 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _selectedBackup, value))
             {
                 OnPropertyChanged(nameof(HasSelectedBackup));
+                OnPropertyChanged(nameof(ConfigSubject));
             }
         }
     }
 
     public bool HasSelectedBackup => _selectedBackup is not null;
+
+    /// <summary>The backup or comparison on show, for asking Intelligence about it (#331).</summary>
+    public IntelligenceSubject? ConfigSubject => HasDiff && _diffOriginal is { } original && _diffRevised is { } revised
+        ? IntelligenceObjectTargets.Comparison(original, revised)
+        : IntelligenceObjectTargets.Subject(_selectedBackup);
 
     private IReadOnlyList<UnimusDiffLineViewModel>? _configLines;
 
@@ -1525,6 +1536,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     private void OnDiffStateChanged()
     {
         OnPropertyChanged(nameof(HasDiff));
+        OnPropertyChanged(nameof(ConfigSubject));
         OnPropertyChanged(nameof(DiffSummaryText));
         OnPropertyChanged(nameof(HasDiffDifferences));
         OnPropertyChanged(nameof(ChangePositionText));
@@ -4554,8 +4566,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Asks LibreNMS to rediscover this device now (see <see cref="IDevicesApi.DiscoverAsync"/>).
-    /// LibreNMS applies the result on its own schedule - this only confirms
-    /// the request was queued, it does not wait for or reload anything here.
+    /// LibreNMS runs it on its own schedule, so <see cref="Rediscovery"/> then
+    /// watches for the result; nothing here is reloaded until the user asks.
     /// </summary>
     private async Task RediscoverAsync()
     {
@@ -4563,8 +4575,11 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
         try
         {
-            var message = await _client.Devices.DiscoverAsync(_deviceId).ConfigureAwait(true);
-            _windows.ShowInformation("Rediscover requested", message);
+            await Rediscovery.RequestAsync(_loadCts.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            // The window closed first.
         }
         catch (LibreNmsApiException ex)
         {
@@ -4575,6 +4590,11 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         {
             IsRediscovering = false;
         }
+    }
+
+    private void OnRediscoveryChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(DeviceRediscoveryViewModel.IsWaiting)) RediscoverCommand.RaiseCanExecuteChanged();
     }
 
     /// <summary>
@@ -5194,6 +5214,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         HeaderLogo.Dispose();
         PortCards.PropertyChanged -= OnPortCardsChanged;
         PortCards.Dispose();
+        Rediscovery.PropertyChanged -= OnRediscoveryChanged;
+        Rediscovery.Dispose();
         _loadCts.Cancel();
         _loadCts.Dispose();
         _deviceMonitor.Polled -= OnDevicePolled;
@@ -5320,6 +5342,11 @@ public sealed class EventLogItemViewModel
     }
 
     public int Id => _entry.Id;
+
+    /// <summary>The event itself, for asking Intelligence about it.</summary>
+    public EventLogEntry Entry => _entry;
+
+    public DateTime? Local => _entry.Timestamp is { } t ? ServerTime.ToLocal(t, _serverTimestampsAreUtc) : null;
 
     public string Message => string.IsNullOrWhiteSpace(_entry.Message) ? "-" : _entry.Message!;
 

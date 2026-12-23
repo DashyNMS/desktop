@@ -143,6 +143,11 @@ public sealed class GraphsSectionViewModel : ObservableObject
     private GraphTarget TargetOf(GraphType graph, GraphSource? source)
         => source?.IfName is { } ifName ? GraphTarget.Port(_deviceId, ifName, graph.Name) : GraphTarget.Device(_deviceId, graph.Name);
 
+    /// <summary>The graph on show as asked about: whose it is, which one and its window (#331).</summary>
+    public IntelligenceSubject? IntelligenceSubject => SelectedGraph is not { } graph ? null
+        : new(IntelligenceObjectTargets.From(SelectedSource?.Port) ?? IntelligenceObjectTargets.Create(new("device", _deviceId), "Device"),
+            IntelligenceAttachments.ForGraph(SelectedSource?.IfName is { } port ? graph.Description + " · " + port : graph.Description, graph.Name, TimeRange.ToFixedRange(), _deviceId, null, SelectedSource?.Port));
+
     public ObservableCollection<GraphType> AvailableGraphs { get; }
 
     public GraphTimeRangeViewModel TimeRange { get; }

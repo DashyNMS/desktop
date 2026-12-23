@@ -71,6 +71,102 @@ public sealed class IntelligenceObjectChatTests
         Assert.Equal(new IntelligenceObjectReference("alert", 73, 12, 4), Assert.Single(model.Context.Spotlight).Identity);
     }
 
+    [Fact]
+    public async Task A_log_line_becomes_a_removable_chip_with_its_own_questions_and_nothing_is_sent()
+    {
+        using var server = new IntelligenceSpotlightAlertTests.AlertServer(faults: false);
+        using var model = Model(server, out _);
+        model.Chats.EnsureScope();
+        var row = new EventLogItemViewModel(new EventLogEntry { Id = 5, DeviceId = 12, Message = "Port went down", Type = "interface" }, serverTimestampsAreUtc: true);
+
+        await model.StartObjectChatAsync(model.ObjectRequest(row, model.ObjectServer)!);
+
+        Assert.Null(model.ErrorText);
+        Assert.Empty(model.Messages);
+        Assert.Contains("Is this log line a problem?", model.Composer.SubjectQuestions);
+        Assert.True(model.Composer.ShowSubjectQuestions);
+        Assert.False(model.ShowSuggestions);
+        var chip = Assert.Single(model.Composer.Chips);
+        Assert.Equal(("Log line", "Port went down"), (chip.Kind, chip.Title));
+
+        // A second line can join it before anything is asked, to compare the two.
+        Assert.NotNull(model.ObjectChatTitle);
+
+        model.Composer.Question = "Something else";
+        Assert.False(model.Composer.ShowSubjectQuestions);
+        model.Composer.Question = string.Empty;
+
+        model.Composer.RemoveChipCommand.Execute(chip);
+        Assert.False(model.Composer.HasChips);
+        Assert.Null(model.ObjectChatTitle);
+        Assert.Empty(model.Composer.Attachments);
+        Assert.False(model.Composer.ShowSubjectQuestions);
+    }
+
+    [Fact]
+    public async Task Asking_in_the_current_chat_keeps_its_draft_and_spotlight_and_adds_to_them()
+    {
+        using var server = new IntelligenceSpotlightAlertTests.AlertServer(faults: false, new Row(73, 12, 4, 2));
+        using var model = Model(server, out _);
+        var (chat, request) = Prepare(model, new("alert", 73, 12, 4));
+        model.Context.AddSpotlight(IntelligenceObjectTargets.Create(new("device", 9), "Switch")!);
+
+        await model.StartObjectChatAsync(request, currentChat: true);
+
+        Assert.Same(chat, model.Chats.SelectedChat);
+        Assert.Equal("Half-written question", model.Composer.Question);
+        Assert.Equal([9, 73], model.Context.Spotlight.Select(s => s.Id));
+        Assert.Equal(2, model.Composer.Chips.Count);
+        Assert.Contains("Why is this alerting?", model.Composer.SubjectQuestions);
+    }
+
+    [Fact]
+    public async Task An_attachment_is_saved_with_the_draft_and_comes_back_with_its_chat()
+    {
+        using var server = new IntelligenceSpotlightAlertTests.AlertServer(faults: false);
+        using var model = Model(server, out _);
+        model.Chats.EnsureScope();
+        var row = new EventLogItemViewModel(new EventLogEntry { Id = 5, Message = "Port went down" }, serverTimestampsAreUtc: true);
+        await model.StartObjectChatAsync(model.ObjectRequest(row, model.ObjectServer)!, draft: "Explain");
+        var asked = model.Chats.SelectedChat;
+
+        model.Chats.NewChat(force: true);
+        Assert.Empty(model.Composer.Attachments);
+        model.Chats.SelectedChat = asked;
+
+        Assert.Equal("Explain", model.Composer.Question);
+        Assert.Equal("Port went down", Assert.Single(model.Composer.Attachments).Fields["message"]);
+        Assert.Single(model.Composer.Chips);
+    }
+
+    [Fact]
+    public void Actions_show_only_while_intelligence_is_on_and_something_can_answer()
+    {
+        using var server = new IntelligenceSpotlightAlertTests.AlertServer(faults: false);
+        using var model = Model(server, out var settings);
+        Assert.True(model.ShowObjectActions);
+        settings.Current.IntelligenceProviders[AppSettings.IntelligenceProviderChatGpt] = new() { Connection = AppSettings.IntelligenceConnectionCodex };
+        Assert.False(model.ShowObjectActions);
+        settings.Current.IntelligenceProviders.Clear();
+        settings.Current.IntelligenceEnabled = false;
+        Assert.False(model.ShowObjectActions);
+    }
+
+    [Fact]
+    public void A_backup_carries_its_id_and_never_its_text_and_is_not_offered_when_unimus_is_kept_from_intelligence()
+    {
+        using var server = new IntelligenceSpotlightAlertTests.AlertServer(faults: false);
+        using var model = Model(server, out var settings);
+        var backup = new UnimusBackupItemViewModel(new UnimusBackup { Id = 8, ValidSince = 1_700_000_000, Bytes = Convert.ToBase64String("hostname secret-config"u8) }, isCurrent: true);
+
+        var request = model.ObjectRequest(backup, model.ObjectServer)!;
+        Assert.Equal("8", request.Attachment!.Fields["backup_id"]);
+        Assert.DoesNotContain("secret-config", IntelligenceAttachment.Describe("Q", [request.Attachment]), StringComparison.Ordinal);
+
+        settings.Current.IntelligenceConfigText = AppSettings.IntelligenceConfigTextOff;
+        Assert.Null(model.ObjectRequest(backup, model.ObjectServer));
+    }
+
     private static (IntelligenceChatItemViewModel? Chat, IntelligenceChatRequest Request) Prepare(IntelligenceViewModel model, IntelligenceObjectReference identity)
     {
         model.Chats.EnsureScope();

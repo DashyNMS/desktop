@@ -51,7 +51,7 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
         _logger = logger;
 
         Graphs = new ObservableCollection<PortGraphViewModel>(
-            AllTypes.Select(t => new PortGraphViewModel(t.Name, t.Description, Open, AddToDashboard, isOffered: t != PoeGraph)));
+            AllTypes.Select(t => new PortGraphViewModel(t.Name, t.Description, Open, AddToDashboard, isOffered: t != PoeGraph, SubjectOf)));
         Poe = Graphs.Single(g => g.GraphType == PoeGraph.Name);
         ShownGraphs = new ObservableCollection<PortGraphViewModel>(Graphs.Where(g => g.IsOffered));
         Poe.PropertyChanged += (_, e) =>
@@ -159,6 +159,15 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
             Notice = null;
         };
         _noticeTimer.Start();
+    }
+
+    /// <summary>One graph as asked about: the port, which graph and the window on show (#331).</summary>
+    private IntelligenceSubject? SubjectOf(PortGraphViewModel graph)
+    {
+        if (_ifName is not { } ifName) return null;
+        var port = _portId is { } id ? new Port { PortId = id, DeviceId = _deviceId, IfName = ifName } : null;
+        return new(IntelligenceObjectTargets.From(port) ?? IntelligenceObjectTargets.Create(new("device", _deviceId), "Device"),
+            IntelligenceAttachments.ForGraph($"{graph.Title} · {ifName}", graph.GraphType, TimeRange.ToFixedRange(), _deviceId, null, port));
     }
 
     public GraphTimeRangeViewModel TimeRange { get; }
@@ -380,9 +389,12 @@ public sealed class PortGraphViewModel : ObservableObject
     private GraphPlotArea _plotArea = GraphPlotArea.Whole;
 
     private bool _isOffered;
+    private readonly Func<PortGraphViewModel, IntelligenceSubject?>? _subject;
 
-    public PortGraphViewModel(string graphType, string title, Action<PortGraphViewModel>? open = null, Action<PortGraphViewModel>? addToDashboard = null, bool isOffered = true)
+    public PortGraphViewModel(string graphType, string title, Action<PortGraphViewModel>? open = null, Action<PortGraphViewModel>? addToDashboard = null, bool isOffered = true,
+        Func<PortGraphViewModel, IntelligenceSubject?>? subject = null)
     {
+        _subject = subject;
         GraphType = graphType;
         Title = title;
         _isOffered = isOffered;
@@ -390,6 +402,9 @@ public sealed class PortGraphViewModel : ObservableObject
         OpenCommand = new RelayCommand(() => open?.Invoke(this), () => open is not null && Svg is not null);
         AddToDashboardCommand = new RelayCommand(() => addToDashboard?.Invoke(this), () => addToDashboard is not null);
     }
+
+    /// <summary>This graph as asked about, or null when its port isn't known.</summary>
+    public IntelligenceSubject? IntelligenceSubject => _subject?.Invoke(this);
 
     /// <summary>Opens this graph full size in Graphs.</summary>
     public RelayCommand OpenCommand { get; }

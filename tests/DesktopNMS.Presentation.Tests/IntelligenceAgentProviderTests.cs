@@ -427,6 +427,118 @@ public sealed class IntelligenceAgentProviderTests
             IntelligenceProviderViewModel.DescribeUsage(new([new("weekly", 3, null), new("5-hour", 17, now.AddHours(2))], now), now));
     }
 
+    [Fact]
+    public async Task A_local_model_that_is_not_there_is_never_replaced_by_another_provider()
+    {
+        var (model, local, _, _) = await CreateAsync(ready: false, second: true, id: AppSettings.IntelligenceProviderLocal, settings: s => s.IntelligenceProvider = AppSettings.IntelligenceProviderLocal);
+        using var _ = model;
+
+        // The other provider is ready, and only a choice in the picker may use it.
+        Assert.True(model.ShowConversation);
+        Assert.Null(model.DefaultModel(null));
+        Assert.Null(model.Composer.SelectedModel);
+        Assert.Contains("won't use another provider", model.Composer.ModelNote);
+        model.Composer.Question = "What's down?";
+        Assert.False(model.Composer.SendCommand.CanExecute(null));
+
+        model.Composer.SelectedModel = model.Providers.Single(p => p.Id == "second").Models[0];
+        Assert.Null(model.Composer.ModelNote);
+        Assert.True(model.Composer.SendCommand.CanExecute(null));
+        Assert.Empty(local.Turns);
+    }
+
+    [Fact]
+    public async Task A_local_model_is_used_once_its_server_answers()
+    {
+        var (model, local, _, _) = await CreateAsync(ready: false, second: true, id: AppSettings.IntelligenceProviderLocal, settings: s =>
+        {
+            s.IntelligenceProvider = AppSettings.IntelligenceProviderLocal;
+            s.IntelligenceProviders[AppSettings.IntelligenceProviderLocal] = new() { Added = true, Endpoint = "http://localhost:11434" };
+        });
+        using var _ = model;
+        Settings.Current.IntelligenceEnabled = true;
+
+        local.Ready = true;
+        model.Composer.ResetPicker();
+
+        Assert.Equal(AppSettings.IntelligenceProviderLocal, model.Composer.SelectedModel?.Provider);
+        Assert.Null(model.Composer.ModelNote);
+    }
+
+    [Fact]
+    public async Task An_empty_chat_on_the_local_model_stays_with_it_when_its_server_stops()
+    {
+        var (model, local, _, _) = await CreateAsync(second: true, id: AppSettings.IntelligenceProviderLocal, settings: s => s.IntelligenceProvider = AppSettings.IntelligenceProviderLocal);
+        using var _ = model;
+        Assert.Equal(AppSettings.IntelligenceProviderLocal, model.Composer.SelectedModel?.Provider);
+
+        local.Ready = false;
+        await model.Providers.Single(p => p.IsLocal).CheckAsync(CancellationToken.None);
+
+        Assert.NotEqual("second", model.Composer.SelectedModel?.Provider);
+        model.Composer.Question = "What's down?";
+        Assert.False(model.Composer.SendCommand.CanExecute(null));
+    }
+
+    [Fact]
+    public async Task A_chat_started_while_the_local_server_was_away_is_kept_as_its_own()
+    {
+        var (model, local, store, _) = await CreateAsync(ready: false, second: true, id: AppSettings.IntelligenceProviderLocal, settings: s => s.IntelligenceProvider = AppSettings.IntelligenceProviderLocal);
+        using var _ = model;
+        model.Composer.Question = "What's down?";
+        var chat = model.Chats.SelectedChat!;
+        Assert.StartsWith("second:", chat.Scope);
+
+        local.Ready = true;
+        await model.Providers.Single(p => p.IsLocal).CheckAsync(CancellationToken.None);
+        for (var i = 0; i < 200 && !store.Saves.Any(s => s.Scope.StartsWith("local:", StringComparison.Ordinal)); i++) await Task.Delay(10);
+
+        Assert.Contains(store.Saves, s => s.Scope.StartsWith("local:", StringComparison.Ordinal) && s.Chat.Id == chat.Data.Id && s.Chat.Draft == "What's down?");
+    }
+
+    [Fact]
+    public async Task Trying_another_local_server_does_not_take_the_chat_there()
+    {
+        var (model, local, store, _) = await CreateAsync(id: AppSettings.IntelligenceProviderLocal, settings: s => s.IntelligenceProvider = AppSettings.IntelligenceProviderLocal);
+        using var _ = model;
+        model.Composer.Question = "What's down?";
+        await AskAsync(model);
+        var chat = model.Chats.SelectedChat!;
+
+        local.Account = "another-server";
+        await model.Providers.Single(p => p.IsLocal).CheckAsync(CancellationToken.None);
+        await Task.Delay(50);
+
+        Assert.NotSame(chat, model.Chats.SelectedChat);
+        Assert.Empty(store.Deletes);
+        Assert.DoesNotContain(store.Saves, s => s.Chat.Id == chat.Data.Id && s.Scope.Contains("another-server", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task An_empty_chat_lets_go_of_a_hosted_model_when_the_local_one_becomes_the_default()
+    {
+        var (model, _, _, _) = await CreateAsync(ready: false, second: true, id: AppSettings.IntelligenceProviderLocal);
+        using var _ = model;
+        Assert.Equal("second", model.Composer.SelectedModel?.Provider);
+
+        Settings.Current.IntelligenceProvider = AppSettings.IntelligenceProviderLocal;
+        Settings.Save();
+
+        Assert.Null(model.Composer.SelectedModel);
+        Assert.NotNull(model.Composer.ModelNote);
+    }
+
+    [Fact]
+    public void A_removed_local_model_has_no_address_to_contact()
+    {
+        var settings = new AppSettings();
+        settings.IntelligenceProviders[AppSettings.IntelligenceProviderLocal] = new() { Added = true, Endpoint = "http://localhost:11434" };
+        Assert.Equal("http://localhost:11434", IntelligenceViewModel.LocationOf(settings, AppSettings.IntelligenceProviderLocal));
+
+        settings.IntelligenceProviders[AppSettings.IntelligenceProviderLocal].Added = false;
+        Assert.Null(IntelligenceViewModel.LocationOf(settings, AppSettings.IntelligenceProviderLocal));
+    }
+
     /// <summary>The settings of the model the last CreateAsync made - tests in a class run one at a time.</summary>
     private static TestSettings Settings = null!;
 
@@ -439,14 +551,15 @@ public sealed class IntelligenceAgentProviderTests
         await Task.Delay(20);
     }
 
-    private static async Task<(IntelligenceViewModel Model, FakeAgent Agent, Store Store, Windows Windows)> CreateAsync(bool ready = true, bool second = false, bool secondHasEfforts = true, bool webSearch = false, string id = "agent", ChatGptCredentials? credentials = null, bool check = true, bool supportsWebSearch = true)
+    private static async Task<(IntelligenceViewModel Model, FakeAgent Agent, Store Store, Windows Windows)> CreateAsync(bool ready = true, bool second = false, bool secondHasEfforts = true, bool webSearch = false, string id = "agent", ChatGptCredentials? credentials = null, bool check = true, bool supportsWebSearch = true, Action<AppSettings>? settings = null)
     {
-        var settings = new TestSettings();
-        Settings = settings;
-        settings.Current.IntelligenceConsentGiven = true;
-        settings.Current.IntelligenceConsentVersion = IntelligenceConsent.CurrentVersion;
-        settings.Current.IntelligenceEnabled = false;
-        settings.Current.IntelligenceWebSearchEnabled = webSearch;
+        var saved = new TestSettings();
+        Settings = saved;
+        settings?.Invoke(saved.Current);
+        saved.Current.IntelligenceConsentGiven = true;
+        saved.Current.IntelligenceConsentVersion = IntelligenceConsent.CurrentVersion;
+        saved.Current.IntelligenceEnabled = false;
+        saved.Current.IntelligenceWebSearchEnabled = webSearch;
         var connection = new LibreNmsConnection(new Uri("https://nms.example.net/"), "synthetic");
         var devices = Proxy<IDeviceCache>((method, _) => method.Name == "get_All" ? Array.Empty<Device>() : null);
         var client = Proxy<ILibreNmsClient>();
@@ -457,8 +570,8 @@ public sealed class IntelligenceAgentProviderTests
         if (second) agents.Add(new FakeAgent("second") { HasEfforts = secondHasEfforts });
         var model = new IntelligenceViewModel(Proxy<IChatGptCredentialStore>((method, _) => method.Name == "Load" ? credentials : null), null!,
             Proxy<ISessionService>((method, _) => method.Name == "get_Connection" ? connection : null),
-            windows.Proxy, devices, client, settings,
-            new AlertMonitor(client, null!, settings, null!, devices, NullLogger<AlertMonitor>.Instance), store,
+            windows.Proxy, devices, client, saved,
+            new AlertMonitor(client, null!, saved, null!, devices, NullLogger<AlertMonitor>.Instance), store,
             NullLogger<IntelligenceViewModel>.Instance, agents: agents);
         if (check) await model.CheckAgentsAsync();
         return (model, agent, store, windows);
@@ -472,6 +585,7 @@ public sealed class IntelligenceAgentProviderTests
         public List<AgentTurn> Turns { get; } = new();
         public AgentProviderException? Failure { get; set; }
         public int Retirements;
+        public string Account { get; set; } = "account-digest";
         public string Id => id;
         public string Name => id == "agent" ? "Agent" : "Second agent";
         public string Company => "Example Ltd";
@@ -484,7 +598,7 @@ public sealed class IntelligenceAgentProviderTests
         {
             if (CheckGate is { } gate) await gate.Task;
             return Ready
-                ? new AgentProviderStatus(AgentProviderState.Ready, "agent", "1.0", "account-digest", "Signed in as someone@example.net")
+                ? new AgentProviderStatus(AgentProviderState.Ready, "agent", "1.0", Account, "Signed in as someone@example.net")
                 : new AgentProviderStatus(AgentProviderState.SignedOut, "agent", "1.0");
         }
 

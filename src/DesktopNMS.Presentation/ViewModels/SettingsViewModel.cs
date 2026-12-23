@@ -462,7 +462,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         new(SettingsSection.Graylog, "Graylog", "Integrations", "graylog server url password stream level timezone match address"),
         new(SettingsSection.Integrations, "Unimus", "Integrations", "unimus url token backup config"),
         new(SettingsSection.Intelligence, "Intelligence", "Integrations", "ai assistant chat model personality single chat"),
-        new(SettingsSection.IntelligenceProviders, "Providers", "Integrations", "chatgpt codex claude agent executable models"),
+        new(SettingsSection.IntelligenceProviders, "Providers", "Integrations", "chatgpt codex claude agent executable models local ollama lm studio server address api key"),
         new(SettingsSection.SensorDefinitions, "Sensor definitions", "Integrations", "repository catalogue sync state readings"),
         new(SettingsSection.VulnerabilityDefinitions, "Vulnerability definitions", "Integrations", "cve nvd cpe firmware mappings override feed repository"),
         new(SettingsSection.About, "About", "Application", "version component what's new release notes licences"),
@@ -557,6 +557,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         if (!string.IsNullOrWhiteSpace(_serverTokenInput)) changes++;
         if (!string.IsNullOrWhiteSpace(_unimusTokenInput)) changes++;
         if (!string.IsNullOrWhiteSpace(_graylogPasswordInput)) changes++;
+        if (IntelligenceProviders?.HasUnsavedKey == true) changes++;
         if (HasPendingVulnerabilityDefinitionChanges) changes++;
         changes += CountPendingAdvisoryNotificationChanges();
         UnsavedChangeCount = changes;
@@ -604,7 +605,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         copy.CollapsedDeviceNavGroups = new();
         foreach (var (id, provider) in copy.IntelligenceProviders.ToArray())
         {
-            if (provider is { Added: null, Connection: null, Model: null, Effort: null, ExecutablePath: null, HiddenModels.Count: 0 })
+            if (provider is { Added: null, Connection: null, Model: null, Effort: null, ExecutablePath: null, Endpoint: null, HiddenModels.Count: 0 })
                 copy.IntelligenceProviders.Remove(id);
 
             // Hidden models are a set: showing one and hiding it again changes only their order.
@@ -3280,10 +3281,20 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         }
 
         Intelligence.PrepareChatModeChange(_draft.IntelligenceSingleChatMode);
+        // Shown as the default without being chosen - none is saved, or only the old default, ChatGPT: saved as the
+        // choice it looks like, so an agent installed later doesn't start answering in the local model's place (#318).
+        if (DefaultProvider == AppSettings.IntelligenceProviderLocal && _draft.IntelligenceProvider is null or "" or AppSettings.IntelligenceProviderChatGpt)
+        {
+            _draft.IntelligenceProvider = AppSettings.IntelligenceProviderLocal;
+        }
+
+        var recheckLocal = IntelligenceProviders.ApplyKeys();
+
         // The dialog stays editable after Apply. Never let later, unsaved
         // edits mutate the running app's settings through shared references.
         _store.Replace(_draft.Clone());
         IntelligenceProviders.AcceptChanges();
+        if (recheckLocal) _ = Intelligence.Providers.First(p => p.IsLocal).CheckAsync(CancellationToken.None);
         _savedBaseline = _draft.Clone();
         _suppressDirtyRefresh = true;
         try

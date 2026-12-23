@@ -215,6 +215,13 @@ public sealed class GraphWidgetViewModel : DashboardWidgetViewModel, IDisposable
         ? IntelligenceObjectTargets.From(port)
         : _selectedDeviceId is { } device ? IntelligenceObjectTargets.Create(new("device", device), SelectedDeviceName) : null;
 
+    /// <summary>The widget's graph as asked about; its object alone until a graph is chosen (#331).</summary>
+    public IntelligenceSubject? IntelligenceSubject => _selectedDeviceId is not { } deviceId || SelectedGraph is not { } graph
+        ? IntelligenceTarget is { } target ? new(target, null) : null
+        : new(IntelligenceTarget, IntelligenceAttachments.ForGraph(
+            (graph.Description ?? graph.Name) + " · " + (SelectedSource?.Port?.DisplayName ?? SelectedDeviceName),
+            graph.Name, TimeRange.ToFixedRange(), deviceId, SelectedDeviceName, SelectedSource?.Port));
+
     public GraphType? SelectedGraph
     {
         get => _selectedGraph;

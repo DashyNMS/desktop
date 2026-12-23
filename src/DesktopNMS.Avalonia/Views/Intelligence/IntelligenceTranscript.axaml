@@ -3,6 +3,7 @@
              xmlns:vm="using:DesktopNMS.ViewModels"
              xmlns:views="using:DesktopNMS.Views"
              xmlns:intel="using:DesktopNMS.Views.Intelligence"
+             xmlns:ai="using:DesktopNMS.Core.Intelligence"
              xmlns:fi="using:FluentIcons.Avalonia"
              x:Class="DesktopNMS.Views.Intelligence.IntelligenceTranscript"
              x:DataType="vm:IntelligenceViewModel">
@@ -72,7 +73,20 @@
                             <!-- You: a compact bubble on the right. -->
                             <Border HorizontalAlignment="Right" MaxWidth="560" Padding="12,8" CornerRadius="12"
                                     Background="{DynamicResource SurfaceAltBrush}" IsVisible="{Binding IsUser}">
-                                <SelectableTextBlock Text="{Binding Text}" FontSize="14" TextWrapping="Wrap" />
+                                <StackPanel Spacing="6">
+                                    <!-- What was asked about, as it went with the question (#331). -->
+                                    <ItemsControl ItemsSource="{Binding Attachments}" IsVisible="{Binding HasAttachments}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="ai:IntelligenceAttachment">
+                                                <TextBlock FontSize="12" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}">
+                                                    <Run Text="{Binding Kind, Mode=OneWay}" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                    <Run Text="{Binding Title, Mode=OneWay}" />
+                                                </TextBlock>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <SelectableTextBlock Text="{Binding Text}" FontSize="14" TextWrapping="Wrap" />
+                                </StackPanel>
                             </Border>
 
                             <!-- The chat changing hands: a quiet divider naming from and to, so each answer's provider is clear. -->

@@ -43,7 +43,9 @@ public sealed record AgentProviderStatus(
 }
 
 /// <summary>A model a provider offers, with the reasoning levels it accepts (empty when it has none to choose).</summary>
-public sealed record AgentModel(string Id, string Name, IReadOnlyList<string> Efforts, string? DefaultEffort = null, string? Description = null);
+/// <param name="Tools">Whether it can use the network tools; null when its server doesn't say. Every hosted model can.</param>
+/// <param name="Images">Whether it can look at graphs; null when its server doesn't say.</param>
+public sealed record AgentModel(string Id, string Name, IReadOnlyList<string> Efforts, string? DefaultEffort = null, string? Description = null, bool? Tools = null, bool? Images = null);
 
 /// <summary>
 /// How much of a usage window has gone, as the provider reported it. Null
@@ -134,7 +136,13 @@ public interface IAgentProvider : IAsyncDisposable
 
     AgentCapabilities Capabilities { get; }
 
-    /// <summary>Finds the executable (<paramref name="executablePath"/> when the user chose one), its version and its sign-in.</summary>
+    /// <summary>Answering showed a model can do less than was thought, so the list should be read again.</summary>
+    bool ModelsChanged => false;
+
+    /// <summary>
+    /// Finds the executable (<paramref name="executablePath"/> when the user chose one), its version and its sign-in.
+    /// For a model server it's the address instead.
+    /// </summary>
     Task<AgentProviderStatus> CheckAsync(string? executablePath, CancellationToken cancellationToken);
 
     /// <summary>The models this account can use. Only after a check found it ready.</summary>

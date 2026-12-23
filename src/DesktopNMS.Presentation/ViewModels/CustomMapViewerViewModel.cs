@@ -193,6 +193,8 @@ public sealed class CustomMapViewerViewModel : ObservableObject, IDisposable
 
     public IReadOnlyList<CustomMapMenuItem> NodeMenu(string nodeId) => Actions.NodeMenu(nodeId);
 
+    public object? SubjectOf(string? nodeId, string? edgeId) => Actions.SubjectOf(nodeId, edgeId);
+
     public IReadOnlyList<CustomMapMenuItem> EdgeMenu(string edgeId) => Actions.EdgeMenu(edgeId);
 
     private void EditMap()

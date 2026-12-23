@@ -421,6 +421,7 @@ public sealed class IntelligenceChatListViewModel : ObservableObject, IDisposabl
         Messages = chat.Messages.ToList(),
         Spotlight = chat.Spotlight.ToList(),
         LookedAt = chat.LookedAt.ToList(),
+        Attachments = chat.Attachments.ToList(),
     };
 
     private void DeleteChat(object? parameter)

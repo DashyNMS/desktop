@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Media;
 using DesktopNMS.Core.Models;
 using DesktopNMS.ViewModels;
+using DesktopNMS.Views.Intelligence;
 
 namespace DesktopNMS.Views.Maps;
 
@@ -23,7 +24,7 @@ internal enum GeoPinLabel
 /// drawing (#689), so screen readers announce it and the keyboard reaches it.
 /// It may stand for several locations too close together to draw apart.
 /// </summary>
-internal sealed class GeoMapPin : Button
+internal sealed class GeoMapPin : Button, IIntelligenceTargetSource
 {
     /// <summary>Room around the donut for the selection and focus rings.</summary>
     private const double RingRoom = 9;
@@ -57,6 +58,9 @@ internal sealed class GeoMapPin : Button
     public event EventHandler? EmphasisChanged;
 
     public IReadOnlyList<GeoPin> Pins => _pins;
+
+    /// <summary>One place, or nothing for a cluster of several (#331).</summary>
+    object? IIntelligenceTargetSource.IntelligenceTarget(Point? at) => _pins is [var pin] ? pin : null;
 
     public int DeviceCount { get; private set; }
 

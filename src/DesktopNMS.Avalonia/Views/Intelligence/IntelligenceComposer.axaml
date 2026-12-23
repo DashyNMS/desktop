@@ -87,13 +87,54 @@
         </Style>
     </UserControl.Styles>
 
+    <StackPanel Spacing="8">
+    <!-- Questions about the thing just asked about (#331): one click asks. -->
+    <ItemsControl Name="SubjectQuestionList" ItemsSource="{Binding SubjectQuestions}" IsVisible="{Binding ShowSubjectQuestions}">
+        <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><WrapPanel ItemSpacing="8" LineSpacing="8" /></ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:String">
+                <Button Classes="chip" Content="{Binding}" CommandParameter="{Binding}"
+                        Command="{Binding #SubjectQuestionList.((vm:IntelligenceComposerViewModel)DataContext).AskSubjectQuestionCommand}" />
+            </DataTemplate>
+        </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
     <Border Name="ComposerCard" Padding="12,8,8,8" CornerRadius="12" Background="{DynamicResource SurfaceAltBrush}" BorderThickness="1">
-        <Grid RowDefinitions="Auto,Auto">
-            <TextBox Name="QuestionBox" Text="{Binding Question}" PlaceholderText="Ask about your network…"
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto">
+            <!-- What the question is about: Spotlight, and anything attached to this question. -->
+            <ScrollViewer MaxHeight="72" Margin="0,0,0,6" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasChips}">
+                <ItemsControl Name="ChipList" ItemsSource="{Binding Chips}" AutomationProperties.Name="What this question is about">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate><WrapPanel ItemSpacing="6" LineSpacing="6" /></ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="vm:IntelligenceContextChip">
+                            <Border Classes="filterChip">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{Binding Kind}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBlock Text="{Binding Title}" FontSize="12" VerticalAlignment="Center" MaxWidth="320" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+                                    <Button Classes="icon" Width="24" Height="24" Margin="2,0,0,0" ToolTip.Tip="Remove" AutomationProperties.Name="{Binding RemoveName}"
+                                            Command="{Binding #ChipList.((vm:IntelligenceComposerViewModel)DataContext).RemoveChipCommand}" CommandParameter="{Binding}">
+                                        <fi:SymbolIcon Symbol="Dismiss" FontSize="10" />
+                                    </Button>
+                                </StackPanel>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </ScrollViewer>
+
+            <TextBox Name="QuestionBox" Grid.Row="1" Text="{Binding Question}" PlaceholderText="Ask about your network…"
                      AcceptsReturn="False" TextWrapping="Wrap" MinHeight="48" MaxHeight="140" FontSize="14" Padding="2,4"
                      ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Ask about your network" />
 
-            <DockPanel Grid.Row="1" Margin="0,10,0,0">
+            <!-- What the chosen model can't do, or that it isn't there (#318): said where the question is asked. -->
+            <TextBlock Name="ModelNote" Grid.Row="2" Text="{Binding ModelNote}" IsVisible="{Binding HasModelNote}" TextWrapping="Wrap" FontSize="12" Margin="2,6,2,0"
+                       Foreground="{DynamicResource TextSecondaryBrush}" AutomationProperties.LiveSetting="Polite" />
+
+            <DockPanel Grid.Row="3" Margin="0,10,0,0">
                 <Panel DockPanel.Dock="Right" VerticalAlignment="Bottom">
                     <Button Classes="primary" Padding="16,6" Command="{Binding SendCommand}" IsVisible="{Binding !IsBusy}"><TextBlock Text="Ask" /></Button>
                     <Button Padding="16,6" Command="{Binding StopCommand}" IsVisible="{Binding IsBusy}"><TextBlock Text="Stop" /></Button>
@@ -206,4 +247,5 @@
             </DockPanel>
         </Grid>
     </Border>
+    </StackPanel>
 </UserControl>

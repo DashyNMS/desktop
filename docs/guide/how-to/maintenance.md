@@ -21,12 +21,11 @@ You cannot cancel a scheduled window through DashyNMS. To end one early, use Lib
 
 Use rediscovery after changes that affect the device information LibreNMS discovers, such as added interfaces.
 
-1. Select the device in **Devices**.
-2. Right-click and choose **Rediscover**.
-3. Check the action result, then allow LibreNMS time to process the request.
-4. Refresh or revisit the device to check the discovered information.
+1. Open the device and choose **Rediscover** in its header.
+2. A banner under the header shows that rediscovery was requested, on every section, while LibreNMS works through its queue.
+3. When LibreNMS reports a newer discovery, the banner says so. Choose **Refresh details** to show what it found, or ✕ to dismiss the banner.
 
-With several devices selected, the action is **Rediscover all**. A successful request means LibreNMS accepted it; it does not mean that discovery has already finished.
+You can also right-click a device in **Devices** and choose **Rediscover**. With several devices selected, the action is **Rediscover all**. DashyNMS then confirms the request, without a banner to follow it. A successful request means LibreNMS accepted it; it does not mean that discovery has already finished.
 
 If information stays out of date, check discovery and polling on the LibreNMS server. Increasing the app's refresh frequency does not make LibreNMS collect new samples sooner.
 

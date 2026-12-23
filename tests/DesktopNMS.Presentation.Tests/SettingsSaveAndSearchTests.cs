@@ -464,6 +464,90 @@ public sealed class SettingsSaveAndSearchTests
         }
     }
 
+    [Fact]
+    public async Task A_local_models_server_and_key_are_tested_then_kept_only_when_applied()
+    {
+        const string id = AppSettings.IntelligenceProviderLocal;
+        var server = new LocalAgentProviderTests.Server();
+        var keys = new LocalAgentProviderTests.Keys();
+        await using var provider = server.Provider(keys);
+        var store = new MemorySettingsStore(new AppSettings());
+        var dialog = CreateDialog(store, connected: true, provider);
+        var entry = dialog.IntelligenceProviders.All.Single(e => e.Id == id);
+
+        // Nothing to find on this computer: it's offered, never listed by itself.
+        Assert.False(entry.IsListed);
+        Assert.True(entry.ShowAdd);
+        dialog.IntelligenceProviders.AddProviderCommand.Execute(entry);
+        var local = entry.Agent!;
+        Assert.True(local.HasConnectionProblem);
+        Assert.Empty(server.Requests);
+
+        local.ServerAddress = "http://192.0.2.10:11434";
+        local.ApiKeyInput = "synthetic-key";
+        Assert.True(local.IsUnencrypted);
+        local.CheckCommand.Execute(null);
+        for (var i = 0; i < 200 && !local.ShowConnected; i++) await Task.Delay(10);
+        Assert.Equal("Connected · 1 model", local.ConnectionText);
+        Assert.Equal("Can use network tools. Can't read graphs. No web search.", local.ModelNote);
+        Assert.Equal(("chat", 0), (local.DefaultModels.Single().Id, local.DefaultModelIndex));
+        Assert.All(server.Requests, r => Assert.Equal("Bearer synthetic-key", r.Authorization));
+        Assert.Null(keys.Saved);
+
+        dialog.RevertCommand.Execute(null);
+        Assert.Equal(string.Empty, local.ApiKeyInput);
+        Assert.False(dialog.HasUnsavedChanges);
+
+        dialog.IntelligenceProviders.AddProviderCommand.Execute(entry);
+        local.ServerAddress = "http://192.0.2.10:11434";
+        local.ApiKeyInput = "synthetic-key";
+        await ApplyAsync(dialog);
+        Assert.Equal(new LocalModelKey("http://192.0.2.10:11434", "synthetic-key"), keys.Saved);
+        Assert.Equal("http://192.0.2.10:11434", store.Current.IntelligenceProviders[id].Endpoint);
+        Assert.False(dialog.HasUnsavedChanges);
+        Assert.True(local.HasStoredKey);
+
+        // The only provider, so shown as the default: kept as the choice, for when another turns up.
+        Assert.Equal(id, dialog.DefaultProvider);
+        Assert.Equal(id, store.Current.IntelligenceProvider);
+
+        // Another server is not shown the key, nor said to have one.
+        local.ServerAddress = "http://192.0.2.20:11434";
+        Assert.False(local.HasStoredKey);
+
+        entry.RemoveCommand.Execute(null);
+        await ApplyAsync(dialog);
+        Assert.Null(keys.Saved);
+    }
+
+    [Fact]
+    public async Task A_new_key_alone_can_be_applied()
+    {
+        const string id = AppSettings.IntelligenceProviderLocal;
+        var server = new LocalAgentProviderTests.Server();
+        var keys = new LocalAgentProviderTests.Keys();
+        await using var provider = server.Provider(keys);
+        var settings = new AppSettings();
+        settings.IntelligenceProviders[id] = new() { Added = true, Endpoint = "https://models.example.net" };
+        var dialog = CreateDialog(new MemorySettingsStore(settings), connected: true, provider);
+
+        dialog.IntelligenceProviders.All.Single(e => e.Id == id).Agent!.ApiKeyInput = "synthetic-key";
+        Assert.True(dialog.HasUnsavedChanges);
+        server.Requests.Clear();
+        await ApplyAsync(dialog);
+
+        Assert.False(dialog.HasUnsavedChanges);
+        Assert.Contains(server.Requests, r => r.Authorization == "Bearer synthetic-key");
+    }
+
+    private static async Task ApplyAsync(SettingsViewModel dialog)
+    {
+        var applied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Applied += (_, _) => applied.TrySetResult();
+        dialog.SaveCommand.Execute(null);
+        await applied.Task.WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
     private static SettingsViewModel CreateDialog(ISettingsStore store, bool connected, params IAgentProvider[] agents)
     {
         var devices = Proxy<IDeviceCache>((method, _) => method.Name == "get_All" ? Array.Empty<Device>() : null);

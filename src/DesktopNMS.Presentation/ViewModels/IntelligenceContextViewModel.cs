@@ -438,6 +438,7 @@ public sealed record SpotlightOption(SpotlightKind Kind, int Id, string Name)
         SpotlightKind.Alert => "Alert",
         SpotlightKind.Fault => "Fault",
         SpotlightKind.Port => "Interface",
+        SpotlightKind.Rule => "Alert rule",
         _ => "Device",
     };
 

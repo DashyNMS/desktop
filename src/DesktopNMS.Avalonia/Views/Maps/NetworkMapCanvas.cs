@@ -7,6 +7,7 @@ using Avalonia.Media;
 using Avalonia.Threading;
 using DesktopNMS.Core.Models;
 using DesktopNMS.ViewModels;
+using DesktopNMS.Views.Intelligence;
 
 namespace DesktopNMS.Views.Maps;
 
@@ -18,7 +19,7 @@ namespace DesktopNMS.Views.Maps;
 /// be far slower to lay out and pan - with node positions in map units,
 /// mapped to the screen by one scale and offset.
 /// </summary>
-public sealed class NetworkMapCanvas : Control
+public sealed class NetworkMapCanvas : Control, IIntelligenceTargetSource
 {
     public static readonly StyledProperty<IReadOnlyList<MapNode>?> NodesProperty =
         AvaloniaProperty.Register<NetworkMapCanvas, IReadOnlyList<MapNode>?>(nameof(Nodes));
@@ -644,6 +645,29 @@ public sealed class NetworkMapCanvas : Control
 
         return best;
     }
+
+    /// <summary>What a right-click asks Intelligence about (#331): the node under it, else the link.</summary>
+    object? IIntelligenceTargetSource.IntelligenceTarget(Point? at)
+        => at is { } point ? (object?)HitTest(point) ?? HitEdge(point) : SelectedNode;
+
+    private MapEdge? HitEdge(Point screen)
+    {
+        MapEdge? best = null;
+        var bestDistance = EdgeReach;
+        foreach (var edge in Edges ?? Array.Empty<MapEdge>())
+        {
+            var (a, b) = (Shown(edge.A), Shown(edge.B));
+            Vector line = b - a;
+            var along = line.SquaredLength > 0 ? Math.Clamp(Vector.Dot((Vector)(screen - a), line) / line.SquaredLength, 0, 1) : 0;
+            var distance = Point.Distance(a + line * along, screen);
+            if (distance <= bestDistance) (best, bestDistance) = (edge, distance);
+        }
+
+        return best;
+    }
+
+    /// <summary>How near a link counts as on it: it's drawn a pixel or two wide.</summary>
+    private const double EdgeReach = 6;
 
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {

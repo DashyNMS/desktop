@@ -124,6 +124,7 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
 
             RefreshOffered();
             OnPropertyChanged(nameof(HasReadyProvider));
+            OnPropertyChanged(nameof(ShowObjectActions));
             OnPropertyChanged(nameof(NeedsProvider));
             OnPropertyChanged(nameof(UsesCustomPersonality));
             Chats!.EnsureScope();
@@ -157,6 +158,14 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
                 Composer!.Restore(preferred, DefaultEffort(preferred.Provider));
                 OnModelChanged();
             }
+            else if (preferred is null && Messages.Count == 0 && PrefersLocal)
+            {
+                // The local model is the default now and isn't there: an empty chat waits for it rather than keep a hosted model.
+                _chatProvider = AppSettings.IntelligenceProviderLocal;
+                _providerSession = null;
+                Composer!.Restore(null, null);
+                OnPropertyChanged(nameof(ChatProvider));
+            }
         });
         ToggleSidebarCommand = new RelayCommand(() => IsSidebarOpen = !IsSidebarOpen);
 
@@ -169,7 +178,7 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
         foreach (var agent in agents ?? Array.Empty<IAgentProvider>())
         {
             var id = agent.Id;
-            var provider = IntelligenceProviderViewModel.ForAgent(agent, () => ProviderSettings(id)?.ExecutablePath, logger);
+            var provider = IntelligenceProviderViewModel.ForAgent(agent, () => LocationOf(_settings.Current, id), logger);
             provider.StatusChanged += (_, _) => OnProviderStatusChanged(provider);
             Providers.Add(provider);
         }
@@ -185,6 +194,8 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
         {
             OpenProviderSettingsCommand = new RelayCommand(() => _windows.ShowSettingsSection(SettingsSection.IntelligenceProviders)),
         };
+        Composer.ModelNoteSource = ModelNote;
+        Composer.PickerOpened += (_, _) => RecheckLocal();
         Composer.Edited += (_, _) => Chats!.QueueSave();
         Composer.PropertyChanged += (_, e) =>
         {
@@ -192,6 +203,7 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
             {
                 OnModelChanged();
                 RetryQuestionCommand!.RaiseCanExecuteChanged();
+                Composer.AskSubjectQuestionCommand.RaiseCanExecuteChanged();
                 AskSuggestionCommand?.RaiseCanExecuteChanged();
             }
             if (e.PropertyName == nameof(IntelligenceComposerViewModel.Question))
@@ -199,7 +211,15 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
                 OnPropertyChanged(nameof(ShowSuggestions));
                 AskSuggestionCommand?.RaiseCanExecuteChanged();
             }
+            if (e.PropertyName == nameof(IntelligenceComposerViewModel.SubjectQuestions)) OnPropertyChanged(nameof(ShowSuggestions));
         };
+        Composer.RemoveChipCommand = new RelayCommand(RemoveChip, _ => !_isBusy);
+        Composer.AskSubjectQuestionCommand = new AsyncRelayCommand(async p =>
+        {
+            if (p is not string question || !CanAskSubjectQuestion(question)) return;
+            Composer.Question = question;
+            await SendAsync().ConfigureAwait(true);
+        }, CanAskSubjectQuestion);
         EditQuestionCommand = new RelayCommand(p => { if (p is IntelligenceMessageViewModel message) RestoreQuestion(message); }, CanRecoverQuestion);
         RetryQuestionCommand = new AsyncRelayCommand(async p =>
         {
@@ -230,7 +250,16 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
         _credentials = _store.Load();
         _chatGpt.Status = ChatGptStatus();
         Chats = new IntelligenceChatListViewModel(this, chats, windows, _dispatcher, logger) { NewChatCommand = ClearCommand };
-        Context.Spotlight.CollectionChanged += (_, _) => Chats.QueueSave();
+        Context.Spotlight.CollectionChanged += (_, _) =>
+        {
+            RefreshChips();
+            Chats.QueueSave();
+        };
+        Composer.Attachments.CollectionChanged += (_, _) =>
+        {
+            RefreshChips();
+            Composer.RaiseEdited();
+        };
         _session.StateChanged += (_, _) => _dispatcher.InvokeAsync(() =>
         {
             // Another network or a sign-out: agents' sessions and tool access end with the old one.
@@ -327,7 +356,52 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
                 .Select(p => p.Key + "=" + p.Value.Model + "/" + p.Value.Effort + "/" + p.Value.Connection + "/" + p.Value.Added + "/" + string.Join(",", p.Value.HiddenModels))));
 
     private static Dictionary<string, string?> Executables(AppSettings settings)
-        => settings.IntelligenceProviders.ToDictionary(p => p.Key, p => p.Value.ExecutablePath, StringComparer.Ordinal);
+        => settings.IntelligenceProviders.ToDictionary(p => p.Key, p => LocationOf(settings, p.Key), StringComparer.Ordinal);
+
+    /// <summary>
+    /// Where a provider is found: the executable chosen for an agent, or the
+    /// local model server's address (#318). A server removed in Settings has
+    /// none, so it isn't contacted again.
+    /// </summary>
+    internal static string? LocationOf(AppSettings settings, string id)
+    {
+        if (!settings.IntelligenceProviders.TryGetValue(id, out var chosen)) return null;
+        if (id != AppSettings.IntelligenceProviderLocal) return chosen.ExecutablePath;
+        return chosen.Added == false ? null : chosen.Endpoint;
+    }
+
+    /// <summary>New chats should start on the local model, ready or not.</summary>
+    private bool PrefersLocal => _settings.Current.IntelligenceProvider == AppSettings.IntelligenceProviderLocal
+        && ProviderSettings(AppSettings.IntelligenceProviderLocal)?.Added != false;
+
+    /// <summary>
+    /// Tries the local model's server again when it isn't answering - it may
+    /// have been started since. One that is stays as it is.
+    /// </summary>
+    public void RecheckLocal()
+    {
+        if (_settings.Current.IntelligenceEnabled && Providers.FirstOrDefault(p => p.IsLocal) is { IsReady: false, IsChecking: false } local
+            && !string.IsNullOrEmpty(LocationOf(_settings.Current, local.Id)))
+        {
+            _ = local.CheckAsync(CancellationToken.None);
+        }
+    }
+
+    /// <summary>What to know before asking the local model: that it isn't there, or that it can't look anything up.</summary>
+    private string? ModelNote()
+    {
+        var selected = Composer.SelectedModel;
+        if (Providers.FirstOrDefault(p => p.IsLocal) is not { } local || !(selected is null ? PrefersLocal : selected.Provider == local.Id)) return null;
+        if (!IsReady(local.Id))
+        {
+            return local.IsChecking ? null
+                : "Your local model isn't available. DashyNMS won't use another provider unless you choose one: pick a model below, or check the server in Settings › Providers.";
+        }
+
+        return selected is not null && local.Models.FirstOrDefault(m => m.Id == selected.Id) is { Tools: false }
+            ? $"{selected.Name} can't use network tools, so it can't look anything up. It answers only from what you tell it."
+            : null;
+    }
 
     private IntelligenceProviderSettings? ProviderSettings(string id)
         => _settings.Current.IntelligenceProviders.TryGetValue(id, out var chosen) ? chosen : null;
@@ -339,12 +413,24 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
     private void OnProviderStatusChanged(IntelligenceProviderViewModel provider)
     {
         RefreshOffered();
+
+        // A chat started while the local model's server was away was kept under another provider's account:
+        // it moves to its own before the list is read again. One kept under a model server already stays with that
+        // server - trying another address in Settings mustn't take it there.
+        if (provider.IsLocal && _chatProvider == provider.Id && IsReady(provider.Id)
+            && Chats?.SelectedChat?.Scope?.StartsWith(provider.Id + ":", StringComparison.Ordinal) == false)
+        {
+            Chats.MoveSelected();
+        }
+
         // A provider that signed out or changed account takes its chats with it, and the
         // picker falls back to one that can answer.
         Chats?.EnsureScope();
         if (Composer.SelectedModel is null || !IsReady(Composer.SelectedModel.Provider))
         {
-            var model = DefaultModel(_chatProvider) ?? (Messages.Count == 0 ? DefaultModel(null) : null);
+            // A chat started on the local model waits for it, or for a choice: moving it would send the question elsewhere unasked.
+            var model = DefaultModel(_chatProvider)
+                ?? (Messages.Count == 0 && _chatProvider != AppSettings.IntelligenceProviderLocal ? DefaultModel(null) : null);
             if (model is not null)
             {
                 Composer.Restore(model, DefaultEffort(model.Provider));
@@ -358,13 +444,15 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
     /// <summary>
     /// The model a chat starts with on <paramref name="provider"/>: the one
     /// chosen in Settings, else the first listed. Null provider picks the
-    /// default provider, or the first that can answer.
+    /// default provider, or the first that can answer - except in place of the
+    /// local model (#318): choosing that is choosing where the data goes, so
+    /// nothing hosted ever stands in for it.
     /// </summary>
     internal IntelligenceModelOption? DefaultModel(string? provider)
     {
         var wanted = provider ?? RouteFor(_settings.Current.IntelligenceProvider);
         var chosen = Providers.FirstOrDefault(p => p.Id == wanted && IsReady(p.Id))
-                     ?? (provider is null ? Providers.FirstOrDefault(p => IsReady(p.Id)) : null);
+                     ?? (provider is null && !PrefersLocal ? Providers.FirstOrDefault(p => IsReady(p.Id)) : null);
         if (chosen is null) return null;
         var preferred = chosen.IsChatGpt ? _settings.Current.IntelligenceModel : ProviderSettings(chosen.Id)?.Model;
         var models = chosen.VisibleModels;
@@ -507,9 +595,11 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
     private bool RestoreQuestion(IntelligenceMessageViewModel message)
     {
         if (!CanRecoverQuestion(message)) return false;
-        if (!string.IsNullOrWhiteSpace(Composer.Question) && Composer.Question != message.SubmittedQuestion
+        var asked = Messages.Take(Messages.IndexOf(message)).LastOrDefault(m => m.IsUser);
+        if ((!string.IsNullOrWhiteSpace(Composer.Question) && Composer.Question != message.SubmittedQuestion || Composer.Attachments.Count > 0)
             && !_windows.Confirm("Replace draft?", "Replace the unsent draft with this question?", "Replace draft")) return false;
         Composer.Question = message.SubmittedQuestion!;
+        Composer.ReplaceAttachments(asked?.Attachments ?? Array.Empty<IntelligenceAttachment>());
         ErrorText = null;
         QuestionFocusRequested?.Invoke(this, EventArgs.Empty);
         return true;
@@ -559,7 +649,8 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
 
     public bool ShowConversation => HasReadyProvider && _consentGiven;
 
-    public bool ShowSuggestions => ShowConversation && Messages.Count == 0 && string.IsNullOrWhiteSpace(Composer.Question);
+    public bool ShowSuggestions => ShowConversation && Messages.Count == 0 && string.IsNullOrWhiteSpace(Composer.Question)
+        && Composer.SubjectQuestions.Count == 0;
 
     public bool ShowMascot => _settings.Current.IntelligenceMascotEnabled;
 
@@ -739,9 +830,13 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
         Chats.EnsureScope();
 
         var question = Composer.Question.Trim();
+        var attachments = Composer.Attachments.ToList();
         Composer.Question = string.Empty;
+        Composer.ReplaceAttachments(Array.Empty<IntelligenceAttachment>());
+        Composer.OfferQuestions(Array.Empty<string>());
         ErrorText = null;
-        Messages.Add(IntelligenceMessageViewModel.User(question));
+        Messages.Add(IntelligenceMessageViewModel.User(question, attachments));
+        var sent = IntelligenceAttachment.Describe(question, attachments);
         var detail = Composer.SelectedDetail;
         var answer = IntelligenceMessageViewModel.Assistant(detail, question);
         answer.SeedInlineReferences(Messages.Where(message => message.IsAssistant).Reverse().SelectMany(message => message.InlineReferences));
@@ -766,12 +861,12 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
                 var webSearchEnabled = IntelligenceConsent.AllowsWebSearch(_settings.Current);
 
                 // A chat moved here from an agent has no ChatGPT history: its visible conversation goes first.
-                var asked = _conversation.IsEmpty && Preamble(answer) is { } earlier ? earlier + question : question;
+                var asked = _conversation.IsEmpty && Preamble(answer) is { } earlier ? earlier + sent : sent;
                 await Task.Run(() => _conversation.AskAsync(asked, model, AccessTokenAsync, listener, token, spotlight, webSearchEnabled, detail, IntelligencePersonality.Effective(_settings.Current))).ConfigureAwait(true);
             }
             else
             {
-                await AskAgentAsync(question, selected, Composer.EffectiveEffort, detail, spotlight, answer, listener, token).ConfigureAwait(true);
+                await AskAgentAsync(sent, selected, Composer.EffectiveEffort, detail, spotlight, answer, listener, token).ConfigureAwait(true);
             }
             Context.OnAnswer(IntelligenceInlineMarkup.ToReadableText(answer.Text, answer.InlineReferences));
             if (string.IsNullOrWhiteSpace(answer.Text))
@@ -926,6 +1021,10 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
                 if (ex.State is { } state && state != AgentProviderState.Ready) _ = provider.CheckAsync(CancellationToken.None);
                 throw;
             }
+            finally
+            {
+                await provider.RefreshChangedModelsAsync().ConfigureAwait(true);
+            }
         }
 
         // A chat switched away from while it ran keeps its session in its own save, not this one.
@@ -976,7 +1075,7 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
         foreach (var message in Messages)
         {
             if (ReferenceEquals(message, current)) break;
-            var text = message.IsAssistant ? IntelligenceInlineMarkup.ToReadableText(message.Text, message.InlineReferences) : message.Text;
+            var text = message.IsAssistant ? IntelligenceInlineMarkup.ToReadableText(message.Text, message.InlineReferences) : IntelligenceAttachment.Describe(message.Text, message.Attachments);
             if (string.IsNullOrWhiteSpace(text)) continue;
             turns.Add((message.IsAssistant ? "Answer: " : "Question: ") + text.Trim());
         }
@@ -1016,6 +1115,7 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
         _chatGpt.Status = ChatGptStatus();
         RefreshOffered();
         OnPropertyChanged(nameof(HasReadyProvider));
+        OnPropertyChanged(nameof(ShowObjectActions));
         OnPropertyChanged(nameof(NeedsProvider));
         OnPropertyChanged(nameof(ChatProvider));
         OnPropertyChanged(nameof(IsSignedIn));
@@ -1041,6 +1141,8 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
         EditQuestionCommand.RaiseCanExecuteChanged();
         RetryQuestionCommand.RaiseCanExecuteChanged();
         Composer.StopCommand.RaiseCanExecuteChanged();
+        Composer.RemoveChipCommand.RaiseCanExecuteChanged();
+        Composer.AskSubjectQuestionCommand.RaiseCanExecuteChanged();
         ClearCommand.RaiseCanExecuteChanged();
         AskSuggestionCommand.RaiseCanExecuteChanged();
         RaiseExportCommands();

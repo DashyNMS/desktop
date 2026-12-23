@@ -1082,10 +1082,10 @@
                         <Border Classes="card">
                             <StackPanel>
                                 <TextBlock Classes="subtle" TextWrapping="Wrap"
-                                           Text="Your questions, and what's looked up to answer them - device names, addresses, alerts, ports, firmware vulnerabilities and log lines - go to the agent's provider to be processed. Passwords, tokens and SNMP communities are never sent." />
+                                           Text="Your questions, and what's looked up to answer them - device names, addresses, alerts, ports, firmware vulnerabilities and log lines - go to the agent's provider to be processed, or to your own server for a local model. Passwords, tokens and SNMP communities are never sent." />
                                 <CheckBox Content="Allow web search" IsChecked="{Binding IntelligenceWebSearchEnabled}" Margin="0,14,0,0" />
                                 <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="28,4,0,0"
-                                           Text="Look up current firmware releases, vendor documentation and other public information, with source links. Search terms may be sent to search providers. Applies to ChatGPT, Codex, Claude Code and Gemini, where the model and account permit it. Web search is unavailable through GitHub Copilot in DashyNMS." />
+                                           Text="Look up current firmware releases, vendor documentation and other public information, with source links. Search terms may be sent to search providers. Applies to ChatGPT, Codex, Claude Code and Gemini, where the model and account permit it. Web search is unavailable through GitHub Copilot and local models in DashyNMS." />
                                 <TextBlock Text="Config backups" Classes="section" Margin="0,14,0,6" />
                                 <ComboBox ItemsSource="{Binding IntelligenceConfigTextOptions}" SelectedValue="{Binding IntelligenceConfigText}"
                                           SelectedValueBinding="{ReflectionBinding Key}" DisplayMemberBinding="{ReflectionBinding Value}"
@@ -1104,7 +1104,7 @@
                         <TextBlock Name="ProvidersListStatus" Text="{Binding IntelligenceProviders.ListStatus}" AutomationProperties.LiveSetting="Polite"
                                    Opacity="0" Height="1" IsHitTestVisible="False" VerticalAlignment="Top" />
                         <TextBlock Grid.Row="1" Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,14"
-                                   Text="Who answers your Intelligence questions, each with your own plan. Removing one takes it out of the model picker and keeps its chats." />
+                                   Text="Who answers your Intelligence questions, each with your own plan or server. Removing one takes it out of the model picker and keeps its chats." />
 
                         <DockPanel Grid.Row="2" Margin="0,0,0,12" IsVisible="{Binding IntelligenceProviders.HasProviders}">
                             <ComboBox DockPanel.Dock="Right" ItemsSource="{Binding IntelligenceProviders.Listed}" SelectedValue="{Binding DefaultProvider, Mode=TwoWay}"
@@ -1165,7 +1165,7 @@
                                             IsVisible="{Binding !IntelligenceProviders.HasProviders}">
                                     <TextBlock Text="No providers yet" FontSize="16" FontWeight="SemiBold" />
                                     <TextBlock Classes="subtle" TextWrapping="Wrap"
-                                               Text="Add ChatGPT or an agent installed on this computer, such as Claude Code, Copilot or Gemini, to start asking Intelligence." />
+                                               Text="Add ChatGPT or an agent installed on this computer, such as Claude Code, Copilot or Gemini, or a model on your own server, to start asking Intelligence." />
                                     <Button Name="NoProvidersAddButton" Classes="primary" Content="Add provider" Margin="0,8,0,0" HorizontalAlignment="Left" Padding="14,6"
                                             Command="{Binding IntelligenceProviders.AddCommand}" />
                                 </StackPanel>
@@ -1221,7 +1221,7 @@
                                     </StackPanel>
 
                                     <!-- An agent on this computer: Codex for ChatGPT, Claude Code, or another. -->
-                                    <StackPanel IsVisible="{Binding IsAgentRoute}" Classes="providerSection">
+                                    <StackPanel IsVisible="{Binding IsInstalledAgent}" Classes="providerSection">
                                         <TextBlock Text="Account" FontWeight="SemiBold" />
                                         <WrapPanel Margin="0,2,0,0" IsVisible="{Binding HasAccount}">
                                             <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,0,10,0" VerticalAlignment="Center" Text="{Binding AccountText}" />
@@ -1247,6 +1247,34 @@
                                         </DockPanel>
                                     </StackPanel>
 
+                                    <!-- A model on the user's own server (#318): where it is, its key if it needs one, and whether it answers. -->
+                                    <StackPanel Name="LocalModelSection" IsVisible="{Binding IsLocal}" Classes="providerSection">
+                                        <TextBlock Text="Server address" FontWeight="SemiBold" />
+                                        <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,2,0,6"
+                                                   Text="Ollama, LM Studio or any server with an OpenAI-compatible API. Questions and lookup results go to this address and nowhere else." />
+                                        <TextBox Text="{Binding Agent.ServerAddress, FallbackValue=''}" PlaceholderText="http://localhost:11434" AutomationProperties.Name="Server address" />
+                                        <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,6,0,0" IsVisible="{Binding Agent.IsUnencrypted, FallbackValue=False}"
+                                                   Text="This connection isn't encrypted, so what's looked up on your network can be read on the way to the server. Use https if the server supports it." />
+
+                                        <TextBlock Text="API key (optional)" FontWeight="SemiBold" Margin="0,14,0,4" />
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Content="Clear" Margin="8,0,0,0" Command="{Binding Agent.ClearApiKeyCommand, FallbackValue={x:Null}}"
+                                                    IsVisible="{Binding Agent.HasStoredKey, FallbackValue=False}" AutomationProperties.Name="Clear API key" />
+                                            <TextBox PasswordChar="•" Text="{Binding Agent.ApiKeyInput, FallbackValue=''}" AutomationProperties.Name="API key" />
+                                        </DockPanel>
+                                        <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0" Text="{Binding Agent.ApiKeyStatus, FallbackValue=''}" />
+
+                                        <WrapPanel Margin="0,14,0,0" ItemSpacing="12" LineSpacing="8">
+                                            <Button Content="Test connection" Command="{Binding Agent.CheckCommand, FallbackValue={x:Null}}" />
+                                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                <fi:SymbolIcon Symbol="CheckmarkCircle" FontSize="16" Foreground="{DynamicResource OkBrush}" IsVisible="{Binding Agent.ShowConnected, FallbackValue=False}" />
+                                                <TextBlock Text="{Binding Agent.ConnectionText, FallbackValue=''}" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                                            </StackPanel>
+                                        </WrapPanel>
+                                        <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Text="{Binding Agent.ConnectionProblem, FallbackValue=''}" IsVisible="{Binding Agent.HasConnectionProblem, FallbackValue=False}"
+                                                   AutomationProperties.LiveSetting="Polite" />
+                                    </StackPanel>
+
                                     <!-- Usage, as the provider reported it. -->
                                     <StackPanel IsVisible="{Binding Route.HasUsage, FallbackValue=False}" Classes="providerSection">
                                         <TextBlock Text="Usage" FontWeight="SemiBold" />
@@ -1257,12 +1285,13 @@
                                     <StackPanel IsVisible="{Binding HasModels}" Classes="providerSection">
                                         <TextBlock Text="Default setup" FontWeight="SemiBold" />
                                         <WrapPanel Orientation="Horizontal" ItemSpacing="8" LineSpacing="8" Margin="0,8,0,0" IsVisible="{Binding IsAgentRoute}">
-                                            <ComboBox ItemsSource="{Binding Agent.Provider.Models, FallbackValue={x:Null}}" SelectedValue="{Binding Agent.DefaultModel, FallbackValue={x:Null}}"
-                                                      SelectedValueBinding="{ReflectionBinding Id}" DisplayMemberBinding="{ReflectionBinding Name}" Width="190" AutomationProperties.Name="Default model" ToolTip.Tip="What new chats start with" />
+                                            <ComboBox ItemsSource="{Binding Agent.DefaultModels, FallbackValue={x:Null}}" SelectedIndex="{Binding Agent.DefaultModelIndex, FallbackValue=-1}"
+                                                      DisplayMemberBinding="{ReflectionBinding Name}" Width="190" AutomationProperties.Name="Default model" ToolTip.Tip="What new chats start with" />
                                             <ComboBox ItemsSource="{Binding Agent.DefaultEfforts, FallbackValue={x:Null}}" SelectedIndex="{Binding Agent.DefaultEffortIndex, FallbackValue=-1}"
                                                       DisplayMemberBinding="{ReflectionBinding Value}" Width="160"
                                                       IsVisible="{Binding Agent.HasDefaultEfforts, FallbackValue=False}" AutomationProperties.Name="Default reasoning" ToolTip.Tip="How much new chats reason" />
                                         </WrapPanel>
+                                        <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,6,0,0" Text="{Binding Agent.ModelNote, FallbackValue=''}" IsVisible="{Binding Agent.HasModelNote, FallbackValue=False}" />
                                         <ComboBox Margin="0,8,0,0" IsVisible="{Binding UsesSignIn}" ItemsSource="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).Intelligence.Models}"
                                                   SelectedValue="{Binding $parent[Window].((vm:SettingsViewModel)DataContext).IntelligenceModel}" SelectedValueBinding="{ReflectionBinding Slug}"
                                                   DisplayMemberBinding="{ReflectionBinding DisplayName}" Width="190" AutomationProperties.Name="Default model" ToolTip.Tip="What new chats start with" />
@@ -1475,7 +1504,7 @@
             <Border Classes="card" MaxWidth="600" Margin="24" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="18">
                 <StackPanel>
                     <TextBlock Text="Add provider" FontSize="16" FontWeight="SemiBold" />
-                    <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,2,0,12" Text="Answers come from your own plan with the provider." />
+                    <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,2,0,12" Text="Answers come from your own plan with the provider, or your own server." />
                     <ItemsControl ItemsSource="{Binding IntelligenceProviders.All}">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate>

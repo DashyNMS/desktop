@@ -5,6 +5,7 @@ using System.Text.Json;
 using DesktopNMS.Core.Configuration;
 using DesktopNMS.Core.Intelligence;
 using DesktopNMS.Core.Security;
+using DesktopNMS.Services.Intelligence.Agents;
 using Microsoft.Extensions.Logging;
 
 namespace DesktopNMS.Security;
@@ -63,6 +64,34 @@ public sealed class GraylogPasswordProtector(ISecretProtector protector, ILogger
         ArgumentException.ThrowIfNullOrEmpty(password);
         _file.Save(Encoding.UTF8.GetBytes(password));
     }
+
+    public void Clear() => _file.Clear();
+}
+
+/// <summary>The local model server's API key, with the server it's for - in the data folder, like the ChatGPT sign-in.</summary>
+public sealed class LocalModelKeyStore(ISecretProtector protector, ILogger<LocalModelKeyStore> logger) : ILocalModelKeyStore
+{
+    private readonly ProtectedSecretFile _file = new(() => Path.Combine(AppPaths.DataDirectory, "local-model-key.dat"), "DashyNMS.Intelligence.LocalModelKey.v1", "local model API key", protector, logger);
+
+    public LocalModelKey? Load()
+    {
+        if (_file.Load() is not { } plain) return null;
+        try
+        {
+            return JsonSerializer.Deserialize<LocalModelKey>(plain);
+        }
+        catch (JsonException)
+        {
+            _file.Clear();
+            return null;
+        }
+        finally
+        {
+            Array.Clear(plain);
+        }
+    }
+
+    public void Save(LocalModelKey key) => _file.Save(JsonSerializer.SerializeToUtf8Bytes(key));
 
     public void Clear() => _file.Clear();
 }

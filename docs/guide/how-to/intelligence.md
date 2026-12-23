@@ -2,7 +2,7 @@
 
 Intelligence answers questions about your network in plain words: what's alerting, how a device is doing, where an address is plugged in or what changed overnight. It can also answer how-to questions about DashyNMS from its user guides. It looks things up with DashyNMS's read-only network tools, so it can't change anything on your network.
 
-An answer comes from one of these providers, each with your own account:
+An answer comes from one of these providers, each with your own account or server:
 
 | Provider | Runs | Account |
 | --- | --- | --- |
@@ -10,14 +10,15 @@ An answer comes from one of these providers, each with your own account:
 | Claude Code | On this computer | Claude Code's own sign-in: a Claude plan or an Anthropic API key |
 | GitHub Copilot | On this computer, through the Copilot CLI | The Copilot CLI's own sign-in, on any Copilot plan, Free included |
 | Gemini | On this computer, through Antigravity CLI | Antigravity's own sign-in with your Google account: free, AI Pro or Ultra |
+| Local model | On a server you run, such as Ollama or LM Studio | None. The server's own API key, if it asks for one |
 
-ChatGPT, Codex, Claude Code and Gemini can search the web for current public information, such as firmware releases, while **Allow web search** is on in **Settings → Intelligence**. Web search is unavailable through GitHub Copilot in DashyNMS. The model picker shows that limitation.
+ChatGPT, Codex, Claude Code and Gemini can search the web for current public information, such as firmware releases, while **Allow web search** is on in **Settings → Intelligence**. Web search is unavailable through GitHub Copilot and local models in DashyNMS. The model picker shows that limitation.
 
 ## Set up a provider
 
 Open **Settings → Providers**. The list shows the providers you've added, each with whether it's ready. Choose one to see its connection, account, usage, models and executable. **Add provider** under the list shows every provider DashyNMS supports: choose one to add it, or, if it isn't installed yet, to open its install page.
 
-To remove a provider, choose the bin beside it. Its chats are kept for when you add it again. Removing ChatGPT also signs DashyNMS out of your ChatGPT account. The agents on this computer keep their own sign-in.
+To remove a provider, choose the bin beside it. Its chats are kept for when you add it again. Removing ChatGPT also signs DashyNMS out of your ChatGPT account. The agents on this computer keep their own sign-in. Removing the local model deletes its saved API key.
 
 ### ChatGPT
 
@@ -56,6 +57,29 @@ Reading shortened network results requires Antigravity CLI 1.5.17 or later. If y
 
 DashyNMS looks for each agent on your PATH and in its installer's usual folders. If yours is somewhere else, choose **Browse…** under **Executable** and pick it.
 
+### Local model
+
+A local model answers from a server you run, on this computer or elsewhere on your network. DashyNMS works with servers that have an OpenAI-compatible API with streaming, including Ollama, LM Studio, llama.cpp and vLLM.
+
+1. Start your server and download a chat model that supports tools.
+2. In **Settings → Providers**, choose **Add provider**, then **Local model**.
+3. Enter the **Server address**, such as `http://localhost:11434` for Ollama or `http://localhost:1234` for LM Studio. DashyNMS connects to it directly, not through a proxy.
+4. Enter an **API key** only if your server asks for one. DashyNMS encrypts it on this computer and sends it only to the server you entered it for.
+5. Choose **Test connection**. It shows how many models it found, such as **Connected · 3 models**, or what to fix.
+6. Choose a **Default model** and select **Save**. After downloading another model, choose **Test connection** again to list it.
+
+What a model can do decides how useful its answers are. Ollama reports this, and DashyNMS shows it under the default model. Other servers may not, so check the model's own page:
+
+- **Tools**: needed to look anything up on your network. Without them, a model answers only from what you tell it, and a note under the question box says so.
+- **Images**: needed to read graphs. Without them, you still see the graph, but the model can't.
+- **Context length**: how much the model can read at once. Questions, instructions and lookup results all count. Aim for at least 32,000 tokens. Ollama's default is often much lower; raise it by setting `OLLAMA_CONTEXT_LENGTH=32768` where Ollama runs, which uses more memory.
+
+Local models can't search the web here. They vary widely, and a small model can misread results that a hosted one wouldn't, so check answers against what was looked up.
+
+If the server isn't on this computer and its address starts with `http`, what's looked up crosses your network unencrypted. Use `https` with a certificate this computer trusts where you can.
+
+If the local model is your default and its server isn't answering, DashyNMS doesn't send your question to another provider. Start the server, or pick another model yourself in the model picker.
+
 ## Choose who answers
 
 After adding or removing a provider, changing its connection or editing its models, select **Save** to keep your changes. **Revert** restores the last saved settings, including any providers you removed before saving.
@@ -64,7 +88,7 @@ After adding or removing a provider, changing its connection or editing its mode
 
 Choose a provider to see whose account it uses. An email address is masked, so it isn't given away in a screenshot or a shared screen. Choose **Show email** to see it.
 
-In **Settings → Providers**, choose a **Default provider** and select **Save**. New chats and dashboard requests use that provider when it's ready. Until you choose one, or when yours isn't ready, they use the first provider that is. Removing the default provider makes the next one in the list the default. Existing chats keep their provider. Each provider's **Default setup** sets its model and reasoning level for new chats, and **Choose models** under **Available models** sets which of its models the picker shows.
+In **Settings → Providers**, choose a **Default provider** and select **Save**. New chats and dashboard requests use that provider when it's ready. Until you choose one, or when yours isn't ready, they use the first provider that is. A local model is the exception: nothing else answers in its place unless you choose it. Removing the default provider makes the next one in the list the default. Existing chats keep their provider. Each provider's **Default setup** sets its model and reasoning level for new chats, and **Choose models** under **Available models** sets which of its models the picker shows.
 
 To change it for one chat, use the model picker beside the question box. It has a tab for each provider that's ready, the provider's models, and, where the model has them, reasoning levels. More reasoning gives more careful answers, but they take longer and use more of your plan.
 
@@ -78,9 +102,20 @@ Each chat keeps the provider it started with. If you move a chat that already ha
 
 Use the **Chats** sidebar on the left to start a **New conversation** (**Ctrl+N**), switch between saved chats, or pin, rename and delete them. Each shows when it was last used, and pointing at its title shows the latest message. To keep a single temporary conversation in memory instead of saving chats, turn on **Single chat mode** in **Settings → Intelligence** and use **Reset temporary conversation** (**Ctrl+N**) to clear it. You can also turn **Show Intelligence** off there to hide the tab and stop its network tools, or turn **Show Dashy Companion** on for the mascot beside the question box.
 
-To focus a chat on specific devices, ports, groups, locations or alerts, add them under **Spotlight** in the **Context** sidebar on the right, or right-click a device, alert or other item anywhere in DashyNMS and choose **Ask Intelligence**. The **Context** sidebar also lists devices mentioned in the chat with their current state, their open alerts, and **Looked at** (what tools were called). Choose the target beside a mentioned device to focus the chat on it.
+To focus a chat on specific devices, ports, groups, locations or alerts, add them under **Spotlight** in the **Context** sidebar on the right, or [ask from anywhere](#ask-about-something-you-can-see). The **Context** sidebar also lists devices mentioned in the chat with their current state, their open alerts, and **Looked at** (what tools were called). Choose the target beside a mentioned device to focus the chat on it.
 
 To share or archive a conversation, choose the share icon (**Export this chat**) in the conversation header and pick **Save as PDF…** or **Save as Markdown…**.
+
+## Ask about something you can see
+
+Right-click a device, port, sensor, alert, alert rule, log line, Graylog message, neighbour, search result, map node or link, or Unimus backup, and choose **Ask Intelligence…**. Then choose **In a new chat**, or the chat you have open. The menu item shows only while Intelligence is on and a provider is ready.
+
+What you asked about appears as a chip in the question box, with a few questions to start from above it. Choose one, or type your own. Choose the ✕ on a chip to leave it out. Nothing is sent until you ask.
+
+- Devices, ports, sensors, alerts and rules stay with the chat as its **Spotlight**, so later questions are about them too.
+- A log line, Graylog message or graph goes with the next question only.
+- On a graph, choose **Explain this graph** to ask about that graph and the time shown.
+- A Unimus backup or comparison is offered only while **Config backups** in **Settings → Intelligence** lets Intelligence see configuration.
 
 ## Ask about firmware vulnerabilities
 
@@ -125,7 +160,7 @@ If an agent tries to use anything else, DashyNMS stops the answer and says so.
 
 ## What's sent and what's kept
 
-Your questions, and what DashyNMS looks up to answer them, go to the company behind the provider: OpenAI for ChatGPT and Codex (or, for Codex, whichever model provider its own configuration names), Anthropic for Claude Code, GitHub for Copilot (which passes them on to the chosen model's maker) and Google for Gemini. That includes device names, addresses, alerts, ports, firmware vulnerabilities and log lines, and your personality description if you've set one. Passwords, tokens and SNMP communities are never sent. Config backups are summarised unless you choose otherwise in **Settings → Intelligence**.
+Your questions, and what DashyNMS looks up to answer them, go to the company behind the provider: OpenAI for ChatGPT and Codex (or, for Codex, whichever model provider its own configuration names), Anthropic for Claude Code, GitHub for Copilot (which passes them on to the chosen model's maker) and Google for Gemini. With a local model they go to the server address you set, and nowhere else. That includes device names, addresses, alerts, ports, firmware vulnerabilities and log lines, and your personality description if you've set one. Passwords, tokens and SNMP communities are never sent. Config backups are summarised unless you choose otherwise in **Settings → Intelligence**.
 
 This is separate from [vulnerability checks](devices.md#review-potential-cves), which send your firmware versions to NVD. DashyNMS's own lookup never contacts NVD or CISA: it reads results already on this computer, and those go to your provider. With **Allow web search** on, the provider may also search the web for its answer.
 
@@ -134,6 +169,7 @@ DashyNMS keeps saved chats encrypted on this computer. The agents also keep thei
 - With ChatGPT and Claude Code, nothing from it is kept on disk.
 - With Copilot and Gemini, DashyNMS deletes their record of it once each answer is in, if it can.
 - With Codex, its thread lasts only while Codex is running.
+- With a local model, DashyNMS holds the conversation in memory only. What the server itself records is up to its own settings.
 
 See [Where DashyNMS keeps your data](../reference/your-data.md) and the [privacy notice](../../../PRIVACY.md).
 
@@ -144,6 +180,10 @@ See [Where DashyNMS keeps your data](../reference/your-data.md) and the [privacy
 | **Not installed** | Install the agent, or choose its executable with **Browse…**, then choose **Check again**. |
 | **Signed out** | Run the sign-in command shown for the provider in a terminal, then choose **Check again**. |
 | **Unavailable** | Read the reason shown. For Copilot it's usually the account's plan, or MCP servers turned off. |
+| **Not set up** | Enter your local model's server address, then choose **Test connection**. |
+| "couldn't reach" your model server | Check the server is running and the address and port are right. For a server on another computer, check it accepts connections from the network. |
+| "longer than" a model "can read at once" | Start a new chat, ask something narrower, or raise the model's context length on the server. |
+| "couldn't read" its lookups, or it "wrote its lookup as text" | The model doesn't call tools reliably. Choose one made for tool use. |
 | A provider is missing from the model picker | The picker lists only providers that are ready. Check it in **Settings → Providers**. |
 | "couldn't reach DashyNMS's network tools" | Ask again. If it keeps happening, restart DashyNMS. |
 | "tried to use one of its own tools" | DashyNMS stopped an answer that went outside its read-only tools. Ask again; if it happens every time, update the agent. |

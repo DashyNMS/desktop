@@ -104,10 +104,67 @@ public sealed class IntelligenceComposerViewModel : ObservableObject
             if (SetProperty(ref _question, value ?? string.Empty))
             {
                 SendCommand.RaiseCanExecuteChanged();
+                OnPropertyChanged(nameof(ShowSubjectQuestions));
                 Edited?.Invoke(this, EventArgs.Empty);
             }
         }
     }
+
+    // ---------------------------------------------------- What it's about (#331)
+
+    /// <summary>What goes with the next question that has no ID to look up: a log line, a graph. Sent once, then kept with that question.</summary>
+    public ObservableCollection<IntelligenceAttachment> Attachments { get; } = new();
+
+    /// <summary>The chat's Spotlight and the next question's attachments, each removable.</summary>
+    public IReadOnlyList<IntelligenceContextChip> Chips { get; private set; } = Array.Empty<IntelligenceContextChip>();
+
+    public bool HasChips => Chips.Count > 0;
+
+    public RelayCommand RemoveChipCommand { get; internal set; } = new(() => { });
+
+    /// <summary>Starter questions about the thing just asked about; clicking one asks it.</summary>
+    public IReadOnlyList<string> SubjectQuestions { get; private set; } = Array.Empty<string>();
+
+    /// <summary>They give way as soon as something is typed or asked.</summary>
+    public bool ShowSubjectQuestions => SubjectQuestions.Count > 0 && !IsBusy && string.IsNullOrWhiteSpace(Question);
+
+    public AsyncRelayCommand AskSubjectQuestionCommand { get; internal set; } = new(() => System.Threading.Tasks.Task.CompletedTask);
+
+    /// <summary>Attaches something to the next question; false when it's full. Attaching the same thing twice is attaching it once.</summary>
+    internal bool Attach(IntelligenceAttachment attachment)
+    {
+        if (Attachments.Any(a => Same(a, attachment))) return true;
+        if (Attachments.Count >= IntelligenceAttachment.MaxPerQuestion) return false;
+        Attachments.Add(attachment);
+        return true;
+    }
+
+    internal void ReplaceAttachments(IEnumerable<IntelligenceAttachment> attachments)
+    {
+        Attachments.Clear();
+        foreach (var attachment in attachments.Take(IntelligenceAttachment.MaxPerQuestion)) Attachments.Add(attachment);
+    }
+
+    internal void ShowChips(IEnumerable<SpotlightOption> spotlight)
+    {
+        Chips = spotlight.Select(s => new IntelligenceContextChip(s.KindText, s.Name, s))
+            .Concat(Attachments.Select(a => new IntelligenceContextChip(a.Kind, a.Title, a))).ToList();
+        OnPropertyChanged(nameof(Chips));
+        OnPropertyChanged(nameof(HasChips));
+    }
+
+    internal void OfferQuestions(IReadOnlyList<string> questions)
+    {
+        SubjectQuestions = questions;
+        OnPropertyChanged(nameof(SubjectQuestions));
+        OnPropertyChanged(nameof(ShowSubjectQuestions));
+        AskSubjectQuestionCommand.RaiseCanExecuteChanged();
+    }
+
+    internal void RaiseEdited() => Edited?.Invoke(this, EventArgs.Empty);
+
+    private static bool Same(IntelligenceAttachment a, IntelligenceAttachment b)
+        => a.Kind == b.Kind && a.Fields.Count == b.Fields.Count && a.Fields.All(f => b.Fields.TryGetValue(f.Key, out var value) && value == f.Value);
 
     public IntelligenceModelOption? SelectedModel
     {
@@ -190,6 +247,17 @@ public sealed class IntelligenceComposerViewModel : ObservableObject
         ? "Choose a model"
         : EffectiveEffort is { } effort && _selectedModel.HasEfforts ? $"{_selectedModel.Name} · {IntelligenceModelOption.EffortName(effort)}" : _selectedModel.Name;
 
+    /// <summary>Works out <see cref="ModelNote"/>; set by IntelligenceViewModel, which knows what's ready and preferred.</summary>
+    internal Func<string?> ModelNoteSource { get; set; } = () => null;
+
+    /// <summary>What to know about the chosen model before asking - shown under the question, not only in the picker.</summary>
+    public string? ModelNote => ModelNoteSource();
+
+    public bool HasModelNote => ModelNote is not null;
+
+    /// <summary>The picker was opened: a provider that wasn't there might be now.</summary>
+    internal event EventHandler? PickerOpened;
+
     public string? SelectedProviderName => Providers.FirstOrDefault(p => p.Id == _selectedModel?.Provider)?.DisplayName;
 
     public string? SelectedProviderId => _selectedModel?.Provider;
@@ -221,6 +289,7 @@ public sealed class IntelligenceComposerViewModel : ObservableObject
         ModelSearch = string.Empty;
         PickerProvider = Providers.FirstOrDefault(p => p.Id == _selectedModel?.Provider && p.IsOffered) ?? AvailableProviders.FirstOrDefault();
         RaisePicker();
+        PickerOpened?.Invoke(this, EventArgs.Empty);
     }
 
     public string ModelSearch
@@ -263,7 +332,7 @@ public sealed class IntelligenceComposerViewModel : ObservableObject
             if (provider.VisibleModels.Count == 0) return $"{provider.DisplayName} has no models to show. Choose which in Settings › Providers.";
             if (provider.Capabilities.WebSearch) return provider.UsageText;
 
-            var limitation = $"Web search is unavailable through {provider.DisplayName}.";
+            var limitation = provider.IsLocal ? "Local models can't search the web." : $"Web search is unavailable through {provider.DisplayName}.";
             return provider.UsageText is { Length: > 0 } usage ? limitation + " " + usage : limitation;
         }
     }
@@ -286,7 +355,10 @@ public sealed class IntelligenceComposerViewModel : ObservableObject
     public bool IsBusy
     {
         get => _isBusy;
-        internal set => SetProperty(ref _isBusy, value);
+        internal set
+        {
+            if (SetProperty(ref _isBusy, value)) OnPropertyChanged(nameof(ShowSubjectQuestions));
+        }
     }
 
     /// <summary>The model and detail level can change - not mid-answer, or without a chat.</summary>
@@ -315,6 +387,8 @@ public sealed class IntelligenceComposerViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedProviderName));
         OnPropertyChanged(nameof(SelectedProviderId));
         OnPropertyChanged(nameof(PickerModels));
+        OnPropertyChanged(nameof(ModelNote));
+        OnPropertyChanged(nameof(HasModelNote));
     }
 
     private void RaisePicker()
@@ -329,6 +403,8 @@ public sealed class IntelligenceComposerViewModel : ObservableObject
         OnPropertyChanged(nameof(HasEfforts));
         OnPropertyChanged(nameof(PickerNote));
         OnPropertyChanged(nameof(HasPickerNote));
+        OnPropertyChanged(nameof(ModelNote));
+        OnPropertyChanged(nameof(HasModelNote));
     }
 
     private void OnProvidersChanged(object? sender, NotifyCollectionChangedEventArgs e)
@@ -352,4 +428,11 @@ public sealed class IntelligenceComposerViewModel : ObservableObject
     {
         public string ShortName => Key == "xhigh" ? "X-high" : Name;
     }
+}
+
+/// <summary>One thing the next question is about, as its chip shows it (#331).</summary>
+/// <param name="Source">The <see cref="SpotlightOption"/> or <see cref="IntelligenceAttachment"/> it stands for.</param>
+public sealed record IntelligenceContextChip(string Kind, string Title, object Source)
+{
+    public string RemoveName => $"Remove {Kind.ToLowerInvariant()} {Title}";
 }
