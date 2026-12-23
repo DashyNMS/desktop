@@ -221,7 +221,7 @@ public sealed class AlertsViewTests
 
     [AvaloniaFact]
     public void Filters_opens_a_dropdown_from_the_keyboard_and_Escape_discards_the_draft()
-        => WithFilters((window, view, button, model, facet) =>
+        => WithFilters((window, view, button, model, facet, refreshes) =>
         {
             button.Focus();
             window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
@@ -242,7 +242,7 @@ public sealed class AlertsViewTests
 
     [AvaloniaFact]
     public void Filters_dropdown_closes_and_filters_on_Apply_and_clears_on_Reset()
-        => WithFilters((window, view, button, model, facet) =>
+        => WithFilters((window, view, button, model, facet, refreshes) =>
         {
             button.Flyout!.ShowAt(button);
             var content = Assert.IsType<Grid>(((Flyout)button.Flyout).Content);
@@ -256,19 +256,21 @@ public sealed class AlertsViewTests
             apply.Command!.Execute(null);
             Assert.False(button.Flyout.IsOpen);
             Assert.True(facet.HasActiveFilter);
-            Assert.Equal("Filters (1 active)", model.AlertFiltersButtonName);
+            Assert.Equal("Filters (1 active)", AutomationProperties.GetName(button));
+            Assert.Equal(1, refreshes());
 
             button.Flyout.ShowAt(button);
             Assert.True(model.AlertFilterPopover.Group.Options[0].IsChecked);
             reset.Command!.Execute(null);
             Assert.False(button.Flyout.IsOpen);
             Assert.False(facet.HasActiveFilter);
-            Assert.Equal("Filters", model.AlertFiltersButtonName);
+            Assert.Equal("Filters", AutomationProperties.GetName(button));
+            Assert.Equal(2, refreshes());
         });
 
     [AvaloniaFact]
     public void Enter_in_the_group_search_applies_the_ticked_groups()
-        => WithFilters((window, view, button, model, facet) =>
+        => WithFilters((window, view, button, model, facet, refreshes) =>
         {
             button.Flyout!.ShowAt(button);
             var search = Assert.IsType<Grid>(((Flyout)button.Flyout).Content).GetVisualDescendants().OfType<TextBox>().Single();
@@ -282,13 +284,16 @@ public sealed class AlertsViewTests
     /// Shows the page with only the filter parts of its view model filled in: the
     /// whole of MainViewModel needs every service in the app, and the dropdown none.
     /// </summary>
-    private static void WithFilters(Action<Window, AlertsView, Button, MainViewModel, FilterFacet> check)
+    private static void WithFilters(Action<Window, AlertsView, Button, MainViewModel, FilterFacet, Func<int>> check)
     {
+        var refreshes = 0;
         var facet = new FilterFacet(() => { });
         facet.Apply(new[] { ("core", "Core", 5), ("edge", "Edge", 3) });
         var model = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
         SetProperty(model, nameof(MainViewModel.GroupFilter), facet);
-        SetProperty(model, nameof(MainViewModel.AlertFilterPopover), new AlertFilterPopoverViewModel(facet, () => { }));
+        SetProperty(model, nameof(MainViewModel.AlertFilterPopover), new AlertFilterPopoverViewModel(facet, () => refreshes++));
+        var relay = typeof(MainViewModel).GetMethod("OnGroupFilterPropertyChanged", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        facet.PropertyChanged += (s, e) => relay.Invoke(model, [s, e]);
 
         var toastUndo = typeof(MainViewModel).GetField("_actionToastUndo", BindingFlags.Instance | BindingFlags.NonPublic)!;
         toastUndo.SetValue(model, Array.CreateInstance(toastUndo.FieldType.GetGenericArguments()[0], 0));
@@ -298,7 +303,7 @@ public sealed class AlertsViewTests
         window.Show();
         try
         {
-            check(window, view, view.FindControl<Button>("FiltersButton")!, model, facet);
+            check(window, view, view.FindControl<Button>("FiltersButton")!, model, facet, () => refreshes);
         }
         finally
         {
