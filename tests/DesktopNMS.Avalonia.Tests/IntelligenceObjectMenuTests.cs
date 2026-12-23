@@ -15,7 +15,13 @@ namespace DesktopNMS.Avalonia.Tests;
 
 public sealed class TestApplication : Application
 {
-    public override void Initialize() => Styles.Add(new global::Avalonia.Themes.Fluent.FluentTheme());
+    public override void Initialize()
+    {
+        // Not the setting of whichever machine runs the tests.
+        DesktopNMS.Infrastructure.ReducedMotion.Override = false;
+        Styles.Add(new global::Avalonia.Themes.Fluent.FluentTheme());
+    }
+
     public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<TestApplication>()
         .UseHeadless(new AvaloniaHeadlessPlatformOptions());
 }
