@@ -319,6 +319,25 @@ public sealed class GraphExploringTests
     }
 
     [Fact]
+    public async Task Showing_one_sensor_while_another_graph_loads_stays_with_the_graph_on_show()
+    {
+        var graphs = new FakeGraphs(canCompare: false) { Health = [new GraphType { Name = "device_temperature", Description = "Temperature" }] };
+        var vm = new GraphsSectionViewModel(7, Client(graphs), Settings(), NullLogger.Instance);
+        vm.EnsureLoaded();
+        await Task.Yield();
+        vm.SelectedGraph = vm.AvailableGraphs.Single(g => g.Name == "device_temperature");
+        Assert.Equal(["Inlet", "Outlet"], vm.Legend.Select(i => i.Name));
+        graphs.Next = new TaskCompletionSource<string>().Task;
+        vm.SelectedGraph = vm.AvailableGraphs.Single(g => g.Name == "device_bits");
+
+        vm.ShowOnly("Outlet");
+
+        Assert.Equal("device_temperature", graphs.Requests[^1].Target.GraphType);
+        var fields = vm.IntelligenceSubject!.Attachment!.Fields;
+        Assert.Equal(("device_temperature", "2", "Outlet"), (fields["graph_type"], fields["sensor_id"], fields["sensor"]));
+    }
+
+    [Fact]
     public async Task Asking_about_a_port_graph_is_about_the_window_its_image_covers()
     {
         var graphs = new FakeGraphs(canCompare: true);
@@ -349,11 +368,13 @@ public sealed class GraphExploringTests
     private static ILibreNmsClient Client(FakeGraphs graphs)
     {
         var ports = Proxy<IPortsApi>((_, _) => Task.FromResult<IReadOnlyList<Port>>([new Port { PortId = 1, DeviceId = 7, IfName = "1/1/5", IfInOctetsRate = 1_000_000, IfOutOctetsRate = 500_000 }]));
+        var sensors = Proxy<ISensorsApi>((_, _) => Task.FromResult<IReadOnlyList<Sensor>>([.. new[] { "Inlet", "Outlet" }.Select((name, i) => new Sensor { SensorId = i + 1, DeviceId = 7, SensorClass = "temperature", Description = name, Current = 20 })]));
         var connection = new LibreNmsConnection(new Uri("https://nms.example.net/"), "token");
         return Proxy<ILibreNmsClient>((method, _) => method.Name switch
         {
             "get_Graphs" => graphs,
             "get_Ports" => ports,
+            "get_Sensors" => sensors,
             "get_Connection" => connection,
             _ => null,
         });
@@ -382,7 +403,9 @@ public sealed class GraphExploringTests
             => FailList ? Task.FromException<IReadOnlyList<GraphType>>(new LibreNmsApiException("Timed out.", HttpStatusCode.GatewayTimeout)) : Task.FromResult<IReadOnlyList<GraphType>>([new GraphType { Name = "device_bits", Description = "Traffic" }]);
 
         public Task<IReadOnlyList<GraphType>> ListHealthAsync(int deviceId, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<GraphType>>([]);
+            => Task.FromResult(Health);
+
+        public IReadOnlyList<GraphType> Health { get; init; } = [];
 
         public Task<IReadOnlyList<GraphType>> ListWirelessAsync(int deviceId, CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<GraphType>>([]);

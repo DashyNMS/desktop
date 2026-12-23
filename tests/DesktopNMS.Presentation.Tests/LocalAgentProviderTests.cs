@@ -499,7 +499,9 @@ public sealed class LocalAgentProviderTests
     internal sealed class Keys : ILocalModelKeyStore
     {
         public LocalModelKey? Saved { get; set; }
-        public LocalModelKey? Load() => Saved;
+        /// <summary>A key is stored, but the keychain that opens it is out of reach.</summary>
+        public bool Unreadable { get; init; }
+        public LocalModelKey? Load() => Unreadable ? null : Saved;
         /// <summary>The computer's secret storage can't be written to.</summary>
         public bool Locked { get; set; }
         public bool Save(LocalModelKey key)

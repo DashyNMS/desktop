@@ -328,7 +328,8 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
         var typed = ApiKeyInput;
         if (Chosen?.Added == false)
         {
-            if (_storedKey is null || _local.Keys.Clear()) _storedKey = null;
+            // Even when none was read: a keychain out of reach when Settings opened leaves the key where it is.
+            if (_local.Keys.Clear()) _storedKey = null;
             else KeyProblem = "The local model was removed, but its API key couldn't be deleted from this computer. Add it again and choose Clear to try once more.";
         }
         else if (typed.Length > 0 && Address is { } address)

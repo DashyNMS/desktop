@@ -799,13 +799,12 @@ public sealed class GraphsSectionViewModel : ObservableObject
         SyncLegend(!TimeRange.ShowsPresent ? entries.Select(e => e with { Value = null }).ToList() : entries, styled.SeriesColours, styled.ComparisonSeries);
 
         var shown = entries.Where(e => !_hidden.Contains(e.Name)).ToList();
-        if (shown is [{ SensorId: { } sensorId } only] && entries.Count > 1 && SelectedGraph is { } graph)
+        if (shown is [{ SensorId: { } sensorId } only] && entries.Count > 1 && _loaded is var (graph, _, singleRange))
         {
-            // One sensor left: its own graph, so the scale fits it rather than every sensor.
+            // One sensor left: its own graph, so the scale fits it rather than every sensor. Of the graph on show, not one just chosen and still loading.
             try
             {
                 var colour = styled.SeriesColours[entries.ToList().IndexOf(only)];
-                var singleRange = TimeRange.ToFixedRange();
                 var single = await SensorRawAsync(graph.Name, sensorId, singleRange).ConfigureAwait(true);
                 if (version != _loadVersion || !_hidden.SetEquals(entries.Where(e => e != only).Select(e => e.Name)))
                 {

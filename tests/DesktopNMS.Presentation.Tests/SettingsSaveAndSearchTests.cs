@@ -606,6 +606,21 @@ public sealed class SettingsSaveAndSearchTests
     }
 
     [Fact]
+    public async Task Removing_the_provider_deletes_a_key_that_could_not_be_read_when_settings_opened()
+    {
+        var keys = new LocalAgentProviderTests.Keys { Saved = new("https://models.example.net", "synthetic-key"), Unreadable = true };
+        await using var provider = new LocalAgentProviderTests.Server().Provider(keys);
+        var settings = new AppSettings();
+        settings.IntelligenceProviders[AppSettings.IntelligenceProviderLocal] = new() { Added = true, Endpoint = "https://models.example.net" };
+        var dialog = CreateDialog(new MemorySettingsStore(settings), connected: true, provider);
+
+        dialog.IntelligenceProviders.All.Single(e => e.Id == AppSettings.IntelligenceProviderLocal).RemoveCommand.Execute(null);
+        await ApplyAsync(dialog);
+
+        Assert.Null(keys.Saved);
+    }
+
+    [Fact]
     public async Task Clearing_the_key_during_a_check_takes_it_from_that_check_too()
     {
         const string typed = "synthetic-key";

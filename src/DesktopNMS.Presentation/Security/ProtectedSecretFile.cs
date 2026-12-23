@@ -84,12 +84,12 @@ public sealed class ProtectedSecretFile(Func<string> path, string purpose, strin
     {
         try
         {
-            var file = path();
-            if (File.Exists(file))
-            {
-                File.Delete(file);
-            }
-
+            // Not asked whether it exists first: that also says no when the file can't be reached, and deleting one that isn't there is fine.
+            File.Delete(path());
+            return true;
+        }
+        catch (DirectoryNotFoundException)
+        {
             return true;
         }
         catch (Exception ex)
