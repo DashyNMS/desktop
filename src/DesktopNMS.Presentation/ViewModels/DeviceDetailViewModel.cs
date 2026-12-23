@@ -3615,6 +3615,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(IsLoadingPorts));
             OnPropertyChanged(nameof(ShowPortsNav));
             OnPropertyChanged(nameof(ShowPortsEmptyMessage));
+            OnPropertyChanged(nameof(ShowPortsNoMatchesMessage));
             OnPropertyChanged(nameof(HasNetworkSection));
         }
     }
