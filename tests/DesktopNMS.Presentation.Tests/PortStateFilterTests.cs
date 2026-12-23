@@ -112,8 +112,7 @@ public sealed class PortStateFilterTests
     public void The_pages_switch_changes_layout_and_ignores_the_button_being_cleared()
     {
         var page = DeviceEditAndDeleteTests.CreateDeviceDetail(new Device { DeviceId = 7, Hostname = "sw-01.example.net" }).ViewModel;
-        var raised = new List<string?>();
-        page.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        var raised = Record(page, nameof(page.IsPortCardLayout), nameof(page.IsPortTableLayout));
 
         page.IsPortTableLayout = false;
         Assert.True(page.IsPortTableLayout);
@@ -133,8 +132,7 @@ public sealed class PortStateFilterTests
         page.VlanEntries.ReplaceAll([
             new VlanItemViewModel(new Vlan { VlanNumber = 10, VlanName = "staff" }, page.Ports),
             new VlanItemViewModel(new Vlan { VlanNumber = 20, VlanName = "voice" }, page.Ports)]);
-        var raised = new List<string?>();
-        page.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        var raised = Record(page, nameof(page.VlansCountText), nameof(page.VlansExportHint));
         Assert.Equal("2 VLANs", page.VlansCountText);
 
         page.VlanSearchText = "voice";
@@ -182,6 +180,20 @@ public sealed class PortStateFilterTests
     [InlineData(0, 1, "0 of 1 VLAN")]
     public void A_tables_count_says_how_many_a_search_leaves(int shown, int total, string expected)
         => Assert.Equal(expected, DeviceDetailViewModel.RowCountText(shown, total, "VLAN", "VLANs"));
+
+    /// <summary>The named properties' notifications only: the page's own background loads raise others, at any time and on any thread.</summary>
+    private static List<string?> Record(DeviceDetailViewModel page, params string[] names)
+    {
+        var raised = new List<string?>();
+        page.PropertyChanged += (_, e) =>
+        {
+            if (names.Contains(e.PropertyName))
+            {
+                raised.Add(e.PropertyName);
+            }
+        };
+        return raised;
+    }
 
     /// <summary>Up, down, up with errors, down with errors, disabled and not monitored.</summary>
     private static List<PortItemViewModel> Device()
