@@ -468,6 +468,7 @@ public sealed class SettingsSaveAndSearchTests
     public async Task A_local_models_server_and_key_are_tested_then_kept_only_when_applied()
     {
         const string id = AppSettings.IntelligenceProviderLocal;
+        const string typed = "synthetic-key";
         var server = new LocalAgentProviderTests.Server();
         var keys = new LocalAgentProviderTests.Keys();
         await using var provider = server.Provider(keys);
@@ -484,14 +485,14 @@ public sealed class SettingsSaveAndSearchTests
         Assert.Empty(server.Requests);
 
         local.ServerAddress = "http://192.0.2.10:11434";
-        local.ApiKeyInput = "synthetic-key";
+        local.ApiKeyInput = typed;
         Assert.True(local.IsUnencrypted);
         local.CheckCommand.Execute(null);
         for (var i = 0; i < 200 && !local.ShowConnected; i++) await Task.Delay(10);
         Assert.Equal("Connected · 1 model", local.ConnectionText);
         Assert.Equal("Can use network tools. Can't read graphs. No web search.", local.ModelNote);
         Assert.Equal(("chat", 0), (local.DefaultModels.Single().Id, local.DefaultModelIndex));
-        Assert.All(server.Requests, r => Assert.Equal("Bearer synthetic-key", r.Authorization));
+        Assert.All(server.Requests, r => Assert.Equal($"Bearer {typed}", r.Authorization));
         Assert.Null(keys.Saved);
 
         dialog.RevertCommand.Execute(null);
@@ -500,9 +501,9 @@ public sealed class SettingsSaveAndSearchTests
 
         dialog.IntelligenceProviders.AddProviderCommand.Execute(entry);
         local.ServerAddress = "http://192.0.2.10:11434";
-        local.ApiKeyInput = "synthetic-key";
+        local.ApiKeyInput = typed;
         await ApplyAsync(dialog);
-        Assert.Equal(new LocalModelKey("http://192.0.2.10:11434", "synthetic-key"), keys.Saved);
+        Assert.Equal(new LocalModelKey("http://192.0.2.10:11434", typed), keys.Saved);
         Assert.Equal("http://192.0.2.10:11434", store.Current.IntelligenceProviders[id].Endpoint);
         Assert.False(dialog.HasUnsavedChanges);
         Assert.True(local.HasStoredKey);
@@ -524,6 +525,7 @@ public sealed class SettingsSaveAndSearchTests
     public async Task A_new_key_alone_can_be_applied()
     {
         const string id = AppSettings.IntelligenceProviderLocal;
+        const string typed = "synthetic-key";
         var server = new LocalAgentProviderTests.Server();
         var keys = new LocalAgentProviderTests.Keys();
         await using var provider = server.Provider(keys);
@@ -531,13 +533,13 @@ public sealed class SettingsSaveAndSearchTests
         settings.IntelligenceProviders[id] = new() { Added = true, Endpoint = "https://models.example.net" };
         var dialog = CreateDialog(new MemorySettingsStore(settings), connected: true, provider);
 
-        dialog.IntelligenceProviders.All.Single(e => e.Id == id).Agent!.ApiKeyInput = "synthetic-key";
+        dialog.IntelligenceProviders.All.Single(e => e.Id == id).Agent!.ApiKeyInput = typed;
         Assert.True(dialog.HasUnsavedChanges);
         server.Requests.Clear();
         await ApplyAsync(dialog);
 
         Assert.False(dialog.HasUnsavedChanges);
-        Assert.Contains(server.Requests, r => r.Authorization == "Bearer synthetic-key");
+        Assert.Contains(server.Requests, r => r.Authorization == $"Bearer {typed}");
     }
 
     private static async Task ApplyAsync(SettingsViewModel dialog)

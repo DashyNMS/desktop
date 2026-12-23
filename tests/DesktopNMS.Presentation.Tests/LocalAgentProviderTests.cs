@@ -33,7 +33,7 @@ public sealed class LocalAgentProviderTests
 
     [Theory]
     [InlineData("ftp://models.example.net")]
-    [InlineData("http://someone:synthetic@models.example.net")]
+    [InlineData("http://someone@models.example.net")]
     [InlineData("http://models.example.net?key=synthetic")]
     [InlineData("not an address")]
     public void An_address_that_cannot_be_used_says_why(string typed)
