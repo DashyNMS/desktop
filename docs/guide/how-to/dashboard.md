@@ -48,7 +48,7 @@ Before you see a proposal, DashyNMS checks it against LibreNMS:
 
 If a refinement fails or you stop it, your proposal and edits stay as they were.
 
-**Pause animation** stops the motion without interrupting the request. On Windows it starts paused when **Animation effects** are off. **Stop request** returns to your draft and keeps your edits. If you change a draft while Intelligence is working, its reply is set aside so it can't overwrite your edits. Refine again to include them.
+**Pause animation** stops the motion without interrupting the request. It starts paused when your system asks for less motion: **Animation effects** off on Windows, **Reduce motion** on macOS, or animations turned off in GNOME. **Stop request** returns to your draft and keeps your edits. If you change a draft while Intelligence is working, its reply is set aside so it can't overwrite your edits. Refine again to include them.
 
 ### One widget at a time
 

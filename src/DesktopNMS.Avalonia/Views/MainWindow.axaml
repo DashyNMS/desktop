@@ -83,7 +83,8 @@
             <!-- Icons only, or icons and labels once the hamburger widens it
                  (IsNavExpanded, remembered). Narrow, a section's sub-pages
                  open in a flyout to its right on hover; wide, they're listed
-                 under the selected section. -->
+                 under the selected section, and slide open and closed as it
+                 changes (#719). -->
             <Border x:Name="Rail" Grid.Column="0"
                     Classes="sidebar"
                     Classes.wide="{Binding IsNavExpanded}"
@@ -196,18 +197,14 @@
                                     </Flyout>
                                 </FlyoutBase.AttachedFlyout>
                             </Button>
-                            <StackPanel Margin="0,0,0,4">
-                                <StackPanel.IsVisible>
-                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                        <Binding Path="IsNavExpanded" />
-                                        <Binding Path="IsDevicesFamilyTabSelected" />
-                                    </MultiBinding>
-                                </StackPanel.IsVisible>
-                                <Button Content="All devices" Classes="railSub" Classes.selected="{Binding IsDevicesTabSelected}" Command="{Binding SelectDevicesTabCommand}" />
-                                <Button Content="Groups" Classes="railSub" Classes.selected="{Binding IsGroupsTabSelected}" Command="{Binding SelectGroupsTabCommand}" />
-                                <Button Content="Locations" Classes="railSub" Classes.selected="{Binding IsLocationsTabSelected}" Command="{Binding SelectLocationsTabCommand}" />
-                                <Button Content="Vulnerabilities" Classes="railSub" Classes.selected="{Binding IsVulnerabilitiesTabSelected}" Command="{Binding SelectVulnerabilitiesTabCommand}" />
-                            </StackPanel>
+                            <views:SlidingPanel IsVisible="{Binding IsNavExpanded}" IsOpen="{Binding IsDevicesFamilyTabSelected}">
+                                <StackPanel Margin="0,0,0,4">
+                                    <Button Content="All devices" Classes="railSub" Classes.selected="{Binding IsDevicesTabSelected}" Command="{Binding SelectDevicesTabCommand}" />
+                                    <Button Content="Groups" Classes="railSub" Classes.selected="{Binding IsGroupsTabSelected}" Command="{Binding SelectGroupsTabCommand}" />
+                                    <Button Content="Locations" Classes="railSub" Classes.selected="{Binding IsLocationsTabSelected}" Command="{Binding SelectLocationsTabCommand}" />
+                                    <Button Content="Vulnerabilities" Classes="railSub" Classes.selected="{Binding IsVulnerabilitiesTabSelected}" Command="{Binding SelectVulnerabilitiesTabCommand}" />
+                                </StackPanel>
+                            </views:SlidingPanel>
 
                             <!-- Neighbours (#55): its own click shows every neighbour; its sub-pages are the neighbourhoods (#221). -->
                             <Button x:Name="NeighboursSection" Classes="rail" Classes.selected="{Binding IsNeighboursTabSelected}"
@@ -236,23 +233,19 @@
                                     </Flyout>
                                 </FlyoutBase.AttachedFlyout>
                             </Button>
-                            <ItemsControl ItemsSource="{Binding Neighbours.Views}" Margin="0,0,0,4">
-                                <ItemsControl.IsVisible>
-                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                        <Binding Path="IsNavExpanded" />
-                                        <Binding Path="IsNeighboursTabSelected" />
-                                    </MultiBinding>
-                                </ItemsControl.IsVisible>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate x:DataType="models:NeighbourViewDefinition">
-                                        <Button Classes="railSub"
-                                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SelectNeighbourViewCommand}"
-                                                CommandParameter="{Binding}">
-                                            <TextBlock Text="{Binding Name}" />
-                                        </Button>
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
+                            <views:SlidingPanel IsVisible="{Binding IsNavExpanded}" IsOpen="{Binding IsNeighboursTabSelected}">
+                                <ItemsControl ItemsSource="{Binding Neighbours.Views}" Margin="0,0,0,4">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="models:NeighbourViewDefinition">
+                                            <Button Classes="railSub"
+                                                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SelectNeighbourViewCommand}"
+                                                    CommandParameter="{Binding}">
+                                                <TextBlock Text="{Binding Name}" />
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </views:SlidingPanel>
 
                             <!-- Maps' own click opens the default map (Settings). -->
                             <Button x:Name="MapsSection" Classes="rail" Classes.selected="{Binding IsMapsFamilyTabSelected}"
@@ -272,17 +265,13 @@
                                     </Flyout>
                                 </FlyoutBase.AttachedFlyout>
                             </Button>
-                            <StackPanel Margin="0,0,0,4">
-                                <StackPanel.IsVisible>
-                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                        <Binding Path="IsNavExpanded" />
-                                        <Binding Path="IsMapsFamilyTabSelected" />
-                                    </MultiBinding>
-                                </StackPanel.IsVisible>
-                                <Button Content="Network" Classes="railSub" Classes.selected="{Binding IsNetworkMapTabSelected}" Command="{Binding SelectNetworkMapTabCommand}" />
-                                <Button Content="Geographical" Classes="railSub" Classes.selected="{Binding IsGeoMapTabSelected}" Command="{Binding SelectGeoMapTabCommand}" />
-                                <Button Content="Custom Maps" Classes="railSub" Classes.selected="{Binding IsCustomMapsTabSelected}" Command="{Binding SelectCustomMapsTabCommand}" />
-                            </StackPanel>
+                            <views:SlidingPanel IsVisible="{Binding IsNavExpanded}" IsOpen="{Binding IsMapsFamilyTabSelected}">
+                                <StackPanel Margin="0,0,0,4">
+                                    <Button Content="Network" Classes="railSub" Classes.selected="{Binding IsNetworkMapTabSelected}" Command="{Binding SelectNetworkMapTabCommand}" />
+                                    <Button Content="Geographical" Classes="railSub" Classes.selected="{Binding IsGeoMapTabSelected}" Command="{Binding SelectGeoMapTabCommand}" />
+                                    <Button Content="Custom Maps" Classes="railSub" Classes.selected="{Binding IsCustomMapsTabSelected}" Command="{Binding SelectCustomMapsTabCommand}" />
+                                </StackPanel>
+                            </views:SlidingPanel>
 
                             <!-- Logs' own click opens the default log (#287); Graylog joins once it's set up. -->
                             <Button x:Name="LogsSection" Classes="rail" Classes.selected="{Binding IsLogsFamilyTabSelected}"
@@ -302,17 +291,13 @@
                                     </Flyout>
                                 </FlyoutBase.AttachedFlyout>
                             </Button>
-                            <StackPanel Margin="0,0,0,4">
-                                <StackPanel.IsVisible>
-                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                        <Binding Path="IsNavExpanded" />
-                                        <Binding Path="IsLogsFamilyTabSelected" />
-                                    </MultiBinding>
-                                </StackPanel.IsVisible>
-                                <Button Content="Event log" Classes="railSub" Classes.selected="{Binding IsEventLogTabSelected}" Command="{Binding SelectEventLogTabCommand}" />
-                                <Button Content="Alert log" Classes="railSub" Classes.selected="{Binding IsAlertLogTabSelected}" Command="{Binding SelectAlertLogTabCommand}" />
-                                <Button Content="Graylog" Classes="railSub" Classes.selected="{Binding IsGraylogLogsTabSelected}" Command="{Binding SelectGraylogTabCommand}" IsVisible="{Binding ShowGraylogLog}" />
-                            </StackPanel>
+                            <views:SlidingPanel IsVisible="{Binding IsNavExpanded}" IsOpen="{Binding IsLogsFamilyTabSelected}">
+                                <StackPanel Margin="0,0,0,4">
+                                    <Button Content="Event log" Classes="railSub" Classes.selected="{Binding IsEventLogTabSelected}" Command="{Binding SelectEventLogTabCommand}" />
+                                    <Button Content="Alert log" Classes="railSub" Classes.selected="{Binding IsAlertLogTabSelected}" Command="{Binding SelectAlertLogTabCommand}" />
+                                    <Button Content="Graylog" Classes="railSub" Classes.selected="{Binding IsGraylogLogsTabSelected}" Command="{Binding SelectGraylogTabCommand}" IsVisible="{Binding ShowGraylogLog}" />
+                                </StackPanel>
+                            </views:SlidingPanel>
 
                             <Button Classes="rail" Classes.selected="{Binding IsHealthTabSelected}"
                                     Command="{Binding SelectHealthTabCommand}"
@@ -384,17 +369,13 @@
                                                HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Border>
                             </Panel>
-                            <StackPanel Margin="0,0,0,4">
-                                <StackPanel.IsVisible>
-                                    <MultiBinding Converter="{x:Static BoolConverters.And}">
-                                        <Binding Path="IsNavExpanded" />
-                                        <Binding Path="IsAlertsFamilyTabSelected" />
-                                    </MultiBinding>
-                                </StackPanel.IsVisible>
-                                <Button Content="Active alerts" Classes="railSub" Classes.selected="{Binding IsAlertsTabSelected}" Command="{Binding SelectAlertsTabCommand}" />
-                                <Button Content="Rules" Classes="railSub" Classes.selected="{Binding IsRulesTabSelected}" Command="{Binding SelectRulesTabCommand}" />
-                                <Button Content="Templates" Classes="railSub" Classes.selected="{Binding IsTemplatesTabSelected}" Command="{Binding SelectTemplatesTabCommand}" />
-                            </StackPanel>
+                            <views:SlidingPanel IsVisible="{Binding IsNavExpanded}" IsOpen="{Binding IsAlertsFamilyTabSelected}">
+                                <StackPanel Margin="0,0,0,4">
+                                    <Button Content="Active alerts" Classes="railSub" Classes.selected="{Binding IsAlertsTabSelected}" Command="{Binding SelectAlertsTabCommand}" />
+                                    <Button Content="Rules" Classes="railSub" Classes.selected="{Binding IsRulesTabSelected}" Command="{Binding SelectRulesTabCommand}" />
+                                    <Button Content="Templates" Classes="railSub" Classes.selected="{Binding IsTemplatesTabSelected}" Command="{Binding SelectTemplatesTabCommand}" />
+                                </StackPanel>
+                            </views:SlidingPanel>
                         </StackPanel>
                     </ScrollViewer>
                 </DockPanel>

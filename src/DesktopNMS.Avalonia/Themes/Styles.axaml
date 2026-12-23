@@ -259,6 +259,13 @@
             </ControlTemplate>
         </Setter>
     </Style>
+    <!-- Disabled only while its list slides closed (#719), when a change of look would be a flicker. -->
+    <Style Selector="Button.railSub:disabled /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="Opacity" Value="1" />
+    </Style>
     <Style Selector="Button.railSub:pointerover">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
