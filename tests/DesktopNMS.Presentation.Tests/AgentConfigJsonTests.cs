@@ -76,4 +76,14 @@ public sealed class AgentConfigJsonTests
         Assert.Throws<FormatException>(() => AgentConfigJson.Add(before, "mcpServers", "dashynms", Entry));
         Assert.Throws<FormatException>(() => AgentConfigJson.Entry(before, "mcpServers", "dashynms"));
     }
+
+    [Fact]
+    public void A_line_comment_ends_at_a_carriage_return()
+    {
+        const string text = "{\"mcpServers\":{\"other\":{}// keep\r}}";
+        var added = AgentConfigJson.Add(text, "mcpServers", "dashynms", new System.Text.Json.Nodes.JsonObject { ["command"] = "x" });
+        Assert.Contains("// keep", added, StringComparison.Ordinal);
+        Assert.NotNull(AgentConfigJson.Entry(added, "mcpServers", "dashynms"));
+        Assert.Null(AgentConfigJson.Entry(AgentConfigJson.Remove(added, "mcpServers", "dashynms"), "mcpServers", "dashynms"));
+    }
 }

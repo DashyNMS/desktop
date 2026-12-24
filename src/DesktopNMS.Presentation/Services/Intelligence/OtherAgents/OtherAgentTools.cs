@@ -107,7 +107,7 @@ public sealed class OtherAgentTools : IAsyncDisposable
         switch (await agent.CheckAsync(_target, cancellationToken).ConfigureAwait(false))
         {
             case OtherAgentState.TheirOwn:
-                throw new OtherAgentException($"{agent.Name} already has a server called {OtherAgent.ServerName} that DashyNMS didn't add, so it was left as it is.");
+                throw agent.LeftAlone();
             case OtherAgentState.Unreadable or OtherAgentState.NotFound:
                 throw new OtherAgentException(Failed(agent));
         }
@@ -205,6 +205,7 @@ public sealed class OtherAgentTools : IAsyncDisposable
         {
             await change(agent).ConfigureAwait(false);
             var status = await StatusAsync(agent, cancellationToken).ConfigureAwait(false);
+            if (status.State == OtherAgentState.Unreadable) throw new OtherAgentException($"DashyNMS made the change, but couldn't check that {agent.Name} kept it. Look in {status.ConfigFile}, then choose Check again.");
             return status.State == expected ? status : throw new OtherAgentException($"{agent.Name} didn't keep the change. Check its settings in {status.ConfigFile}.");
         }
         catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException or AgentProviderException or TimeoutException)

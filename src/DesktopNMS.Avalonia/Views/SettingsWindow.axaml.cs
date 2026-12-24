@@ -58,8 +58,10 @@ public partial class SettingsWindow : Window
         AddHandler(KeyDownEvent, (_, e) =>
         {
             // The panel over the window first: Esc is a way out of it that writes nothing.
-            if (e.Key == Key.Escape && viewModel.OtherAgents.IsAdding)
+            // The window's own shortcuts would act behind it, so they wait.
+            if (viewModel.OtherAgents.IsAdding)
             {
+                if (e.Key != Key.Escape) return;
                 if (viewModel.OtherAgents.CancelCommand.CanExecute(null)) viewModel.OtherAgents.CancelCommand.Execute(null);
                 e.Handled = true;
                 return;

@@ -82,6 +82,11 @@ public sealed class OtherAgentsUiTests
                 var confirm = window.GetVisualDescendants().OfType<Button>().Single(b => b.Content is "Add" && b.IsEffectivelyVisible);
                 Assert.True(new Rect(window.ClientSize).Contains(confirm.Bounds.TransformToAABB(confirm.GetVisualParent()!.TransformToVisual(window)!.Value)));
 
+                // The window's shortcuts don't reach behind the panel.
+                window.KeyPressQwerty(PhysicalKey.F, RawInputModifiers.Control);
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(window.FindControl<TextBox>("SettingsSearchBox")!.IsFocused);
+
                 // Esc leaves the panel, not Settings, and writes nothing.
                 window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
                 Dispatcher.UIThread.RunJobs();

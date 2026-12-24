@@ -157,7 +157,7 @@ You can give the same read-only network tools to an agent you use outside DashyN
 
 To take the tools out, choose **Remove** and restart the agent. Do this before you uninstall DashyNMS, or the agent keeps trying to start tools that are gone.
 
-- **Your tokens and passwords stay in DashyNMS.** The agent's settings only say where the tools are and where they ask for your connection. Only your account on this computer can ask. Any program you run yourself could ask too, so only add agents you trust.
+- **Your tokens and passwords are never written to the agent's settings.** Those only say where the tools are and where they ask for your connection. While the tools run, DashyNMS gives them the tokens and passwords they need, on this computer. Only your account can ask. Any program you run yourself could ask too, so only add agents you trust.
 - **DashyNMS has to be open and signed in.** Otherwise the tools say why they can't answer. They work again once it is, without restarting the agent.
 - **Your settings apply.** Config backups, health thresholds and turning Intelligence off reach these agents straight away. With **Allow web search** off, they're asked to keep your network's data out of web searches, but DashyNMS can't stop one that doesn't. Turn web search off in the agent to be sure.
 - **What the tools find goes to the agent's provider**, under your agreement with them.

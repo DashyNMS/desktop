@@ -107,9 +107,8 @@ internal abstract class OtherAgent(string id, string name, string configFile)
         {
             var entry = await EntryAsync(cancellationToken).ConfigureAwait(false);
             if (entry is null) return OtherAgentState.Installed;
-            var address = Text(entry as JsonObject, "env", AgentHandoff.AddressKey);
-            if (address is null) return OtherAgentState.TheirOwn;
-            return address == target.Address && Text(entry as JsonObject, "command") == target.Command ? OtherAgentState.Added : OtherAgentState.Elsewhere;
+            if (IsTheirOwn(entry)) return OtherAgentState.TheirOwn;
+            return Text(entry as JsonObject, "env", AgentHandoff.AddressKey) == target.Address && Text(entry as JsonObject, "command") == target.Command ? OtherAgentState.Added : OtherAgentState.Elsewhere;
         }
         catch (Exception ex) when (ex is FormatException or IOException or UnauthorizedAccessException or AgentProviderException or TimeoutException)
         {
@@ -145,6 +144,19 @@ internal abstract class OtherAgent(string id, string name, string configFile)
         ? new JsonObject { ["command"] = target.Command, ["args"] = new JsonArray(), ["env"] = Environment(target) }
         : new JsonObject { ["type"] = type, ["command"] = target.Command, ["args"] = new JsonArray(), ["env"] = Environment(target) };
 
+    /// <summary>
+    /// Refuses a server the user set up. Asked of the very text or entry about to be
+    /// changed, as the agent or the user may have saved since Settings last looked.
+    /// </summary>
+    protected void RefuseTheirOwn(JsonNode? entry)
+    {
+        if (IsTheirOwn(entry)) throw LeftAlone();
+    }
+
+    internal OtherAgentException LeftAlone() => new($"{Name} already has a server called {ServerName} that DashyNMS didn't add, so it was left as it is.");
+
+    private static bool IsTheirOwn(JsonNode? entry) => entry is not null && Text(entry as JsonObject, "env", AgentHandoff.AddressKey) is null;
+
     private static JsonObject Environment(AgentToolsTarget target) => new() { [AgentHandoff.AddressKey] = target.Address };
 
     private static string? Text(JsonObject? entry, params string[] path)
@@ -166,13 +178,18 @@ internal sealed class JsonFileAgent(string id, string name, string configFile, s
     public override string Preview(AgentToolsTarget target) => AgentConfigJson.Preview(section, ServerName, Shape(target));
 
     public override async Task AddAsync(AgentToolsTarget target, CancellationToken cancellationToken)
-        => await WriteAsync(AgentConfigJson.Add(await ReadAsync(cancellationToken).ConfigureAwait(false), section, ServerName, Shape(target)), cancellationToken).ConfigureAwait(false);
+    {
+        var text = await ReadAsync(cancellationToken).ConfigureAwait(false);
+        RefuseTheirOwn(AgentConfigJson.Entry(text, section, ServerName));
+        await WriteAsync(text, AgentConfigJson.Add(text, section, ServerName, Shape(target)), cancellationToken).ConfigureAwait(false);
+    }
 
     public override async Task RemoveAsync(CancellationToken cancellationToken)
     {
         var text = await ReadAsync(cancellationToken).ConfigureAwait(false);
+        RefuseTheirOwn(AgentConfigJson.Entry(text, section, ServerName));
         var without = AgentConfigJson.Remove(text, section, ServerName);
-        if (without != text) await WriteAsync(without, cancellationToken).ConfigureAwait(false);
+        if (without != text) await WriteAsync(text, without, cancellationToken).ConfigureAwait(false);
     }
 
     protected override async Task<JsonNode?> EntryAsync(CancellationToken cancellationToken)
@@ -205,7 +222,8 @@ internal sealed class JsonFileAgent(string id, string name, string configFile, s
     /// meanwhile, or a full disk, never finds half a file. A link, as people
     /// who keep their settings in a repository use, stays a link.
     /// </summary>
-    private async Task WriteAsync(string text, CancellationToken cancellationToken)
+    /// <param name="was">What the edit was made from: if the file has changed since, that change is kept and this one isn't made.</param>
+    private async Task WriteAsync(string was, string text, CancellationToken cancellationToken)
     {
         var file = File.Exists(ConfigFile) ? File.ResolveLinkTarget(ConfigFile, returnFinalTarget: true)?.FullName ?? ConfigFile : ConfigFile;
         Directory.CreateDirectory(Path.GetDirectoryName(file)!);
@@ -216,6 +234,7 @@ internal sealed class JsonFileAgent(string id, string name, string configFile, s
             // Readable only by this user from the start: other servers' entries can hold secrets.
             await PrivateFiles.WriteAsync(fresh, marked ? "\uFEFF" + text : text, cancellationToken).ConfigureAwait(false);
             if (!OperatingSystem.IsWindows() && File.Exists(file)) File.SetUnixFileMode(fresh, File.GetUnixFileMode(file));
+            if (await ReadAsync(cancellationToken).ConfigureAwait(false) != was) throw new IOException("The file changed meanwhile.");
             File.Move(fresh, file, overwrite: true);
         }
         finally
@@ -273,7 +292,9 @@ internal sealed class CommandAgent(string id, string name, string configFile, Ot
         }
 
         // Claude Code won't add a name it already has; Codex replaces it.
-        var replacing = !IsCodex && await EntryAsync(cancellationToken).ConfigureAwait(false) is not null;
+        var entry = await EntryAsync(cancellationToken).ConfigureAwait(false);
+        RefuseTheirOwn(entry);
+        var replacing = !IsCodex && entry is not null;
         if (replacing) await RemoveAsync(cancellationToken).ConfigureAwait(false);
         string[] scope = IsCodex ? [] : ["--scope", "user"];
         try
@@ -288,6 +309,7 @@ internal sealed class CommandAgent(string id, string name, string configFile, Ot
 
     public override async Task RemoveAsync(CancellationToken cancellationToken)
     {
+        RefuseTheirOwn(await EntryAsync(cancellationToken).ConfigureAwait(false));
         string[] scope = IsCodex ? [] : ["--scope", "user"];
         await RunAsync(["mcp", "remove", .. scope, ServerName], cancellationToken).ConfigureAwait(false);
     }

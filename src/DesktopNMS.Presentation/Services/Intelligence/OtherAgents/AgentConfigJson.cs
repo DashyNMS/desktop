@@ -178,7 +178,7 @@ internal static class AgentConfigJson
             }
             else if (bytes[at] == '/' && bytes[at + 1] == '/')
             {
-                while (bytes[at] != '\n') at++;
+                while (bytes[at] is not ((byte)'\r' or (byte)'\n')) at++;
             }
             else if (bytes[at] == '/' && bytes[at + 1] == '*')
             {

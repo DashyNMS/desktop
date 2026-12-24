@@ -139,16 +139,16 @@ public sealed class OtherAgentsViewModel : ObservableObject
         (Error, Message) = (null, null);
         try
         {
-            if (change is not null) await change(_tools);
-            Message = done;
-        }
-        catch (OtherAgentException ex)
-        {
-            Error = ex.Message;
-        }
+            try
+            {
+                if (change is not null) await change(_tools);
+                Message = done;
+            }
+            catch (OtherAgentException ex)
+            {
+                Error = ex.Message;
+            }
 
-        try
-        {
             var found = await _tools.CheckAsync(_closed.Token);
             Agents = found.Where(a => a.State != OtherAgentState.NotFound).Select(a => new OtherAgentRowViewModel(this, a)).ToList();
             var missing = found.Where(a => a.State == OtherAgentState.NotFound).Select(a => a.Name).ToList();

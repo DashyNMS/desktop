@@ -354,6 +354,19 @@ public sealed class OtherAgentToolsTests
     }
 
     [Fact]
+    public async Task A_server_the_user_saved_after_the_check_is_still_left_alone()
+    {
+        using var folder = new Folder();
+        var file = Path.Combine(folder.Path, "mcp.json");
+        const string theirs = "{\"mcpServers\":{\"dashynms\":{\"command\":\"mine\"}}}";
+        await File.WriteAllTextAsync(file, theirs);
+        var agent = new JsonFileAgent("cursor", "Cursor", file, "mcpServers", null, () => true);
+        await Assert.ThrowsAsync<OtherAgentException>(() => agent.AddAsync(new AgentToolsTarget("/tools", "/socket"), default));
+        await Assert.ThrowsAsync<OtherAgentException>(() => agent.RemoveAsync(default));
+        Assert.Equal(theirs, await File.ReadAllTextAsync(file));
+    }
+
+    [Fact]
     public async Task Checking_again_starts_answering_an_agent_whose_settings_could_not_be_read_before()
     {
         await using var kit = new Kit();
