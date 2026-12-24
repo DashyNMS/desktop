@@ -127,9 +127,12 @@ internal sealed class AgentHandoff : IAsyncDisposable
             {
                 // Another user of this computer, turned away unanswered, or an address that can't be used yet.
                 // Off Windows the socket closes with its last pipe, dropping whoever is waiting on
-                // it, so this one is kept until the next is listening.
+                // it, so this one is kept until the next is listening. On Windows it goes at once: an
+                // agent could connect to it meanwhile, and nothing will answer there.
                 _logger.LogWarning("Other agents: a connection wasn't accepted ({ErrorType})", ex.GetType().Name);
-                if (pipe is not null && !OperatingSystem.IsWindows()) (turnedAway, pipe) = (pipe, null);
+                if (pipe is not null && OperatingSystem.IsWindows()) await pipe.DisposeAsync().ConfigureAwait(false);
+                else turnedAway = pipe;
+                pipe = null;
                 await Task.Delay(TimeSpan.FromMilliseconds(250), cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
             }
             finally

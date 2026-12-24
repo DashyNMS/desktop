@@ -312,8 +312,21 @@ public sealed class OtherAgentToolsTests
             Assert.Contains(kit.Logged.ToArray(), line => line.Contains(nameof(UnauthorizedAccessException), StringComparison.Ordinal));
         }
 
-        await using var agent = await kit.ConnectAsync();
-        Assert.True((await agent.NextAsync()).TryGetProperty("settings", out _));
+        // With the name free again the user's own agents are answered. Like the tools, this asks
+        // again if it met a pipe the app was just about to refuse.
+        for (var tries = 0; ; tries++)
+        {
+            try
+            {
+                await using var agent = await kit.ConnectAsync();
+                Assert.True((await agent.NextAsync()).TryGetProperty("settings", out _));
+                break;
+            }
+            catch (Exception ex) when (tries < 5 && ex is (UnauthorizedAccessException or IOException or InvalidOperationException))
+            {
+                await Task.Delay(200);
+            }
+        }
     }
 
     [UnixFact]
