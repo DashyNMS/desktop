@@ -146,13 +146,41 @@ Two kinds of question can need more than one lookup on a large network, and the 
 - **Sensors across the whole network** ("is anything running hot?"), when your LibreNMS account isn't allowed the network-wide sensor list. Devices are then read one by one for about 20 seconds at a time, alerting ones first. Ask again within a few minutes to carry on. A LibreNMS admin can give your account the **global read** role or, on versions with custom roles, one with the `sensor.view` permission, so one lookup covers every device your account can see.
 - **Events over a long time** on a busy network. Asking for one kind of event, a device, a group or a location reaches much further back. When part of the time still couldn't be read, the answer says which part.
 
+## Use DashyNMS's tools from your other agents
+
+You can give the same read-only network tools to an agent you use outside DashyNMS, so you can ask about your network in its own window. DashyNMS works with Claude Code, Claude Desktop, Codex, GitHub Copilot CLI, Cursor, VS Code and Antigravity on the same computer.
+
+1. Go to **Settings → Intelligence** and find **Other agents**. It lists the ones on this computer.
+2. Choose **Add…** beside an agent. DashyNMS shows exactly what it will add, and to which file.
+3. Choose **Add**. Nothing is written before this.
+4. Restart the agent. Some ask whether you trust the server, called `dashynms`, the first time.
+
+To take the tools out, choose **Remove** and restart the agent. Do this before you uninstall DashyNMS, or the agent keeps trying to start tools that are gone.
+
+- **Your tokens and passwords are never written to the agent's settings.** Those only say where the tools are and where they ask for your connection. While the tools run, DashyNMS gives them the tokens and passwords they need, on this computer. Only your account can ask. Any program you run yourself could ask too, so only add agents you trust.
+- **DashyNMS has to be open and signed in.** Otherwise the tools say why they can't answer. They work again once it is, without restarting the agent.
+- **Your settings apply.** Config backups, health thresholds and turning Intelligence off reach these agents straight away. With **Allow web search** off, they're asked to keep your network's data out of web searches, but DashyNMS can't stop one that doesn't. Turn web search off in the agent to be sure.
+- **What the tools find goes to the agent's provider**, under your agreement with them.
+
+If an agent says the tools can't connect:
+
+| In Settings or the agent | What to do |
+| --- | --- |
+| **Uses a DashyNMS in another place** | DashyNMS has moved, or you use more than one copy. Choose **Update…**. |
+| **Already has a server called dashynms that DashyNMS didn't add** | You set one up yourself. Remove it from the agent first, or keep using it. |
+| **DashyNMS couldn't read** the agent's file | Correct the file, then choose **Check again**. DashyNMS never rewrites a file it can't read. |
+| "DashyNMS is running as a different user" | Run both as the same user. On Windows, don't run only one of them as administrator. |
+| Nothing is found on your network, on macOS | macOS may ask whether the agent can find devices on your local network. Allow it under **System Settings → Privacy & Security → Local Network**. |
+
+An agent in WSL, in a container or on another computer can't reach DashyNMS. For those, [run the server yourself](https://github.com/DashyNMS/mcp/wiki).
+
 ## What the agents can do here
 
 DashyNMS starts Codex, Claude Code, Copilot and Gemini in a locked-down session of its own:
 
 - DashyNMS blocks shell commands, file edits, web browsing, plugins and sub-agents. Gemini can read a generated tool output file from the current conversation when Antigravity shortens a DashyNMS result.
 - Web search is on only while **Allow web search** is. Claude Code can search but not open pages itself, so nothing from your network can be passed to a website in an address. Antigravity's search can't be switched off, so with web search off DashyNMS stops a Gemini answer as soon as it starts searching.
-- Your MCP servers, hooks and skills are left out of these chats, and DashyNMS doesn't change your agents' configuration. Codex still reads the rest of its own configuration, such as a custom model provider, and Gemini reads your global Antigravity rules files, if you have any.
+- Your MCP servers, hooks and skills are left out of these chats, and these chats don't change your agents' configuration. Codex still reads the rest of its own configuration, such as a custom model provider, and Gemini reads your global Antigravity rules files, if you have any.
 - They can reach only DashyNMS's read-only network tools, through a private connection on this computer. Your LibreNMS, Graylog and Unimus credentials stay in DashyNMS.
 - They run in an empty folder of DashyNMS's own, so they never see your projects.
 

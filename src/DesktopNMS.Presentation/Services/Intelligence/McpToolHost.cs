@@ -281,6 +281,19 @@ public sealed partial class McpToolHost : IIntelligenceTools, IAsyncDisposable
         return settings;
     }
 
+    /// <summary>
+    /// What the tools get when another agent starts them (#333): the same as
+    /// here, and whether the user allows web search, which this app otherwise
+    /// decides for itself. Null when signed out.
+    /// </summary>
+    /// <exception cref="IntelligenceException">A saved setting the server would refuse.</exception>
+    internal IReadOnlyList<KeyValuePair<string, string>>? SettingsForOtherAgents()
+    {
+        if (CurrentSettings() is not { } settings) return null;
+        settings.Add(new("MCP_WEB_SEARCH", _settings.Current.IntelligenceWebSearchEnabled ? "true" : "false"));
+        return settings;
+    }
+
     private bool IsCurrent(Generation generation)
     {
         if (!ReferenceEquals(Volatile.Read(ref _current), generation) || generation.Retired.IsCancellationRequested) return false;

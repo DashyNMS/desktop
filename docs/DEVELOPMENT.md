@@ -885,6 +885,7 @@ Everything lives under `%APPDATA%\DashyNMS`:
 | `notified.json` | Alert ids already announced, so a restart is quiet |
 | `chats\` | Saved Intelligence chats, encrypted for the current Windows user and separated by LibreNMS server and ChatGPT account |
 | `logs\dashynms-<date>.log` | Rolling log, kept for 14 days |
+| `mcp.sock` | macOS and Linux only, once another agent has been added and while the app runs: the socket its network tools ask for the connection on. It holds nothing |
 | `sensor-definitions.json` | Whether sensor definitions are on and which repository they come from. Signing out keeps it. Builds up to 2.0.0-preview.14 kept it beside the app (`DashyNMS.installation-settings.json` next to `DashyNMS.app` on macOS or the AppImage on Linux, `installation-settings.json` beside the executable elsewhere); the app moves it here on first start and removes the old file and folder where it can |
 | `sensor-definitions\` | Downloaded sensor definitions. Signing out removes them, and they download again. Safe to delete |
 | `cache\logos\` | The last 20 device logos shown in a device's details header, fetched from the LibreNMS server and refetched after 30 days. Safe to delete |
@@ -899,6 +900,34 @@ Every macOS and Linux build uses `~/Library/Application Support/DashyNMS/avaloni
 on macOS and `~/.config/DashyNMS/avalonia` on Linux (or under
 `$XDG_CONFIG_HOME`). The user guide's
 [Where DashyNMS keeps your data](guide/reference/your-data.md) covers this for users.
+
+### The connection given to other agents
+
+**Settings > Intelligence > Other agents** (#333) registers the bundled `dashynms-mcp`
+with agents such as Claude Code or Cursor. The entry holds the executable's path and
+`DASHYNMS_HANDOFF`, the address to ask for the connection. It never holds a token or
+password. Code is in `Services/Intelligence/OtherAgents`; the
+[MCP server's developer guide](https://github.com/DashyNMS/mcp/blob/main/docs/DEVELOPMENT.md)
+describes the exchange, and a change to it must keep older servers working because an
+agent can keep one running through an app update.
+
+- The address is `mcp.sock` in the data folder, or `/tmp/dashynms-<hash>.sock` if that
+  path is too long for a socket. On Windows it's the pipe `DashyNMS.<hash>.mcp`. The hash
+  is of the data folder, so each profile has its own.
+- Only the same user of the computer can open it. Another program running as that user
+  can too, as it could read most of what the user can. On Windows the app also checks
+  that it owns each pipe it opens: every pipe of one name takes the permissions of the
+  first, so another user could otherwise have opened the name beforehand.
+- The app listens only once an agent names its address, and never in demo mode. With
+  Intelligence off, signed out or after the last agent is removed, it says so instead of
+  answering.
+- Windows and the AppImage use a copy of the server under
+  `%LOCALAPPDATA%\DashyNMS\agent-tools\<hash>\` or
+  `~/.local/share/DashyNMS/agent-tools/<hash>/`, refreshed when the app starts. A
+  running agent would otherwise lock the installed file, and an AppImage is unpacked
+  somewhere new each time.
+- Claude Code and Codex are changed through their own command line. The rest are JSON
+  files: only the `dashynms` entry is edited, and comments and layout are kept.
 
 Single chat mode under **Settings > Intelligence** keeps one conversation in memory. Its messages,
 draft, tool history, Spotlight and companion state are never written to the chat archive.
