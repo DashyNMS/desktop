@@ -1034,7 +1034,7 @@
                             <StackPanel>
                                 <CheckBox Content="Show Intelligence" IsChecked="{Binding IntelligenceEnabled}" />
                                 <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="28,4,0,0"
-                                           Text="Off hides the Intelligence tab and stops its network tools. Your agent sign-ins are kept." />
+                                           Text="Off hides the Intelligence tab and stops its network tools, here and in other agents. Your agent sign-ins are kept." />
                                 <CheckBox Content="Single chat mode" IsChecked="{Binding IntelligenceSingleChatMode}" Margin="0,12,0,0" />
                                 <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="28,4,0,0"
                                            Text="Keep one temporary conversation without saving its messages, draft, tool history or context on this device. Applying a mode change stops the current answer and starts a fresh chat. Existing saved chats are kept. Turning this off discards the temporary chat and restores your saved chats. Your sign-in is kept." />
@@ -1079,7 +1079,7 @@
                         </Border>
 
                         <TextBlock Text="WHAT'S SENT" Classes="section" Margin="0,8,0,6" />
-                        <Border Classes="card">
+                        <Border Classes="card" Margin="0,0,0,12">
                             <StackPanel>
                                 <TextBlock Classes="subtle" TextWrapping="Wrap"
                                            Text="Your questions, and what's looked up to answer them - device names, addresses, alerts, ports, firmware vulnerabilities and log lines - go to the agent's provider to be processed, or to your own server for a local model. Passwords, tokens and SNMP communities are never sent." />
@@ -1092,6 +1092,51 @@
                                           Width="360" AutomationProperties.Name="Config backups" />
                                 <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0"
                                            Text="With Unimus connected, how much of a device's config the agent can see. Full sends the config text with passwords, keys and SNMP communities redacted - it's still your network's configuration, so Summary is the default." />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- The network tools in other agents' own sessions (#333). Add shows the exact change first, over the window. -->
+                        <TextBlock Text="OTHER AGENTS" Classes="section" Margin="0,8,0,6" />
+                        <Border Classes="card">
+                            <StackPanel>
+                                <TextBlock Classes="subtle" TextWrapping="Wrap"
+                                           Text="Let agents on this computer use DashyNMS's read-only network tools in their own sessions. They work while DashyNMS is open and signed in. Your tokens and passwords are never written to an agent's settings." />
+                                <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,8,0,0"
+                                           Text="Config backups above applies to them too. With Allow web search off, they're asked to keep your network's data out of web searches, but DashyNMS can't stop one that doesn't." />
+                                <TextBlock TextWrapping="Wrap" Margin="0,12,0,0" Text="{Binding OtherAgents.Problem}" IsVisible="{Binding !OtherAgents.IsAvailable}" />
+                                <StackPanel IsVisible="{Binding OtherAgents.IsAvailable}">
+                                    <ItemsControl ItemsSource="{Binding OtherAgents.Agents}" Margin="0,8,0,0">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:OtherAgentRowViewModel">
+                                                <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="0,8" MinHeight="48">
+                                                    <Grid ColumnDefinitions="*,Auto,Auto">
+                                                        <StackPanel VerticalAlignment="Center" Margin="0,0,12,0">
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" />
+                                                            <StackPanel Orientation="Horizontal" Spacing="4" IsVisible="{Binding !NeedsAttention}">
+                                                                <fi:SymbolIcon Symbol="Checkmark" FontSize="12" IsVisible="{Binding IsAdded}" Foreground="{DynamicResource OkBrush}" />
+                                                                <TextBlock Text="{Binding State}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                            </StackPanel>
+                                                            <TextBlock Text="{Binding State}" FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource WarningTagForegroundBrush}" IsVisible="{Binding NeedsAttention}" />
+                                                        </StackPanel>
+                                                        <Button Grid.Column="1" Content="Remove" VerticalAlignment="Center" IsVisible="{Binding CanRemove}"
+                                                                Command="{Binding RemoveCommand}" AutomationProperties.Name="{Binding RemoveName}" />
+                                                        <Button Grid.Column="2" Content="{Binding AddText}" VerticalAlignment="Center" Margin="8,0,0,0" IsVisible="{Binding CanAdd}"
+                                                                Command="{Binding AddCommand}" AutomationProperties.Name="{Binding AddName}" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <Grid ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+                                        <TextBlock Classes="subtle" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,12,0" Text="{Binding OtherAgents.NotFound}" IsVisible="{Binding OtherAgents.HasNotFound}" />
+                                        <Button Grid.Column="1" Classes="link" Content="Check again" VerticalAlignment="Center" Command="{Binding OtherAgents.RefreshCommand}"
+                                                AutomationProperties.Name="Check for agents again" />
+                                    </Grid>
+                                    <TextBlock TextWrapping="Wrap" Margin="0,8,0,0" Text="{Binding OtherAgents.Message}" AutomationProperties.LiveSetting="Polite"
+                                               IsVisible="{Binding OtherAgents.Message, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                    <TextBlock Classes="error" TextWrapping="Wrap" Margin="0,8,0,0" Text="{Binding OtherAgents.Error}" AutomationProperties.LiveSetting="Assertive"
+                                               IsVisible="{Binding OtherAgents.Error, Converter={x:Static ObjectConverters.IsNotNull}}" />
+                                </StackPanel>
                             </StackPanel>
                         </Border>
                     </StackPanel>
@@ -1539,6 +1584,26 @@
                                Text="Every provider DashyNMS supports is already in your list." />
                     <Button Content="Cancel" HorizontalAlignment="Right" Margin="0,6,0,0" Command="{Binding IntelligenceProviders.CancelAddCommand}" />
                 </StackPanel>
+            </Border>
+        </Border>
+
+        <!-- Add to another agent (#333): nothing is written until this has been read and confirmed. -->
+        <Border Grid.Row="0" Grid.RowSpan="2" Background="{DynamicResource DialogScrimBrush}" IsVisible="{Binding OtherAgents.IsAdding}" ZIndex="20">
+            <Border Name="AddToAgentPanel" Classes="card" MaxWidth="600" Margin="24" VerticalAlignment="Center" HorizontalAlignment="Center" Padding="18"
+                    KeyboardNavigation.TabNavigation="Cycle">
+                <Grid RowDefinitions="Auto,Auto,*,Auto,Auto">
+                    <TextBlock Text="{Binding OtherAgents.Adding.AddTitle, FallbackValue=''}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+                    <TextBlock Grid.Row="1" TextWrapping="Wrap" Margin="0,6,0,10" Text="{Binding OtherAgents.Adding.AddIntro, FallbackValue=''}" />
+                    <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Auto" MaxHeight="260" Background="{DynamicResource BackgroundBrush}">
+                        <SelectableTextBlock Text="{Binding OtherAgents.Adding.Change, FallbackValue=''}" FontFamily="{DynamicResource MonoFont}" FontSize="12" Margin="12,10"
+                                             AutomationProperties.Name="What will be added" />
+                    </ScrollViewer>
+                    <TextBlock Grid.Row="3" Classes="subtle" TextWrapping="Wrap" Margin="0,10,0,0" Text="{Binding OtherAgents.Sent}" />
+                    <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
+                        <Button Name="CancelAddToAgent" Content="Cancel" Command="{Binding OtherAgents.CancelCommand}" />
+                        <Button Classes="primary" Content="{Binding OtherAgents.Adding.ConfirmText, FallbackValue=Add}" Command="{Binding OtherAgents.ConfirmCommand}" />
+                    </StackPanel>
+                </Grid>
             </Border>
         </Border>
 

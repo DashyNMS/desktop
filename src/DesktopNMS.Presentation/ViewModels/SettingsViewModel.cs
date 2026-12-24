@@ -217,7 +217,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         DesktopNMS.Demo.DemoMode? demo = null,
         DesktopNMS.Core.Services.Advisories.VulnerabilityDefinitionStore? vulnerabilityDefinitions = null,
         IAdvisoryNotificationPreferencesStore? advisoryNotificationPreferences = null,
-        IAdvisoryService? advisories = null)
+        IAdvisoryService? advisories = null,
+        DesktopNMS.Services.Intelligence.OtherAgents.OtherAgentTools? otherAgents = null)
     {
         _store = store;
         _demoMode = demo?.IsActive == true;
@@ -308,6 +309,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         _updates.ReadyUpdateChanged += OnReadyUpdateChanged;
         Intelligence.Models.CollectionChanged += OnIntelligenceModelsChanged;
         IntelligenceProviders = new IntelligenceProvidersViewModel(Intelligence, _draft, _windows);
+        OtherAgents = new OtherAgentsViewModel(otherAgents, store);
         IntelligenceProviders.DraftChanged += OnProvidersChanged;
         IntelligenceProviders.ListedChanged += OnProvidersListed;
         ViewLatestReleaseCommand = new RelayCommand(
@@ -461,7 +463,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         new(SettingsSection.Maps, "Maps", "Appearance", "map tiles url geographical custom"),
         new(SettingsSection.Graylog, "Graylog", "Integrations", "graylog server url password stream level timezone match address"),
         new(SettingsSection.Integrations, "Unimus", "Integrations", "unimus url token backup config"),
-        new(SettingsSection.Intelligence, "Intelligence", "Integrations", "ai assistant chat model personality single chat"),
+        new(SettingsSection.Intelligence, "Intelligence", "Integrations", "ai assistant chat model personality single chat other agents mcp server network tools claude desktop codex copilot cursor vs code vscode antigravity"),
         new(SettingsSection.IntelligenceProviders, "Providers", "Integrations", "chatgpt codex claude agent executable models local ollama lm studio server address api key"),
         new(SettingsSection.SensorDefinitions, "Sensor definitions", "Integrations", "repository catalogue sync state readings"),
         new(SettingsSection.VulnerabilityDefinitions, "Vulnerability definitions", "Integrations", "cve nvd cpe firmware mappings override feed repository"),
@@ -763,6 +765,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
                 if (value == SettingsSection.Notifications)
                 {
                     _ = LoadNotificationRuleChoicesAsync();
+                }
+
+                if (value == SettingsSection.Intelligence)
+                {
+                    _ = OtherAgents.RefreshAsync();
                 }
 
                 if (value != SettingsSection.Server)
@@ -1357,6 +1364,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         UnimusTokenInput = string.Empty;
         HasStoredUnimusToken = false;
         _unimusTokens.Clear();
+        OtherAgents.Refresh();
         _unimus.Clear();
         _unimusResolver.Clear();
         UnimusTest = IntegrationTestResult.None;
@@ -1602,6 +1610,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         GraylogPasswordInput = string.Empty;
         HasStoredGraylogPassword = false;
         _graylogPasswords.Clear();
+        OtherAgents.Refresh();
         _graylog.Clear();
         GraylogTest = IntegrationTestResult.None;
     }
@@ -2097,6 +2106,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         IntelligenceProviders.DraftChanged -= OnProvidersChanged;
         IntelligenceProviders.ListedChanged -= OnProvidersListed;
         IntelligenceProviders.Detach(_store.Current);
+        OtherAgents.Detach();
     }
 
     /// <summary>
@@ -2746,6 +2756,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
 
     /// <summary>Settings › Providers (#316): the provider list and the chosen provider's details.</summary>
     public IntelligenceProvidersViewModel IntelligenceProviders { get; }
+
+    /// <summary>Settings › Intelligence › Other agents (#333). Takes effect at once, so it's no part of the draft.</summary>
+    public OtherAgentsViewModel OtherAgents { get; }
 
     /// <summary>
     /// The provider new chats start with, as the list shows it - the saved

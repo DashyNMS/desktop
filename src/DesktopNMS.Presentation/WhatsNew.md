@@ -6,6 +6,7 @@
 - **Dashboard builder.** Describe what you want and Intelligence lays it out. {grid}
 - **Ask from anywhere.** Right-click a device, port or alert to ask Intelligence about it. {intelligence}
 - **Your own AI model.** Use Intelligence with Ollama, LM Studio or another server you run. {intelligence}
+- **Other agents.** Use DashyNMS's network tools from Claude Code, Codex, VS Code and more. {intelligence}
 - **Honeycomb widgets.** See device states or sensor readings as coloured cells. {grid}
 - **Spotlight on more widgets.** Keep a widget to one site, group or set of devices. {grid}
 - **Interactive graphs.** Zoom and pan, and compare traffic with the previous period on LibreNMS 26.12 or later. {chart}

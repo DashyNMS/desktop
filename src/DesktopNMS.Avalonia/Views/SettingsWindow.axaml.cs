@@ -39,6 +39,7 @@ public partial class SettingsWindow : Window
             viewModel.RequestClose -= OnRequestClose;
             viewModel.Applied -= OnApplied;
             viewModel.PropertyChanged -= OnSettingsSectionChanged;
+            viewModel.OtherAgents.PropertyChanged -= OnOtherAgentsChanged;
             viewModel.Detach();
         };
 
@@ -56,6 +57,14 @@ public partial class SettingsWindow : Window
         }, RoutingStrategies.Tunnel);
         AddHandler(KeyDownEvent, (_, e) =>
         {
+            // The panel over the window first: Esc is a way out of it that writes nothing.
+            if (e.Key == Key.Escape && viewModel.OtherAgents.IsAdding)
+            {
+                if (viewModel.OtherAgents.CancelCommand.CanExecute(null)) viewModel.OtherAgents.CancelCommand.Execute(null);
+                e.Handled = true;
+                return;
+            }
+
             if (e.Key == Key.Escape && SmileAndWave.IsPlaying)
             {
                 SmileAndWave.Dismiss();
@@ -95,6 +104,10 @@ public partial class SettingsWindow : Window
             }
         };
 
+        // Focus goes into the panel, onto the choice that changes nothing, so
+        // Enter can't reach the window's Save button behind it.
+        viewModel.OtherAgents.PropertyChanged += OnOtherAgentsChanged;
+
         UnsavedChangesGuard.Attach(this, viewModel, () => false);
 
         // A pasted "Bearer …" token goes in as just the token (#261).
@@ -113,6 +126,14 @@ public partial class SettingsWindow : Window
     private void OnSettingsSectionChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(SettingsViewModel.SelectedSection)) SettingsContent.Offset = default;
+    }
+
+    private void OnOtherAgentsChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(OtherAgentsViewModel.IsAdding) && _viewModel!.OtherAgents.IsAdding)
+        {
+            Dispatcher.UIThread.Post(() => CancelAddToAgent.Focus(), DispatcherPriority.Loaded);
+        }
     }
 
     private void OnApplied(object? sender, EventArgs e) => Saved = true;

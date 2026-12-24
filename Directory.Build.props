@@ -27,9 +27,9 @@
          nightly or edge package between Core releases, and a release to ship. -->
     <DashyNMSCoreVersion>2.1.0-edge.40</DashyNMSCoreVersion>
     <!-- The DashyNMS/mcp commit whose server the installers bundle: main at
-         DashyNMS/mcp#233 (vulnerability checks for 167 operating
-         systems). -->
-    <DashyNMSMcpRevision>bf6a2dbacd73ac73b36bea7fc11524b6fa0a90d3</DashyNMSMcpRevision>
+         DashyNMS/mcp#236 (the connection comes from the app, not an
+         agent's settings). -->
+    <DashyNMSMcpRevision>07cade6c9ab1f9d2cfcf37e4f45e9f19a04285d7</DashyNMSMcpRevision>
   </PropertyGroup>
 
 </Project>
