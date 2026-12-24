@@ -108,8 +108,7 @@ public sealed partial class CodexAgentProvider : IAgentProvider
 
     public async Task<AgentProviderStatus> CheckAsync(string? executablePath, CancellationToken cancellationToken)
     {
-        var executable = AgentExecutables.Find(executablePath, "codex", _extraCandidates());
-        if (executable is not null && AgentProcess.IsShim(executable) && NativeBehindShim(executable) is { } native) executable = native;
+        var executable = FindExecutable(executablePath, _extraCandidates());
         if (executable is null) return new AgentProviderStatus(AgentProviderState.NotInstalled);
         var versionLine = await AgentExecutables.VersionAsync(executable, cancellationToken).ConfigureAwait(false);
         if (versionLine is null)
@@ -508,6 +507,13 @@ public sealed partial class CodexAgentProvider : IAgentProvider
         {
             return Array.Empty<string>();
         }
+    }
+
+    /// <summary>The codex to run: the one the user chose, else one that's installed. Null when there's none.</summary>
+    internal static string? FindExecutable(string? chosen, IEnumerable<string>? extraCandidates = null)
+    {
+        var executable = AgentExecutables.Find(chosen, "codex", extraCandidates ?? BundledCandidates());
+        return executable is not null && AgentProcess.IsShim(executable) && NativeBehindShim(executable) is { } native ? native : executable;
     }
 
     /// <summary>npm's codex.cmd wraps a native codex.exe; running that directly avoids cmd.exe re-reading the arguments.</summary>

@@ -166,6 +166,39 @@ public sealed class McpBundleTests
             reading => Assert.Equal("critical", reading.GetProperty("state").GetString()));
     }
 
+    /// <summary>As an agent starts it (#333): told only where to ask, it answers with the app's connection until the app signs out.</summary>
+    [McpBundleFact]
+    public async Task Another_agent_s_tools_use_the_app_s_connection_while_it_is_signed_in()
+    {
+        using var server = new DemoServer(new DemoResponder(), NullLogger.Instance);
+        server.Start();
+        await using var kit = new OtherAgentToolsTests.Kit();
+        kit.Session.Connection = new DesktopNMS.Core.Api.LibreNmsConnection(server.Address, "example-token");
+        kit.Settings.Current.IntelligenceWebSearchEnabled = false;
+        await kit.Tools.AddAsync("cursor");
+
+        var environment = StdioClientTransportOptions.GetDefaultEnvironmentVariables();
+        environment[DesktopNMS.Services.Intelligence.OtherAgents.AgentHandoff.AddressKey] = kit.Address;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var client = await McpClient.CreateAsync(new StdioClientTransport(new StdioClientTransportOptions
+        {
+            Name = "Another agent", Command = Executable, InheritEnvironmentVariables = false, EnvironmentVariables = environment,
+        }), cancellationToken: timeout.Token);
+        Assert.True((await client.ListToolsAsync(cancellationToken: timeout.Token)).Count >= IntelligenceToolAllowlist.Names.Count);
+        var found = await client.CallToolAsync("find_device", new Dictionary<string, object?> { ["query"] = "core" }, cancellationToken: timeout.Token);
+        Assert.Contains("core-sw", BundledServer.Text(found), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(found.Content.OfType<TextContentBlock>(), block => block.Text.Contains("web search", StringComparison.Ordinal));
+
+        kit.Session.Connection = null;
+        kit.Session.Raise();
+        for (var signedOut = false; !signedOut;)
+        {
+            var refused = await client.CallToolAsync("find_device", new Dictionary<string, object?> { ["query"] = "core" }, cancellationToken: timeout.Token);
+            signedOut = refused.IsError == true && BundledServer.Text(refused).Contains("signed in", StringComparison.Ordinal);
+            if (!signedOut) await Task.Delay(100, timeout.Token);
+        }
+    }
+
     [McpBundleFact]
     public async Task Sources_that_aren_t_set_up_reach_the_model_as_unknown_not_as_nothing_changed()
     {
