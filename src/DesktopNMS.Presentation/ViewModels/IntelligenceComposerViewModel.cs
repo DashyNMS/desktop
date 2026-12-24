@@ -258,6 +258,18 @@ public sealed class IntelligenceComposerViewModel : ObservableObject
 
     public bool HasModelNote => ModelNote is not null;
 
+    /// <summary>Whether the note is about something Settings › Providers can fix; set with <see cref="ModelNoteSource"/>.</summary>
+    internal Func<bool> ShowProviderSettingsSource { get; set; } = () => false;
+
+    public bool ShowProviderSettings => ShowProviderSettingsSource();
+
+    internal void RaiseModelNote()
+    {
+        OnPropertyChanged(nameof(ModelNote));
+        OnPropertyChanged(nameof(HasModelNote));
+        OnPropertyChanged(nameof(ShowProviderSettings));
+    }
+
     /// <summary>The picker was opened: a provider that wasn't there might be now.</summary>
     internal event EventHandler? PickerOpened;
 
@@ -390,8 +402,7 @@ public sealed class IntelligenceComposerViewModel : ObservableObject
         OnPropertyChanged(nameof(SelectedProviderName));
         OnPropertyChanged(nameof(SelectedProviderId));
         OnPropertyChanged(nameof(PickerModels));
-        OnPropertyChanged(nameof(ModelNote));
-        OnPropertyChanged(nameof(HasModelNote));
+        RaiseModelNote();
     }
 
     private void RaisePicker()
@@ -406,8 +417,7 @@ public sealed class IntelligenceComposerViewModel : ObservableObject
         OnPropertyChanged(nameof(HasEfforts));
         OnPropertyChanged(nameof(PickerNote));
         OnPropertyChanged(nameof(HasPickerNote));
-        OnPropertyChanged(nameof(ModelNote));
-        OnPropertyChanged(nameof(HasModelNote));
+        RaiseModelNote();
     }
 
     private void OnProvidersChanged(object? sender, NotifyCollectionChangedEventArgs e)

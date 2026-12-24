@@ -131,8 +131,12 @@
                      ScrollViewer.VerticalScrollBarVisibility="Auto" AutomationProperties.Name="Ask about your network" />
 
             <!-- What the chosen model can't do, or that it isn't there (#318): said where the question is asked. -->
-            <TextBlock Name="ModelNote" Grid.Row="2" Text="{Binding ModelNote}" IsVisible="{Binding HasModelNote}" TextWrapping="Wrap" FontSize="12" Margin="2,6,2,0"
-                       Foreground="{DynamicResource TextSecondaryBrush}" AutomationProperties.LiveSetting="Polite" />
+            <StackPanel Grid.Row="2" IsVisible="{Binding HasModelNote}" Margin="2,6,2,0">
+                <TextBlock Name="ModelNote" Text="{Binding ModelNote}" TextWrapping="Wrap" FontSize="12"
+                           Foreground="{DynamicResource TextSecondaryBrush}" AutomationProperties.LiveSetting="Polite" />
+                <Button Classes="link" Padding="0" Margin="0,2,0,0" FontSize="12" HorizontalAlignment="Left" Content="Open provider settings"
+                        Command="{Binding OpenProviderSettingsCommand}" IsVisible="{Binding ShowProviderSettings}" />
+            </StackPanel>
 
             <DockPanel Grid.Row="3" Margin="0,10,0,0">
                 <Panel DockPanel.Dock="Right" VerticalAlignment="Bottom">

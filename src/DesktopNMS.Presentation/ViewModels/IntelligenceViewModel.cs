@@ -126,6 +126,7 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
             OnPropertyChanged(nameof(HasReadyProvider));
             OnPropertyChanged(nameof(ShowObjectActions));
             OnPropertyChanged(nameof(NeedsProvider));
+            RaiseDefault();
             OnPropertyChanged(nameof(UsesCustomPersonality));
             Chats!.EnsureScope();
             OnPropertyChanged(nameof(IsSingleChatMode));
@@ -152,20 +153,14 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
 
             _defaultModel = defaults;
             if (_isBusy) return;
-            var preferred = Messages.Count == 0 ? DefaultModel(null) : DefaultModel(_chatProvider);
-            if (preferred is not null && (Messages.Count == 0 || preferred.Provider == _chatProvider))
+            if (Messages.Count == 0)
+            {
+                StartOnDefault();
+            }
+            else if (DefaultModel(_chatProvider) is { } preferred)
             {
                 Composer!.Restore(preferred, DefaultEffort(preferred.Provider));
                 OnModelChanged();
-            }
-            else if (preferred is null && Messages.Count == 0 && PrefersLocal)
-            {
-                // The local model is the default now and isn't there: an empty chat waits for it rather than keep a hosted model.
-                _chatProvider = AppSettings.IntelligenceProviderLocal;
-                _providerSession = null;
-                Composer!.Restore(null, null);
-                if (Chats.SelectedChat is { } waiting) waiting.Data.Model = null;
-                OnPropertyChanged(nameof(ChatProvider));
             }
         });
         ToggleSidebarCommand = new RelayCommand(() => IsSidebarOpen = !IsSidebarOpen);
@@ -195,7 +190,8 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
         {
             OpenProviderSettingsCommand = new RelayCommand(() => _windows.ShowSettingsSection(SettingsSection.IntelligenceProviders)),
         };
-        Composer.ModelNoteSource = ModelNote;
+        Composer.ModelNoteSource = () => ModelNote() ?? DefaultNote();
+        Composer.ShowProviderSettingsSource = () => DefaultNote() is not null && ChosenDefault is { IsChecking: false };
         Composer.PickerOpened += (_, _) => RecheckLocal();
         Composer.Edited += (_, _) => Chats!.QueueSave();
         Composer.PropertyChanged += (_, e) =>
@@ -229,7 +225,11 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
         ClearCommand = new RelayCommand(Clear, () => !_isBusy && ShowConversation);
         ExportMarkdownCommand = new RelayCommand(() => ExportChat(pdf: false), () => CanExportChat);
         ExportPdfCommand = new RelayCommand(() => ExportChat(pdf: true), () => CanExportChat && _exporter?.CanWritePdf == true);
-        Messages.CollectionChanged += (_, _) => RaiseExportCommands();
+        Messages.CollectionChanged += (_, _) =>
+        {
+            RaiseExportCommands();
+            Composer.RaiseModelNote();
+        };
         ManageUsageCommand = new RelayCommand(() => _windows.OpenUrl(ManageUsageUrl));
         AcceptConsentCommand = new RelayCommand(() =>
         {
@@ -418,7 +418,8 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
         // A chat started while the local model's server was away was kept under another provider's account:
         // it moves to its own before the list is read again. One kept under a model server already stays with that
         // server - trying another address in Settings mustn't take it there.
-        if (provider.IsLocal && _chatProvider == provider.Id && IsReady(provider.Id)
+        // An agent that's the default can be waited for the same way (#829).
+        if (provider.IsAgent && _chatProvider == provider.Id && IsReady(provider.Id)
             && Chats?.SelectedChat?.Scope?.StartsWith(provider.Id + ":", StringComparison.Ordinal) == false)
         {
             Chats.MoveSelected();
@@ -439,25 +440,8 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
             }
         }
 
+        FollowDefault();
         RaiseAccount();
-    }
-
-    /// <summary>
-    /// The model a chat starts with on <paramref name="provider"/>: the one
-    /// chosen in Settings, else the first listed. Null provider picks the
-    /// default provider, or the first that can answer - except in place of the
-    /// local model (#318): choosing that is choosing where the data goes, so
-    /// nothing hosted ever stands in for it.
-    /// </summary>
-    internal IntelligenceModelOption? DefaultModel(string? provider)
-    {
-        var wanted = provider ?? RouteFor(_settings.Current.IntelligenceProvider);
-        var chosen = Providers.FirstOrDefault(p => p.Id == wanted && IsReady(p.Id))
-                     ?? (provider is null && !PrefersLocal ? Providers.FirstOrDefault(p => IsReady(p.Id)) : null);
-        if (chosen is null) return null;
-        var preferred = chosen.IsChatGpt ? _settings.Current.IntelligenceModel : ProviderSettings(chosen.Id)?.Model;
-        var models = chosen.VisibleModels;
-        return models.FirstOrDefault(m => m.Id == preferred) ?? models.FirstOrDefault();
     }
 
     /// <summary>The reasoning level Settings chose for <paramref name="provider"/>.</summary>
@@ -807,6 +791,7 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
                 Composer.Restore(DefaultModel(null), null);
             }
 
+            FollowDefault();
             if (Models.Count == 0)
             {
                 ErrorText = "Your ChatGPT plan didn't list any models DashyNMS can use.";
@@ -815,7 +800,9 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
         catch (Exception ex) when (ex is IntelligenceException or ChatGptSignInException or HttpRequestException)
         {
             _logger.LogWarning("Intelligence: couldn't list models ({ErrorType})", ex.GetType().Name);
-            ErrorText = ex.Message;
+
+            // At startup, someone whose chat another provider answers has nothing to fix here.
+            if (_isSigningIn || _chatProvider == AppSettings.IntelligenceProviderChatGpt) ErrorText = ex.Message;
         }
 
         RaiseCommands();
@@ -1105,6 +1092,8 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
         Chats.NewChat();
         if (Chats.SelectedChat == previousChat) RotateSuggestions();
 
+        // The blank chat already in the list may have been started on another provider or model.
+        if (IsBlank) StartOnDefault();
 
         ErrorText = null;
         OnPropertyChanged(nameof(ShowSuggestions));
@@ -1128,6 +1117,7 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
         OnPropertyChanged(nameof(NeedsConsent));
         OnPropertyChanged(nameof(ShowConversation));
         OnPropertyChanged(nameof(ShowSuggestions));
+        RaiseDefault();
         RaiseCommands();
     }
 

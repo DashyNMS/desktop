@@ -162,6 +162,13 @@ public sealed class IntelligenceChatListViewModel : ObservableObject, IDisposabl
     /// <summary>A chat is being shown or the list reloaded - changes made meanwhile aren't edits to save.</summary>
     public bool IsChangingChat { get; private set; }
 
+    /// <summary>
+    /// The open chat is being used: something was typed, picked or added, or a
+    /// chat with something in it was chosen from the list. One opened for the
+    /// user isn't, so it can give way when the default provider is ready (#829).
+    /// </summary>
+    internal bool IsInUse { get; private set; }
+
     /// <summary>The saved chats couldn't be read, so nothing is written over them.</summary>
     public bool IsReadOnly { get; private set; }
 
@@ -195,6 +202,7 @@ public sealed class IntelligenceChatListViewModel : ObservableObject, IDisposabl
             if (_host.IsBusy) { OnPropertyChanged(); return; }
             SaveActive();
             _selectedChat = value;
+            IsInUse = value is not null && HasContent(value.Data);
             OnPropertyChanged();
             Show(value?.Data);
             SaveActive();
@@ -212,7 +220,27 @@ public sealed class IntelligenceChatListViewModel : ObservableObject, IDisposabl
         if (scope is not null && !scopes.Contains(scope)) scopes.Add(scope);
         if (scope == _scope && scopes.SequenceEqual(_scopes) && _singleChatMode == _host.SingleChatMode && (scope is null || SelectedChat is not null)) return;
         _saveTimer.Stop();
-        if (_host.IsBusy) { _host.CancelAnswer(); return; }
+
+        // Another provider signing in, or the default becoming ready, isn't a reason to take the
+        // open chat away: only its own account, the server or the chat mode changing is.
+        var open = SelectedChat;
+        var stillSignedIn = scope is not null && open?.Scope is { } current && scopes.Contains(current) && _singleChatMode == _host.SingleChatMode;
+        if (_host.IsBusy)
+        {
+            // The list is brought up to date once the answer is in.
+            if (!stillSignedIn) _host.CancelAnswer();
+            return;
+        }
+
+        var keep = stillSignedIn && IsInUse;
+        if (keep && _singleChatMode)
+        {
+            _scope = scope;
+            _scopes = scopes;
+            RaiseCommands();
+            return;
+        }
+
         SaveActive();
 
         // Read back only once every save queued so far is on disk.
@@ -255,7 +283,16 @@ public sealed class IntelligenceChatListViewModel : ObservableObject, IDisposabl
             _host.ErrorText = "Couldn't read saved chats. The existing files have been kept; this chat won't be saved.";
         }
         finally { IsChangingChat = false; }
-        if (scope is null)
+        if (keep)
+        {
+            // The same chat, still open: the copy just read back is dropped, and nothing on screen is restored.
+            if (Chats.FirstOrDefault(chat => chat.Data.Id == open!.Data.Id) is { } copy) Chats.Remove(copy);
+            Chats.Add(open!);
+            Sort();
+            _selectedChat = open;
+            OnPropertyChanged(nameof(SelectedChat));
+        }
+        else if (scope is null)
         {
             Show(null);
             OnPropertyChanged(nameof(SelectedChat));
@@ -265,6 +302,7 @@ public sealed class IntelligenceChatListViewModel : ObservableObject, IDisposabl
             SelectedChat = Chats.FirstOrDefault(chat => chat.Data.Id == activeId) ?? Chats[0];
         }
         else NewChat();
+        IsInUse = keep;
 
         // After selecting, which clears the error line (#322).
         if (unreadable > 0)
@@ -292,6 +330,7 @@ public sealed class IntelligenceChatListViewModel : ObservableObject, IDisposabl
         if (draft is not null)
         {
             if (draft != SelectedChat) SelectedChat = draft;
+            IsInUse = false;
             return;
         }
         var chat = new IntelligenceChatItemViewModel(_host.NewChat(), _scope);
@@ -336,7 +375,9 @@ public sealed class IntelligenceChatListViewModel : ObservableObject, IDisposabl
     /// <summary>Saves the chat shortly, once changes settle - restarting the wait on each one (#321).</summary>
     public void QueueSave()
     {
-        if (IsChangingChat || _singleChatMode || _host.SingleChatMode) return;
+        if (IsChangingChat) return;
+        IsInUse = true;
+        if (_singleChatMode || _host.SingleChatMode) return;
         _saveTimer.Stop();
         _saveTimer.Start();
     }
@@ -386,6 +427,9 @@ public sealed class IntelligenceChatListViewModel : ObservableObject, IDisposabl
         _groupingTimer.Stop();
         _writer.Dispose();
     }
+
+    private static bool HasContent(SavedIntelligenceChat chat)
+        => chat.Messages.Count > 0 || !string.IsNullOrWhiteSpace(chat.Draft) || chat.Attachments.Count > 0 || chat.Spotlight.Count > 0;
 
     private void Show(SavedIntelligenceChat? chat)
     {

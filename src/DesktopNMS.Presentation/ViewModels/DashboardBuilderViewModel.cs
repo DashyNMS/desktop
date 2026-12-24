@@ -137,6 +137,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         {
             if (!SetProperty(ref _confirmingSharing, value)) return;
             OnPropertyChanged(nameof(ActiveHeading));
+            OnPropertyChanged(nameof(FallbackText));
             OnPropertyChanged(nameof(ShowModeSwitch));
             OnPropertyChanged(nameof(ShowFirstLayoutSubtitle));
             OnPropertyChanged(nameof(ShowPrimaryAsk));
@@ -159,6 +160,9 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     public string AskText => HasDrafts ? _single ? "Refine widget" : "Refine proposal" : FirstLayout ? "Generate dashboard" : "Ask Intelligence";
     public string WorkingText => HasDrafts ? _single ? "Refining your widget…" : "Refining your proposal…" :
         _single ? _target != null ? "Redesigning this widget…" : "Designing your widget…" : FirstLayout ? "Building your dashboard…" : "Preparing changes…";
+    /// <summary>Said before and while a request runs, when it goes to another provider than the default (#829).</summary>
+    public string? FallbackText => CanAsk ? _intelligence?.FallbackText : null;
+
     public string Hint => HasDrafts ? "What would you like to change?" : _single ? "What should the widget show?" : "What should this dashboard show? Ask for changes or check for gaps.";
     public string Request { get => _request; set => SetProperty(ref _request, value); }
     public string? Explanation { get; private set; }
@@ -171,6 +175,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
             if (!SetProperty(ref _busy, value)) return;
             OnPropertyChanged(nameof(CloseText));
             OnPropertyChanged(nameof(ShowPrimaryAsk));
+            OnPropertyChanged(nameof(FallbackText));
             UpdateSlots();
         }
     }
@@ -273,6 +278,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         ConfirmingSharing = false;
         CanAsk = describe;
         OnPropertyChanged(nameof(CanAsk));
+        OnPropertyChanged(nameof(FallbackText));
         OnPropertyChanged(nameof(ShowPrimaryAsk));
         OnPropertyChanged(nameof(ShowRefineAction));
         Error = null;

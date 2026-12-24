@@ -80,8 +80,48 @@ public sealed class DashboardIntelligenceTests
         Assert.Equal("final", await service.AskAsync("schema", "router-100", "{}", default));
         Assert.Equal("unsent secret", model.Composer.Question);
         Assert.Empty(model.Messages);
+
+        // The default is named when it can't answer and nothing else can.
+        current.IntelligenceProviders[AppSettings.IntelligenceProviderCodex].HiddenModels = ["other", "chosen"];
+        model.RefreshOffered();
+        var problem = await Assert.ThrowsAsync<InvalidOperationException>(() => service.AskAsync("schema", "request", "{}", default));
+        Assert.Equal("ChatGPT (through Codex), your default provider, has no models to show. Check it in Settings › Providers, then ask again.", problem.Message);
         current.IntelligenceProviders[AppSettings.IntelligenceProviderChatGpt].Added = false;
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.AskAsync("schema", "request", "{}", default));
+    }
+
+    [Fact]
+    public async Task The_default_becoming_ready_does_not_stop_the_provider_already_answering()
+    {
+        var current = new AppSettings { IntelligenceEnabled = false, IntelligenceProvider = AppSettings.IntelligenceProviderClaudeCode };
+        current.IntelligenceProviders[AppSettings.IntelligenceProviderCodex] = new() { Model = "chosen", Effort = "high" };
+        IntelligenceConsent.Accept(current);
+        var settings = Proxy<ISettingsStore>(method => method == "get_Current" ? current : null);
+        var connection = new LibreNmsConnection(new Uri("https://test.invalid"), "secret");
+        var session = Proxy<ISessionService>(method => method == "get_Connection" ? connection : null);
+        var devices = Proxy<IDeviceCache>(method => method == "get_All" ? Array.Empty<Device>() : null);
+        var client = Client();
+        var agent = new Agent();
+        var claude = new IntelligenceProvidersSettingsTests.FakeAgent(AppSettings.IntelligenceProviderClaudeCode) { Gate = new TaskCompletionSource() };
+        using var model = new IntelligenceViewModel(Proxy<IChatGptCredentialStore>(), null!, session, Proxy<IWindowService>(), devices, client, settings,
+            new AlertMonitor(client, null!, settings, null!, devices, NullLogger<AlertMonitor>.Instance),
+            Proxy<IIntelligenceChatStore>(method => method == "Load" ? new SavedChatCollection(null, []) : null),
+            NullLogger<IntelligenceViewModel>.Instance, agents: [agent, claude]);
+        var service = new DashboardIntelligence(model, settings, session, client, Proxy<IGraylogApi>(), Proxy<IUnimusApi>(), NullLogger<DashboardIntelligence>.Instance);
+        var check = model.CheckAgentsAsync();
+        current.IntelligenceEnabled = true;
+        for (var i = 0; i < 200 && !model.IsReady(agent.Id); i++) await Task.Delay(10);
+        Assert.Equal("DashyNMS is still checking Claude Code, your default provider. ChatGPT answers instead.", service.FallbackText);
+
+        agent.Asked = async () =>
+        {
+            claude.Gate!.SetResult();
+            await check;
+        };
+
+        Assert.Equal("final", await service.AskAsync("schema", "router-100", "{}", default));
+        Assert.Equal(claude.Id, model.DefaultModel(null)?.Provider);
+        Assert.Null(service.FallbackText);
     }
 
     [Theory]
@@ -113,6 +153,8 @@ public sealed class DashboardIntelligenceTests
 
     private sealed class Agent : IAgentProvider
     {
+        /// <summary>Runs while the answer is under way.</summary>
+        public Func<Task>? Asked { get; set; }
         public string Id => AppSettings.IntelligenceProviderCodex;
         public string Name => "Codex";
         public string Company => "Test";
@@ -138,6 +180,7 @@ public sealed class DashboardIntelligenceTests
             var response = await tools.HandleAsync(new JsonObject { ["id"] = 1, ["method"] = "tools/list" }, cancellationToken);
             var offered = Assert.Single(response!["result"]!["tools"]!.AsArray());
             Assert.Equal("network_overview", offered!["name"]!.ToString());
+            if (Asked is { } asked) await asked();
             listener.OnText("draft");
             listener.OnAnswerCompleted("final");
             return new AgentTurnResult("discard", null);

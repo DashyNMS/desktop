@@ -20,6 +20,9 @@ public sealed record DashboardReply(string Text, DashboardEvidence? Evidence);
 
 public interface IDashboardIntelligence
 {
+    /// <summary>Who takes requests in the default provider's place, and why; null when the default does (#829).</summary>
+    string? FallbackText => null;
+
     Task<string> AskAsync(string instructions, string request, string dashboardContext, CancellationToken cancellationToken);
 
     /// <summary>The reply with the evidence it was given. Without evidence a proposal's IDs can only be checked against the app's own lists.</summary>
@@ -30,6 +33,8 @@ public interface IDashboardIntelligence
 public sealed class DashboardIntelligence(IntelligenceViewModel intelligence, ISettingsStore settings, ISessionService session,
     ILibreNmsClient client, IGraylogApi graylog, IUnimusApi unimus, ILogger<DashboardIntelligence> logger) : IDashboardIntelligence
 {
+    public string? FallbackText => intelligence.FallbackText;
+
     public async Task<string> AskAsync(string instructions, string request, string dashboardContext, CancellationToken cancellationToken)
         => (await AskWithEvidenceAsync(instructions, request, dashboardContext, cancellationToken).ConfigureAwait(true)).Text;
 
@@ -45,9 +50,7 @@ public sealed class DashboardIntelligence(IntelligenceViewModel intelligence, IS
         // The same choice as a new chat: the default provider when it's ready, else the first that is (#759).
         var selected = current.IntelligenceProvider;
         var model = intelligence.DefaultModel(null)
-            ?? throw new InvalidOperationException(selected == AppSettings.IntelligenceProviderLocal
-                ? "Your local model isn't available. Check its server in Settings › Providers, then ask again."
-                : "Add a provider in Settings, then ask again.");
+            ?? throw new InvalidOperationException(intelligence.NoProviderText);
         var route = model.Provider;
         var provider = intelligence.Providers.Single(item => item.Id == route);
         var account = provider.Status.AccountKey;
@@ -59,12 +62,14 @@ public sealed class DashboardIntelligence(IntelligenceViewModel intelligence, IS
             if (!updated.IntelligenceEnabled || !IntelligenceConsent.IsCurrent(updated) || updated.IntelligenceProvider != selected)
                 lifetime.Cancel();
         }
+
+        // The default becoming ready meanwhile doesn't stop the provider already answering.
         void CheckScope()
         {
             lifetime.Token.ThrowIfCancellationRequested();
             if (!ReferenceEquals(session.Connection, connection) || provider.Status.AccountKey != account ||
                 !settings.Current.IntelligenceEnabled || !IntelligenceConsent.IsCurrent(settings.Current) ||
-                intelligence.DefaultModel(null)?.Provider != route || intelligence.DefaultModel(route) != model)
+                intelligence.DefaultModel(route) != model)
                 throw new InvalidOperationException("The network or Intelligence provider changed. Ask again.");
         }
 

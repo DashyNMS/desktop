@@ -114,12 +114,14 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
 
     /// <summary>
     /// The provider new chats start with, as Settings shows it: the saved
-    /// choice while it's listed, else the first listed - the same fallback new
-    /// chats use - or empty with none. A preference left from when ChatGPT was
+    /// choice while it's listed, else the first listed that can answer - the
+    /// same fallback new chats use - else the first listed, or empty with none. A preference left from when ChatGPT was
     /// listed by default no longer shows ChatGPT once it isn't (#759).
     /// </summary>
     internal string EffectiveDefault(string preferred)
-        => Listed.FirstOrDefault(e => e.Id == preferred)?.Id ?? Listed.FirstOrDefault()?.Id ?? string.Empty;
+        => (Listed.FirstOrDefault(e => e.Id == preferred)
+            ?? Listed.FirstOrDefault(e => e is { IsReady: true, Route.VisibleModels.Count: > 0 })
+            ?? Listed.FirstOrDefault())?.Id ?? string.Empty;
 
     public RelayCommand AddCommand { get; }
 

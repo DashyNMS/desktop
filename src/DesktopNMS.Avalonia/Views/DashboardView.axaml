@@ -2070,6 +2070,8 @@
                 Background="{DynamicResource SurfaceBrush}" KeyboardNavigation.TabNavigation="Cycle">
             <WrapPanel Orientation="Horizontal">
                 <TextBlock Text="{Binding Builder.WorkingText, FallbackValue={x:Null}}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,16,0" AutomationProperties.LiveSetting="Polite" />
+                <TextBlock Text="{Binding Builder.FallbackText, FallbackValue={x:Null}}" IsVisible="{Binding Builder.FallbackText, Converter={x:Static ObjectConverters.IsNotNull}, FallbackValue=False}"
+                           Classes="subtle" TextWrapping="Wrap" MaxWidth="420" VerticalAlignment="Center" Margin="0,0,16,0" AutomationProperties.LiveSetting="Polite" />
                 <CheckBox Name="PauseGeneration" Content="Pause animation" Margin="0,0,12,0" IsChecked="{Binding PauseAnimations}" />
                 <Button Name="StopGeneration" Content="Stop request" Command="{Binding Builder.CloseCommand, FallbackValue={x:Null}}" />
             </WrapPanel>
