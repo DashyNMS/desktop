@@ -848,6 +848,22 @@ installer/
   DashyNMS.iss              Windows installer
 ```
 
+### Product and design references
+
+[`PRODUCT.md`](../PRODUCT.md) says who the app is for and what it must do.
+[`DESIGN.md`](../DESIGN.md) records the design system as shipped: colours, type,
+layout, components, and the shared rules with their known gaps. Read both before
+changing UI. `Palette.axaml` and `Styles.axaml` stay the source of truth, so a
+change to a shared token, style or rule updates `DESIGN.md` in the same PR.
+
+Both files follow the formats [Impeccable](https://impeccable.style/) reads, and
+`.impeccable/design.json` holds the extra detail its tools use, such as sample
+components. Regenerate it with `/impeccable document` when `DESIGN.md` changes,
+then run `/impeccable doctor`. Impeccable is optional and isn't part of this
+repository; install it for your own agent from its website. Its automatic design
+hook is turned off in `.impeccable/config.json`, because it checks web files and
+not XAML.
+
 ### Why the API layer looks like this
 
 `ILibreNmsClient` groups endpoints by resource (`client.Alerts`,

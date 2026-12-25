@@ -5,6 +5,7 @@ Avalonia/.NET 10 desktop client for LibreNMS on Windows, macOS and Linux. `src/D
 - Namespaces remain `DesktopNMS`, and XAML refers to Presentation types with `;assembly=DesktopNMS.Presentation`.
 - Shared code lives in [DashyNMS/core](https://github.com/DashyNMS/core) and comes in as the `DashyNMS.Core` package, pinned to a nightly or edge package between releases in `Directory.Build.props`. Make Core changes there; set `DASHYNMS_LOCAL_CORE` to build against a local checkout.
 - Use sealed classes and XML doc comments explaining why.
+- Before designing or changing UI, read [PRODUCT.md](PRODUCT.md) for who the app is for and [DESIGN.md](DESIGN.md) for its colours, type, layout and components.
 
 ## Repository conventions
 
