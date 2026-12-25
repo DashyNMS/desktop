@@ -8,6 +8,12 @@ colors:
   accent-fill-hover: "#1D4ED8"
   accent-fill-pressed: "#1E40AF"
   accent-foreground: "#FFFFFF"
+  system-accent-light-1: "#5895F8"
+  system-accent-light-2: "#76A8F9"
+  system-accent-light-3: "#93BBFB"
+  system-accent-dark-1: "#326ED1"
+  system-accent-dark-2: "#295BAC"
+  system-accent-dark-3: "#214787"
   # Dark theme (default)
   background: "#11141A"
   surface: "#171B23"
@@ -157,6 +163,9 @@ components:
     backgroundColor: "{colors.surface-alt}"
     rounded: "{rounded.card}"
     padding: "12px 14px"
+  dashboard-widget:
+    backgroundColor: "{colors.surface}"
+    rounded: "{rounded.panel}"
   nav-item:
     textColor: "{colors.text-secondary}"
     typography: "{typography.body}"
@@ -211,7 +220,7 @@ Cool navy greys do almost all the work; blue says "you can act here" and the sta
 - **Accent tint** (`AccentSubtleBrush`, the accent at 16% opacity): selected rows, the selected navigation item, active filter chips and the bulk-action bar.
 - **Link Blue** (`link`, `light-link`): text links, selected sub-pages and other accent-coloured text.
 
-The user can pick another accent in **Settings → Theme**. `ThemeSetup.cs` then derives the fill, its states and the link colour, so white on a fill and links on any surface always reach 4.5:1. It also keeps the lighter and darker accent steps that Avalonia's own controls use in line with the choice.
+The user can pick another accent in **Settings → Theme**. `ThemeSetup.cs` then derives the fill, its states and the link colour, so white on a fill and links on any surface always reach 4.5:1. It also recalculates the `system-accent` steps, which only Avalonia's own controls use.
 
 ### Neutral
 
@@ -277,7 +286,7 @@ A list page reads from top to bottom:
 1. **Header:** page title with a one-line summary of totals underneath, and the page's actions on the right with the primary one first. Padding is 20 px at the sides, 14 px above and 10 px below.
 2. **Toolbar:** status filter chips on the left; search, **Filters** (with a count of active filters) and other tools on the right.
 3. **Table:** fixed column widths, with one or two flexible columns to take up the slack. Headers and times are never clipped at 1280 px.
-4. **Detail pane**, where there is one: about 280 px on the right. When nothing is selected it says what to choose.
+4. **Detail pane**, where there is one: 280 px wide on Devices and 340 px on Alerts, at the right. When nothing is selected it says what to choose.
 
 The status bar carries the page's summary, when data was updated, and **Refresh now**.
 
@@ -308,7 +317,7 @@ These are XAML values: offsets, blur, spread, then colour with alpha first.
 
 Corners are gently rounded, and the radius grows with the size of the thing: 4 px for segments, 5 px for buttons and inputs, 6 px for cards and icon buttons, 8 px for widgets, menus and navigation items, and 10 px for dialogs. Chips and tags are full pills, with the radius set to half their height. The cards in the device window are larger and softer, at 12 px.
 
-Borders are one pixel. Keyboard focus is a ring in the accent colour, 1 to 1.5 px wide.
+Borders are one pixel. Keyboard focus is an accent ring, 1 to 1.5 px wide, on navigation, status bar, map and compact segment buttons, and on some rows and cards. Other buttons and chips use the Fluent theme's own focus outline.
 
 Icons are Fluent System Icons, usually 14 to 18 px, in the colour of the text beside them.
 
@@ -358,7 +367,7 @@ Items are 40 px high with an 18 px icon and a 13 px label. The current page has 
 ### Dialogs
 
 - **Widths:** 420 px for confirmations and short forms, 560 px for forms, 760 px for long content, and 1080 px for editors with two panes side by side. **Bulk add devices** is the one exception, at 1040 px.
-- **Chrome:** a title and a close button, never minimise or maximise. Editors and long lists can be resized.
+- **Chrome:** a title and a close button, never minimise or maximise. Editors and long lists can be resized. Confirmation and maintenance dialogs have no window chrome, so they close from the footer or with Esc.
 - **Footer:** secondary action on the left; **Cancel**, then the primary action, on the right. Filters have **Reset all** on the left.
 - **Destructive confirmations** say what will be lost. Deleting a device or a group also needs its name typed.
 - **Unsaved changes:** an editor asks before discarding them.
@@ -408,7 +417,7 @@ The shared rules S-01 to S-12 come from [#666](https://github.com/DashyNMS/deskt
 | S-05 Alert count never covers its label | Shipped. |
 | S-06 One dialog pattern | Shipped with a fourth width, 1080 px, for side-by-side editors. |
 | S-07 Settings content stops at 760 px | Shipped. |
-| S-08 Page header and toolbar | Partly. Health, Network Search, Intelligence and Help have no page title, and Devices has no export. |
+| S-08 Page header and toolbar | Partly. Health, Network Search, Intelligence and Help have no page title, and Devices, Groups, Locations and Neighbours have no export. |
 | S-09 Skeletons, and no stale rows | Partly. Health, Neighbours, device sensors and graphs have skeletons. Devices, Groups, Rules, Templates, the logs and Graylog use the loading card. |
 | S-10 Nothing saved before **Save** | Shipped for custom maps. |
 | S-11 Counts add up | Shipped for Neighbours and Network Search. |

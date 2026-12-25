@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-25T12:50:01Z",
+  "generatedAt": "2026-12-25T12:52:31Z",
   "title": "Design System: DashyNMS Desktop",
   "extensions": {
     "colorMeta": {
@@ -77,6 +77,96 @@
           "oklch(72% 0.000 0)",
           "oklch(84% 0.000 0)",
           "oklch(95% 0.000 0)"
+        ]
+      },
+      "system-accent-light-1": {
+        "role": "primary",
+        "displayName": "System accent light 1",
+        "canonical": "#5895F8",
+        "tonalRamp": [
+          "oklch(15% 0.048 260)",
+          "oklch(26% 0.103 260)",
+          "oklch(38% 0.140 260)",
+          "oklch(49% 0.158 260)",
+          "oklch(61% 0.158 260)",
+          "oklch(72% 0.140 260)",
+          "oklch(84% 0.103 260)",
+          "oklch(95% 0.048 260)"
+        ]
+      },
+      "system-accent-light-2": {
+        "role": "primary",
+        "displayName": "System accent light 2",
+        "canonical": "#76A8F9",
+        "tonalRamp": [
+          "oklch(15% 0.039 260)",
+          "oklch(26% 0.084 260)",
+          "oklch(38% 0.113 260)",
+          "oklch(49% 0.128 260)",
+          "oklch(61% 0.128 260)",
+          "oklch(72% 0.113 260)",
+          "oklch(84% 0.084 260)",
+          "oklch(95% 0.039 260)"
+        ]
+      },
+      "system-accent-light-3": {
+        "role": "primary",
+        "displayName": "System accent light 3",
+        "canonical": "#93BBFB",
+        "tonalRamp": [
+          "oklch(15% 0.030 260)",
+          "oklch(26% 0.065 260)",
+          "oklch(38% 0.088 260)",
+          "oklch(49% 0.100 260)",
+          "oklch(61% 0.100 260)",
+          "oklch(72% 0.088 260)",
+          "oklch(84% 0.065 260)",
+          "oklch(95% 0.030 260)"
+        ]
+      },
+      "system-accent-dark-1": {
+        "role": "primary",
+        "displayName": "System accent dark 1",
+        "canonical": "#326ED1",
+        "tonalRamp": [
+          "oklch(15% 0.050 260)",
+          "oklch(26% 0.106 260)",
+          "oklch(38% 0.144 260)",
+          "oklch(49% 0.163 260)",
+          "oklch(61% 0.163 260)",
+          "oklch(72% 0.144 260)",
+          "oklch(84% 0.106 260)",
+          "oklch(95% 0.050 260)"
+        ]
+      },
+      "system-accent-dark-2": {
+        "role": "primary",
+        "displayName": "System accent dark 2",
+        "canonical": "#295BAC",
+        "tonalRamp": [
+          "oklch(15% 0.042 260)",
+          "oklch(26% 0.090 260)",
+          "oklch(38% 0.123 260)",
+          "oklch(49% 0.139 260)",
+          "oklch(61% 0.139 260)",
+          "oklch(72% 0.123 260)",
+          "oklch(84% 0.090 260)",
+          "oklch(95% 0.042 260)"
+        ]
+      },
+      "system-accent-dark-3": {
+        "role": "primary",
+        "displayName": "System accent dark 3",
+        "canonical": "#214787",
+        "tonalRamp": [
+          "oklch(15% 0.035 260)",
+          "oklch(26% 0.074 260)",
+          "oklch(38% 0.101 260)",
+          "oklch(49% 0.114 260)",
+          "oklch(61% 0.114 260)",
+          "oklch(72% 0.101 260)",
+          "oklch(84% 0.074 260)",
+          "oklch(95% 0.035 260)"
         ]
       },
       "background": {
@@ -792,7 +882,7 @@
       "refersTo": "button-primary",
       "description": "The one main action in a page header or dialog footer.",
       "html": "<button class=\"ds-btn-primary\">Add device</button>",
-      "css": ".ds-btn-primary { font: 13px 'IBM Plex Sans', system-ui, sans-serif; border-radius: 5px; padding: 7px 14px; cursor: pointer; background: #2563EB; border: 1px solid #2563EB; color: #FFFFFF; font-weight: 600; } .ds-btn-primary:hover { background: #1D4ED8; border-color: #1D4ED8; } .ds-btn-primary:focus-visible { outline: 1.5px solid #3B82F6; outline-offset: 1px; }"
+      "css": ".ds-btn-primary { font: 13px 'IBM Plex Sans', system-ui, sans-serif; border-radius: 5px; padding: 7px 14px; cursor: pointer; background: #2563EB; border: 1px solid #2563EB; color: #FFFFFF; font-weight: 600; } .ds-btn-primary:hover { background: #1D4ED8; border-color: #1D4ED8; } .ds-btn-primary:focus-visible { outline: 2px solid #E6EAF0; outline-offset: 1px; }"
     },
     {
       "name": "Button",
@@ -800,7 +890,7 @@
       "refersTo": "button",
       "description": "Secondary actions.",
       "html": "<button class=\"ds-btn\">Bulk add…</button>",
-      "css": ".ds-btn { font: 13px 'IBM Plex Sans', system-ui, sans-serif; border-radius: 5px; padding: 7px 14px; cursor: pointer; background: #1E2430; border: 1px solid #2C3442; color: #E6EAF0; } .ds-btn:hover { background: #262E3C; } .ds-btn:focus-visible { outline: 1.5px solid #3B82F6; outline-offset: 1px; }"
+      "css": ".ds-btn { font: 13px 'IBM Plex Sans', system-ui, sans-serif; border-radius: 5px; padding: 7px 14px; cursor: pointer; background: #1E2430; border: 1px solid #2C3442; color: #E6EAF0; } .ds-btn:hover { background: #262E3C; } .ds-btn:focus-visible { outline: 2px solid #E6EAF0; outline-offset: 1px; }"
     },
     {
       "name": "Destructive button",
@@ -808,7 +898,7 @@
       "refersTo": "button-destructive",
       "description": "Carries out a deletion after the user confirms it.",
       "html": "<button class=\"ds-btn-destructive\">Delete device</button>",
-      "css": ".ds-btn-destructive { font: 13px 'IBM Plex Sans', system-ui, sans-serif; border-radius: 5px; padding: 7px 14px; cursor: pointer; background: #DA3633; border: 1px solid #DA3633; color: #FFFFFF; } .ds-btn-destructive:hover { background: #DA3633; } .ds-btn-destructive:focus-visible { outline: 1.5px solid #3B82F6; outline-offset: 1px; }"
+      "css": ".ds-btn-destructive { font: 13px 'IBM Plex Sans', system-ui, sans-serif; border-radius: 5px; padding: 7px 14px; cursor: pointer; background: #DA3633; border: 1px solid #DA3633; color: #FFFFFF; } .ds-btn-destructive:hover { background: #DA3633; } .ds-btn-destructive:focus-visible { outline: 2px solid #E6EAF0; outline-offset: 1px; }"
     },
     {
       "name": "Search field",
@@ -824,7 +914,7 @@
       "refersTo": "status-filter",
       "description": "Filters a list by state. Shown switched on.",
       "html": "<button class=\"ds-filter\" aria-pressed=\"true\"><i></i><b>3</b> Down</button>",
-      "css": ".ds-filter { font: 600 12px 'IBM Plex Sans', system-ui, sans-serif; font-weight: 400; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 14px; cursor: pointer; background: #1E2430; border: 1px solid #2C3442; color: #E6EAF0; } .ds-filter i { width: 8px; height: 8px; border-radius: 50%; background: #DA3633; } .ds-filter b { font-weight: 600; } .ds-filter:hover { background: #262E3C; } .ds-filter[aria-pressed=true] { background: #3B82F629; border-color: #3B82F6; } .ds-filter:focus-visible { outline: 1.5px solid #3B82F6; outline-offset: 1px; }"
+      "css": ".ds-filter { font: 600 12px 'IBM Plex Sans', system-ui, sans-serif; font-weight: 400; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 14px; cursor: pointer; background: #1E2430; border: 1px solid #2C3442; color: #E6EAF0; } .ds-filter i { width: 8px; height: 8px; border-radius: 50%; background: #DA3633; } .ds-filter b { font-weight: 600; } .ds-filter:hover { background: #262E3C; } .ds-filter[aria-pressed=true] { background: #3B82F629; border-color: #3B82F6; } .ds-filter:focus-visible { outline: 2px solid #E6EAF0; outline-offset: 1px; }"
     },
     {
       "name": "State tag",
@@ -845,7 +935,7 @@
     {
       "name": "Dashboard widget",
       "kind": "card",
-      "refersTo": "card",
+      "refersTo": "dashboard-widget",
       "description": "A flat panel with a header strip; no shadow.",
       "html": "<section class=\"ds-widget\"><h3>Pinned devices</h3><p>core-sw-01<small>DC1, London</small></p></section>",
       "css": ".ds-widget { font: 13px 'IBM Plex Sans', system-ui, sans-serif; width: 240px; border-radius: 8px; background: #171B23; border: 1px solid #2C3442; color: #E6EAF0; } .ds-widget h3 { font-size: 13px; font-weight: 600; margin: 0; padding: 12px; border-bottom: 1px solid #2C3442; } .ds-widget p { margin: 0; padding: 12px; font-weight: 600; } .ds-widget small { display: block; font-size: 12px; font-weight: 400; color: #98A2B3; }"

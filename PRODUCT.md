@@ -22,7 +22,7 @@ DashyNMS puts a user's LibreNMS network on their desktop, without a browser tab 
 ## Positioning
 
 - **A desktop app, not a wrapped website:** tray icon, native notifications with **Acknowledge** where the system supports it, keyboard shortcuts, and separate windows for devices and graphs.
-- **Direct and private:** it connects to the user's own LibreNMS server, and to Graylog, Unimus or an Intelligence provider only if they set one up. There is no DashyNMS account and no relay.
+- **Direct and private:** it connects to the user's own LibreNMS server, and to Graylog, Unimus or an Intelligence provider only if they set one up. There is no DashyNMS account and no relay. The app also contacts GitHub for updates, sensor definitions and help pages, and a map tile server for map backgrounds; `PRIVACY.md` lists everything.
 - **Read-only AI over real network data:** Intelligence answers through DashyNMS's read-only network tools, using the user's own ChatGPT plan, an agent on their computer or a model on their own server. Each answer shows what it checked.
 
 ## Operating Context
@@ -62,7 +62,7 @@ DashyNMS puts a user's LibreNMS network on their desktop, without a browser tab 
 - **Honest data.** Show how fresh data is, what a count measures, and what could not be read. Never let a missing reading look healthy.
 - **Dense, but readable.** Experts scan long lists; make them fit without clipping names, times or values.
 - **Hard to do damage.** Destructive actions state their consequence, and editors ask before discarding work.
-- **Private by default.** Nothing leaves the user's own servers unless they set it up, and the app says what will be sent first.
+- **Private by default.** Data about the monitored network goes only between the user's computer and their own servers, unless they turn on something that shares it. The app says what will be sent first.
 
 ## Accessibility & Inclusion
 
