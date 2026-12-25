@@ -155,7 +155,9 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
             if (_isBusy) return;
             if (Messages.Count == 0)
             {
-                StartOnDefault();
+                // A draft, or a model picked for this chat, stays with the provider it was meant for;
+                // only one still without a model takes the new default.
+                if (!Chats.IsInUse && IsBlank || Composer!.SelectedModel is null) StartOnDefault();
             }
             else if (DefaultModel(_chatProvider) is { } preferred)
             {
@@ -796,6 +798,8 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
             {
                 ErrorText = "Your ChatGPT plan didn't list any models DashyNMS can use.";
             }
+
+            RaiseDefault();
         }
         catch (Exception ex) when (ex is IntelligenceException or ChatGptSignInException or HttpRequestException)
         {

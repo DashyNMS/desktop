@@ -8,7 +8,7 @@ namespace DesktopNMS.ViewModels;
 /// <summary>
 /// The default provider chosen in Settings, and what to say while it can't
 /// answer (#829). A hosted default that isn't ready gives way to the first
-/// provider that is; whoever answers instead is named, so nobody has to guess.
+/// provider that is - one that's ready but shows no models doesn't; whoever answers instead is named, so nobody has to guess.
 /// </summary>
 public sealed partial class IntelligenceViewModel
 {
@@ -103,6 +103,9 @@ public sealed partial class IntelligenceViewModel
             : problem;
     }
 
+    /// <summary>Who takes new chats and dashboard requests may have changed.</summary>
+    internal event EventHandler? DefaultChanged;
+
     private void RaiseDefault()
     {
         OnPropertyChanged(nameof(IsCheckingProviders));
@@ -112,6 +115,7 @@ public sealed partial class IntelligenceViewModel
         OnPropertyChanged(nameof(ShowProviderChoice));
         OnPropertyChanged(nameof(ShowChatGptSignIn));
         Composer.RaiseModelNote();
+        DefaultChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>ChatGPT lists its models only after it's ready; an agent has them by then.</summary>
@@ -139,8 +143,9 @@ public sealed partial class IntelligenceViewModel
         var wanted = RouteFor(_settings.Current.IntelligenceProvider);
         if (StartingModel(wanted) is { } chosen) return chosen;
 
-        // Ready and about to list its models: another provider needn't step in for that long.
-        if (PrefersLocal || Providers.Any(p => p.Id == wanted && IsReady(p.Id) && IsLoadingModels(p))) return null;
+        // Ready, but still listing its models or with all of them hidden: that's for the user to put right,
+        // not a reason to send the question to another provider.
+        if (PrefersLocal || IsReady(wanted)) return null;
         return Providers.Select(p => StartingModel(p.Id)).FirstOrDefault(model => model is not null);
     }
 

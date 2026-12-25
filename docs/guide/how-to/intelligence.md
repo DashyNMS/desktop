@@ -88,11 +88,11 @@ After adding or removing a provider, changing its connection or editing its mode
 
 Choose a provider to see whose account it uses. An email address is masked, so it isn't given away in a screenshot or a shared screen. Choose **Show email** to see it.
 
-In **Settings → Providers**, choose a **Default provider** and select **Save**. New chats and dashboard requests use that provider when it's ready. Until you choose one, or when yours isn't ready, they use the first provider that is. DashyNMS then says what's wrong with your default and who answers instead. A local model is the exception: nothing else answers in its place unless you choose it. Removing the default provider makes the next one in the list the default. Existing chats keep their provider. Each provider's **Default setup** sets its model and reasoning level for new chats, and **Choose models** under **Available models** sets which of its models the picker shows.
+In **Settings → Providers**, choose a **Default provider** and select **Save**. New chats and dashboard requests use that provider when it's ready. Until you choose one, or when yours isn't ready, they use the first provider that is. DashyNMS then says what's wrong with your default and who answers instead. A local model is the exception: nothing else answers in its place unless you choose it. Nor does anything step in when your default is ready but you've hidden all its models: show one, or pick another model yourself. Removing the default provider makes the next one in the list the default. Existing chats keep their provider. Each provider's **Default setup** sets its model and reasoning level for new chats, and **Choose models** under **Available models** sets which of its models the picker shows.
 
 If **Keep as my default** shows under **Default provider**, the provider shown was picked for you and can change as others become ready. Choose it, then **Save**, to make it your choice.
 
-An empty chat you haven't used moves to your default once it's ready. If you've typed something, picked a model or added something to ask about, it stays where it is.
+An empty chat you haven't used moves to your default once it's ready. If you've typed something, picked a model or added something to ask about, it stays where it is, even if you change your default.
 
 To change it for one chat, use the model picker beside the question box. It has a tab for each provider that's ready, the provider's models, and, where the model has them, reasoning levels. More reasoning gives more careful answers, but they take longer and use more of your plan.
 

@@ -573,6 +573,42 @@ public sealed class IntelligenceAgentProviderTests
     }
 
     [Fact]
+    public async Task A_model_picked_for_an_empty_chat_is_kept_after_opening_another_chat()
+    {
+        var (model, agent, check) = await WithSlowDefaultAsync();
+        using var _ = model;
+        var chat = model.Chats.SelectedChat!;
+        model.Composer.SelectedModel = model.Providers.Single(p => p.Id == "second").Models[0] with { Id = "another" };
+        model.Chats.NewChat(force: true);
+        Assert.NotSame(chat, model.Chats.SelectedChat);
+        model.Chats.SelectedChat = chat;
+
+        agent.CheckGate!.SetResult();
+        await check;
+
+        Assert.Same(chat, model.Chats.SelectedChat);
+        Assert.Equal("another", model.Composer.SelectedModel?.Id);
+        Assert.Equal("second", model.Composer.SelectedModel?.Provider);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Changing_the_default_moves_an_empty_chat_but_not_a_draft(bool draft)
+    {
+        var (model, _, _, _) = await CreateAsync(second: true, settings: s => s.IntelligenceProvider = "agent");
+        using var _ = model;
+        if (draft) model.Composer.Question = "Half-written";
+
+        Settings.Current.IntelligenceProvider = "second";
+        Settings.Save();
+
+        Assert.Equal(draft ? "agent" : "second", model.Composer.SelectedModel?.Provider);
+        Assert.Equal(draft ? "Half-written" : string.Empty, model.Composer.Question);
+        Assert.Equal("second", model.DefaultModel(null)?.Provider);
+    }
+
+    [Fact]
     public async Task A_single_chat_in_use_is_not_thrown_away_when_the_default_becomes_ready()
     {
         var (model, agent, check) = await WithSlowDefaultAsync(s => s.IntelligenceSingleChatMode = true);
@@ -647,9 +683,9 @@ public sealed class IntelligenceAgentProviderTests
     }
 
     [Theory]
-    [InlineData(false, "agent")]
-    [InlineData(true, "second")]
-    public async Task A_default_with_every_model_hidden_never_becomes_ChatGPT(bool second, string expected)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_ready_default_with_every_model_hidden_is_not_replaced(bool second)
     {
         var (model, _, _, _) = await CreateAsync(second: second, settings: s =>
         {
@@ -659,8 +695,10 @@ public sealed class IntelligenceAgentProviderTests
         });
         using var _ = model;
 
-        Assert.Equal(expected, model.ChatProvider?.Id);
-        Assert.NotEqual(AppSettings.IntelligenceProviderChatGpt, model.Composer.SelectedModel?.Provider);
+        Assert.Equal("agent", model.ChatProvider?.Id);
+        Assert.Null(model.Composer.SelectedModel);
+        Assert.Null(model.DefaultModel(null));
+        Assert.Null(model.FallbackText);
         Assert.StartsWith("Agent, your default provider, has no models to show.", model.Composer.ModelNote);
     }
 

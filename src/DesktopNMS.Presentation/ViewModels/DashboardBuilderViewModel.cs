@@ -60,6 +60,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     private WidgetDraft? _selected;
     private DashboardWidgetViewModel? _sample;
     private bool _busy;
+    private string? _requestFallback;
     private string? _error;
     private string _request = "";
     private string? _goal;
@@ -86,6 +87,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
         _original = JsonSerializer.Serialize(layout.Current);
         _library = library;
         _intelligence = intelligence;
+        if (_intelligence is not null) _intelligence.FallbackChanged += OnFallbackChanged;
         _capabilities = capabilities;
         _kinds = capabilities.Select(capability => capability.Kind).Append(CustomWidgetDefinition.Kind).ToArray();
         _sensors = sensors;
@@ -160,8 +162,17 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     public string AskText => HasDrafts ? _single ? "Refine widget" : "Refine proposal" : FirstLayout ? "Generate dashboard" : "Ask Intelligence";
     public string WorkingText => HasDrafts ? _single ? "Refining your widget…" : "Refining your proposal…" :
         _single ? _target != null ? "Redesigning this widget…" : "Designing your widget…" : FirstLayout ? "Building your dashboard…" : "Preparing changes…";
-    /// <summary>Said before and while a request runs, when it goes to another provider than the default (#829).</summary>
-    public string? FallbackText => CanAsk ? _intelligence?.FallbackText : null;
+    /// <summary>
+    /// Said before and while a request runs, when it goes to another provider
+    /// than the default (#829). A running request keeps the provider it was
+    /// sent to, so what's said about it stays too.
+    /// </summary>
+    public string? FallbackText => !CanAsk ? null : Busy ? _requestFallback : _intelligence?.FallbackText;
+
+    private void OnFallbackChanged(object? sender, EventArgs args)
+    {
+        if (!Busy) OnPropertyChanged(nameof(FallbackText));
+    }
 
     public string Hint => HasDrafts ? "What would you like to change?" : _single ? "What should the widget show?" : "What should this dashboard show? Ask for changes or check for gaps.";
     public string Request { get => _request; set => SetProperty(ref _request, value); }
@@ -343,6 +354,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     {
         using var operation = new CancellationTokenSource();
         _activeRequest = operation;
+        _requestFallback = _intelligence?.FallbackText;
         Busy = true;
         try
         {
@@ -837,6 +849,7 @@ public sealed class DashboardBuilderViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _disposed = true;
+        if (_intelligence is not null) _intelligence.FallbackChanged -= OnFallbackChanged;
         _activeRequest?.Cancel();
         Sample = null;
         Slots.Clear();

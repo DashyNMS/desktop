@@ -23,6 +23,9 @@ public interface IDashboardIntelligence
     /// <summary>Who takes requests in the default provider's place, and why; null when the default does (#829).</summary>
     string? FallbackText => null;
 
+    /// <summary><see cref="FallbackText"/> may have changed: a provider finished being checked, or the default did.</summary>
+    event EventHandler? FallbackChanged { add { } remove { } }
+
     Task<string> AskAsync(string instructions, string request, string dashboardContext, CancellationToken cancellationToken);
 
     /// <summary>The reply with the evidence it was given. Without evidence a proposal's IDs can only be checked against the app's own lists.</summary>
@@ -34,6 +37,12 @@ public sealed class DashboardIntelligence(IntelligenceViewModel intelligence, IS
     ILibreNmsClient client, IGraylogApi graylog, IUnimusApi unimus, ILogger<DashboardIntelligence> logger) : IDashboardIntelligence
 {
     public string? FallbackText => intelligence.FallbackText;
+
+    public event EventHandler? FallbackChanged
+    {
+        add => intelligence.DefaultChanged += value;
+        remove => intelligence.DefaultChanged -= value;
+    }
 
     public async Task<string> AskAsync(string instructions, string request, string dashboardContext, CancellationToken cancellationToken)
         => (await AskWithEvidenceAsync(instructions, request, dashboardContext, cancellationToken).ConfigureAwait(true)).Text;

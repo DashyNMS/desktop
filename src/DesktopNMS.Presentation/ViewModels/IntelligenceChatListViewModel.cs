@@ -202,7 +202,7 @@ public sealed class IntelligenceChatListViewModel : ObservableObject, IDisposabl
             if (_host.IsBusy) { OnPropertyChanged(); return; }
             SaveActive();
             _selectedChat = value;
-            IsInUse = value is not null && HasContent(value.Data);
+            IsInUse = value is not null && (value.WasEdited || HasContent(value.Data));
             OnPropertyChanged();
             Show(value?.Data);
             SaveActive();
@@ -247,6 +247,7 @@ public sealed class IntelligenceChatListViewModel : ObservableObject, IDisposabl
         _writer.Flush();
         IsChangingChat = true;
         _selectedChat = null;
+        var edited = Chats.Where(chat => chat.WasEdited).Select(chat => chat.Data.Id).ToHashSet();
         Chats.Clear();
         _scope = scope;
         _scopes = scopes;
@@ -263,7 +264,7 @@ public sealed class IntelligenceChatListViewModel : ObservableObject, IDisposabl
                 {
                     var saved = _store.Load(each);
                     activeId ??= saved.ActiveId;
-                    foreach (var chat in saved.Chats) Chats.Add(new(chat, each));
+                    foreach (var chat in saved.Chats) Chats.Add(new(chat, each) { WasEdited = edited.Contains(chat.Id) });
                     foreach (var file in saved.Unreadable ?? Array.Empty<string>())
                     {
                         _logger.LogWarning("Intelligence: saved chat {File} could not be read and was skipped", file);
@@ -302,7 +303,7 @@ public sealed class IntelligenceChatListViewModel : ObservableObject, IDisposabl
             SelectedChat = Chats.FirstOrDefault(chat => chat.Data.Id == activeId) ?? Chats[0];
         }
         else NewChat();
-        IsInUse = keep;
+        IsInUse = keep || SelectedChat is { WasEdited: true };
 
         // After selecting, which clears the error line (#322).
         if (unreadable > 0)
@@ -329,6 +330,7 @@ public sealed class IntelligenceChatListViewModel : ObservableObject, IDisposabl
             && string.IsNullOrWhiteSpace(chat.Data.Draft) && chat.Data.Attachments.Count == 0 && !chat.Data.IsRenamed);
         if (draft is not null)
         {
+            draft.WasEdited = false;
             if (draft != SelectedChat) SelectedChat = draft;
             IsInUse = false;
             return;
@@ -377,6 +379,7 @@ public sealed class IntelligenceChatListViewModel : ObservableObject, IDisposabl
     {
         if (IsChangingChat) return;
         IsInUse = true;
+        if (SelectedChat is { } chat) chat.WasEdited = true;
         if (_singleChatMode || _host.SingleChatMode) return;
         _saveTimer.Stop();
         _saveTimer.Start();
