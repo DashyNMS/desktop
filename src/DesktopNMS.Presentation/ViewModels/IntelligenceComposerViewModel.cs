@@ -57,7 +57,7 @@ public sealed class IntelligenceComposerViewModel : ObservableObject
 
             // Picking the model already shown changes nothing on screen, but it's still a choice:
             // the chat mustn't move to the default afterwards (#829).
-            if (model == SelectedModel) RaiseEdited();
+            if (model == SelectedModel && model.Name == SelectedModel.Name) RaiseEdited();
             else SelectedModel = model;
         }, p => p is IntelligenceModelOption && CanChangeChat);
         ShowProviderCommand = new RelayCommand(p =>

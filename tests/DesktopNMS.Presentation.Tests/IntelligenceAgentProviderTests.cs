@@ -619,6 +619,24 @@ public sealed class IntelligenceAgentProviderTests
         Assert.Null(model.Composer.SelectedModel);
         Assert.Equal("agent", model.ChatProvider?.Id);
         Assert.StartsWith("agent:", model.Chats.SelectedChat!.Scope);
+
+        // A chat forced open, as Ask Intelligence does, is saved under the same account.
+        model.Chats.NewChat(force: true);
+        Assert.Equal("agent", model.ChatProvider?.Id);
+        Assert.StartsWith("agent:", model.Chats.SelectedChat!.Scope);
+    }
+
+    [Fact]
+    public async Task Picking_a_model_that_is_listed_again_takes_its_details()
+    {
+        var (model, _, _, _) = await CreateAsync();
+        using var _ = model;
+        model.Composer.Restore(IntelligenceModelOption.Unlisted("agent", "agent-model"), null);
+
+        model.Composer.SelectModelCommand.Execute(model.Providers.Single(p => p.Id == "agent").Models[0]);
+
+        Assert.Equal("Agent model", model.Composer.SelectedModel?.Name);
+        Assert.True(model.Composer.SelectedModel?.HasEfforts);
     }
 
     [Fact]
@@ -634,6 +652,12 @@ public sealed class IntelligenceAgentProviderTests
 
         Settings.Current.IntelligenceProvider = "second";
         Settings.Save();
+        Assert.Equal("agent", model.ChatProvider?.Id);
+        Assert.Null(model.Composer.SelectedModel);
+
+        // Nor when something changes about another provider.
+        var other = model.Providers.Single(p => p.Id == "second");
+        other.Status = other.Status with { AccountText = "Signed in as another@example.net" };
         Assert.Equal("agent", model.ChatProvider?.Id);
         Assert.Null(model.Composer.SelectedModel);
 

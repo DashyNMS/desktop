@@ -443,9 +443,10 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
         Chats?.EnsureScope();
         if (Composer.SelectedModel is null || !IsReady(Composer.SelectedModel.Provider))
         {
-            // A chat started on the local model waits for it, or for a choice: moving it would send the question elsewhere unasked.
+            // A chat started on the local model, or one in use, waits for its provider or for a choice:
+            // moving it would send the question elsewhere unasked.
             var model = DefaultModel(_chatProvider)
-                ?? (Messages.Count == 0 && _chatProvider != AppSettings.IntelligenceProviderLocal ? DefaultModel(null) : null);
+                ?? (Chats is { IsInUse: false } && IsBlank && _chatProvider != AppSettings.IntelligenceProviderLocal ? DefaultModel(null) : null);
             if (model is not null)
             {
                 Composer.Restore(model, DefaultEffort(model.Provider));
@@ -793,15 +794,16 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
                 Models.Add(model);
             }
 
-            // Only a ChatGPT chat - or one with no model yet - picks up ChatGPT's list.
+            // Only a ChatGPT chat picks up ChatGPT's list. One without a model takes its own provider's;
+            // an unused one follows the default below.
             if (_chatProvider == AppSettings.IntelligenceProviderChatGpt)
             {
                 var keep = Chats.SelectedChat?.Data.Model ?? Composer.SelectedModel?.Id;
                 Composer.Restore(_chatGpt.Models.FirstOrDefault(m => m.Id == keep) ?? DefaultModel(AppSettings.IntelligenceProviderChatGpt), null);
             }
-            else if (Composer.SelectedModel is null)
+            else if (Composer.SelectedModel is null && DefaultModel(_chatProvider) is { } own)
             {
-                Composer.Restore(DefaultModel(null), null);
+                Composer.Restore(own, DefaultEffort(own.Provider));
             }
 
             FollowDefault();

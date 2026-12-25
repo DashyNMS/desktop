@@ -335,7 +335,12 @@ public sealed class IntelligenceChatListViewModel : ObservableObject, IDisposabl
             IsInUse = false;
             return;
         }
-        var chat = new IntelligenceChatItemViewModel(_host.NewChat(), _scope);
+
+        // Under its own provider's account from the start: the list's scope is another provider's
+        // while a ready default shows no models (#829).
+        var data = _host.NewChat();
+        var own = data.Provider is { } provider && _host.ChatScopes.TryGetValue(provider, out var found) ? found : _scope;
+        var chat = new IntelligenceChatItemViewModel(data, own);
         Chats.Insert(0, chat);
         SelectedChat = chat;
         Sort();
