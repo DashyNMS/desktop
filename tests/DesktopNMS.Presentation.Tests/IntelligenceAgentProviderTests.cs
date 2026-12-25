@@ -591,6 +591,58 @@ public sealed class IntelligenceAgentProviderTests
         Assert.Equal("second", model.Composer.SelectedModel?.Provider);
     }
 
+    [Fact]
+    public async Task Picking_the_model_already_shown_keeps_the_chat_on_it()
+    {
+        var (model, agent, check) = await WithSlowDefaultAsync();
+        using var _ = model;
+        model.Composer.SelectModelCommand.Execute(model.Composer.SelectedModel);
+
+        agent.CheckGate!.SetResult();
+        await check;
+
+        Assert.Equal("second", model.Composer.SelectedModel?.Provider);
+    }
+
+    [Fact]
+    public async Task New_conversation_waits_for_a_default_whose_models_are_hidden()
+    {
+        var (model, _, _, _) = await CreateAsync(second: true, settings: s => s.IntelligenceProvider = "second");
+        using var _ = model;
+        Assert.Equal("second", model.Composer.SelectedModel?.Provider);
+        Settings.Current.IntelligenceProvider = "agent";
+        Settings.Current.IntelligenceProviders["agent"] = new() { HiddenModels = ["agent-model"] };
+        Settings.Save();
+
+        model.ClearCommand.Execute(null);
+
+        Assert.Null(model.Composer.SelectedModel);
+        Assert.Equal("agent", model.ChatProvider?.Id);
+        Assert.StartsWith("agent:", model.Chats.SelectedChat!.Scope);
+    }
+
+    [Fact]
+    public async Task A_draft_without_a_model_does_not_move_to_a_new_default()
+    {
+        var (model, _, _, _) = await CreateAsync(second: true, settings: s =>
+        {
+            s.IntelligenceProvider = "agent";
+            s.IntelligenceProviders["agent"] = new() { HiddenModels = ["agent-model"] };
+        });
+        using var _ = model;
+        model.Composer.Question = "Half-written";
+
+        Settings.Current.IntelligenceProvider = "second";
+        Settings.Save();
+        Assert.Equal("agent", model.ChatProvider?.Id);
+        Assert.Null(model.Composer.SelectedModel);
+
+        Settings.Current.IntelligenceProviders["agent"].HiddenModels = [];
+        Settings.Save();
+        Assert.Equal("agent", model.Composer.SelectedModel?.Provider);
+        Assert.Equal("Half-written", model.Composer.Question);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

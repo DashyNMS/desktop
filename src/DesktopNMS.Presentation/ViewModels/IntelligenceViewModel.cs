@@ -156,8 +156,16 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
             if (Messages.Count == 0)
             {
                 // A draft, or a model picked for this chat, stays with the provider it was meant for;
-                // only one still without a model takes the new default.
-                if (!Chats.IsInUse && IsBlank || Composer!.SelectedModel is null) StartOnDefault();
+                // one still without a model takes its own provider's, never the new default's.
+                if (!Chats.IsInUse && IsBlank)
+                {
+                    StartOnDefault();
+                }
+                else if (Composer!.SelectedModel is null && DefaultModel(_chatProvider) is { } own)
+                {
+                    Composer.Restore(own, DefaultEffort(own.Provider));
+                    OnModelChanged();
+                }
             }
             else if (DefaultModel(_chatProvider) is { } preferred)
             {
@@ -178,6 +186,9 @@ public sealed partial class IntelligenceViewModel : ObservableObject, IDisposabl
             var id = agent.Id;
             var provider = IntelligenceProviderViewModel.ForAgent(agent, () => LocationOf(_settings.Current, id), logger);
             provider.StatusChanged += (_, _) => OnProviderStatusChanged(provider);
+
+            // Which models it has decides who answers, and they can change while its status doesn't.
+            provider.Models.CollectionChanged += (_, _) => RaiseDefault();
             Providers.Add(provider);
         }
 

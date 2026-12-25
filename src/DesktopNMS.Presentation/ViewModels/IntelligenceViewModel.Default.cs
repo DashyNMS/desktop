@@ -171,13 +171,15 @@ public sealed partial class IntelligenceViewModel
             Composer.Restore(model, DefaultEffort(model.Provider));
             OnModelChanged();
         }
-        else if (PrefersLocal)
+        else if (RouteFor(_settings.Current.IntelligenceProvider) is var wanted && (PrefersLocal || IsReady(wanted)))
         {
-            // The local model is the default and isn't there: an empty chat waits for it rather than keep a hosted model.
-            _chatProvider = AppSettings.IntelligenceProviderLocal;
+            // The local model isn't there, or the default is ready but shows no models: an empty chat waits
+            // for it rather than keep another provider's model.
+            _chatProvider = wanted;
             _providerSession = null;
             Composer.Restore(null, null);
             if (Chats.SelectedChat is { } waiting) waiting.Data.Model = null;
+            Chats.MoveSelected();
             OnPropertyChanged(nameof(ChatProvider));
         }
     }
