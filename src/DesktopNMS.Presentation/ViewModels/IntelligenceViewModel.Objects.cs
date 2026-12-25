@@ -26,7 +26,13 @@ public sealed partial class IntelligenceViewModel
         return new(subject.Target, sourceServer, ObjectChatScope) { Attachment = subject.Attachment };
     }
 
-    private bool MatchesCurrentScope(IntelligenceChatRequest request) => request.Matches(ObjectServer, ObjectChatScope);
+    /// <summary>
+    /// The server is the same and the account the request was made under is
+    /// still signed in. It needn't be where new chats start any more: the
+    /// default can become ready while the menu is open (#829).
+    /// </summary>
+    private bool MatchesCurrentScope(IntelligenceChatRequest request)
+        => ((IIntelligenceChatHost)this).ChatScopes.Values.Any(scope => request.Matches(ObjectServer, scope));
 
     /// <summary>
     /// Opens a chat about something on screen (#331). Nothing is sent: the thing
@@ -37,7 +43,7 @@ public sealed partial class IntelligenceViewModel
     public async Task StartObjectChatAsync(IntelligenceChatRequest request, bool currentChat = false, string? draft = null)
     {
         if (!CanStartObjectChat) return;
-        if (!HasReadyProvider) { ErrorText = "Set up a provider in Settings › Intelligence, then choose Ask Intelligence again."; return; }
+        if (!HasReadyProvider) { ErrorText = NoProviderText; return; }
         if (!MatchesCurrentScope(request)) { ErrorText = "This object belongs to a different server or sign-in. Open it again on the current network."; return; }
         var chat = Chats.SelectedChat;
         SetOpeningObject(true);

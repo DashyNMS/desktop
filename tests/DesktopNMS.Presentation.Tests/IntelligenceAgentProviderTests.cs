@@ -514,6 +514,306 @@ public sealed class IntelligenceAgentProviderTests
         Assert.DoesNotContain(store.Saves, s => s.Chat.Id == chat.Data.Id && s.Scope.Contains("another-server", StringComparison.Ordinal));
     }
 
+    /// <summary>"agent" is the default and still being checked; "second" is ready.</summary>
+    private static async Task<(IntelligenceViewModel Model, FakeAgent Agent, Task Check)> WithSlowDefaultAsync(Action<AppSettings>? settings = null)
+    {
+        var (model, agent, _, _) = await CreateAsync(second: true, check: false, settings: s => { s.IntelligenceProvider = "agent"; settings?.Invoke(s); });
+        agent.CheckGate = new TaskCompletionSource();
+        var check = model.Providers.Single(p => p.Id == "agent").CheckAsync(CancellationToken.None);
+        await model.Providers.Single(p => p.Id == "second").CheckAsync(CancellationToken.None);
+        Assert.Equal("second", model.Composer.SelectedModel?.Provider);
+        return (model, agent, check);
+    }
+
+    [Fact]
+    public async Task An_untouched_chat_moves_to_the_default_once_it_is_ready()
+    {
+        var (model, agent, check) = await WithSlowDefaultAsync();
+        using var _ = model;
+        Assert.Equal("DashyNMS is still checking Agent, your default provider. Second agent answers this chat instead.", model.Composer.ModelNote);
+        Assert.False(model.Composer.ShowProviderSettings);
+
+        agent.CheckGate!.SetResult();
+        await check;
+
+        Assert.Equal("agent", model.Composer.SelectedModel?.Provider);
+        Assert.Equal("agent", model.Chats.SelectedChat!.Data.Provider ?? model.ChatProvider?.Id);
+        Assert.StartsWith("agent:", model.Chats.SelectedChat!.Scope);
+        Assert.Null(model.Composer.ModelNote);
+    }
+
+    [Theory]
+    [InlineData("draft")]
+    [InlineData("model")]
+    [InlineData("messages")]
+    [InlineData("attachment")]
+    public async Task A_chat_in_use_stays_open_where_it_is_when_the_default_becomes_ready(string use)
+    {
+        var (model, agent, check) = await WithSlowDefaultAsync();
+        using var _ = model;
+        var chat = model.Chats.SelectedChat;
+        if (use == "draft") model.Composer.Question = "Half-written";
+        if (use == "model") model.Composer.SelectedModel = model.Providers.Single(p => p.Id == "second").Models[0] with { Id = "another" };
+        if (use == "attachment") model.Composer.Attach(new("Log line", "Line", new Dictionary<string, string> { ["message"] = "Line" }));
+        if (use == "messages")
+        {
+            model.Composer.Question = "What's down?";
+            await AskAsync(model);
+        }
+
+        agent.CheckGate!.SetResult();
+        await check;
+
+        Assert.Same(chat, model.Chats.SelectedChat);
+        Assert.Equal("second", model.Composer.SelectedModel?.Provider);
+        if (use == "draft") Assert.Equal("Half-written", model.Composer.Question);
+        if (use == "attachment") Assert.Single(model.Composer.Attachments);
+        if (use == "messages") Assert.Equal(2, model.Messages.Count);
+        Assert.Equal("agent", model.DefaultModel(null)?.Provider);
+    }
+
+    [Fact]
+    public async Task A_model_picked_for_an_empty_chat_is_kept_after_opening_another_chat()
+    {
+        var (model, agent, check) = await WithSlowDefaultAsync();
+        using var _ = model;
+        var chat = model.Chats.SelectedChat!;
+        model.Composer.SelectedModel = model.Providers.Single(p => p.Id == "second").Models[0] with { Id = "another" };
+        model.Chats.NewChat(force: true);
+        Assert.NotSame(chat, model.Chats.SelectedChat);
+        model.Chats.SelectedChat = chat;
+
+        agent.CheckGate!.SetResult();
+        await check;
+
+        Assert.Same(chat, model.Chats.SelectedChat);
+        Assert.Equal("another", model.Composer.SelectedModel?.Id);
+        Assert.Equal("second", model.Composer.SelectedModel?.Provider);
+    }
+
+    [Fact]
+    public async Task Picking_the_model_already_shown_keeps_the_chat_on_it()
+    {
+        var (model, agent, check) = await WithSlowDefaultAsync();
+        using var _ = model;
+        model.Composer.SelectModelCommand.Execute(model.Composer.SelectedModel);
+
+        agent.CheckGate!.SetResult();
+        await check;
+
+        Assert.Equal("second", model.Composer.SelectedModel?.Provider);
+    }
+
+    [Fact]
+    public async Task New_conversation_waits_for_a_default_whose_models_are_hidden()
+    {
+        var (model, _, _, _) = await CreateAsync(second: true, settings: s => s.IntelligenceProvider = "second");
+        using var _ = model;
+        Assert.Equal("second", model.Composer.SelectedModel?.Provider);
+        Settings.Current.IntelligenceProvider = "agent";
+        Settings.Current.IntelligenceProviders["agent"] = new() { HiddenModels = ["agent-model"] };
+        Settings.Save();
+
+        model.ClearCommand.Execute(null);
+
+        Assert.Null(model.Composer.SelectedModel);
+        Assert.Equal("agent", model.ChatProvider?.Id);
+        Assert.StartsWith("agent:", model.Chats.SelectedChat!.Scope);
+
+        // A chat forced open, as Ask Intelligence does, is saved under the same account.
+        model.Chats.NewChat(force: true);
+        Assert.Equal("agent", model.ChatProvider?.Id);
+        Assert.StartsWith("agent:", model.Chats.SelectedChat!.Scope);
+    }
+
+    [Fact]
+    public async Task Picking_a_model_that_is_listed_again_takes_its_details()
+    {
+        var (model, _, _, _) = await CreateAsync();
+        using var _ = model;
+        model.Composer.Restore(IntelligenceModelOption.Unlisted("agent", "agent-model"), null);
+
+        model.Composer.SelectModelCommand.Execute(model.Providers.Single(p => p.Id == "agent").Models[0]);
+
+        Assert.Equal("Agent model", model.Composer.SelectedModel?.Name);
+        Assert.True(model.Composer.SelectedModel?.HasEfforts);
+    }
+
+    [Fact]
+    public async Task A_draft_without_a_model_does_not_move_to_a_new_default()
+    {
+        var (model, _, _, _) = await CreateAsync(second: true, settings: s =>
+        {
+            s.IntelligenceProvider = "agent";
+            s.IntelligenceProviders["agent"] = new() { HiddenModels = ["agent-model"] };
+        });
+        using var _ = model;
+        model.Composer.Question = "Half-written";
+
+        Settings.Current.IntelligenceProvider = "second";
+        Settings.Save();
+        Assert.Equal("agent", model.ChatProvider?.Id);
+        Assert.Null(model.Composer.SelectedModel);
+
+        // Nor when something changes about another provider.
+        var other = model.Providers.Single(p => p.Id == "second");
+        other.Status = other.Status with { AccountText = "Signed in as another@example.net" };
+        Assert.Equal("agent", model.ChatProvider?.Id);
+        Assert.Null(model.Composer.SelectedModel);
+
+        Settings.Current.IntelligenceProviders["agent"].HiddenModels = [];
+        Settings.Save();
+        Assert.Equal("agent", model.Composer.SelectedModel?.Provider);
+        Assert.Equal("Half-written", model.Composer.Question);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Changing_the_default_moves_an_empty_chat_but_not_a_draft(bool draft)
+    {
+        var (model, _, _, _) = await CreateAsync(second: true, settings: s => s.IntelligenceProvider = "agent");
+        using var _ = model;
+        if (draft) model.Composer.Question = "Half-written";
+
+        Settings.Current.IntelligenceProvider = "second";
+        Settings.Save();
+
+        Assert.Equal(draft ? "agent" : "second", model.Composer.SelectedModel?.Provider);
+        Assert.Equal(draft ? "Half-written" : string.Empty, model.Composer.Question);
+        Assert.Equal("second", model.DefaultModel(null)?.Provider);
+    }
+
+    [Fact]
+    public async Task A_single_chat_in_use_is_not_thrown_away_when_the_default_becomes_ready()
+    {
+        var (model, agent, check) = await WithSlowDefaultAsync(s => s.IntelligenceSingleChatMode = true);
+        using var _ = model;
+        model.Composer.Question = "What's down?";
+        await AskAsync(model);
+
+        agent.CheckGate!.SetResult();
+        await check;
+
+        Assert.Equal(2, model.Messages.Count);
+        Assert.Equal("second", model.Composer.SelectedModel?.Provider);
+    }
+
+    [Fact]
+    public async Task New_conversation_starts_the_blank_chat_on_the_default_again()
+    {
+        var (model, _, _, _) = await CreateAsync(second: true, settings: s => s.IntelligenceProvider = "agent");
+        using var _ = model;
+        model.Composer.SelectedModel = model.Providers.Single(p => p.Id == "second").Models[0];
+
+        model.ClearCommand.Execute(null);
+
+        Assert.Equal("agent", model.Composer.SelectedModel?.Provider);
+        Assert.Single(model.Chats.Chats);
+    }
+
+    [Fact]
+    public async Task A_default_that_cannot_answer_is_named_and_so_is_who_answers()
+    {
+        var (model, _, _, _) = await CreateAsync(ready: false, second: true, settings: s => s.IntelligenceProvider = "agent");
+        using var _ = model;
+
+        Assert.Equal("Agent, your default provider, is signed out. Second agent answers this chat instead.", model.Composer.ModelNote);
+        Assert.True(model.Composer.ShowProviderSettings);
+        Assert.Equal("Agent, your default provider, is signed out. Second agent answers instead.", model.FallbackText);
+    }
+
+    [Fact]
+    public async Task With_nothing_ready_the_panel_is_about_the_default_and_not_ChatGPT()
+    {
+        var (model, agent, _, _) = await CreateAsync(ready: false, check: false, settings: s => s.IntelligenceProvider = "agent");
+        using var _ = model;
+        agent.CheckGate = new TaskCompletionSource();
+        var check = model.CheckAgentsAsync();
+
+        Assert.True(model.IsCheckingProviders);
+        Assert.Equal("Checking Agent…", model.CheckingProvidersText);
+        Assert.False(model.ShowChatGptSignIn);
+
+        agent.CheckGate.SetResult();
+        await check;
+
+        Assert.False(model.IsCheckingProviders);
+        Assert.True(model.ShowDefaultProblem);
+        Assert.Equal("Agent, your default provider, is signed out.", model.DefaultProblemText);
+        Assert.False(model.ShowProviderChoice);
+        Assert.False(model.ShowChatGptSignIn);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(AppSettings.IntelligenceProviderChatGpt)]
+    public async Task Without_a_default_anyone_chose_the_panel_offers_every_provider(string saved)
+    {
+        var (model, _, _, _) = await CreateAsync(ready: false, settings: s => s.IntelligenceProvider = saved);
+        using var _ = model;
+
+        Assert.True(model.ShowProviderChoice);
+        Assert.True(model.ShowChatGptSignIn);
+        Assert.False(model.ShowDefaultProblem);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_ready_default_with_every_model_hidden_is_not_replaced(bool second)
+    {
+        var (model, _, _, _) = await CreateAsync(second: second, settings: s =>
+        {
+            s.IntelligenceProvider = "agent";
+            s.IntelligenceModel = "chatgpt-model";
+            s.IntelligenceProviders["agent"] = new() { HiddenModels = ["agent-model"] };
+        });
+        using var _ = model;
+
+        Assert.Equal("agent", model.ChatProvider?.Id);
+        Assert.Null(model.Composer.SelectedModel);
+        Assert.Null(model.DefaultModel(null));
+        Assert.Null(model.FallbackText);
+        Assert.StartsWith("Agent, your default provider, has no models to show.", model.Composer.ModelNote);
+    }
+
+    [Fact]
+    public async Task Asking_about_an_object_still_works_when_the_default_becomes_ready_with_the_menu_open()
+    {
+        var (model, agent, check) = await WithSlowDefaultAsync();
+        using var _ = model;
+        Settings.Current.IntelligenceEnabled = true;
+        var line = new IntelligenceAttachment("Log line", "Line", new Dictionary<string, string> { ["message"] = "Line" });
+        var request = new IntelligenceChatRequest(null, model.ObjectServer!, model.ObjectChatScope) { Attachment = line };
+
+        agent.CheckGate!.SetResult();
+        await check;
+        Assert.NotEqual(request.ChatScope, model.ObjectChatScope);
+        await model.StartObjectChatAsync(request);
+
+        Assert.Null(model.ErrorText);
+        Assert.Single(model.Composer.Attachments);
+        Assert.Equal("agent", model.Composer.SelectedModel?.Provider);
+    }
+
+    [Fact]
+    public async Task Asking_about_an_object_is_refused_once_the_account_has_changed()
+    {
+        var (model, agent, _, _) = await CreateAsync();
+        using var _ = model;
+        Settings.Current.IntelligenceEnabled = true;
+        var line = new IntelligenceAttachment("Log line", "Line", new Dictionary<string, string> { ["message"] = "Line" });
+        var request = new IntelligenceChatRequest(null, model.ObjectServer!, model.ObjectChatScope) { Attachment = line };
+
+        agent.Account = "another-account";
+        await model.CheckAgentsAsync();
+        await model.StartObjectChatAsync(request);
+
+        Assert.Contains("different server or sign-in", model.ErrorText);
+        Assert.Empty(model.Composer.Attachments);
+    }
+
     [Fact]
     public async Task An_empty_chat_lets_go_of_a_hosted_model_when_the_local_one_becomes_the_default()
     {

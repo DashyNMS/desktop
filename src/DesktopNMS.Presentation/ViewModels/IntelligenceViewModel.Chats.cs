@@ -107,8 +107,8 @@ public sealed partial class IntelligenceViewModel : IIntelligenceChatHost
         RaiseCommands();
     }
 
-    /// <summary>The provider a chat belongs to until it has a model.</summary>
-    private string WithoutModel => PrefersLocal ? AppSettings.IntelligenceProviderLocal : AppSettings.IntelligenceProviderChatGpt;
+    /// <summary>The provider a chat belongs to until it has a model: the default, else one that's ready. ChatGPT only when there's neither.</summary>
+    private string WithoutModel => ChosenDefault?.Id ?? Providers.FirstOrDefault(p => IsReady(p.Id))?.Id ?? AppSettings.IntelligenceProviderChatGpt;
 
     /// <summary>A new chat starts on the default provider - or the first that can answer - and its default model.</summary>
     SavedIntelligenceChat IIntelligenceChatHost.NewChat()
@@ -118,7 +118,7 @@ public sealed partial class IntelligenceViewModel : IIntelligenceChatHost
         return new()
         {
             Provider = provider,
-            Model = model?.Id ?? (provider == AppSettings.IntelligenceProviderChatGpt ? _settings.Current.IntelligenceModel : null),
+            Model = model?.Id ?? (provider == AppSettings.IntelligenceProviderChatGpt && _chatGpt.Models.Count == 0 ? _settings.Current.IntelligenceModel : null),
             Effort = DefaultEffort(provider),
             ReplyStyle = IntelligenceDetail.Normalize(_settings.Current.IntelligenceReplyStyle),
             Outfit = DashyOutfits.Pick(Random.Shared.Next(100)),

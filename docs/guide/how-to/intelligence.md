@@ -88,7 +88,11 @@ After adding or removing a provider, changing its connection or editing its mode
 
 Choose a provider to see whose account it uses. An email address is masked, so it isn't given away in a screenshot or a shared screen. Choose **Show email** to see it.
 
-In **Settings → Providers**, choose a **Default provider** and select **Save**. New chats and dashboard requests use that provider when it's ready. Until you choose one, or when yours isn't ready, they use the first provider that is. A local model is the exception: nothing else answers in its place unless you choose it. Removing the default provider makes the next one in the list the default. Existing chats keep their provider. Each provider's **Default setup** sets its model and reasoning level for new chats, and **Choose models** under **Available models** sets which of its models the picker shows.
+In **Settings → Providers**, choose a **Default provider** and select **Save**. New chats and dashboard requests use that provider when it's ready. Until you choose one, or when yours isn't ready, they use the first provider that is. DashyNMS then says what's wrong with your default and who answers instead. A local model is the exception: nothing else answers in its place unless you choose it. Nor does anything step in when your default is ready but you've hidden all its models: show one, or pick another model yourself. Removing the default provider makes the next one in the list the default. Existing chats keep their provider. Each provider's **Default setup** sets its model and reasoning level for new chats, and **Choose models** under **Available models** sets which of its models the picker shows.
+
+If **Keep as my default** shows under **Default provider**, the provider shown was picked for you and can change as others become ready. Choose it, then **Save**, to make it your choice.
+
+An empty chat you haven't used moves to your default once it's ready. If you've typed something, picked a model or added something to ask about, it stays where it is, even if you change your default.
 
 To change it for one chat, use the model picker beside the question box. It has a tab for each provider that's ready, the provider's models, and, where the model has them, reasoning levels. More reasoning gives more careful answers, but they take longer and use more of your plan.
 
@@ -212,6 +216,8 @@ See [Where DashyNMS keeps your data](../reference/your-data.md) and the [privacy
 | "couldn't reach" your model server | Check the server is running and the address and port are right. For a server on another computer, check it accepts connections from the network. |
 | "longer than" a model "can read at once" | Start a new chat, ask something narrower, or raise the model's context length on the server. |
 | "couldn't read" its lookups, or it "wrote its lookup as text" | The model doesn't call tools reliably. Choose one made for tool use. |
+| "your default provider" is signed out, isn't installed or isn't available | Choose **Open provider settings** and follow what's shown for it, or choose another **Default provider**. |
+| "still checking" your default provider | Wait a moment. If it doesn't finish, choose **Check again** in **Settings → Providers**. |
 | A provider is missing from the model picker | The picker lists only providers that are ready. Check it in **Settings → Providers**. |
 | "couldn't reach DashyNMS's network tools" | Ask again. If it keeps happening, restart DashyNMS. |
 | "tried to use one of its own tools" | DashyNMS stopped an answer that went outside its read-only tools. Ask again; if it happens every time, update the agent. |

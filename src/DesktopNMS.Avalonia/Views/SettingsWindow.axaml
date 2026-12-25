@@ -1158,6 +1158,10 @@
                             <StackPanel VerticalAlignment="Center">
                                 <TextBlock Text="Default provider" FontWeight="SemiBold" />
                                 <TextBlock Classes="subtle" TextWrapping="Wrap" Text="New chats and dashboard requests start here when it's ready. Each chat keeps its own provider." />
+                                <!-- The list can't choose what it already shows, so an unsaved default has its own button (#829). -->
+                                <Button Name="KeepDefaultProvider" Classes="link" Padding="0" Margin="0,4,0,0" HorizontalAlignment="Left" Content="Keep as my default"
+                                        IsVisible="{Binding IsDefaultProviderAutomatic}" Command="{Binding KeepDefaultProviderCommand}"
+                                        ToolTip.Tip="Chosen for you, and may change as other providers become ready" />
                             </StackPanel>
                         </DockPanel>
 

@@ -2776,17 +2776,40 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
 
             // Chosen here: adding back a removed provider mustn't take it over again.
             IntelligenceProviders.ForgetHandover();
-            OnPropertyChanged();
+            RaiseDefaultProvider();
         }
+    }
+
+    /// <summary>
+    /// The default shown is only where new chats happen to start: nothing usable
+    /// is saved. Choosing it in the list changes nothing, so it can be kept with
+    /// <see cref="KeepDefaultProviderCommand"/> (#829).
+    /// </summary>
+    public bool IsDefaultProviderAutomatic => DefaultProvider is { Length: > 0 } shown && shown != _draft.IntelligenceProvider;
+
+    public RelayCommand KeepDefaultProviderCommand => _keepDefaultProvider ??= new RelayCommand(() =>
+    {
+        if (!IsDefaultProviderAutomatic) return;
+        _draft.IntelligenceProvider = DefaultProvider;
+        IntelligenceProviders.ForgetHandover();
+        RaiseDefaultProvider();
+    });
+
+    private RelayCommand? _keepDefaultProvider;
+
+    private void RaiseDefaultProvider()
+    {
+        OnPropertyChanged(nameof(DefaultProvider));
+        OnPropertyChanged(nameof(IsDefaultProviderAutomatic));
     }
 
     private void OnProvidersChanged()
     {
         RefreshDirtyState();
-        OnPropertyChanged(nameof(DefaultProvider));
+        RaiseDefaultProvider();
     }
 
-    private void OnProvidersListed() => OnPropertyChanged(nameof(DefaultProvider));
+    private void OnProvidersListed() => RaiseDefaultProvider();
 
     /// <summary>The Intelligence page's account controls - the live ChatGPT connection, not part of the draft.</summary>
     public IntelligenceViewModel Intelligence { get; }
@@ -3299,6 +3322,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         if (DefaultProvider == AppSettings.IntelligenceProviderLocal && _draft.IntelligenceProvider is null or "" or AppSettings.IntelligenceProviderChatGpt)
         {
             _draft.IntelligenceProvider = AppSettings.IntelligenceProviderLocal;
+            RaiseDefaultProvider();
         }
 
         var recheckLocal = IntelligenceProviders.ApplyKeys();

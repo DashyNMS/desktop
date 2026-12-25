@@ -101,6 +101,7 @@
             <StackPanel Name="SharingConfirmPanel" Grid.Row="1" Margin="24,18" Spacing="12" IsVisible="{Binding ConfirmingSharing}">
                 <TextBlock Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"
                            Text="Your Intelligence provider will receive your requests, drafts, dashboard layout, saved widget definitions and a network sample. The sample can include device and group names, sensor details, alert rules and recent alerts." />
+                <TextBlock Classes="subtle" TextWrapping="Wrap" Text="{Binding FallbackText}" IsVisible="{Binding FallbackText, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Polite" />
                 <TextBlock Classes="subtle" TextWrapping="Wrap" Text="You only need to confirm this once." />
             </StackPanel>
 
@@ -116,6 +117,7 @@
                                 Command="{Binding AskCommand}" IsEnabled="{Binding !Busy}" />
                     </Grid>
                     <TextBlock Classes="subtle" TextWrapping="Wrap" Text="Sends your request, draft, layout, saved widget definitions and a sample of network data to your Intelligence provider." />
+                    <TextBlock Classes="subtle" TextWrapping="Wrap" Text="{Binding FallbackText}" IsVisible="{Binding FallbackText, Converter={x:Static ObjectConverters.IsNotNull}}" AutomationProperties.LiveSetting="Polite" />
                 </StackPanel>
 
                 <ScrollViewer Grid.Row="1" Name="DockScroll" Margin="0,12,0,0" IsVisible="{Binding HasReviewContent}" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Disabled">
