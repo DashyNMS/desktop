@@ -136,12 +136,29 @@
                     Background="{DynamicResource SurfaceAltBrush}" IsVisible="{Binding NeedsProvider}">
                 <StackPanel>
                     <TextBlock Text="Ask about your network" Classes="heading" />
-                    <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,8,0,16"
-                               Text="Ask what's alerting, how a device is doing, where an address is plugged in or what changed overnight. Intelligence answers with your own ChatGPT plan, or with Codex, Claude Code, GitHub Copilot or Gemini on this computer, or a model on your own server, looking things up with read-only tools. It can't change anything." />
-                    <Button Classes="primary" HorizontalAlignment="Left" Padding="16,8" Command="{Binding ConnectCommand}"><TextBlock Text="Continue with ChatGPT" /></Button>
-                    <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,8,0,0" Text="Needs ChatGPT Plus or Pro. Your browser opens to sign in, and DashyNMS never sees your password." />
 
-                    <StackPanel IsVisible="{Binding HasAgentProviders}" Margin="0,18,0,0">
+                    <!-- A default that's still being checked, or can't answer, is what to say: not how to set up another provider (#829). -->
+                    <TextBlock Name="CheckingProviders" Text="{Binding CheckingProvidersText}" IsVisible="{Binding IsCheckingProviders}" TextWrapping="Wrap" Margin="0,8,0,0"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <StackPanel Name="DefaultProblem" IsVisible="{Binding ShowDefaultProblem}" Margin="0,8,0,0">
+                        <TextBlock Text="{Binding DefaultProblemText}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,8,0,0" Text="Check it in Settings, or choose another default there." />
+                        <Button Classes="primary" HorizontalAlignment="Left" Padding="16,8" Margin="0,16,0,0" Command="{Binding OpenSettingsCommand}"><TextBlock Text="Open provider settings" /></Button>
+                    </StackPanel>
+
+                    <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="{Binding ShowProviderChoice}"
+                               Text="Ask what's alerting, how a device is doing, where an address is plugged in or what changed overnight. Intelligence answers with your own ChatGPT plan, or with Codex, Claude Code, GitHub Copilot or Gemini on this computer, or a model on your own server, looking things up with read-only tools. It can't change anything." />
+                    <Button Classes.primary="{Binding ShowProviderChoice}" HorizontalAlignment="Left" Padding="16,8" Margin="0,16,0,0" IsVisible="{Binding ShowChatGptSignIn}"
+                            Command="{Binding ConnectCommand}"><TextBlock Text="Continue with ChatGPT" /></Button>
+                    <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="{Binding ShowChatGptSignIn}" Text="Needs ChatGPT Plus or Pro. Your browser opens to sign in, and DashyNMS never sees your password." />
+
+                    <StackPanel Margin="0,18,0,0">
+                        <StackPanel.IsVisible>
+                            <MultiBinding Converter="{x:Static BoolConverters.And}">
+                                <Binding Path="HasAgentProviders" />
+                                <Binding Path="ShowProviderChoice" />
+                            </MultiBinding>
+                        </StackPanel.IsVisible>
                         <TextBlock Text="Or use an agent or your own model" FontWeight="SemiBold" Margin="0,0,0,6" />
                         <ItemsControl ItemsSource="{Binding AgentProviders}">
                             <ItemsControl.ItemTemplate>

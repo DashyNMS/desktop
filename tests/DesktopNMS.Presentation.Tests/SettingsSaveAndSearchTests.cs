@@ -163,6 +163,28 @@ public sealed class SettingsSaveAndSearchTests
     }
 
     [Fact]
+    public async Task The_default_shown_is_the_one_new_chats_use_and_can_be_kept()
+    {
+        var signedOut = new IntelligenceProvidersSettingsTests.FakeAgent(AppSettings.IntelligenceProviderClaudeCode) { State = AgentProviderState.SignedOut };
+        var ready = new IntelligenceProvidersSettingsTests.FakeAgent(AppSettings.IntelligenceProviderGemini);
+        var dialog = CreateDialog(new MemorySettingsStore(new AppSettings { IntelligenceEnabled = false }), true, signedOut, ready);
+        await dialog.Intelligence.CheckAgentsAsync();
+
+        Assert.Equal(ready.Id, dialog.DefaultProvider);
+        Assert.Equal(dialog.Intelligence.DefaultModel(null)?.Provider, dialog.DefaultProvider);
+        Assert.True(dialog.IsDefaultProviderAutomatic);
+        Assert.False(dialog.HasUnsavedChanges);
+
+        dialog.KeepDefaultProviderCommand.Execute(null);
+
+        Assert.False(dialog.IsDefaultProviderAutomatic);
+        Assert.Equal(1, dialog.UnsavedChangeCount);
+        dialog.RevertCommand.Execute(null);
+        Assert.True(dialog.IsDefaultProviderAutomatic);
+        Assert.False(dialog.HasUnsavedChanges);
+    }
+
+    [Fact]
     public void With_nothing_found_ChatGPT_is_not_listed_and_the_page_is_empty()
     {
         var dialog = CreateDialog(new MemorySettingsStore(new AppSettings()), connected: true);

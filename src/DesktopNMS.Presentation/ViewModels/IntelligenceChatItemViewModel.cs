@@ -11,6 +11,13 @@ public sealed class IntelligenceChatItemViewModel(SavedIntelligenceChat data, st
 
     /// <summary>Where it's saved: its provider's account and the LibreNMS server (#316). Changes only when the chat moves provider.</summary>
     internal string? Scope { get; set; } = scope;
+
+    /// <summary>
+    /// Something was typed, picked or added since the app started. A model picked
+    /// for an empty chat leaves nothing else to tell by, and mustn't be swapped
+    /// for the default's when the chat is opened again (#829).
+    /// </summary>
+    internal bool WasEdited { get; set; }
     public string Title => Data.Title;
     public bool IsPinned => Data.IsPinned;
     public string PinLabel => IsPinned ? "Unpin chat" : "Pin chat";
