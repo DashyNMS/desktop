@@ -7,96 +7,95 @@
              x:Class="DesktopNMS.Views.Maps.GeoMapView"
              x:DataType="vm:GeoMapViewModel">
 
-    <!-- Maps › Geographical (#250): a pin per location on web map tiles, its
-         ring the mix of its devices' states, with the selected location's
-         devices beside it. Refresh is the tab bar's. -->
-    <UserControl.Styles>
-        <Style Selector="Button.deviceRow">
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="CornerRadius" Value="4" />
-            <Setter Property="Padding" Value="6,4" />
-            <Setter Property="HorizontalAlignment" Value="Stretch" />
-            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-            <Setter Property="Cursor" Value="Hand" />
-        </Style>
-        <Style Selector="Button.deviceRow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
-        </Style>
-        <Style Selector="TextBlock.legend">
-            <Setter Property="FontSize" Value="12" />
-            <Setter Property="Margin" Value="5,0,12,0" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
-    </UserControl.Styles>
+    <!-- Maps › Geographical (#250, #689): a pin per location on web map tiles,
+         its ring the mix of its devices' states. The side panel lists every
+         location, and drills in to the selected one's devices. Refresh is the
+         status bar's. -->
+    <Grid RowDefinitions="Auto,Auto,Auto,*">
 
-    <Grid RowDefinitions="Auto,Auto,*">
+        <!-- ======================== Page header ======================== -->
+        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10">
+            <StackPanel>
+                <TextBlock Text="Geographical map" Classes="pageTitle" />
+                <TextBlock Text="{Binding SummaryText}" Classes="subtle" Margin="0,2,0,0"
+                           IsVisible="{Binding SummaryText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            </StackPanel>
+        </Border>
 
-        <!-- ======================== Scope and find ======================== -->
-        <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="18,12">
-            <Grid ColumnDefinitions="*,Auto,Auto,Auto">
-                <WrapPanel VerticalAlignment="Center">
-                    <TextBlock Text="Show" Classes="subtle" VerticalAlignment="Center" Margin="0,0,10,0" />
-                    <ComboBox ItemsSource="{Binding Scopes}" SelectedItem="{Binding SelectedScope}" DisplayMemberBinding="{ReflectionBinding DisplayName}"
-                              Width="240" ToolTip.Tip="The whole network, or one device group" VerticalAlignment="Center" />
-                    <TextBlock Text="{Binding SummaryText}" Classes="subtle" VerticalAlignment="Center" Margin="16,0,0,0"
-                               ToolTip.Tip="Devices without coordinates have no location, or a location LibreNMS hasn't got coordinates for" />
-                </WrapPanel>
+        <!-- ======================== Toolbar ======================== -->
+        <Border Grid.Row="1" Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,0,20,12">
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <ComboBox ItemsSource="{Binding Scopes}" SelectedItem="{Binding SelectedScope}" DisplayMemberBinding="{ReflectionBinding DisplayName}"
+                          Width="200" VerticalAlignment="Center"
+                          AutomationProperties.Name="Map scope" ToolTip.Tip="The whole network, or one device group" />
 
-                <TextBox Grid.Column="1" Name="SearchBox" Width="220" Classes="search" PlaceholderText="Find location or device" Text="{Binding SearchText, Delay=300}"
-                         AutomationProperties.Name="Find location or device"
-                         ToolTip.Tip="Find a location, or the location of a device, by name" VerticalAlignment="Center" />
-
-                <Rectangle Grid.Column="2" Classes="toolbarSeparator" Margin="14,4" />
-
-                <Button Grid.Column="3" Classes="icon" Command="{Binding FitToViewCommand}" ToolTip.Tip="Fit every location in view"
-                        AutomationProperties.Name="Fit all locations in view" VerticalAlignment="Center">
-                    <fi:SymbolIcon Symbol="ArrowMaximize" />
+                <Button Grid.Column="2" Name="FitButton" Padding="12,6" VerticalAlignment="Center" Command="{Binding FitToViewCommand}"
+                        AutomationProperties.Name="Fit to pins" ToolTip.Tip="Bring every pin into view">
+                    <StackPanel Orientation="Horizontal" Spacing="8">
+                        <fi:SymbolIcon Symbol="ArrowMaximize" FontSize="14" VerticalAlignment="Center" />
+                        <TextBlock Text="Fit to pins" VerticalAlignment="Center" />
+                    </StackPanel>
                 </Button>
             </Grid>
         </Border>
 
         <!-- ======================== Error banner ======================== -->
-        <Border Grid.Row="1" Background="#33DA3633" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="18,10" IsVisible="{Binding HasError}">
+        <Border Grid.Row="2" Background="#33DA3633" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="20,10" IsVisible="{Binding HasError}">
             <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
         </Border>
 
-        <!-- ======================== Map and details ======================== -->
-        <Grid Grid.Row="2" ColumnDefinitions="*,Auto">
+        <!-- ======================== Map and locations ======================== -->
+        <Grid Grid.Row="3" ColumnDefinitions="*,320">
             <Panel>
-                <maps:GeoMapCanvas Name="MapCanvas" Pins="{Binding Pins}" SelectedPins="{Binding SelectedPins}" TileTemplate="{Binding TileTemplate}" Tiles="{Binding Tiles}" />
+                <maps:GeoMapCanvas Name="MapCanvas" Pins="{Binding Pins}" SelectedPins="{Binding SelectedPins}" TileTemplate="{Binding TileTemplate}" Tiles="{Binding Tiles}"
+                                   AutomationProperties.Name="Map of locations"
+                                   AutomationProperties.HelpText="Use the arrow keys to move between pins and Enter to show a pin's devices. The Locations list beside the map has every location." />
 
                 <views:LoadingOverlay Text="{Binding LoadingText}" IsVisible="{Binding ShowLoading}" />
 
-                <!-- The pins' colour key: each ring is the share of a location's devices in each state. -->
-                <Border HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12" Padding="10,7" CornerRadius="6" Opacity="0.92" IsHitTestVisible="False"
-                        Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1">
-                    <StackPanel Orientation="Horizontal">
-                        <Ellipse Width="9" Height="9" Fill="{DynamicResource OkBrush}" VerticalAlignment="Center" />
-                        <TextBlock Text="Up" Classes="subtle legend" />
-                        <Ellipse Width="9" Height="9" Fill="{DynamicResource CriticalBrush}" VerticalAlignment="Center" />
-                        <TextBlock Text="Down" Classes="subtle legend" />
-                        <Ellipse Width="9" Height="9" Fill="{DynamicResource MaintenanceBrush}" VerticalAlignment="Center" />
-                        <TextBlock Text="Maintenance" Classes="subtle legend" />
-                        <Ellipse Width="9" Height="9" Fill="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                        <TextBlock Text="Disabled" Classes="subtle legend" Margin="5,0,0,0" />
+                <Border Classes="floatingCard" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="16" Padding="4">
+                    <StackPanel Spacing="2">
+                        <Button Name="ZoomInButton" Classes="mapControl" Click="OnZoomInClick" AutomationProperties.Name="Zoom in" ToolTip.Tip="Zoom in">
+                            <fi:SymbolIcon Symbol="Add" />
+                        </Button>
+                        <Button Name="ZoomOutButton" Classes="mapControl" Click="OnZoomOutClick" AutomationProperties.Name="Zoom out" ToolTip.Tip="Zoom out">
+                            <fi:SymbolIcon Symbol="Subtract" />
+                        </Button>
                     </StackPanel>
                 </Border>
 
-                <Border HorizontalAlignment="Center" VerticalAlignment="Center" Background="{DynamicResource SurfaceBrush}" CornerRadius="6" Padding="16,10"
-                        IsHitTestVisible="False" IsVisible="{Binding IsEmpty}">
-                    <TextBlock Classes="subtle" TextWrapping="Wrap" MaxWidth="380" TextAlignment="Center"
-                               Text="None of these devices are at a location with coordinates. Set coordinates on a location in the Locations tab (or let LibreNMS geocode it) to see it here." />
+                <!-- The pins' colour key: each ring is the share of a location's devices in each state. -->
+                <Border Name="LegendCard" Classes="floatingCard" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="16" Padding="12,8" IsHitTestVisible="False">
+                    <StackPanel Orientation="Horizontal" Spacing="14">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="9" Height="9" Fill="{DynamicResource OkBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Up" Classes="legendLabel" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="9" Height="9" Fill="{DynamicResource CriticalBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Down" Classes="legendLabel" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="9" Height="9" Fill="{DynamicResource MaintenanceBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Maintenance" Classes="legendLabel" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <Ellipse Width="9" Height="9" Fill="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                            <TextBlock Text="Disabled" Classes="legendLabel" />
+                        </StackPanel>
+                    </StackPanel>
                 </Border>
 
-                <Border HorizontalAlignment="Left" VerticalAlignment="Bottom" Background="{DynamicResource SurfaceBrush}" Opacity="0.85" Padding="10,4" IsHitTestVisible="False">
-                    <TextBlock Classes="subtle" FontSize="12" Text="Scroll to zoom · drag to pan · click a pin for its devices · double-click a merged pin to zoom in" />
+                <Border Classes="floatingCard" HorizontalAlignment="Center" VerticalAlignment="Center" Padding="18,14" MaxWidth="400"
+                        IsHitTestVisible="False" IsVisible="{Binding IsEmpty}">
+                    <TextBlock Classes="subtle" TextWrapping="Wrap" TextAlignment="Center"
+                               Text="None of these devices are at a location with coordinates. Set coordinates on a location in the Locations tab (or let LibreNMS geocode it) to see it here." />
                 </Border>
 
                 <!-- The tile provider's credit. OpenStreetMap's licence requires it
                      on the map, with a link to their copyright page; any other
                      tile server just gets named. -->
-                <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="{DynamicResource SurfaceBrush}" Opacity="0.85" Padding="8,3">
+                <Border HorizontalAlignment="Right" VerticalAlignment="Bottom" Background="{DynamicResource SurfaceBrush}" Padding="8,3">
                     <Panel>
                         <Button Classes="link" Command="{Binding OpenAttributionCommand}" IsVisible="{Binding IsOpenStreetMap}">
                             <TextBlock Text="© OpenStreetMap contributors" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
@@ -106,46 +105,100 @@
                 </Border>
             </Panel>
 
-            <!-- ======================== The selected location(s) ======================== -->
-            <Border Grid.Column="1" Width="320" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0"
-                    IsVisible="{Binding HasSelection}">
-                <Grid RowDefinitions="Auto,*">
-                    <!-- Above the list, so it's there however long the device list gets. -->
-                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="18,14">
-                        <Button Command="{Binding ShowInDevicesCommand}" ToolTip.Tip="Open the Devices tab filtered to just this location"
-                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="12,7">
-                            <StackPanel Orientation="Horizontal" Spacing="8">
-                                <fi:SymbolIcon Symbol="Server" FontSize="14" VerticalAlignment="Center" />
-                                <TextBlock Text="{Binding ShowInDevicesLabel}" VerticalAlignment="Center" />
-                            </StackPanel>
-                        </Button>
-                    </Border>
+            <!-- ======================== Side panel ======================== -->
+            <Border Grid.Column="1" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
+                <Grid RowDefinitions="*,Auto">
 
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                        <ItemsControl Name="PinList" ItemsSource="{Binding SelectedPins}" Margin="18,12,18,18">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate x:DataType="vm:GeoPin">
-                                    <StackPanel Margin="0,6,0,12">
-                                        <TextBlock Text="{Binding Name}" Classes="heading" TextWrapping="Wrap" />
-                                        <TextBlock Text="{Binding SummaryText}" Classes="subtle" Margin="0,2,0,8" />
-                                        <ItemsControl ItemsSource="{Binding Devices}">
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate x:DataType="vm:GeoDeviceRow">
-                                                    <Button Classes="deviceRow" ToolTip.Tip="Open this device"
-                                                            Command="{Binding #PinList.((vm:GeoMapViewModel)DataContext).OpenDeviceCommand}" CommandParameter="{Binding}">
-                                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                                            <Ellipse Width="9" Height="9" VerticalAlignment="Center" Fill="{Binding State, Converter={x:Static views:Converters.DeviceStateToBrush}}" />
-                                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
-                                                        </StackPanel>
-                                                    </Button>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </ScrollViewer>
+                    <!-- Every location -->
+                    <Grid RowDefinitions="Auto,Auto,*" IsVisible="{Binding !HasSelection}">
+                        <TextBlock Text="Locations" FontWeight="SemiBold" Margin="16,16,16,12" />
+                        <TextBox Grid.Row="1" Name="SearchBox" Classes="search" Margin="16,0,16,8" PlaceholderText="Find location or device" Text="{Binding SearchText, Delay=200}"
+                                 AutomationProperties.Name="Find location or device" ToolTip.Tip="Show the locations, or the location of a device, matching a name" />
+                        <ScrollViewer Grid.Row="2">
+                            <Panel>
+                                <ItemsControl Name="LocationList" ItemsSource="{Binding ListedPins}" Margin="8,0,8,8" AutomationProperties.Name="Locations">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:GeoPin">
+                                            <Button Classes="row" Click="OnLocationClick" AutomationProperties.Name="{Binding AccessibleName}"
+                                                    Command="{Binding #LocationList.((vm:GeoMapViewModel)DataContext).SelectLocationCommand}" CommandParameter="{Binding}">
+                                                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                                    <Ellipse Width="9" Height="9" VerticalAlignment="Center" Fill="{Binding WorstState, Converter={x:Static views:Converters.DeviceStateToBrush}}" />
+                                                    <StackPanel Grid.Column="1">
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding SummaryText}" Classes="subtle" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                    <fi:SymbolIcon Grid.Column="2" Symbol="ChevronRight" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                </Grid>
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                                <TextBlock Text="No locations or devices match." Classes="subtle" Margin="16,8" IsVisible="{Binding HasNoSearchMatches}" />
+                            </Panel>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- The selected location, or the several drawn as one pin -->
+                    <Grid RowDefinitions="Auto,*" IsVisible="{Binding HasSelection}">
+                        <StackPanel Margin="16,14,16,12">
+                            <Button Name="BackButton" Classes="link" MinHeight="24" HorizontalAlignment="Left" Command="{Binding ClearSelectionCommand}" Click="OnBackClick"
+                                    AutomationProperties.Name="Back to all locations">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <fi:SymbolIcon Symbol="ChevronLeft" FontSize="12" VerticalAlignment="Center" />
+                                    <TextBlock Text="All locations" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
+                            <TextBlock Name="SelectionTitle" Text="{Binding SelectionTitle}" Classes="heading" TextWrapping="Wrap" Margin="0,8,0,0" />
+                            <TextBlock Text="{Binding SelectionSummary}" Classes="subtle" TextWrapping="Wrap" Margin="0,2,0,12" />
+                            <Button Command="{Binding ShowInDevicesCommand}" Content="{Binding ShowInDevicesLabel}" Padding="12,6" HorizontalAlignment="Left"
+                                    ToolTip.Tip="Open the Devices tab filtered to just this location" />
+                        </StackPanel>
+
+                        <ScrollViewer Grid.Row="1">
+                            <ItemsControl Name="PinList" ItemsSource="{Binding SelectedPins}" Margin="8,0,8,8">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:GeoPin">
+                                        <StackPanel>
+                                            <StackPanel Margin="8,8,8,4" IsVisible="{Binding #PinList.((vm:GeoMapViewModel)DataContext).IsMergedSelection}">
+                                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding SummaryText}" Classes="subtle" TextWrapping="Wrap" />
+                                            </StackPanel>
+                                            <ItemsControl ItemsSource="{Binding Devices}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:GeoDeviceRow">
+                                                        <Button Classes="row" ToolTip.Tip="Open this device" AutomationProperties.Name="{Binding AccessibleName}"
+                                                                Command="{Binding #PinList.((vm:GeoMapViewModel)DataContext).OpenDeviceCommand}" CommandParameter="{Binding}">
+                                                            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                                                                <Ellipse Width="9" Height="9" VerticalAlignment="Center" Fill="{Binding State, Converter={x:Static views:Converters.DeviceStateToBrush}}" />
+                                                                <TextBlock Grid.Column="1" Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                                <TextBlock Grid.Column="2" Text="{Binding StateText}" Classes="subtle" VerticalAlignment="Center" />
+                                                            </Grid>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </ScrollViewer>
+                    </Grid>
+
+                    <!-- Devices the map can't show, and the way to fix that -->
+                    <Border Grid.Row="1" Name="UnplacedNotice" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="16,14" IsVisible="{Binding HasUnplacedDevices}">
+                        <StackPanel Spacing="8">
+                            <Border Classes="stateTag warn">
+                                <TextBlock Text="{Binding UnplacedText}" />
+                            </Border>
+                            <TextBlock Text="{Binding UnplacedHint}" Classes="subtle" TextWrapping="Wrap" />
+                            <WrapPanel>
+                                <Button Content="Show locations to fix" Command="{Binding FixLocationsCommand}" Padding="12,6" Margin="0,0,8,4" IsVisible="{Binding HasLocationsToFix}"
+                                        ToolTip.Tip="Open the locations with missing or shared coordinates" />
+                                <Button Content="Show devices" Command="{Binding ShowDevicesWithoutLocationCommand}" Padding="12,6" Margin="0,0,0,4" IsVisible="{Binding HasDevicesWithoutLocation}"
+                                        AutomationProperties.Name="Show devices with no location" ToolTip.Tip="Open the Devices tab on the devices with no location" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
                 </Grid>
             </Border>
         </Grid>

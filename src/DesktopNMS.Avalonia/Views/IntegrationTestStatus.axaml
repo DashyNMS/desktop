@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:fi="using:FluentIcons.Avalonia"
+             x:Class="DesktopNMS.Views.IntegrationTestStatus"
+             x:DataType="vm:IntegrationTestResult">
+
+    <!-- What Test connection found, beside its button (#693): a tag, and for a failure what to do about it. -->
+    <Panel MinHeight="32">
+        <!-- Screen readers hear a live region's text change, not a tag appearing. Never seen. -->
+        <TextBlock Name="Announcement" Text="{Binding Announcement}" AutomationProperties.LiveSetting="Polite"
+                   Opacity="0" Height="1" IsHitTestVisible="False" VerticalAlignment="Top" TextTrimming="CharacterEllipsis" />
+        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10" VerticalAlignment="Center" IsVisible="{Binding HasResult}">
+            <Border Name="ResultTag" Classes="stateTag" Classes.up="{Binding IsPassed}" Classes.down="{Binding IsFailed}" VerticalAlignment="Top">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <fi:SymbolIcon Symbol="Checkmark" IsVisible="{Binding IsPassed}" />
+                    <fi:SymbolIcon Symbol="Dismiss" IsVisible="{Binding IsFailed}" />
+                    <TextBlock Text="{Binding Tag}" />
+                </StackPanel>
+            </Border>
+            <SelectableTextBlock Name="ResultDetail" Grid.Column="1" Text="{Binding Detail}" TextWrapping="Wrap" FontSize="12" VerticalAlignment="Center"
+                                 IsVisible="{Binding HasDetail}" />
+        </Grid>
+    </Panel>
+</UserControl>

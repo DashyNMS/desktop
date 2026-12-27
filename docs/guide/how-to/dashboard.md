@@ -9,7 +9,7 @@ Make the dashboard the first place you check during a shift. Start with open ale
 On your first run, the Welcome card offers **Use the starter dashboard** for a ready-made layout, or **Choose widgets…** to pick your own.
 
 1. Open **Dashboard** and choose **Edit dashboard** in the page header. The header also shows when the dashboard last updated and how often it refreshes.
-2. Choose **Add widgets** to open the right-hand widget drawer beside your layout. Filter by search or category chips, select one or more widget cards, and choose **Add N widgets**.
+2. Choose **Add widgets** to slide open the right-hand widget drawer beside your layout, which makes room for it. Filter by search or category chips, select one or more widget cards, and choose **Add N widgets**.
 3. Configure the widget where it asks for a device, graph or time range.
 4. Drag a widget's title bar to move it, or drag its bottom-right corner to resize it. With a widget selected, use the arrow keys to move it and **Shift+Arrow** keys to resize it.
 5. Choose **Done** to finish editing.
@@ -48,7 +48,7 @@ Before you see a proposal, DashyNMS checks it against LibreNMS:
 
 If a refinement fails or you stop it, your proposal and edits stay as they were.
 
-**Pause animation** stops the motion without interrupting the request. On Windows it starts paused when **Animation effects** are off. **Stop request** returns to your draft and keeps your edits. If you change a draft while Intelligence is working, its reply is set aside so it can't overwrite your edits. Refine again to include them.
+**Pause animation** stops the motion without interrupting the request. It starts paused when your system asks for less motion: **Animation effects** off on Windows, **Reduce motion** on macOS, or animations turned off in GNOME. **Stop request** returns to your draft and keeps your edits. If you change a draft while Intelligence is working, its reply is set aside so it can't overwrite your edits. Refine again to include them.
 
 ### One widget at a time
 
@@ -114,7 +114,7 @@ If a sensor cannot be found, check whether it appears in Health. DashyNMS can on
 
 ## Watch PoE budgets
 
-Add **PoE budgets** to see how much of its Power over Ethernet budget each switch is using, fullest first. A stack or a switch with several power supplies has a bar for each, and the count of powered devices shows where the switch reports it. A switch that reports only the power it uses shows its watts without a bar. Switches without PoE readings aren't listed. The widget uses the sensors the dashboard already reads, so it adds no load on LibreNMS. Select a switch to open it.
+Add **PoE budgets** to see how much of its Power over Ethernet budget each switch is using, fullest first. A stack or a switch with several power supplies has a bar for each, and the count of powered devices shows where the switch reports it. A switch that reports only the power it uses shows its watts without a bar. Switches without PoE readings aren't listed. The widget uses the sensors the dashboard already reads, so it adds no load on LibreNMS. Select a switch to open it. A bar is amber from 80% and red from 90%.
 
 ## Watch optics at risk
 

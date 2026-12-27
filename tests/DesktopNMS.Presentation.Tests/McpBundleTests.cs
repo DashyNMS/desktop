@@ -37,7 +37,7 @@ public sealed class McpBundleTests
         await using var demo = await BundledServer.StartAsync();
         var tools = (await demo.Client.ListToolsAsync(cancellationToken: demo.Token)).ToDictionary(t => t.Name, StringComparer.Ordinal);
 
-        Assert.Equal(24, IntelligenceToolAllowlist.Names.Count);
+        Assert.Equal(25, IntelligenceToolAllowlist.Names.Count);
         foreach (var name in IntelligenceToolAllowlist.Names)
         {
             Assert.True(tools.TryGetValue(name, out var tool), $"{name} isn't offered by the bundled server.");
@@ -72,6 +72,7 @@ public sealed class McpBundleTests
             ["device_neighbours"] = new() { ["device"] = "core-sw-01" },
             ["device_sensors"] = new() { ["device"] = "core-sw-02" },
             ["find_device"] = new() { ["query"] = "core" },
+            ["firmware_vulnerabilities"] = new(),
             ["graph"] = new() { ["device"] = "core-sw-01" },
             ["health_overview"] = new(),
             ["list_groups_and_locations"] = new(),
@@ -163,6 +164,39 @@ public sealed class McpBundleTests
         Assert.NotEmpty(readings);
         Assert.All(readings,
             reading => Assert.Equal("critical", reading.GetProperty("state").GetString()));
+    }
+
+    /// <summary>As an agent starts it (#333): told only where to ask, it answers with the app's connection until the app signs out.</summary>
+    [McpBundleFact]
+    public async Task Another_agent_s_tools_use_the_app_s_connection_while_it_is_signed_in()
+    {
+        using var server = new DemoServer(new DemoResponder(), NullLogger.Instance);
+        server.Start();
+        await using var kit = new OtherAgentToolsTests.Kit();
+        kit.Session.Connection = new DesktopNMS.Core.Api.LibreNmsConnection(server.Address, "example-token");
+        kit.Settings.Current.IntelligenceWebSearchEnabled = false;
+        await kit.Tools.AddAsync("cursor");
+
+        var environment = StdioClientTransportOptions.GetDefaultEnvironmentVariables();
+        environment[DesktopNMS.Services.Intelligence.OtherAgents.AgentHandoff.AddressKey] = kit.Address;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
+        await using var client = await McpClient.CreateAsync(new StdioClientTransport(new StdioClientTransportOptions
+        {
+            Name = "Another agent", Command = Executable, InheritEnvironmentVariables = false, EnvironmentVariables = environment,
+        }), cancellationToken: timeout.Token);
+        Assert.True((await client.ListToolsAsync(cancellationToken: timeout.Token)).Count >= IntelligenceToolAllowlist.Names.Count);
+        var found = await client.CallToolAsync("find_device", new Dictionary<string, object?> { ["query"] = "core" }, cancellationToken: timeout.Token);
+        Assert.Contains("core-sw", BundledServer.Text(found), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(found.Content.OfType<TextContentBlock>(), block => block.Text.Contains("web search", StringComparison.Ordinal));
+
+        kit.Session.Connection = null;
+        kit.Session.Raise();
+        for (var signedOut = false; !signedOut;)
+        {
+            var refused = await client.CallToolAsync("find_device", new Dictionary<string, object?> { ["query"] = "core" }, cancellationToken: timeout.Token);
+            signedOut = refused.IsError == true && BundledServer.Text(refused).Contains("signed in", StringComparison.Ordinal);
+            if (!signedOut) await Task.Delay(100, timeout.Token);
+        }
     }
 
     [McpBundleFact]

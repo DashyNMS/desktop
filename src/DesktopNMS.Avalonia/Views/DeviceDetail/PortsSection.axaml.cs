@@ -94,6 +94,12 @@ public partial class PortsSection : UserControl
                 PortsGrid.ScrollIntoView(port, null);
             }
         }
+        else if (e.PropertyName == nameof(DeviceDetailViewModel.IsPortTableLayout)
+            && _viewModel is { IsPortTableLayout: true, SelectedPort: { } chosen })
+        {
+            // Switching to the table does too - once it is showing and has rows to scroll.
+            Dispatcher.UIThread.Post(() => PortsGrid.ScrollIntoView(chosen, null), DispatcherPriority.Loaded);
+        }
         else if (e.PropertyName == nameof(DeviceDetailViewModel.PortCardGroups) && _viewModel?.SelectedPort is { } picked)
         {
             // Switching to cards, or a reload, keeps the picked port in sight.

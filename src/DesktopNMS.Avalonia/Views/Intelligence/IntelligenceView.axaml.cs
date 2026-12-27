@@ -21,6 +21,9 @@ public partial class IntelligenceView : UserControl
     /// <summary>Narrower than this, the context sidebar steps aside so the conversation keeps its room.</summary>
     private const double SidebarMinWidth = 1000;
 
+    /// <summary>What the chat list adds to that: less than its own width, so widening it (#692) didn't undock the context sidebar at 1280.</summary>
+    private const double ChatListAllowance = 220;
+
     private IntelligenceViewModel? _model;
     private bool _drawerOpen;
     private IInputElement? _drawerReturnFocus;
@@ -52,6 +55,20 @@ public partial class IntelligenceView : UserControl
         UpdateSidebar();
     }
 
+    /// <summary>The tab was opened: a local model's server may have been started since it was last looked for (#318).</summary>
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        _model?.RecheckLocal();
+    }
+
+    /// <summary>The main window keeps every tab's view and shows one, so opening the tab again is only a change of visibility.</summary>
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsVisibleProperty && IsVisible) _model?.RecheckLocal();
+    }
+
     private void OnModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(IntelligenceViewModel.IsSidebarOpen) or nameof(IntelligenceViewModel.ShowConversation) or nameof(IntelligenceViewModel.IsSingleChatMode))
@@ -60,7 +77,7 @@ public partial class IntelligenceView : UserControl
         }
     }
 
-    private bool HasRoomForContext => Root.Bounds.Width >= SidebarMinWidth + (_model?.ShowSavedChats == true ? ChatSidebar.Width : 0);
+    private bool HasRoomForContext => Root.Bounds.Width >= SidebarMinWidth + (_model?.ShowSavedChats == true ? ChatListAllowance : 0);
 
     private void OnShowContextClick(object? sender, RoutedEventArgs e)
     {

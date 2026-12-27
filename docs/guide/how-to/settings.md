@@ -43,7 +43,7 @@ See [platform differences](../reference/platform-differences.md) for the behavio
 | --- | --- |
 | **Stable** | Finished releases. The default, and best for most people. |
 | **Nightly** | A build each night there are changes, as well as releases. Newer features, and sometimes new problems. |
-| **Edge** | A build of every change, as well as releases. For testing: it may not work. |
+| **Edge** | A build of every change, as well as releases. For testing: it may not work, and the page says so while Edge is chosen. Choose Stable for everyday use. |
 
 Your settings stay as they are when you switch. Moving from Nightly or Edge to Stable doesn't go back a version: you keep the build you have until a newer release. To go back sooner, install the release over it from the [releases page](https://github.com/DashyNMS/desktop/releases).
 
@@ -59,6 +59,6 @@ The code contains your API token. Keep it out of screenshots and shared screens.
 ## App information, server details and diagnostics
 
 - **Settings → Vulnerability definitions** manages the declarative feed that maps LibreNMS operating systems and firmware version formats to NVD CPE products. Refreshing definitions downloads static public files only and sends zero device data. You can keep automatic refreshes on, choose a custom HTTPS GitHub repository, or layer a local JSON override file on top of the bundled or remote feed; see [Configure vulnerability definitions and custom local mappings](devices.md#configure-vulnerability-definitions-and-custom-local-mappings) for the JSON format and setup steps.
-- **Settings → About** shows component versions, **View what's new**, release notes and open-source licences.
+- **Settings → About** shows component versions, **View what's new**, release notes and open-source licences. In **What's new**, choose **Show more** to read a long change in full.
 - **Settings → Server information** shows read-only version details reported by your connected LibreNMS server.
 - **Settings → Diagnostics** lets you open the log folder, start a pre-filled bug report, and turn **Send crash reports** and **Share usage and performance metrics** on or off. Both sharing options are off by default and exclude network data; see the [privacy notice](../../../PRIVACY.md).

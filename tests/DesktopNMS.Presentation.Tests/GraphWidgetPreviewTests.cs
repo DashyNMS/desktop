@@ -51,6 +51,7 @@ public sealed class GraphWidgetPreviewTests
             Assert.Contains("missing", widget.ErrorMessage);
             Assert.Null(widget.SelectedGraph);
             Assert.Null(widget.Svg);
+            Assert.Null(widget.IntelligenceSubject?.Attachment);
         }
         else
         {
@@ -58,6 +59,7 @@ public sealed class GraphWidgetPreviewTests
             Assert.Equal(name, widget.SelectedGraph?.Name);
             Assert.Equal(port, widget.SelectedSource?.IfName);
             Assert.NotNull(widget.Svg);
+            Assert.Equal(name, widget.IntelligenceSubject?.Attachment?.Fields["graph_type"]);
         }
     }
 

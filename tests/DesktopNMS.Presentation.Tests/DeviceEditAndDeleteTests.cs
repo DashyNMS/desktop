@@ -181,7 +181,7 @@ public sealed class DeviceEditAndDeleteTests
         PollerGroup = 0,
     };
 
-    private static (DeviceDetailViewModel ViewModel, IWindowService Windows, ILibreNmsClient Client) CreateDeviceDetail(
+    internal static (DeviceDetailViewModel ViewModel, IWindowService Windows, ILibreNmsClient Client) CreateDeviceDetail(
         Device device,
         Func<string, string, string, string, string, bool>? onConfirmTyped = null,
         Action? onDelete = null,
@@ -294,7 +294,7 @@ public sealed class DeviceEditAndDeleteTests
         return (SensorMonitor)ctor.Invoke(args);
     }
 
-    private static T Proxy<T>(Func<MethodInfo, object?[]?, object?>? handler = null) where T : class
+    internal static T Proxy<T>(Func<MethodInfo, object?[]?, object?>? handler = null) where T : class
     {
         var proxy = DispatchProxy.Create<T, Stub>();
         ((Stub)(object)proxy).Handler = handler;

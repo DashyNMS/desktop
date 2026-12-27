@@ -104,9 +104,14 @@ def main():
         if git("rev-parse", "--verify", f"refs/tags/{args.tag}^{{commit}}") != commit:
             raise SystemExit(f"{args.tag} must be the newest commit on main: that's what is built and signed.")
         # A release pins other DashyNMS packages at their releases, not builds of them.
-        builds = re.findall(r"<(DashyNMS\w+Version)>[^<]*-[^<]*<", Path("Directory.Build.props").read_text(encoding="utf-8"))
-        if builds:
-            raise SystemExit(f"Pin a release of {', '.join(builds)} in Directory.Build.props before releasing this.")
+        # An app can go out ahead of them by naming its own version in
+        # DashyNMSPrereleasePinsFor, so the exception ends when <Version> is raised.
+        props = re.sub(r"<!--.*?-->", "", Path("Directory.Build.props").read_text(encoding="utf-8"), flags=re.S)
+        builds = re.findall(r"<(DashyNMS\w+Version)>[^<]*-[^<]*<", props)
+        allowed = re.search(r"<DashyNMSPrereleasePinsFor>([^<]*)</DashyNMSPrereleasePinsFor>", props)
+        if builds and not (allowed and allowed[1] == base):
+            raise SystemExit(f"Pin a release of {', '.join(builds)} in Directory.Build.props before releasing this, "
+                             f"or set DashyNMSPrereleasePinsFor to {base} there to release on these builds.")
         version = base
     else:
         version = f"{base}-{args.channel}.{run_number()}"

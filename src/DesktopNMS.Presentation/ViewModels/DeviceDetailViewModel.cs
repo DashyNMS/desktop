@@ -150,7 +150,6 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     private string _fdbSearchText = string.Empty;
     private string _arpSearchText = string.Empty;
     private string _portSearchText = string.Empty;
-    private string _sensorSearchText = string.Empty;
     private string _vlanSearchText = string.Empty;
 
     // Each section here loads independently and asynchronously (see the
@@ -223,8 +222,9 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         HeaderLogo = new DeviceLogoViewModel(logos, settings, _dispatcher);
 
         Sensors = new ObservableCollection<SensorItemViewModel>();
-        SensorGroups = new BatchObservableCollection<SensorGroupViewModel>();
+        SensorList = new DeviceSensorList(Sensors, settings);
         AlertHistory = new BatchObservableCollection<AlertLogItemViewModel>();
+        AlertHistoryList = new AlertHistoryList(AlertHistory);
         ActiveAlerts = new BatchObservableCollection<ActiveAlertItemViewModel>();
         Ports = new BatchObservableCollection<PortItemViewModel>();
         Processors = new BatchObservableCollection<ProcessorItemViewModel>();
@@ -291,6 +291,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         // of being scaled down into illegibility.
         OverviewGraph = new SingleGraphViewModel(deviceId, "device_icmp_perf", GraphTimeRange.LastDay, width: 420, height: 160, client, logger);
 
+        PortStates = new PortStateFilter(OnPortFilterChanged);
         PortsView = new FilteredView(Ports);
         PortsView.Filter = FilterPortEntry;
 
@@ -323,7 +324,9 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         OpenSshCommand = new RelayCommand(() => OpenExternal("ssh"), () => CanOpenExternally);
 
         RefreshCommand = new AsyncRelayCommand(RefreshAsync, () => _session.IsConnected && !IsBusy);
-        RediscoverCommand = new AsyncRelayCommand(RediscoverAsync, () => _session.IsConnected && !IsRediscovering);
+        Rediscovery = new DeviceRediscoveryViewModel(deviceId, client, RefreshCommand, () => _device?.Disabled == true, logger);
+        RediscoverCommand = new AsyncRelayCommand(RediscoverAsync, () => _session.IsConnected && !IsRediscovering && !Rediscovery.IsWaiting);
+        Rediscovery.PropertyChanged += OnRediscoveryChanged;
         ScheduleMaintenanceCommand = new RelayCommand(ScheduleMaintenance, () => _session.IsConnected);
         DeleteCommand = new AsyncRelayCommand(DeleteAsync, () => _session.IsConnected && !IsDeleting);
 
@@ -343,6 +346,11 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         ShowProcessorGraphCommand = new RelayCommand(() => ShowGraph("device_processor"));
         ShowMempoolGraphCommand = new RelayCommand(() => ShowGraph("device_mempool"));
         ShowStorageGraphCommand = new RelayCommand(() => ShowGraph("device_storage"));
+        ToggleAllStorageCommand = new RelayCommand(() =>
+        {
+            _showAllStorage = !_showAllStorage;
+            OnStorageShownChanged();
+        });
         ShowPingGraphCommand = new RelayCommand(() => ShowGraph("device_icmp_perf"));
         SelectAlertsCommand = new RelayCommand(() => SelectedSection = DeviceDetailSection.Alerts);
         SelectVulnerabilitiesCommand = new RelayCommand(() => SelectedSection = DeviceDetailSection.Vulnerabilities, () => Vulnerabilities is not null);
@@ -469,21 +477,18 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<SensorItemViewModel> Sensors { get; }
 
-    /// <summary>
-    /// The same sensors, bucketed for display by
-    /// <see cref="SensorItemViewModel.GroupKey"/> - e.g. every reading for
-    /// one transceiver, or a PSU's voltage/current/power that all share a
-    /// name - so related readings read as one thing instead of scattered
-    /// rows. Built explicitly rather than via an FilteredView's grouping:
-    /// a grouped DataGrid does not lay its rows out at full width without a
-    /// fight, and this list needs no sorting or selection to justify one.
-    /// </summary>
-    public BatchObservableCollection<SensorGroupViewModel> SensorGroups { get; }
+    /// <summary>The Sensors section's table: <see cref="Sensors"/> as searched, filtered, grouped and named (#688).</summary>
+    public DeviceSensorList SensorList { get; }
 
-    /// <summary>One "View graph" quick link per distinct sensor class this device reports (issue #9) - see <see cref="RebuildSensorGraphLinks"/>.</summary>
+    /// <summary>One entry in the Sensors section's Graphs menu per distinct sensor class this device reports (issue #9) - see <see cref="RebuildSensorGraphLinks"/>.</summary>
     public ObservableCollection<SensorGraphLinkViewModel> SensorGraphLinks { get; } = new();
 
+    public bool HasSensorGraphLinks => SensorGraphLinks.Count > 0;
+
     public BatchObservableCollection<AlertLogItemViewModel> AlertHistory { get; }
+
+    /// <summary>The history as the Alerts section shows it, under its state chips.</summary>
+    public AlertHistoryList AlertHistoryList { get; }
 
     public BatchObservableCollection<ActiveAlertItemViewModel> ActiveAlerts { get; }
 
@@ -556,6 +561,9 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     /// <summary>Queues an on-demand LibreNMS rediscovery of this device - see <see cref="RediscoverAsync"/>.</summary>
     public AsyncRelayCommand RediscoverCommand { get; }
+
+    /// <summary>What LibreNMS has said about the rediscovery asked for here, for the banner over every section (#356).</summary>
+    public DeviceRediscoveryViewModel Rediscovery { get; }
 
     /// <summary>Opens the "Schedule maintenance" dialog for this device - see <see cref="ScheduleMaintenance"/>.</summary>
     public RelayCommand ScheduleMaintenanceCommand { get; }
@@ -692,10 +700,47 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     /// <summary>The Ports tab's cards: the layout setting, followed live, and the cards in their groups - see <see cref="PortCardList"/>.</summary>
     public PortCardList PortCards { get; }
 
-    /// <summary>The Ports tab shows cards rather than the table.</summary>
-    public bool IsPortCardLayout => PortCards.IsCardLayout;
+    /// <summary>The Ports tab shows cards rather than the table. Set by the page's Cards/Table switch (#695), whose buttons write false as the other is picked.</summary>
+    public bool IsPortCardLayout
+    {
+        get => PortCards.IsCardLayout;
+        set
+        {
+            if (value)
+            {
+                PortCards.Layout.Choose(cards: true);
+            }
+        }
+    }
 
-    public bool IsPortTableLayout => PortCards.IsTableLayout;
+    public bool IsPortTableLayout
+    {
+        get => PortCards.IsTableLayout;
+        set
+        {
+            if (value)
+            {
+                PortCards.Layout.Choose(cards: false);
+            }
+        }
+    }
+
+    /// <summary>All, Up, Down, Errors and Other, with their counts (#695).</summary>
+    public PortStateFilter PortStates { get; }
+
+    /// <summary>Why the list is empty although the device has ports.</summary>
+    public string PortsNoMatchesHint => PortStates.Selected == PortStateChoice.All ? "Clear the search to see them all."
+        : string.IsNullOrWhiteSpace(PortSearchText) ? "Choose All to see every port."
+        : "Clear the search or choose All to see every port.";
+
+    private void OnPortFilterChanged()
+    {
+        PortsView.Refresh();
+        OnPropertyChanged(nameof(HasVisiblePorts));
+        OnPropertyChanged(nameof(ShowPortsNoMatchesMessage));
+        OnPropertyChanged(nameof(PortsNoMatchesHint));
+        OnPropertyChanged(nameof(PortsExportHint));
+    }
 
     /// <summary>The showing ports as cards in the table's groups; empty while the table is showing.</summary>
     public IReadOnlyList<PortCardGroup> PortCardGroups => PortCards.Groups;
@@ -748,9 +793,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _portSearchText, value))
             {
-                PortsView.Refresh();
-                OnPropertyChanged(nameof(HasVisiblePorts));
-                OnPropertyChanged(nameof(ShowPortsNoMatchesMessage));
+                OnPortFilterChanged();
             }
         }
     }
@@ -765,20 +808,9 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             {
                 VlansView.Refresh();
                 OnPropertyChanged(nameof(HasVisibleVlans));
+                OnPropertyChanged(nameof(VlansCountText));
+                OnPropertyChanged(nameof(VlansExportHint));
                 OnPropertyChanged(nameof(ShowVlansNoMatchesMessage));
-            }
-        }
-    }
-
-    /// <summary>Free-text filter over a sensor's device name, description and id - narrows <see cref="SensorGroups"/> itself, since the tab groups rather than lists sensors flatly.</summary>
-    public string SensorSearchText
-    {
-        get => _sensorSearchText;
-        set
-        {
-            if (SetProperty(ref _sensorSearchText, value))
-            {
-                RebuildSensorGroups(force: true);
             }
         }
     }
@@ -793,6 +825,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             {
                 FdbView.Refresh();
                 OnPropertyChanged(nameof(HasVisibleFdbEntries));
+                OnPropertyChanged(nameof(FdbCountText));
+                OnPropertyChanged(nameof(FdbExportHint));
                 OnPropertyChanged(nameof(ShowFdbNoMatchesMessage));
             }
         }
@@ -808,6 +842,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             {
                 ArpView.Refresh();
                 OnPropertyChanged(nameof(HasVisibleArpEntries));
+                OnPropertyChanged(nameof(ArpCountText));
+                OnPropertyChanged(nameof(ArpExportHint));
                 OnPropertyChanged(nameof(ShowArpNoMatchesMessage));
             }
         }
@@ -938,7 +974,12 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             return;
         }
 
-        SelectedAlertLogEntry = AlertHistory.FirstOrDefault(a => a.Id == id) ?? SelectedAlertLogEntry;
+        if (AlertHistory.FirstOrDefault(a => a.Id == id) is { } entry)
+        {
+            AlertHistoryList.Reveal(entry);
+            SelectedAlertLogEntry = entry;
+        }
+
         _alertLogEntryToShow = null;
     }
 
@@ -1189,11 +1230,17 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _selectedBackup, value))
             {
                 OnPropertyChanged(nameof(HasSelectedBackup));
+                OnPropertyChanged(nameof(ConfigSubject));
             }
         }
     }
 
     public bool HasSelectedBackup => _selectedBackup is not null;
+
+    /// <summary>The backup or comparison on show, for asking Intelligence about it (#331).</summary>
+    public IntelligenceSubject? ConfigSubject => HasDiff && _diffOriginal is { } original && _diffRevised is { } revised
+        ? IntelligenceObjectTargets.Comparison(original, revised)
+        : IntelligenceObjectTargets.Subject(_selectedBackup);
 
     private IReadOnlyList<UnimusDiffLineViewModel>? _configLines;
 
@@ -1489,6 +1536,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     private void OnDiffStateChanged()
     {
         OnPropertyChanged(nameof(HasDiff));
+        OnPropertyChanged(nameof(ConfigSubject));
         OnPropertyChanged(nameof(DiffSummaryText));
         OnPropertyChanged(nameof(HasDiffDifferences));
         OnPropertyChanged(nameof(ChangePositionText));
@@ -2191,6 +2239,11 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         SelectedSection = DeviceDetailSection.Ports;
         if (Ports.FirstOrDefault(p => p.Model.PortId == portId) is { } loaded)
         {
+            if (!PortStates.Matches(loaded))
+            {
+                PortStates.ShowAll();
+            }
+
             SelectedPort = loaded;
             return;
         }
@@ -2469,7 +2522,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         .Take(4)
         .ToList();
 
-    /// <summary>CPU, memory, the fullest disk and the PoE budget, as bars.</summary>
+    /// <summary>CPU, memory, the fullest disk and the PoE budget, as bars, in the colours the Resources page gives them (#696).</summary>
     public IReadOnlyList<OverviewResourceRow> OverviewResources
     {
         get
@@ -2477,17 +2530,18 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             var rows = new List<OverviewResourceRow>();
             if (CpuUsagePercent is { } cpu)
             {
-                rows.Add(OverviewResourceRow.Percent("CPU", cpu));
+                // An average of several processors is judged by the strictest limit any of them has.
+                rows.Add(OverviewResourceRow.Percent("CPU", cpu, ResourceSeverity.Evaluate(cpu, Processors.Min(p => p.WarningPercent), warnWhenUnset: false)));
             }
 
-            if (MemoryUsagePercent is { } memory)
+            if (OverviewMempool is { } memory)
             {
-                rows.Add(OverviewResourceRow.Percent("Memory", memory));
+                rows.Add(OverviewResourceRow.Percent("Memory", memory.UsagePercent, memory.Severity));
             }
 
-            if (DiskUsagePercent is { } disk)
+            if (Storage.MaxBy(s => s.UsagePercent) is { } disk)
             {
-                rows.Add(OverviewResourceRow.Percent("Storage", disk));
+                rows.Add(OverviewResourceRow.Percent("Storage", disk.UsagePercent, disk.Severity));
             }
 
             foreach (var poe in PoeBudgets.Take(2))
@@ -2597,14 +2651,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     /// <summary>True until the shared sensor monitor has reported on this device at least once - distinguishes "still loading" from "confirmed no sensors" below.</summary>
     public bool IsLoadingSensors => !_hasLoadedSensors;
 
-    /// <summary>True once <see cref="SensorGroups"/> has something to show - false either for a device with no sensors at all, or one where <see cref="SensorSearchText"/> currently matches none.</summary>
-    public bool HasVisibleSensorGroups => SensorGroups.Count > 0;
-
     /// <summary>Shown once loading has finished and the device genuinely has no sensors - never while still loading, and never just because the current search matched nothing.</summary>
     public bool ShowSensorsEmptyMessage => !IsLoadingSensors && !HasSensors;
-
-    /// <summary>Shown once loaded, when the device has sensors but the current search matched none of them.</summary>
-    public bool ShowSensorsNoMatchesMessage => !IsLoadingSensors && HasSensors && !HasVisibleSensorGroups;
 
     public int SensorWarningCount => Sensors.Count(s => s.Severity == AlertSeverity.Warning);
 
@@ -2799,6 +2847,61 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     public bool HasStorage => Storage.Count > 0;
 
+    /// <summary>How many file systems the Storage card lists before "Show all" (#696).</summary>
+    private const int StorageShownAtFirst = 3;
+
+    private bool _showAllStorage;
+
+    /// <summary>The fullest few of <see cref="Storage"/>, or all of it once asked for: most of a device's file systems are near-empty and say nothing.</summary>
+    public IReadOnlyList<StorageItemViewModel> VisibleStorage =>
+        _showAllStorage ? Storage.ToList() : Storage.Take(StorageShownAtFirst).ToList();
+
+    public bool CanShowAllStorage => Storage.Count > StorageShownAtFirst;
+
+    /// <summary>What the list leaves out, beside <see cref="ShowAllStorageText"/>.</summary>
+    public string StorageShownText => _showAllStorage ? $"Showing all {Storage.Count}, fullest first" : $"Showing the {StorageShownAtFirst} fullest of {Storage.Count}";
+
+    public string ShowAllStorageText => _showAllStorage ? "Show fewer" : $"Show all {Storage.Count}";
+
+    public RelayCommand ToggleAllStorageCommand { get; }
+
+    /// <summary>"14 · 1 over its limit": the ones over count even while they're not among those showing.</summary>
+    public string StorageCountText => Storage.Count(IsOverLimit) switch
+    {
+        0 => Storage.Count.ToString(CultureInfo.CurrentCulture),
+        1 => $"{Storage.Count} · 1 over its limit",
+        var over => $"{Storage.Count} · {over} over their limits",
+    };
+
+    /// <summary>The Storage card's border: the worst file system's colour.</summary>
+    public bool IsStorageWarning => !IsStorageCritical && Storage.Any(IsOverLimit);
+
+    public bool IsStorageCritical => Storage.Any(s => s.Severity == AlertSeverity.Critical);
+
+    private static bool IsOverLimit(StorageItemViewModel volume) => volume.Severity is AlertSeverity.Warning or AlertSeverity.Critical;
+
+    private void OnStorageShownChanged()
+    {
+        OnPropertyChanged(nameof(VisibleStorage));
+        OnPropertyChanged(nameof(CanShowAllStorage));
+        OnPropertyChanged(nameof(StorageShownText));
+        OnPropertyChanged(nameof(ShowAllStorageText));
+        OnPropertyChanged(nameof(StorageCountText));
+        OnPropertyChanged(nameof(IsStorageWarning));
+        OnPropertyChanged(nameof(IsStorageCritical));
+    }
+
+    /// <summary>Lists the file systems fullest first (#696); one without a reading goes last.</summary>
+    internal void ShowStorage(IEnumerable<StorageVolume> volumes)
+    {
+        Storage.ReplaceAll(volumes
+            .OrderByDescending(s => s.UsagePercent ?? -1)
+            .ThenBy(s => s.Description, StringComparer.OrdinalIgnoreCase)
+            .Select(s => new StorageItemViewModel(s)));
+        OnPropertyChanged(nameof(HasStorage));
+        OnStorageShownChanged();
+    }
+
     /// <summary>Average usage across every CPU/core LibreNMS reports, or null when the device has none.</summary>
     public double? CpuUsagePercent => Processors.Count > 0 ? Processors.Average(p => p.UsagePercent) : null;
 
@@ -2808,10 +2911,11 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     /// arbitrary vendor's naming cannot be relied on and the fullest pool is
     /// the one worth surfacing at a glance regardless.
     /// </summary>
-    public double? MemoryUsagePercent => Mempools.Count == 0
-        ? null
-        : (Mempools.FirstOrDefault(m => m.Description.Contains("Physical", StringComparison.OrdinalIgnoreCase))
-            ?? Mempools.OrderByDescending(m => m.UsagePercent).First()).UsagePercent;
+    public double? MemoryUsagePercent => OverviewMempool?.UsagePercent;
+
+    private MempoolItemViewModel? OverviewMempool =>
+        Mempools.FirstOrDefault(m => m.Description.Contains("Physical", StringComparison.OrdinalIgnoreCase))
+        ?? Mempools.MaxBy(m => m.UsagePercent);
 
     /// <summary>The fullest volume, since that is the one worth surfacing at a glance regardless of how many others are healthy.</summary>
     public double? DiskUsagePercent => Storage.Count > 0 ? Storage.Max(s => s.UsagePercent) : null;
@@ -2997,7 +3101,6 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             _hasLoadedSensors = true;
             OnPropertyChanged(nameof(IsLoadingSensors));
             OnPropertyChanged(nameof(ShowSensorsEmptyMessage));
-            OnPropertyChanged(nameof(ShowSensorsNoMatchesMessage));
         }
 
         if (result.Succeeded)
@@ -3152,11 +3255,11 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             }
         }
 
-        RebuildSensorGroupsIfChanged();
+        SensorList.Refresh();
+        RebuildSensorGraphLinksIfChanged();
 
         OnPropertyChanged(nameof(HasSensors));
         OnPropertyChanged(nameof(ShowSensorsEmptyMessage));
-        OnPropertyChanged(nameof(ShowSensorsNoMatchesMessage));
         OnPropertyChanged(nameof(SensorWarningCount));
         OnPropertyChanged(nameof(SensorCriticalCount));
         OnPropertyChanged(nameof(SensorAlertSummaryText));
@@ -3215,56 +3318,23 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>Rebuilds <see cref="SensorGroups"/> only when the grouping actually differs from what is already on screen - see <see cref="RebuildSensorGroups"/>.</summary>
-    private void RebuildSensorGroupsIfChanged() => RebuildSensorGroups(force: false);
+    /// <summary>Which sensor classes <see cref="SensorGraphLinks"/> was last built for.</summary>
+    private string _sensorGraphClasses = string.Empty;
 
-    /// <summary>
-    /// Rebuilds <see cref="SensorGroups"/> from whichever sensors currently
-    /// match <see cref="SensorSearchText"/> (all of them, when it is empty).
-    /// Unless <paramref name="force"/> is set, this is skipped when the
-    /// result would not actually differ from what is already on screen -
-    /// which sensors a device has barely ever changes, so the common case -
-    /// every poll - is a no-op, and the rows keep their view models and
-    /// update their values in place rather than the whole list being torn
-    /// down and rebuilt (which would lose the scroll position every 30
-    /// seconds). A search text change always forces a rebuild, since the set
-    /// of matching sensors just changed by definition.
-    /// </summary>
-    private void RebuildSensorGroups(bool force)
+    /// <summary>Only when the device's sensor classes change, so a poll doesn't refill the Graphs menu while it is open - or while the list of graphs still has to be fetched, after a failure.</summary>
+    private void RebuildSensorGraphLinksIfChanged()
     {
-        var term = SensorSearchText.Trim();
-        var matching = term.Length == 0
-            ? Sensors
-            : (IEnumerable<SensorItemViewModel>)Sensors.Where(s => s.Matches(term));
-
-        var grouped = matching
-            .GroupBy(s => s.GroupKey, StringComparer.OrdinalIgnoreCase)
-            .OrderBy(g => g.Key, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new SensorGroupViewModel(
-                g.Key,
-                g.OrderBy(s => s.Description, StringComparer.OrdinalIgnoreCase).ToList()))
-            .ToList();
-
-        if (!force && MatchesCurrentGroups(grouped))
+        var classes = string.Join('\n', Sensors.Select(s => s.Model.SensorClass).Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase));
+        if (classes != _sensorGraphClasses || _listedSensorGraphs is null)
         {
-            return;
+            _sensorGraphClasses = classes;
+            RebuildSensorGraphLinks();
         }
-
-        using (SensorGroups.BeginBatch())
-        {
-            SensorGroups.Clear();
-            foreach (var group in grouped)
-            {
-                SensorGroups.Add(group);
-            }
-        }
-
-        OnPropertyChanged(nameof(HasVisibleSensorGroups));
-        RebuildSensorGraphLinks();
     }
 
     /// <summary>
-    /// One "View graph" quick link per distinct sensor class this device
+    /// One Graphs menu entry per distinct sensor class this device
     /// actually reports (issue #9) - e.g. Temperature, Voltage, Fan speed -
     /// jumping to that class's aggregate health graph (LibreNMS names it
     /// "device_" + the raw sensor class, confirmed live against every class
@@ -3318,36 +3388,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             if (!_listedSensorGraphs.Contains(graphName)) continue;
             SensorGraphLinks.Add(new SensorGraphLinkViewModel(group.First().ClassDisplayText, new RelayCommand(() => ShowGraph(graphName))));
         }
-    }
 
-    private bool MatchesCurrentGroups(IReadOnlyList<SensorGroupViewModel> candidate)
-    {
-        if (candidate.Count != SensorGroups.Count)
-        {
-            return false;
-        }
-
-        for (var i = 0; i < candidate.Count; i++)
-        {
-            var left = candidate[i];
-            var right = SensorGroups[i];
-
-            if (!string.Equals(left.Name, right.Name, StringComparison.OrdinalIgnoreCase)
-                || left.Sensors.Count != right.Sensors.Count)
-            {
-                return false;
-            }
-
-            for (var j = 0; j < left.Sensors.Count; j++)
-            {
-                if (left.Sensors[j].SensorId != right.Sensors[j].SensorId)
-                {
-                    return false;
-                }
-            }
-        }
-
-        return true;
+        OnPropertyChanged(nameof(HasSensorGraphLinks));
     }
 
     private async Task LoadAlertHistoryAsync()
@@ -3571,8 +3613,14 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
                 _portNamesByPortId[item.Model.PortId] = item.Model.DisplayName;
             }
 
+            if (_portToSelect is not null)
+            {
+                PortStates.ShowAll();
+            }
+
             var selectedPortId = _portToSelect ?? _selectedPort?.Model.PortId;
             _portToSelect = null;
+            PortStates.Count(portItems);
             Ports.ReplaceAll(portItems);
 
             // A refresh keeps the port that was picked, and its graphs.
@@ -3609,6 +3657,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
             OnPropertyChanged(nameof(HasPorts));
             OnPropertyChanged(nameof(HasVisiblePorts));
+            OnPropertyChanged(nameof(PortsExportHint));
             OnPropertyChanged(nameof(ShowPortsEmptyMessage));
             OnPropertyChanged(nameof(ShowPortsNoMatchesMessage));
             OnPropertyChanged(nameof(PortsUpCount));
@@ -3640,6 +3689,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(IsLoadingPorts));
             OnPropertyChanged(nameof(ShowPortsNav));
             OnPropertyChanged(nameof(ShowPortsEmptyMessage));
+            OnPropertyChanged(nameof(ShowPortsNoMatchesMessage));
             OnPropertyChanged(nameof(HasNetworkSection));
         }
     }
@@ -3718,8 +3768,47 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     public CsvExport AlertHistoryCsv => _alertHistoryCsv ??= new CsvExport(
         () => $"device-{_deviceId}-alertlog",
         new[] { "Time", "Rule", "Severity", "State", "Detail" },
-        () => (AlertHistoryExportRows?.Invoke() ?? AlertHistory)
+        () => (AlertHistoryExportRows?.Invoke() ?? AlertHistoryList.View.Cast<AlertLogItemViewModel>())
             .Select(a => CsvExport.Row(a.TimeText, a.RuleName, a.SeverityText, a.StateText, a.DetailText)));
+
+    // The counts beside each table's search, and on its Export button (#695).
+
+    public string PortsExportHint => ExportHint(PortsView);
+
+    public string VlansCountText => RowCountText(VlansView, VlanEntries.Count, "VLAN", "VLANs");
+
+    public string VlansExportHint => ExportHint(VlansView);
+
+    public string FdbCountText => RowCountText(FdbView, FdbEntries.Count, "FDB entry", "FDB entries");
+
+    public string FdbExportHint => ExportHint(FdbView);
+
+    public string ArpCountText => RowCountText(ArpView, ArpEntries.Count, "ARP entry", "ARP entries");
+
+    public string ArpExportHint => ExportHint(ArpView);
+
+    private static string ExportHint(FilteredView view) => ExportHint(view.Cast<object>().Count());
+
+    internal static string ExportHint(int rows) => rows switch
+    {
+        0 => "No rows to export",
+        1 => "Export the 1 row shown",
+        _ => $"Export the {rows.ToString("N0", CultureInfo.CurrentCulture)} rows shown",
+    };
+
+    private static string RowCountText(FilteredView view, int total, string one, string many) => RowCountText(view.Cast<object>().Count(), total, one, many);
+
+    /// <summary>"24 VLANs", or "3 of 24 VLANs" while a search hides some; nothing before there are any.</summary>
+    internal static string RowCountText(int shown, int total, string one, string many)
+    {
+        if (total == 0)
+        {
+            return string.Empty;
+        }
+
+        var all = $"{total.ToString("N0", CultureInfo.CurrentCulture)} {(total == 1 ? one : many)}";
+        return shown == total ? all : $"{shown.ToString("N0", CultureInfo.CurrentCulture)} of {all}";
+    }
 
     public CsvExport PortsCsv => _portsCsv ??= new CsvExport(
         () => $"{Name}-ports",
@@ -3743,8 +3832,9 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     public CsvExport SensorsCsv => _sensorsCsv ??= new CsvExport(
         () => $"{Name}-sensors",
-        new[] { "Group", "Sensor", "State", "Value", "Last updated" },
-        () => SensorGroups.SelectMany(g => g.Sensors.Select(s => CsvExport.Row(g.Name, s.RowLabel, s.SeverityText, s.ValueText, s.LastUpdateText))));
+        new[] { "Group", "Sensor", "Measures", "Status", "Value", "Last change" },
+        () => SensorList.Rows.Select(s => CsvExport.Row(
+            DeviceSensorList.GroupName(s, SensorList.Grouping), s.ListName, s.ClassDisplayText, s.SeverityText, s.ValueText, s.LastUpdateText)));
 
     // ------------------------------------------------------------------ neighbours
 
@@ -3946,6 +4036,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
             OnPropertyChanged(nameof(HasVlans));
             OnPropertyChanged(nameof(HasVisibleVlans));
+            OnPropertyChanged(nameof(VlansCountText));
+            OnPropertyChanged(nameof(VlansExportHint));
             OnPropertyChanged(nameof(ShowVlansEmptyMessage));
             OnPropertyChanged(nameof(ShowVlansNoMatchesMessage));
         }
@@ -3989,6 +4081,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
             OnPropertyChanged(nameof(HasFdbEntries));
             OnPropertyChanged(nameof(HasVisibleFdbEntries));
+            OnPropertyChanged(nameof(FdbCountText));
+            OnPropertyChanged(nameof(FdbExportHint));
             OnPropertyChanged(nameof(ShowFdbEmptyMessage));
             OnPropertyChanged(nameof(ShowFdbNoMatchesMessage));
         }
@@ -4027,6 +4121,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
             OnPropertyChanged(nameof(HasArpEntries));
             OnPropertyChanged(nameof(HasVisibleArpEntries));
+            OnPropertyChanged(nameof(ArpCountText));
+            OnPropertyChanged(nameof(ArpExportHint));
             OnPropertyChanged(nameof(ShowArpEmptyMessage));
             OnPropertyChanged(nameof(ShowArpNoMatchesMessage));
         }
@@ -4085,19 +4181,11 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
                 }
             }
 
-            using (Storage.BeginBatch())
-            {
-                Storage.Clear();
-                foreach (var volume in storageTask.Result.OrderBy(s => s.Description, StringComparer.OrdinalIgnoreCase))
-                {
-                    Storage.Add(new StorageItemViewModel(volume));
-                }
-            }
+            ShowStorage(storageTask.Result);
 
             OnPropertyChanged(nameof(HasResources));
             OnPropertyChanged(nameof(HasProcessors));
             OnPropertyChanged(nameof(HasMempools));
-            OnPropertyChanged(nameof(HasStorage));
             OnPropertyChanged(nameof(CpuUsagePercent));
             OnPropertyChanged(nameof(MemoryUsagePercent));
             OnPropertyChanged(nameof(DiskUsagePercent));
@@ -4434,6 +4522,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     private bool FilterPortEntry(object item) =>
         item is PortItemViewModel entry
+        && PortStates.Matches(entry)
         && (string.IsNullOrWhiteSpace(PortSearchText) || entry.Matches(PortSearchText.Trim()));
 
     private bool FilterVlanEntry(object item) =>
@@ -4477,8 +4566,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// Asks LibreNMS to rediscover this device now (see <see cref="IDevicesApi.DiscoverAsync"/>).
-    /// LibreNMS applies the result on its own schedule - this only confirms
-    /// the request was queued, it does not wait for or reload anything here.
+    /// LibreNMS runs it on its own schedule, so <see cref="Rediscovery"/> then
+    /// watches for the result; nothing here is reloaded until the user asks.
     /// </summary>
     private async Task RediscoverAsync()
     {
@@ -4486,8 +4575,11 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
         try
         {
-            var message = await _client.Devices.DiscoverAsync(_deviceId).ConfigureAwait(true);
-            _windows.ShowInformation("Rediscover requested", message);
+            await Rediscovery.RequestAsync(_loadCts.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            // The window closed first.
         }
         catch (LibreNmsApiException ex)
         {
@@ -4498,6 +4590,11 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         {
             IsRediscovering = false;
         }
+    }
+
+    private void OnRediscoveryChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(DeviceRediscoveryViewModel.IsWaiting)) RediscoverCommand.RaiseCanExecuteChanged();
     }
 
     /// <summary>
@@ -5117,6 +5214,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         HeaderLogo.Dispose();
         PortCards.PropertyChanged -= OnPortCardsChanged;
         PortCards.Dispose();
+        Rediscovery.PropertyChanged -= OnRediscoveryChanged;
+        Rediscovery.Dispose();
         _loadCts.Cancel();
         _loadCts.Dispose();
         _deviceMonitor.Polled -= OnDevicePolled;
@@ -5216,28 +5315,7 @@ file static class IfTypeDisplay
         string.IsNullOrWhiteSpace(ifType) ? "-" : Names.GetValueOrDefault(ifType, ifType);
 }
 
-/// <summary>One group of related sensor readings on a device's Sensors tab.</summary>
-public sealed class SensorGroupViewModel
-{
-    public SensorGroupViewModel(string name, IReadOnlyList<SensorItemViewModel> sensors)
-    {
-        Name = name;
-        Sensors = sensors;
-    }
-
-    public string Name { get; }
-
-    public IReadOnlyList<SensorItemViewModel> Sensors { get; }
-
-    public int Count => Sensors.Count;
-
-    /// <summary>The worst severity in the group, so a header says at a glance whether anything inside needs attention.</summary>
-    public AlertSeverity WorstSeverity => Sensors.Count == 0
-        ? AlertSeverity.Unknown
-        : Sensors.OrderByDescending(s => s.Severity.SortRank()).First().Severity;
-}
-
-/// <summary>One "View graph" quick link on the Sensors tab, for one distinct sensor class the device reports - see <see cref="DeviceDetailViewModel.RebuildSensorGraphLinks"/>.</summary>
+/// <summary>One entry in the Sensors section's Graphs menu, for one distinct sensor class the device reports - see <see cref="DeviceDetailViewModel.RebuildSensorGraphLinks"/>.</summary>
 public sealed class SensorGraphLinkViewModel
 {
     public SensorGraphLinkViewModel(string label, RelayCommand command)
@@ -5264,6 +5342,11 @@ public sealed class EventLogItemViewModel
     }
 
     public int Id => _entry.Id;
+
+    /// <summary>The event itself, for asking Intelligence about it.</summary>
+    public EventLogEntry Entry => _entry;
+
+    public DateTime? Local => _entry.Timestamp is { } t ? ServerTime.ToLocal(t, _serverTimestampsAreUtc) : null;
 
     public string Message => string.IsNullOrWhiteSpace(_entry.Message) ? "-" : _entry.Message!;
 
@@ -5413,13 +5496,49 @@ public sealed class PortItemViewModel
     /// <summary>e.g. "Up", "Up · errors", "Disabled" - the words beside the status dot.</summary>
     public string StatusLabel => Status.Label;
 
-    /// <summary>The status dot's, and the card edge's, colour.</summary>
+    /// <summary>The colour of the table's status dot and the card's status tag.</summary>
     public AlertSeverity StatusTone => Status.Tone;
+
+    public bool IsErrored => Status.Condition == PortCondition.Errored;
+
+    public bool IsToneOk => StatusTone == AlertSeverity.Ok;
+
+    public bool IsToneWarning => StatusTone == AlertSeverity.Warning;
+
+    /// <summary>Grey: nobody can or should act on it.</summary>
+    public bool IsTonePlain => StatusTone == AlertSeverity.Unknown;
+
+    /// <summary>The card's last line, "10 Gbps · VLANs 10, 20". A port that isn't up has no speed to miss, so nothing is said of it.</summary>
+    public string CardFactsText => HasCardSpeed ? $"{CardSpeedText} · {CardVlansText}" : CardVlansText;
+
+    private bool HasCardSpeed => IsUp || _port.IfSpeed is > 0;
+
+    private string CardVlansText => CarriedVlans().Numbers.Count switch
+    {
+        0 => "VLANs not reported",
+        1 => "VLAN " + VlansText,
+        _ => "VLANs " + VlansText,
+    };
+
+    /// <summary>
+    /// The card's errors in one value: "0", or the side they are on, "4 in",
+    /// a line each when both have some.
+    /// Zero needs a reading on both sides.
+    /// </summary>
+    public string CardErrorsText => (HasErrorsIn, HasErrorsOut) switch
+    {
+        (true, true) => $"{ErrorsInText} in\n{ErrorsOutText} out",
+        (true, false) => ErrorsInText + " in",
+        (false, true) => ErrorsOutText + " out",
+        _ => Status.ErrorsKnown ? "0" : "Unavailable",
+    };
+
+    public bool HasCardErrors => HasErrorsIn || HasErrorsOut;
 
     /// <summary>The card's speed: says so when it is missing rather than showing a dash or zero.</summary>
     public string CardSpeedText => _port.IfSpeed is > 0 ? SpeedText : "Speed unavailable";
 
-    /// <summary>Inbound traffic on the card: not shown while the port isn't up, since it would only be stale.</summary>
+    /// <summary>Inbound traffic on the card: a dash while the port isn't up, since it would only be stale.</summary>
     public string TrafficInText => TrafficText(_port.IfInOctetsRate);
 
     public string TrafficOutText => TrafficText(_port.IfOutOctetsRate);
@@ -5487,8 +5606,16 @@ public sealed class PortItemViewModel
             }
 
             parts.Add(StatusLabel);
-            parts.Add(CardSpeedText);
-            parts.Add($"traffic in {TrafficInText}, out {TrafficOutText}");
+            if (HasCardSpeed)
+            {
+                parts.Add(CardSpeedText);
+            }
+
+            if (IsUp)
+            {
+                parts.Add($"traffic in {TrafficInText}, out {TrafficOutText}");
+            }
+
             parts.Add($"errors in {ErrorsInText}, out {ErrorsOutText}");
             parts.Add($"VLANs {VlansText}");
             return string.Join(", ", parts);
@@ -5499,7 +5626,7 @@ public sealed class PortItemViewModel
     {
         if (!IsUp)
         {
-            return "Not shown";
+            return "–";
         }
 
         if (octetsPerSecond is not { } rate || !double.IsFinite(rate) || rate < 0)
@@ -5923,74 +6050,14 @@ public sealed class ActiveAlertItemViewModel : ObservableObject
     }
 }
 
-/// <summary>One row in a device's alert history (<c>/api/v0/logs/alertlog</c>).</summary>
-public sealed class AlertLogItemViewModel
-{
-    private readonly AlertLogEntry _entry;
-    private readonly AlertRule? _rule;
-    private readonly AlertDetail _detail;
-
-    public AlertLogItemViewModel(AlertLogEntry entry, AlertRule? rule, AlertDetail detail, bool serverTimestampsAreUtc)
-    {
-        _entry = entry;
-        _rule = rule;
-        _detail = detail;
-        _serverTimestampsAreUtc = serverTimestampsAreUtc;
-    }
-
-    private readonly bool _serverTimestampsAreUtc;
-
-    public int Id => _entry.Id;
-
-    public string TimeText => _entry.TimeLogged is { } t
-        ? ServerTime.ToLocal(t, _serverTimestampsAreUtc).ToString("dd MMM HH:mm:ss", CultureInfo.InvariantCulture)
-        : "-";
-
-    public string RuleName => _rule?.Name ?? $"Rule {_entry.RuleId}";
-
-    public AlertSeverity Severity => _rule?.Severity ?? AlertSeverity.Unknown;
-
-    public string SeverityText => Severity == AlertSeverity.Unknown ? "-" : Severity.ToDisplayString();
-
-    public AlertState State => _entry.State;
-
-    public string StateText => State.ToDisplayString();
-
-    /// <summary>
-    /// What actually matched, e.g. "Gi0/0/1 - uplink to core - ifOperStatus =
-    /// down", so the row says what happened without cross-referencing the
-    /// Alerts tab. Empty when LibreNMS recorded no detail for this entry
-    /// (older rows, or a rule with no matched-row data).
-    /// </summary>
-    public string DetailText
-    {
-        get
-        {
-            if (!_detail.HasFaults)
-            {
-                return string.Empty;
-            }
-
-            var fault = _detail.Faults[0];
-            var fields = fault.PrimaryFields.Count > 0 ? fault.PrimaryFields : fault.Fields;
-            var suffix = fields.Count > 0 ? " - " + string.Join(", ", fields.Select(f => $"{f.Name} = {f.Value}")) : string.Empty;
-            var more = _detail.Faults.Count > 1 ? $" (+{_detail.Faults.Count - 1} more)" : string.Empty;
-
-            return fault.Title + suffix + more;
-        }
-    }
-
-    public bool HasDetail => DetailText.Length > 0;
-}
-
 /// <summary>One bar on the Overview's Resources card.</summary>
 public sealed record OverviewResourceRow(string Label, string ValueText, double Fraction, AlertSeverity Severity)
 {
     /// <summary>The bar, as a percentage for PercentToStarWidth.</summary>
     public double PercentValue => Fraction * 100;
 
-    public static OverviewResourceRow Percent(string label, double percent) =>
-        new(label, $"{percent:0}%", Math.Clamp(percent / 100.0, 0, 1), ResourceSeverity.Evaluate(percent, null));
+    public static OverviewResourceRow Percent(string label, double percent, AlertSeverity severity) =>
+        new(label, $"{percent:0}%", Math.Clamp(percent / 100.0, 0, 1), severity);
 }
 
 /// <summary>One row in a device's Resources tab - one CPU/core.</summary>
@@ -6006,8 +6073,14 @@ public sealed class ProcessorItemViewModel
 
     public string UsageText => _processor.UsagePercent is { } percent ? $"{percent:0.#}%" : "-";
 
+    public double? WarningPercent => _processor.WarningPercent;
+
     // An unset processor limit means it was removed in LibreNMS (librenms#20768), so this CPU doesn't warn.
     public AlertSeverity Severity => ResourceSeverity.Evaluate(_processor.UsagePercent, _processor.WarningPercent, warnWhenUnset: false);
+
+    public string LimitText => ResourceSeverity.Describe(_processor.WarningPercent, warnWhenUnset: false);
+
+    public string AccessibleName => ResourceSeverity.AccessibleName(Description, UsageText, Severity);
 }
 
 /// <summary>One row in a device's Resources tab - one memory pool.</summary>
@@ -6026,6 +6099,10 @@ public sealed class MempoolItemViewModel
     public string DetailText => ResourceByteFormat.FormatUsedOfTotal(_mempool.UsedBytes, _mempool.TotalBytes);
 
     public AlertSeverity Severity => ResourceSeverity.Evaluate(_mempool.UsagePercent, _mempool.WarningPercent);
+
+    public string LimitText => ResourceSeverity.Describe(_mempool.WarningPercent);
+
+    public string AccessibleName => ResourceSeverity.AccessibleName(Description, UsageText, Severity);
 }
 
 /// <summary>One row in a device's Resources tab - one disk/filesystem.</summary>
@@ -6044,6 +6121,10 @@ public sealed class StorageItemViewModel
     public string DetailText => ResourceByteFormat.FormatUsedOfTotal(_volume.UsedBytes, _volume.TotalBytes);
 
     public AlertSeverity Severity => ResourceSeverity.Evaluate(_volume.UsagePercent, _volume.WarningPercent);
+
+    public string LimitText => ResourceSeverity.Describe(_volume.WarningPercent);
+
+    public string AccessibleName => ResourceSeverity.AccessibleName(Description, UsageText, Severity);
 }
 
 /// <summary>
@@ -6169,14 +6250,15 @@ file static class DurationFormat
 /// Shared severity rule for CPU/memory/disk rows. Unlike <see cref="Sensor"/>,
 /// LibreNMS only tracks one boundary for these (a single "warning" percent,
 /// no separate critical) - so a configured boundary reads as Warning, and a
-/// device left unconfigured falls back to fixed, generic bands. Either way,
-/// a reading at or past 95% is always Critical: however it is configured,
-/// that is no longer a warning.
+/// device left unconfigured warns from 80% (#696). From 90% a reading is
+/// Critical, unless LibreNMS was told to allow more than that, and at or past
+/// 95% it always is: however it is configured, that is no longer a warning.
 /// </summary>
 file static class ResourceSeverity
 {
     private const double AlwaysCriticalAt = 95;
-    private const double DefaultWarningAt = 90;
+    private const double CriticalAt = 90;
+    private const double DefaultWarningAt = 80;
 
     public static AlertSeverity Evaluate(double? usagePercent, double? warningPercent, bool warnWhenUnset = true)
     {
@@ -6185,7 +6267,7 @@ file static class ResourceSeverity
             return AlertSeverity.Unknown;
         }
 
-        if (percent >= AlwaysCriticalAt)
+        if (percent >= CriticalFrom(warningPercent))
         {
             return AlertSeverity.Critical;
         }
@@ -6198,6 +6280,30 @@ file static class ResourceSeverity
         var warning = warningPercent ?? DefaultWarningAt;
         return percent >= warning ? AlertSeverity.Warning : AlertSeverity.Ok;
     }
+
+    private static double CriticalFrom(double? warningPercent) => warningPercent > CriticalAt ? AlwaysCriticalAt : CriticalAt;
+
+    /// <summary>When a bar changes colour, and whose limit it is, for its tooltip.</summary>
+    public static string Describe(double? warningPercent, bool warnWhenUnset = true)
+    {
+        var critical = CriticalFrom(warningPercent);
+        return warningPercent switch
+        {
+            null when !warnWhenUnset => $"Red from {critical:0.#}%. LibreNMS has no warning limit for this.",
+            null => $"Amber from {DefaultWarningAt:0.#}%, red from {critical:0.#}%.",
+            { } limit when limit >= critical => $"Red from {critical:0.#}%.",
+            { } limit => $"Amber from {limit:0.#}%, the limit set in LibreNMS, and red from {critical:0.#}%.",
+        };
+    }
+
+    /// <summary>A bar for a screen reader, which can't see its colour: "/var, 86%, warning".</summary>
+    public static string AccessibleName(string description, string usage, AlertSeverity severity) => severity switch
+    {
+        AlertSeverity.Critical => $"{description}, {usage}, critical",
+        AlertSeverity.Warning => $"{description}, {usage}, warning",
+        AlertSeverity.Unknown => $"{description}, no reading",
+        _ => $"{description}, {usage}",
+    };
 }
 
 /// <summary>Human-readable "12.3 GB / 64 GB" for a memory pool or disk volume.</summary>
@@ -6269,6 +6375,8 @@ public sealed class PoeBudgetItemViewModel
     public string? RemainingText => _row.RemainingWatts is { } remaining ? $"{Watts(remaining)} spare" : null;
 
     public AlertSeverity Severity => ResourceSeverity.Evaluate(_row.Percent, null);
+
+    public string AccessibleName => ResourceSeverity.AccessibleName(Label, PercentText, Severity);
 
     private static string Watts(double watts) => watts.ToString(watts >= 100 ? "N0" : "0.#", CultureInfo.CurrentCulture) + " W";
 }

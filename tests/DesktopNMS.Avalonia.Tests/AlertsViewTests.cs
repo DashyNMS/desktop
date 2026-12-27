@@ -1,17 +1,22 @@
 using System;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Xml.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
+using Avalonia.Input;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
 using DesktopNMS.Infrastructure;
+using DesktopNMS.ViewModels;
 using DesktopNMS.Views;
 using Xunit;
 
@@ -20,7 +25,7 @@ namespace DesktopNMS.Avalonia.Tests;
 /// <summary>
 /// Headless UI tests for #671: Alerts full-contrast severity chips, segmented
 /// view toggle, WCAG AA severity pills, middle-ellipsis hostnames, draft-backed
-/// filter dialog and accessible names on every interactive control.
+/// filter dropdown (#722) and accessible names on every interactive control.
 /// </summary>
 public sealed class AlertsViewTests
 {
@@ -159,10 +164,10 @@ public sealed class AlertsViewTests
     }
 
     [Fact]
-    public void AlertsView_and_AlertFiltersWindow_xaml_contain_no_text_below_12px()
+    public void AlertsView_and_its_filter_list_xaml_contain_no_text_below_12px()
     {
         var viewsDir = FindViewsFolder();
-        foreach (var file in new[] { "AlertsView.axaml", "AlertFiltersWindow.axaml" })
+        foreach (var file in new[] { "AlertsView.axaml", "DeviceFilterFacetSection.axaml" })
         {
             var doc = XDocument.Load(Path.Combine(viewsDir, file));
             var tooSmall = doc.Descendants()
@@ -215,28 +220,99 @@ public sealed class AlertsViewTests
     }
 
     [AvaloniaFact]
-    public void AlertFiltersWindow_has_reset_cancel_and_apply_buttons()
+    public void Filters_opens_a_dropdown_from_the_keyboard_and_Escape_discards_the_draft()
+        => WithFilters((window, view, button, model, facet, refreshes) =>
+        {
+            button.Focus();
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            window.KeyReleaseQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            var flyout = Assert.IsType<Flyout>(button.Flyout);
+            Assert.True(flyout.IsOpen);
+            Assert.Equal(["Core (5)", "Edge (3)"], model.AlertFilterPopover.Group.Options.Select(o => o.LabelText));
+
+            model.AlertFilterPopover.Group.Options[0].IsChecked = true;
+            window.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+            Assert.False(flyout.IsOpen);
+            Assert.False(facet.HasActiveFilter);
+            Assert.True(button.IsFocused);
+
+            flyout.ShowAt(button);
+            Assert.DoesNotContain(model.AlertFilterPopover.Group.Options, o => o.IsChecked);
+        });
+
+    [AvaloniaFact]
+    public void Filters_dropdown_closes_and_filters_on_Apply_and_clears_on_Reset()
+        => WithFilters((window, view, button, model, facet, refreshes) =>
+        {
+            button.Flyout!.ShowAt(button);
+            var content = Assert.IsType<Grid>(((Flyout)button.Flyout).Content);
+            Assert.Single(content.GetVisualDescendants().OfType<DeviceFilterFacetSection>());
+            var apply = content.GetVisualDescendants().OfType<Button>().Single(b => b.Classes.Contains("primary"));
+            var reset = content.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "Reset"));
+            Assert.False(reset.IsEffectivelyEnabled);
+
+            model.AlertFilterPopover.Group.Options[0].IsChecked = true;
+            Assert.Equal("Apply (1)", apply.Content);
+            apply.Command!.Execute(null);
+            Assert.False(button.Flyout.IsOpen);
+            Assert.True(facet.HasActiveFilter);
+            Assert.Equal("Filters (1 active)", AutomationProperties.GetName(button));
+            Assert.Equal(1, refreshes());
+
+            button.Flyout.ShowAt(button);
+            Assert.True(model.AlertFilterPopover.Group.Options[0].IsChecked);
+            reset.Command!.Execute(null);
+            Assert.False(button.Flyout.IsOpen);
+            Assert.False(facet.HasActiveFilter);
+            Assert.Equal("Filters", AutomationProperties.GetName(button));
+            Assert.Equal(2, refreshes());
+        });
+
+    [AvaloniaFact]
+    public void Enter_in_the_group_search_applies_the_ticked_groups()
+        => WithFilters((window, view, button, model, facet, refreshes) =>
+        {
+            button.Flyout!.ShowAt(button);
+            var search = Assert.IsType<Grid>(((Flyout)button.Flyout).Content).GetVisualDescendants().OfType<TextBox>().Single();
+            model.AlertFilterPopover.Group.Options[1].IsChecked = true;
+            search.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+            Assert.False(button.Flyout.IsOpen);
+            Assert.Equal(1, model.ActiveGroupFilterCount);
+        });
+
+    /// <summary>
+    /// Shows the page with only the filter parts of its view model filled in: the
+    /// whole of MainViewModel needs every service in the app, and the dropdown none.
+    /// </summary>
+    private static void WithFilters(Action<Window, AlertsView, Button, MainViewModel, FilterFacet, Func<int>> check)
     {
-        var dialog = new AlertFiltersWindow();
-        var palette = LoadPalette();
-        palette["BodyFont"] = FontFamily.Default;
-        palette["DisplayFont"] = FontFamily.Default;
-        palette["MonoFont"] = FontFamily.Default;
-        dialog.Resources.MergedDictionaries.Add(palette);
-        dialog.Styles.Add(LoadStyles());
-        dialog.Show();
+        var refreshes = 0;
+        var facet = new FilterFacet(() => { });
+        facet.Apply(new[] { ("core", "Core", 5), ("edge", "Edge", 3) });
+        var model = (MainViewModel)RuntimeHelpers.GetUninitializedObject(typeof(MainViewModel));
+        SetProperty(model, nameof(MainViewModel.GroupFilter), facet);
+        SetProperty(model, nameof(MainViewModel.AlertFilterPopover), new AlertFilterPopoverViewModel(facet, () => refreshes++));
+        var relay = typeof(MainViewModel).GetMethod("OnGroupFilterPropertyChanged", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        facet.PropertyChanged += (s, e) => relay.Invoke(model, [s, e]);
+
+        var toastUndo = typeof(MainViewModel).GetField("_actionToastUndo", BindingFlags.Instance | BindingFlags.NonPublic)!;
+        toastUndo.SetValue(model, Array.CreateInstance(toastUndo.FieldType.GetGenericArguments()[0], 0));
+
+        var view = new AlertsView { DataContext = model };
+        var window = HostWithTheme(view);
+        window.Show();
         try
         {
-            var buttons = dialog.GetVisualDescendants().OfType<Button>().ToList();
-            Assert.Contains(buttons, b => Equals(b.Content, "Reset"));
-            Assert.Contains(buttons, b => Equals(b.Content, "Cancel") && b.IsCancel);
-            Assert.Contains(buttons, b => b.Classes.Contains("primary") && b.IsDefault);
+            check(window, view, view.FindControl<Button>("FiltersButton")!, model, facet, () => refreshes);
         }
         finally
         {
-            dialog.Close();
+            window.Close();
         }
     }
+
+    private static void SetProperty(MainViewModel model, string name, object value)
+        => typeof(MainViewModel).GetField($"<{name}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(model, value);
 
     private static Color CompositeOver(Color foreground, Color background)
     {

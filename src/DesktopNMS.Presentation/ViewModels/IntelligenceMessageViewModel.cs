@@ -28,7 +28,13 @@ public sealed class IntelligenceMessageViewModel : ObservableObject
         CreatedAt = DateTimeOffset.UtcNow;
     }
 
-    public static IntelligenceMessageViewModel User(string text) => new(isUser: true) { _text = text };
+    public static IntelligenceMessageViewModel User(string text, IReadOnlyList<IntelligenceAttachment>? attachments = null)
+        => new(isUser: true) { _text = text, Attachments = attachments ?? Array.Empty<IntelligenceAttachment>() };
+
+    /// <summary>What the question was asked about that has no ID: a log line, a graph (#331).</summary>
+    public IReadOnlyList<IntelligenceAttachment> Attachments { get; private init; } = Array.Empty<IntelligenceAttachment>();
+
+    public bool HasAttachments => Attachments.Count > 0;
 
     public static IntelligenceMessageViewModel Assistant(string? replyStyle = null, string? question = null) => new(isUser: false) { ReplyStyle = replyStyle, SubmittedQuestion = question };
 
@@ -135,6 +141,7 @@ public sealed class IntelligenceMessageViewModel : ObservableObject
         FailureText = FailureText,
         Images = _savedImages.ToList(),
         Handoff = Handoff,
+        Attachments = Attachments.ToList(),
     };
 
     /// <summary>An answer cut off by closing the app, with the note after any code it stopped inside.</summary>
@@ -155,6 +162,7 @@ public sealed class IntelligenceMessageViewModel : ObservableObject
             SubmittedQuestion = saved.SubmittedQuestion,
             FailureText = saved.FailureText,
             Handoff = saved.Handoff,
+            Attachments = saved.Attachments,
         };
         foreach (var image in saved.Images) message.AddImage(image);
         message.SeedInlineReferences(saved.PriorReferences);
@@ -349,6 +357,7 @@ public sealed class IntelligenceMessageViewModel : ObservableObject
         "device_sensors" or "health_overview" => "Reading sensors",
         "dashynms_help" => "Reading the user guide",
         "find_device" => "Finding the device",
+        "firmware_vulnerabilities" => "Reading vulnerability results",
         "graph" => "Drawing the graph",
         "list_groups_and_locations" => "Listing groups and locations",
         "network_overview" => "Getting the network overview",
@@ -369,6 +378,7 @@ public sealed class IntelligenceMessageViewModel : ObservableObject
         "config_backup" or "config_diff" or "recent_config_changes" => "config backups",
         "dashynms_help" => "the user guide",
         "device_details" or "find_device" => "devices",
+        "firmware_vulnerabilities" => "firmware vulnerabilities",
         "graph" => "graphs",
         "device_events" or "network_events" => "the event log",
         "device_health" => "device health",

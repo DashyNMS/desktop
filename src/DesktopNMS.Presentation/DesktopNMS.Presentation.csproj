@@ -44,6 +44,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="DashyNMS" />
     <InternalsVisibleTo Include="DesktopNMS.Presentation.Tests" />
+    <InternalsVisibleTo Include="DesktopNMS.Avalonia.Tests" />
   </ItemGroup>
 
   <ItemGroup>

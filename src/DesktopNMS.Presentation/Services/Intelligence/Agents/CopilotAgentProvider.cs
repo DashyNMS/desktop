@@ -82,8 +82,7 @@ public sealed partial class CopilotAgentProvider : IAgentProvider
 
     public async Task<AgentProviderStatus> CheckAsync(string? executablePath, CancellationToken cancellationToken)
     {
-        var executable = AgentExecutables.Find(executablePath, "copilot", Candidates().Where(c => !IsShim(c)))
-            is { } found && (executablePath is not null || !IsShim(found)) ? found : FindOwnInstall();
+        var executable = FindExecutable(executablePath);
         if (executable is null) return new AgentProviderStatus(AgentProviderState.NotInstalled);
         var versionLine = await AgentExecutables.VersionAsync(executable, cancellationToken).ConfigureAwait(false);
         if (versionLine is null || versionLine.Contains("install", StringComparison.OrdinalIgnoreCase))
@@ -571,6 +570,11 @@ public sealed partial class CopilotAgentProvider : IAgentProvider
 
     /// <summary>VS Code's stand-in, which only offers to install the real CLI.</summary>
     internal static bool IsShim(string path) => path.Contains("copilot-shim", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The copilot to run: the one the user chose, else one that's installed and isn't VS Code's stand-in.</summary>
+    internal static string? FindExecutable(string? chosen)
+        => AgentExecutables.Find(chosen, "copilot", Candidates().Where(c => !IsShim(c)))
+            is { } found && (chosen is not null || !IsShim(found)) ? found : FindOwnInstall();
 
     /// <summary>Where the CLI's own installers put it.</summary>
     private static IEnumerable<string> Candidates()

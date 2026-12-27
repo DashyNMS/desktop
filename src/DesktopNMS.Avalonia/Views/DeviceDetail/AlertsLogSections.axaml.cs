@@ -2,6 +2,8 @@ using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
 using Avalonia.VisualTree;
 using DesktopNMS.ViewModels;
 
@@ -22,6 +24,8 @@ public partial class AlertsLogSections : UserControl
         DataContextChanged += (_, _) => UpdateExportRows();
         AttachedToVisualTree += (_, _) => UpdateExportRows();
         DetachedFromVisualTree += (_, _) => ClearExportRows();
+
+        AlertRowDetails.Attach(AlertHistoryGrid);
 
         // An entry picked from elsewhere - a toast, the Alerts tab - is scrolled to.
         AlertHistoryGrid.SelectionChanged += (_, _) => ScrollToSelected(AlertHistoryGrid);
@@ -49,7 +53,19 @@ public partial class AlertsLogSections : UserControl
         {
             _exportOwner = owner;
             owner.EventLogExportRows = () => EventLogGrid.CollectionView?.Cast<EventLogItemViewModel>() ?? owner.EventLogView.Cast<EventLogItemViewModel>();
-            owner.AlertHistoryExportRows = () => AlertHistoryGrid.CollectionView?.Cast<AlertLogItemViewModel>() ?? owner.AlertHistory;
+            owner.AlertHistoryExportRows = () => AlertHistoryGrid.CollectionView?.Cast<AlertLogItemViewModel>() ?? owner.AlertHistoryList.View.Cast<AlertLogItemViewModel>();
+        }
+    }
+
+    private void OnHistoryChipClick(object? sender, RoutedEventArgs e)
+    {
+        if (sender is ToggleButton { DataContext: AlertHistoryFilter filter } chip && DataContext is DeviceDetailViewModel owner)
+        {
+            // Pressing the chosen chip again goes back to everything.
+            owner.AlertHistoryList.State = filter.IsActive ? AlertHistoryState.All : filter.State;
+
+            // The click has already flipped the chip; the list has the last word.
+            chip.IsChecked = filter.IsActive;
         }
     }
 
@@ -68,7 +84,7 @@ public partial class AlertsLogSections : UserControl
             return;
         }
 
-        _eventLogScrollBar = EventLogGrid.GetVisualDescendants().OfType<ScrollBar>().FirstOrDefault(s => s.Orientation == Avalonia.Layout.Orientation.Vertical);
+        _eventLogScrollBar = EventLogGrid.GetVisualDescendants().OfType<ScrollBar>().FirstOrDefault(s => s.Orientation == Orientation.Vertical);
         if (_eventLogScrollBar is not null)
         {
             _eventLogScrollBar.PropertyChanged += OnEventLogScrollBarChanged;

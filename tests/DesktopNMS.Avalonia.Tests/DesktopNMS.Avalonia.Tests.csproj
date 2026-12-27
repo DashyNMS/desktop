@@ -20,10 +20,13 @@
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/StartupTimingObserver.cs" Link="StartupTimingObserver.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/MainWindowLifetime.cs" Link="MainWindowLifetime.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/MacFullScreenExit.cs" Link="MacFullScreenExit.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/ReducedMotion.cs" Link="Infrastructure/ReducedMotion.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/SlidingPanel.cs" Link="Views/SlidingPanel.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/ThemeSetup.cs" Link="ThemeSetup.cs" />
     <AvaloniaResource Include="../../src/DesktopNMS.Avalonia/Themes/Palette.axaml" Link="Themes/Palette.axaml" />
     <AvaloniaResource Include="../../src/DesktopNMS.Avalonia/Themes/Styles.axaml" Link="Themes/Styles.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Intelligence/IntelligenceObjectMenu.cs" Link="IntelligenceObjectMenu.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Intelligence/ExplainGraphButton.cs" Link="ExplainGraphButton.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DiagnosticsSharingWindow.axaml.cs" Link="Views/DiagnosticsSharingWindow.axaml.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/UpdateProgressWindow.axaml.cs" Link="Views/UpdateProgressWindow.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/UpdateProgressWindow.axaml" Link="Views/UpdateProgressWindow.axaml" />
@@ -33,6 +36,7 @@
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/SpotlightPicker.axaml.cs" Link="Views/SpotlightPicker.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/SpotlightPicker.axaml" Link="Views/SpotlightPicker.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Help/HelpPageView.cs" Link="Views/Help/HelpPageView.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Help/HelpPictureWindow.cs" Link="Views/Help/HelpPictureWindow.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceLogoTile.cs" Link="Views/DeviceLogoTile.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Converters.cs" Link="Views/Converters.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceAddOptionsView.axaml.cs" Link="Views/DeviceAddOptionsView.axaml.cs" />
@@ -52,8 +56,6 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/AddDeviceWindow.axaml" Link="Views/AddDeviceWindow.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/AddDevicesToGroupWindow.axaml.cs" Link="Views/AddDevicesToGroupWindow.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/AddDevicesToGroupWindow.axaml" Link="Views/AddDevicesToGroupWindow.axaml" />
-    <Compile Include="../../src/DesktopNMS.Avalonia/Views/AlertFiltersWindow.axaml.cs" Link="Views/AlertFiltersWindow.axaml.cs" />
-    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/AlertFiltersWindow.axaml" Link="Views/AlertFiltersWindow.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/AlertTemplateEditorWindow.axaml.cs" Link="Views/AlertTemplateEditorWindow.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/AlertTemplateEditorWindow.axaml" Link="Views/AlertTemplateEditorWindow.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceFiltersWindow.axaml.cs" Link="Views/DeviceFiltersWindow.axaml.cs" />
@@ -72,6 +74,12 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/FilterFacetSection.axaml" Link="Views/FilterFacetSection.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceFilterFacetSection.axaml.cs" Link="Views/DeviceFilterFacetSection.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceFilterFacetSection.axaml" Link="Views/DeviceFilterFacetSection.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/IntegrationTestStatus.axaml.cs" Link="Views/IntegrationTestStatus.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/IntegrationTestStatus.axaml" Link="Views/IntegrationTestStatus.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/ClampedTextBlock.cs" Link="Views/ClampedTextBlock.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/PortCardPanel.cs" Link="Views/DeviceDetail/PortCardPanel.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/WhatsNewWindow.axaml.cs" Link="Views/WhatsNewWindow.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/WhatsNewWindow.axaml" Link="Views/WhatsNewWindow.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/EmptyState.axaml.cs" Link="Views/EmptyState.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/EmptyState.axaml" Link="Views/EmptyState.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/GridLayoutMemory.cs" Link="Infrastructure/GridLayoutMemory.cs" />
@@ -104,15 +112,36 @@
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/NetworkMapCanvas.cs" Link="Views/Maps/NetworkMapCanvas.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/NetworkMapView.axaml.cs" Link="Views/Maps/NetworkMapView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/Maps/NetworkMapView.axaml" Link="Views/Maps/NetworkMapView.axaml" />
+    <Compile Include="../DesktopNMS.Presentation.Tests/GeoMapTestHost.cs" Link="GeoMapTestHost.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/GeoMapPin.cs" Link="Views/Maps/GeoMapPin.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/GeoMapCanvas.cs" Link="Views/Maps/GeoMapCanvas.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/GeoMapView.axaml.cs" Link="Views/Maps/GeoMapView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/Maps/GeoMapView.axaml" Link="Views/Maps/GeoMapView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Services/MapTileService.cs" Link="Services/MapTileService.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/CustomMapCanvas.cs" Link="Views/Maps/CustomMapCanvas.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/CustomMapMenus.cs" Link="Views/Maps/CustomMapMenus.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/CustomMapSymbols.cs" Link="Views/Maps/CustomMapSymbols.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/ColourField.axaml.cs" Link="Views/Maps/ColourField.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/Maps/ColourField.axaml" Link="Views/Maps/ColourField.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/CustomMapsView.axaml.cs" Link="Views/Maps/CustomMapsView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/Maps/CustomMapsView.axaml" Link="Views/Maps/CustomMapsView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/CustomMapViewer.axaml.cs" Link="Views/Maps/CustomMapViewer.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/Maps/CustomMapViewer.axaml" Link="Views/Maps/CustomMapViewer.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/AlertRowDetails.cs" Link="Views/AlertRowDetails.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/AlertRawDetail.axaml.cs" Link="Views/AlertRawDetail.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/AlertRawDetail.axaml" Link="Views/AlertRawDetail.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/AlertsLogSections.axaml.cs" Link="Views/DeviceDetail/AlertsLogSections.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/AlertsLogSections.axaml" Link="Views/DeviceDetail/AlertsLogSections.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/FleetLogsView.axaml.cs" Link="Views/FleetLogsView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/FleetLogsView.axaml" Link="Views/FleetLogsView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/GraylogMessagesView.axaml.cs" Link="Views/GraylogMessagesView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/GraylogMessagesView.axaml" Link="Views/GraylogMessagesView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/SensorsSection.axaml.cs" Link="Views/DeviceDetail/SensorsSection.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/SensorsSection.axaml" Link="Views/DeviceDetail/SensorsSection.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/GraphExplorer.axaml.cs" Link="Views/DeviceDetail/GraphExplorer.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/GraphExplorer.axaml" Link="Views/DeviceDetail/GraphExplorer.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/GraphEventPanel.cs" Link="Views/GraphEventPanel.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/DataGridSorting.cs" Link="Infrastructure/DataGridSorting.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/PortGraphsPanel.axaml.cs" Link="Views/DeviceDetail/PortGraphsPanel.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/PortGraphsPanel.axaml" Link="Views/DeviceDetail/PortGraphsPanel.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/NeighboursView.axaml.cs" Link="Views/NeighboursView.axaml.cs" />
@@ -130,6 +159,8 @@
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/VulnerabilitiesSection.axaml.cs" Link="Views/DeviceDetail/VulnerabilitiesSection.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/VulnerabilitiesSection.axaml" Link="Views/DeviceDetail/VulnerabilitiesSection.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/PlatformText.cs" Link="Infrastructure/PlatformText.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Intelligence/IntelligenceChatList.axaml.cs" Link="Views/Intelligence/IntelligenceChatList.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/Intelligence/IntelligenceChatList.axaml" Link="Views/Intelligence/IntelligenceChatList.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Intelligence/ProviderIcon.cs" Link="Views/Intelligence/ProviderIcon.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/QrCodeView.cs" Link="Views/QrCodeView.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/SmileAndWaveOverlay.cs" Link="Views/SmileAndWaveOverlay.cs" />

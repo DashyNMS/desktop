@@ -189,14 +189,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     private bool _hasStoredUnimusToken;
     private string _unimusTokenInput = string.Empty;
     private bool _isTestingUnimusConnection;
-    private string? _unimusTestStatusText;
-    private bool? _unimusTestSucceeded;
+    private IntegrationTestResult _unimusTest = IntegrationTestResult.None;
 
     private bool _hasStoredGraylogPassword;
     private string _graylogPasswordInput = string.Empty;
     private bool _isTestingGraylogConnection;
-    private string? _graylogTestStatusText;
-    private bool? _graylogTestSucceeded;
+    private IntegrationTestResult _graylogTest = IntegrationTestResult.None;
 
     public SettingsViewModel(
         ISettingsStore store,
@@ -219,7 +217,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         DesktopNMS.Demo.DemoMode? demo = null,
         DesktopNMS.Core.Services.Advisories.VulnerabilityDefinitionStore? vulnerabilityDefinitions = null,
         IAdvisoryNotificationPreferencesStore? advisoryNotificationPreferences = null,
-        IAdvisoryService? advisories = null)
+        IAdvisoryService? advisories = null,
+        DesktopNMS.Services.Intelligence.OtherAgents.OtherAgentTools? otherAgents = null)
     {
         _store = store;
         _demoMode = demo?.IsActive == true;
@@ -310,6 +309,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         _updates.ReadyUpdateChanged += OnReadyUpdateChanged;
         Intelligence.Models.CollectionChanged += OnIntelligenceModelsChanged;
         IntelligenceProviders = new IntelligenceProvidersViewModel(Intelligence, _draft, _windows);
+        OtherAgents = new OtherAgentsViewModel(otherAgents, store);
         IntelligenceProviders.DraftChanged += OnProvidersChanged;
         IntelligenceProviders.ListedChanged += OnProvidersListed;
         ViewLatestReleaseCommand = new RelayCommand(
@@ -463,8 +463,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         new(SettingsSection.Maps, "Maps", "Appearance", "map tiles url geographical custom"),
         new(SettingsSection.Graylog, "Graylog", "Integrations", "graylog server url password stream level timezone match address"),
         new(SettingsSection.Integrations, "Unimus", "Integrations", "unimus url token backup config"),
-        new(SettingsSection.Intelligence, "Intelligence", "Integrations", "ai assistant chat model personality single chat"),
-        new(SettingsSection.IntelligenceProviders, "Providers", "Integrations", "chatgpt codex claude agent executable models"),
+        new(SettingsSection.Intelligence, "Intelligence", "Integrations", "ai assistant chat model personality single chat other agents mcp server network tools claude desktop codex copilot cursor vs code vscode antigravity"),
+        new(SettingsSection.IntelligenceProviders, "Providers", "Integrations", "chatgpt codex claude agent executable models local ollama lm studio server address api key"),
         new(SettingsSection.SensorDefinitions, "Sensor definitions", "Integrations", "repository catalogue sync state readings"),
         new(SettingsSection.VulnerabilityDefinitions, "Vulnerability definitions", "Integrations", "cve nvd cpe firmware mappings override feed repository"),
         new(SettingsSection.About, "About", "Application", "version component what's new release notes licences"),
@@ -513,15 +513,38 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         nameof(IsRefreshingServerInfo),
         nameof(ServerInfoStatusText),
         nameof(IsTestingUnimusConnection),
-        nameof(UnimusTestStatusText),
-        nameof(UnimusTestSucceeded),
+        nameof(UnimusTest),
         nameof(IsTestingGraylogConnection),
-        nameof(GraylogTestStatusText),
-        nameof(GraylogTestSucceeded),
+        nameof(GraylogTest),
+    };
+
+    /// <summary>What a Unimus test tried. Changing any of these makes its result out of date.</summary>
+    private static readonly HashSet<string> UnimusTestInputs = new(StringComparer.Ordinal)
+    {
+        nameof(UnimusUrl),
+        nameof(UnimusTokenInput),
+        nameof(UnimusAllowUntrustedCertificate),
+    };
+
+    /// <summary>What a Graylog test tried. Changing any of these makes its result out of date.</summary>
+    private static readonly HashSet<string> GraylogTestInputs = new(StringComparer.Ordinal)
+    {
+        nameof(GraylogServer),
+        nameof(GraylogPortText),
+        nameof(SelectedGraylogVersion),
+        nameof(GraylogBaseUri),
+        nameof(GraylogUsername),
+        nameof(GraylogPasswordInput),
+        nameof(GraylogAllowUntrustedCertificate),
     };
 
     private void OnTrackingPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
+        // A tag saying "Connected" must not outlive the details it was about.
+        // An empty name is Revert, which can change any of them.
+        if (string.IsNullOrEmpty(e.PropertyName) || UnimusTestInputs.Contains(e.PropertyName)) UnimusTest = IntegrationTestResult.None;
+        if (string.IsNullOrEmpty(e.PropertyName) || GraylogTestInputs.Contains(e.PropertyName)) GraylogTest = IntegrationTestResult.None;
+
         if (_suppressDirtyRefresh || (e.PropertyName is not null && NonSettingProperties.Contains(e.PropertyName)))
         {
             return;
@@ -536,6 +559,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         if (!string.IsNullOrWhiteSpace(_serverTokenInput)) changes++;
         if (!string.IsNullOrWhiteSpace(_unimusTokenInput)) changes++;
         if (!string.IsNullOrWhiteSpace(_graylogPasswordInput)) changes++;
+        if (IntelligenceProviders?.HasUnsavedKey == true) changes++;
         if (HasPendingVulnerabilityDefinitionChanges) changes++;
         changes += CountPendingAdvisoryNotificationChanges();
         UnsavedChangeCount = changes;
@@ -583,7 +607,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         copy.CollapsedDeviceNavGroups = new();
         foreach (var (id, provider) in copy.IntelligenceProviders.ToArray())
         {
-            if (provider is { Added: null, Connection: null, Model: null, Effort: null, ExecutablePath: null, HiddenModels.Count: 0 })
+            if (provider is { Added: null, Connection: null, Model: null, Effort: null, ExecutablePath: null, Endpoint: null, HiddenModels.Count: 0 })
                 copy.IntelligenceProviders.Remove(id);
 
             // Hidden models are a set: showing one and hiding it again changes only their order.
@@ -741,6 +765,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
                 if (value == SettingsSection.Notifications)
                 {
                     _ = LoadNotificationRuleChoicesAsync();
+                }
+
+                if (value == SettingsSection.Intelligence)
+                {
+                    _ = OtherAgents.RefreshAsync();
                 }
 
                 if (value != SettingsSection.Server)
@@ -1335,9 +1364,10 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         UnimusTokenInput = string.Empty;
         HasStoredUnimusToken = false;
         _unimusTokens.Clear();
+        OtherAgents.Refresh();
         _unimus.Clear();
         _unimusResolver.Clear();
-        UnimusTestStatusText = null;
+        UnimusTest = IntegrationTestResult.None;
     }
 
     public AsyncRelayCommand TestUnimusConnectionCommand { get; }
@@ -1354,25 +1384,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         }
     }
 
-    public string? UnimusTestStatusText
+    /// <summary>What the last test found, for the tag beside the button. Cleared when the details it tried change.</summary>
+    public IntegrationTestResult UnimusTest
     {
-        get => _unimusTestStatusText;
-        private set
-        {
-            if (SetProperty(ref _unimusTestStatusText, value))
-            {
-                OnPropertyChanged(nameof(HasUnimusTestStatus));
-            }
-        }
-    }
-
-    public bool HasUnimusTestStatus => !string.IsNullOrEmpty(_unimusTestStatusText);
-
-    /// <summary>Null before a test has run, then whether the last one succeeded - drives the status text's colour.</summary>
-    public bool? UnimusTestSucceeded
-    {
-        get => _unimusTestSucceeded;
-        private set => SetProperty(ref _unimusTestSucceeded, value);
+        get => _unimusTest;
+        private set => SetProperty(ref _unimusTest, value);
     }
 
     /// <summary>
@@ -1383,24 +1399,23 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     /// </summary>
     private async Task TestUnimusConnectionAsync()
     {
-        UnimusTestStatusText = null;
+        UnimusTest = IntegrationTestResult.None;
 
         if (!UnimusConnection.TryParseWebRoot(UnimusUrl, out var webRoot, out var urlError) || webRoot is null)
         {
-            UnimusTestSucceeded = false;
-            UnimusTestStatusText = urlError;
+            UnimusTest = IntegrationTestResult.Failed(urlError);
             return;
         }
 
         var token = string.IsNullOrEmpty(UnimusTokenInput) ? _unimusTokens.Load() : UnimusTokenInput;
         if (string.IsNullOrWhiteSpace(token))
         {
-            UnimusTestSucceeded = false;
-            UnimusTestStatusText = "Enter an API token first.";
+            UnimusTest = IntegrationTestResult.Failed("Enter an API token first.");
             return;
         }
 
         IsTestingUnimusConnection = true;
+        UnimusTest = IntegrationTestResult.Running;
 
         try
         {
@@ -1414,27 +1429,35 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
                 try
                 {
                     await probe.TestConnectionAsync().ConfigureAwait(true);
-                    UnimusTestSucceeded = true;
-                    UnimusTestStatusText = "Connected to Unimus successfully.";
+                    FinishUnimusTest(IntegrationTestResult.Passed("Connected"));
                     return;
                 }
                 catch (UnimusApiException ex)
                 {
-                    if (attempt == 0 && TryTrustCertificate("Unimus", ex.UntrustedCertificate, _draft.Unimus.TrustedCertificates))
+                    // Not once the details have changed: the certificate would be trusted for, and
+                    // the retry sent to, a server this test never tried.
+                    if (attempt == 0 && UnimusTest.State == IntegrationTestState.Running && TryTrustCertificate("Unimus", ex.UntrustedCertificate, _draft.Unimus.TrustedCertificates))
                     {
                         continue;
                     }
 
-                    UnimusTestSucceeded = false;
-                    UnimusTestStatusText = ex.ToUserMessage();
+                    FinishUnimusTest(IntegrationTestResult.Failed(ex.ToUserMessage()));
                     return;
                 }
             }
         }
         finally
         {
+            // Still running here means it ended without an answer worth showing.
+            FinishUnimusTest(IntegrationTestResult.None);
             IsTestingUnimusConnection = false;
         }
+    }
+
+    /// <summary>Shows a test's answer, unless the details changed while it ran: then it's about something no longer on the page.</summary>
+    private void FinishUnimusTest(IntegrationTestResult result)
+    {
+        if (UnimusTest.State == IntegrationTestState.Running) UnimusTest = result;
     }
 
     // ------------------------------------------------------------------ integrations (Graylog, issue #114)
@@ -1587,8 +1610,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         GraylogPasswordInput = string.Empty;
         HasStoredGraylogPassword = false;
         _graylogPasswords.Clear();
+        OtherAgents.Refresh();
         _graylog.Clear();
-        GraylogTestStatusText = null;
+        GraylogTest = IntegrationTestResult.None;
     }
 
     public bool GraylogAllowUntrustedCertificate
@@ -1724,24 +1748,11 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         }
     }
 
-    public string? GraylogTestStatusText
+    /// <summary>What the last test found, for the tag beside the button. Cleared when the details it tried change.</summary>
+    public IntegrationTestResult GraylogTest
     {
-        get => _graylogTestStatusText;
-        private set
-        {
-            if (SetProperty(ref _graylogTestStatusText, value))
-            {
-                OnPropertyChanged(nameof(HasGraylogTestStatus));
-            }
-        }
-    }
-
-    public bool HasGraylogTestStatus => !string.IsNullOrEmpty(_graylogTestStatusText);
-
-    public bool? GraylogTestSucceeded
-    {
-        get => _graylogTestSucceeded;
-        private set => SetProperty(ref _graylogTestSucceeded, value);
+        get => _graylogTest;
+        private set => SetProperty(ref _graylogTest, value);
     }
 
     /// <summary>
@@ -1759,6 +1770,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         if (!trustedCertificates.Any(f => CertificateTrust.SameFingerprint(f, certificate.Fingerprint)))
         {
             trustedCertificates.Add(certificate.Fingerprint);
+
+            // No property carries this list, so nothing else would offer to save it.
+            RefreshDirtyState();
         }
 
         return true;
@@ -1767,18 +1781,18 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     /// <summary>Tries what's in the form without touching the live <see cref="IGraylogApi"/> until Save - the same approach as <see cref="TestUnimusConnectionAsync"/>.</summary>
     private async Task TestGraylogConnectionAsync()
     {
-        GraylogTestStatusText = null;
+        GraylogTest = IntegrationTestResult.None;
 
         var password = string.IsNullOrEmpty(GraylogPasswordInput) ? _graylogPasswords.Load() : GraylogPasswordInput;
         var connection = GraylogConnection.FromSettings(_draft.Graylog, password, out var error);
         if (connection is null)
         {
-            GraylogTestSucceeded = false;
-            GraylogTestStatusText = error;
+            GraylogTest = IntegrationTestResult.Failed(error);
             return;
         }
 
         IsTestingGraylogConnection = true;
+        GraylogTest = IntegrationTestResult.Running;
 
         try
         {
@@ -1792,30 +1806,36 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
                 try
                 {
                     var streams = await probe.TestConnectionAsync().ConfigureAwait(true);
-                    GraylogTestSucceeded = true;
-                    GraylogTestStatusText = streams == 1
-                        ? "Connected to Graylog - 1 stream available."
-                        : $"Connected to Graylog - {streams} streams available.";
+                    FinishGraylogTest(IntegrationTestResult.Passed(streams == 1 ? "Connected · 1 stream" : $"Connected · {streams} streams"));
                     return;
                 }
                 catch (GraylogApiException ex)
                 {
-                    if (attempt == 0 && TryTrustCertificate("Graylog", ex.UntrustedCertificate, _draft.Graylog.TrustedCertificates))
+                    // Not once the details have changed: the certificate would be trusted for, and
+                    // the retry sent to, a server this test never tried.
+                    if (attempt == 0 && GraylogTest.State == IntegrationTestState.Running && TryTrustCertificate("Graylog", ex.UntrustedCertificate, _draft.Graylog.TrustedCertificates))
                     {
                         connection = GraylogConnection.FromSettings(_draft.Graylog, password, out _) ?? connection;
                         continue;
                     }
 
-                    GraylogTestSucceeded = false;
-                    GraylogTestStatusText = ex.ToUserMessage();
+                    FinishGraylogTest(IntegrationTestResult.Failed(ex.ToUserMessage()));
                     return;
                 }
             }
         }
         finally
         {
+            // Still running here means it ended without an answer worth showing.
+            FinishGraylogTest(IntegrationTestResult.None);
             IsTestingGraylogConnection = false;
         }
+    }
+
+    /// <summary>Shows a test's answer, unless the details changed while it ran: then it's about something no longer on the page.</summary>
+    private void FinishGraylogTest(IntegrationTestResult result)
+    {
+        if (GraylogTest.State == IntegrationTestState.Running) GraylogTest = result;
     }
 
     /// <summary>Saves a newly-typed password and reconfigures the live <see cref="IGraylogApi"/> - mirrors <c>App.ConfigureGraylogIfEnabled</c> for the running app.</summary>
@@ -1879,9 +1899,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
 
     public IReadOnlyList<UpdateChannelOption> UpdateChannelOptions { get; } = new[]
     {
-        new UpdateChannelOption(UpdateChannel.Stable, "Stable", "Finished releases. Best for most people."),
+        new UpdateChannelOption(UpdateChannel.Stable, "Stable (recommended)", "Finished releases. Best for most people."),
         new UpdateChannelOption(UpdateChannel.Nightly, "Nightly", "A build each night there are changes, as well as releases. Newer features, and sometimes new problems."),
-        new UpdateChannelOption(UpdateChannel.Edge, "Edge", "A build of every change, as well as releases. For testing: it may not work."),
+        new UpdateChannelOption(UpdateChannel.Edge, "Edge (testing builds)", "A build of every change, as well as releases. Choose Stable for everyday use."),
     };
 
     /// <summary>
@@ -1902,11 +1922,15 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
             _draft.UpdateChannel = value.Value;
             OnPropertyChanged();
             OnPropertyChanged(nameof(UpdateChannelDescription));
+            OnPropertyChanged(nameof(IsTestingUpdateChannel));
             _ = CheckForUpdatesAsync(notifyIfNewer: false);
         }
     }
 
     public string UpdateChannelDescription => SelectedUpdateChannel.Description;
+
+    /// <summary>The chosen channel offers builds nobody has tried yet, so the page warns beside it.</summary>
+    public bool IsTestingUpdateChannel => SelectedUpdateChannel.Value == UpdateChannel.Edge;
 
     public bool DownloadUpdatesAutomatically
     {
@@ -2082,6 +2106,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         IntelligenceProviders.DraftChanged -= OnProvidersChanged;
         IntelligenceProviders.ListedChanged -= OnProvidersListed;
         IntelligenceProviders.Detach(_store.Current);
+        OtherAgents.Detach();
     }
 
     /// <summary>
@@ -2732,6 +2757,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     /// <summary>Settings › Providers (#316): the provider list and the chosen provider's details.</summary>
     public IntelligenceProvidersViewModel IntelligenceProviders { get; }
 
+    /// <summary>Settings › Intelligence › Other agents (#333). Takes effect at once, so it's no part of the draft.</summary>
+    public OtherAgentsViewModel OtherAgents { get; }
+
     /// <summary>
     /// The provider new chats start with, as the list shows it - the saved
     /// choice while it's listed, else the first listed (#759). Choosing the one
@@ -2748,17 +2776,40 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
 
             // Chosen here: adding back a removed provider mustn't take it over again.
             IntelligenceProviders.ForgetHandover();
-            OnPropertyChanged();
+            RaiseDefaultProvider();
         }
+    }
+
+    /// <summary>
+    /// The default shown is only where new chats happen to start: nothing usable
+    /// is saved. Choosing it in the list changes nothing, so it can be kept with
+    /// <see cref="KeepDefaultProviderCommand"/> (#829).
+    /// </summary>
+    public bool IsDefaultProviderAutomatic => DefaultProvider is { Length: > 0 } shown && shown != _draft.IntelligenceProvider;
+
+    public RelayCommand KeepDefaultProviderCommand => _keepDefaultProvider ??= new RelayCommand(() =>
+    {
+        if (!IsDefaultProviderAutomatic) return;
+        _draft.IntelligenceProvider = DefaultProvider;
+        IntelligenceProviders.ForgetHandover();
+        RaiseDefaultProvider();
+    });
+
+    private RelayCommand? _keepDefaultProvider;
+
+    private void RaiseDefaultProvider()
+    {
+        OnPropertyChanged(nameof(DefaultProvider));
+        OnPropertyChanged(nameof(IsDefaultProviderAutomatic));
     }
 
     private void OnProvidersChanged()
     {
         RefreshDirtyState();
-        OnPropertyChanged(nameof(DefaultProvider));
+        RaiseDefaultProvider();
     }
 
-    private void OnProvidersListed() => OnPropertyChanged(nameof(DefaultProvider));
+    private void OnProvidersListed() => RaiseDefaultProvider();
 
     /// <summary>The Intelligence page's account controls - the live ChatGPT connection, not part of the draft.</summary>
     public IntelligenceViewModel Intelligence { get; }
@@ -3256,11 +3307,31 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         ApplyUnimusConfiguration();
         ApplyGraylogConfiguration();
 
+        // The Ports page switches its own layout too (#695), so only a choice
+        // made in this dialog replaces the one in use. Read after
+        // the awaits above, during which the page can still be used.
+        if (_draft.PortsLayout == _savedBaseline.PortsLayout)
+        {
+            _draft.PortsLayout = _store.Current.PortsLayout;
+            OnPropertyChanged(nameof(SelectedPortsLayout));
+        }
+
         Intelligence.PrepareChatModeChange(_draft.IntelligenceSingleChatMode);
+        // Shown as the default without being chosen - none is saved, or only the old default, ChatGPT: saved as the
+        // choice it looks like, so an agent installed later doesn't start answering in the local model's place (#318).
+        if (DefaultProvider == AppSettings.IntelligenceProviderLocal && _draft.IntelligenceProvider is null or "" or AppSettings.IntelligenceProviderChatGpt)
+        {
+            _draft.IntelligenceProvider = AppSettings.IntelligenceProviderLocal;
+            RaiseDefaultProvider();
+        }
+
+        var recheckLocal = IntelligenceProviders.ApplyKeys();
+
         // The dialog stays editable after Apply. Never let later, unsaved
         // edits mutate the running app's settings through shared references.
         _store.Replace(_draft.Clone());
         IntelligenceProviders.AcceptChanges();
+        if (recheckLocal) _ = Intelligence.Providers.First(p => p.IsLocal).CheckAsync(CancellationToken.None);
         _savedBaseline = _draft.Clone();
         _suppressDirtyRefresh = true;
         try
@@ -3279,6 +3350,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         OnPropertyChanged(nameof(ShowSavedServerTokenState));
         OnPropertyChanged(nameof(ShowServerTokenInput));
         RefreshDirtyState();
+        if (IntelligenceProviders.KeyProblem is { } keyProblem)
+        {
+            // Everything else is saved. Settings stays open, as closing would lose the key that was typed.
+            _windows.ShowError("Local model API key", keyProblem);
+            close = false;
+        }
+
         if (close) RequestClose?.Invoke(this, true);
         else Applied?.Invoke(this, EventArgs.Empty);
     }

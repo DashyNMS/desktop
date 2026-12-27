@@ -108,6 +108,10 @@ one: the build creates it at the end, with its installers and
 needs Core pinned to a release too, or the build stops before making anything.
 Then raise `<Version>`, so later edge and nightly builds rank above the release.
 
+To release ahead of Core, on the edge or nightly package this app was tested
+with, set `DashyNMSPrereleasePinsFor` in `Directory.Build.props` to the version
+being released. It allows that version only, so it ends when `<Version>` is raised.
+
 If it fails there's no release:
 
 - **Nothing on `main` has to change:** run **Release build** by hand with the tag.
@@ -125,7 +129,10 @@ Every DashyNMS repository writes its release notes the same way. **`docs/release
 **In the pull request that makes the change:**
 
 - If a user of this repository would notice it, add or update its line in that file. A `feat`, `fix` or `perf` nearly always needs one. `ci`, `test`, `docs`, `chore`, `refactor` and dependency updates don't, unless someone would notice.
-- Put it under `## Breaking`, `## New`, `## Changed` or `## Fixed`, in that order, as a list item: `- **What it's about:** what's different now, in plain words (#NN).` Other headings fail CI.
+- Put it under `## Breaking`, `## New`, `## Changed` or `## Fixed`, in that order, as a list item: `- **What it's about:** what's different now, in plain words.` Other headings fail CI.
+- Write for the person using the app: what they can do now, in one to three short sentences. Leave out issue and PR numbers, pixel sizes, class names and how it was built.
+- Group related changes into one line. Several PRs that improve the same area share a line, so add to the existing one before starting another.
+- `src/DesktopNMS.Presentation/WhatsNew.md` is shorter still: quick points for someone who has just updated. Give each a short title and one sentence of about 15 words or fewer, and leave small changes to the release notes.
 - Say what's true of the release as a whole. If a later change alters or undoes something that hasn't been released, edit its line rather than adding another. A fix to something that has never been released has no line.
 - Breaking changes say what the reader has to do.
 - Never edit a released version's file. Never put download tables, filenames or build numbers in it: they differ for each build.
@@ -634,7 +641,8 @@ The version is pinned in `Directory.Build.props` (`DashyNMSCoreVersion`). Betwee
 Core releases it's an exact nightly or edge package of core's `main`: every
 commit there publishes `x.y.z-edge.N`, and a changed `main` gets an
 `x.y.z-nightly.N` each night (`x.y.z-ci.N` before those). Pin the one this app
-needs, preferring a nightly, and move to a release before shipping.
+needs, preferring a nightly, and move to a release before shipping,
+or [name the version that may ship without one](#builds-and-releases).
 
 To change Core and the app together, build against a local checkout of
 DashyNMS/core instead of the package:
@@ -840,6 +848,22 @@ installer/
   DashyNMS.iss              Windows installer
 ```
 
+### Product and design references
+
+[`PRODUCT.md`](../PRODUCT.md) says who the app is for and what it must do.
+[`DESIGN.md`](../DESIGN.md) records the design system as shipped: colours, type,
+layout, components, and the shared rules with their known gaps. Read both before
+changing UI. `Palette.axaml` and `Styles.axaml` stay the source of truth, so a
+change to a shared token, style or rule updates `DESIGN.md` in the same PR.
+
+Both files follow the formats [Impeccable](https://impeccable.style/) reads, and
+`.impeccable/design.json` holds the extra detail its tools use, such as sample
+components. Regenerate it with `/impeccable document` when `DESIGN.md` changes,
+then run `/impeccable doctor`. Impeccable is optional and isn't part of this
+repository; install it for your own agent from its website. Its automatic design
+hook is turned off in `.impeccable/config.json`, because it checks web files and
+not XAML.
+
 ### Why the API layer looks like this
 
 `ILibreNmsClient` groups endpoints by resource (`client.Alerts`,
@@ -873,9 +897,11 @@ Everything lives under `%APPDATA%\DashyNMS`:
 | --- | --- |
 | `settings.json` | Server address, polling, notification and window settings |
 | `token.dat` | The API token, DPAPI-encrypted for your Windows account |
+| `local-model-key.dat` | The local model server's API key and the server it's for, encrypted |
 | `notified.json` | Alert ids already announced, so a restart is quiet |
 | `chats\` | Saved Intelligence chats, encrypted for the current Windows user and separated by LibreNMS server and ChatGPT account |
 | `logs\dashynms-<date>.log` | Rolling log, kept for 14 days |
+| `mcp.sock` | macOS and Linux only, once another agent has been added and while the app runs: the socket its network tools ask for the connection on. It holds nothing |
 | `sensor-definitions.json` | Whether sensor definitions are on and which repository they come from. Signing out keeps it. Builds up to 2.0.0-preview.14 kept it beside the app (`DashyNMS.installation-settings.json` next to `DashyNMS.app` on macOS or the AppImage on Linux, `installation-settings.json` beside the executable elsewhere); the app moves it here on first start and removes the old file and folder where it can |
 | `sensor-definitions\` | Downloaded sensor definitions. Signing out removes them, and they download again. Safe to delete |
 | `cache\logos\` | The last 20 device logos shown in a device's details header, fetched from the LibreNMS server and refetched after 30 days. Safe to delete |
@@ -890,6 +916,34 @@ Every macOS and Linux build uses `~/Library/Application Support/DashyNMS/avaloni
 on macOS and `~/.config/DashyNMS/avalonia` on Linux (or under
 `$XDG_CONFIG_HOME`). The user guide's
 [Where DashyNMS keeps your data](guide/reference/your-data.md) covers this for users.
+
+### The connection given to other agents
+
+**Settings > Intelligence > Other agents** (#333) registers the bundled `dashynms-mcp`
+with agents such as Claude Code or Cursor. The entry holds the executable's path and
+`DASHYNMS_HANDOFF`, the address to ask for the connection. It never holds a token or
+password. Code is in `Services/Intelligence/OtherAgents`; the
+[MCP server's developer guide](https://github.com/DashyNMS/mcp/blob/main/docs/DEVELOPMENT.md)
+describes the exchange, and a change to it must keep older servers working because an
+agent can keep one running through an app update.
+
+- The address is `mcp.sock` in the data folder, or `/tmp/dashynms-<hash>.sock` if that
+  path is too long for a socket. On Windows it's the pipe `DashyNMS.<hash>.mcp`. The hash
+  is of the data folder, so each profile has its own.
+- Only the same user of the computer can open it. Another program running as that user
+  can too, as it could read most of what the user can. On Windows the app also checks
+  that it owns each pipe it opens: every pipe of one name takes the permissions of the
+  first, so another user could otherwise have opened the name beforehand.
+- The app listens only once an agent names its address, and never in demo mode. With
+  Intelligence off, signed out or after the last agent is removed, it says so instead of
+  answering.
+- Windows and the AppImage use a copy of the server under
+  `%LOCALAPPDATA%\DashyNMS\agent-tools\<hash>\` or
+  `~/.local/share/DashyNMS/agent-tools/<hash>/`, refreshed when the app starts. A
+  running agent would otherwise lock the installed file, and an AppImage is unpacked
+  somewhere new each time.
+- Claude Code and Codex are changed through their own command line. The rest are JSON
+  files: only the `dashynms` entry is edited, and comments and layout are kept.
 
 Single chat mode under **Settings > Intelligence** keeps one conversation in memory. Its messages,
 draft, tool history, Spotlight and companion state are never written to the chat archive.

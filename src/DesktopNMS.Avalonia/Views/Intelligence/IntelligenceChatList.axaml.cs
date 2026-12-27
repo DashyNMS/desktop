@@ -1,7 +1,9 @@
 using System.Collections.ObjectModel;
 using System.Collections.Specialized;
 using System.ComponentModel;
+using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
@@ -161,6 +163,19 @@ public partial class IntelligenceChatList : UserControl
         container.IsHitTestVisible = !isHeading;
         container.IsEnabled = isHeading || _chats?.CanManageChats != false;
         ToolTip.SetTip(container, !isHeading && _chats?.IsBusy == true ? "Finish or stop the current answer before switching chats" : null);
+        if (isHeading)
+        {
+            container.ClearValue(AutomationProperties.NameProperty);
+            container.ClearValue(AutomationProperties.HelpTextProperty);
+        }
+        else
+        {
+            // Otherwise a screen reader reads out the row's type (#692). The
+            // latest message is only in a tooltip, which the keyboard doesn't open.
+            container.Bind(AutomationProperties.NameProperty, new Binding(nameof(IntelligenceChatItemViewModel.Title)));
+            container.Bind(AutomationProperties.HelpTextProperty, new Binding(nameof(IntelligenceChatItemViewModel.Preview)));
+        }
+
         container.ContextMenu = isHeading ? null : ChatMenu(container);
     }
 

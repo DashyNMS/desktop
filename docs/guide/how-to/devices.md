@@ -31,24 +31,36 @@ Device Details shows each device's logo from LibreNMS in its header by default. 
 
 ### See ports as a table or cards
 
-The Ports view shows a table by default, with every detail in columns you can sort. To scan a long list of ports at a glance, open **Settings → Devices** and set **Ports layout** to **Cards**. An open device switches straight away.
+The Ports view shows a table by default, with every detail in columns you can sort. To scan a long list of ports at a glance, choose **Cards** above the list. Your choice is remembered for every device. You can also set it in **Settings → Devices** under **Ports layout**.
 
-Each card shows the port's name and description, its status and speed, traffic and errors in and out, and its VLANs. The coloured edge and dot match the table's Status column, which sorts and groups by the same status:
+To narrow the list, choose **Up**, **Down** or **Errors** beside the search box. Each shows how many ports the device has in that state. A port with errors is counted under **Errors** whether it's up or down, so the numbers add up to **All**. **Other** appears when the device has ports that are disabled, not monitored or in an unknown state.
 
-- **Up · errors**, **Down · errors** or **Errors** in red: errors were counted in either direction, on a port that is up, down, or in another state such as testing. The side with errors is red too.
+Each card shows the port's name and description, its status, traffic in and out, errors, speed and VLANs. The status tag matches the table's Status column, which sorts and groups by the same status:
+
+- **Up · errors**, **Down · errors** or **Errors** in red: errors were counted in either direction, on a port that is up, down, or in another state such as testing. The whole card is tinted red, and its errors say which side they are on, such as **4 in**.
 - **Down** in amber: the port is enabled, its link is down and no errors were counted.
 - **Up** in green: the link is up with no errors.
 - **Disabled**, **Not monitored** or **Unknown** in grey: someone shut the port down, LibreNMS doesn't poll it or ignores it, or its state isn't known. **Up · readings unavailable** is also grey, because without error readings the port can't be called healthy.
 
-A reading LibreNMS hasn't sent says **Unavailable** rather than zero, and traffic is not shown while a port is not up. VLANs come from the memberships LibreNMS reports for the device. If it reports none, a port's own VLAN is shown as its access/native VLAN. If it reports them but not for this port, the card says **Not reported**.
+A reading LibreNMS hasn't sent says **Unavailable** rather than zero, and traffic shows a dash while a port is not up. VLANs come from the memberships LibreNMS reports for the device. If it reports none, a port's own VLAN is shown as its access/native VLAN. If it reports them but not for this port, the card says **VLANs not reported**.
 
-Search, **Group by**, export and the graphs under the list work the same with cards. Group by **VLAN** follows the VLANs each card shows: a **Trunk** group first for ports carrying more than one VLAN, then one group per VLAN in number order for ports carrying only that VLAN, and **No VLAN** last for ports with none to show. Select a card, or move to it with Tab and press Enter or Space, to show that port's graphs.
+Search, the state filter, **Group by**, export and the graphs under the list work the same with cards. Group by **VLAN** follows the VLANs each card shows: a **Trunk** group first for ports carrying more than one VLAN, then one group per VLAN in number order for ports carrying only that VLAN, and **No VLAN** last for ports with none to show. Select a card, or move to it with Tab and press Enter or Space, to show that port's graphs.
+
+**VLANs**, **FDB** and **ARP** say how many rows they have beside the search box, such as "3 of 24 VLANs" while you're searching. **Export** saves the rows shown.
 
 A graph shows the history collected by LibreNMS. An empty graph can mean the device or measurement is new, or that LibreNMS has no samples for the selected period.
 
 Under each graph are its values as of LibreNMS's last poll, in and out: traffic, unicast packets, broadcast and multicast, and errors with **Discards**, the packets the port dropped without errors, usually because a queue was full. Discards show the total, the change since the poll before (highlighted when it rose) and the rate. LibreNMS stores these rates as whole numbers, so a slow trickle can show **0/s** while the change still shows it. **–** means LibreNMS doesn't report that value, and **reset** means the counter went back since the last poll, after a restart or a cleared counter. The values are read once when you pick the port, so the port list doesn't wait for them.
 
 A fifth graph, **PoE draw**, appears where the switch keeps Power over Ethernet history for the port: consumption, peak, allocated and available watts. Most switches don't, so most ports show four graphs. A switch's own PoE budget is under **Resources**, and the **PoE budgets** dashboard widget compares switches.
+
+## Check resources and hardware
+
+Open **Resources** under **Hardware** to see how much of its processors, memory, storage and Power over Ethernet budget a device is using. **Storage** lists the three fullest file systems first. Select **Show all** to see the rest, and **View graph** on a card for its history.
+
+A bar is amber from 80% and red from 90%. If LibreNMS has a warning limit for that memory pool, processor or file system, the bar turns amber there instead, and a limit above 90% also moves red to 95%. A processor without a limit in LibreNMS turns red from 90% but never amber. Point at a processor, memory or storage bar to see its limits. **Overview** uses the same colours. The **Storage** card is outlined in the same colours when a file system is over its limit, and says how many are.
+
+Open **Inventory** to see what the device is made of: chassis, power supplies, fans, modules and their serial numbers. **Hide sensors** and **Hide ports** start on, because **Sensors** and **Ports** list those in more detail. Turn either off to see them in the tree, and to include them in a search. The line above the tree counts every entry, hidden or not.
 
 ## Check a transceiver
 
@@ -57,6 +69,22 @@ Open **Transceivers** under **Hardware** to see a device's pluggable optics, wor
 Select a module to see its diagnostics: receive and transmit power, bias current, temperature and supply voltage, with units, status and healthy range. A module with several lanes lists each lane apart. Select the graph button beside a reading to open its history. A module LibreNMS couldn't place in a port is still listed, without a port link, and one without diagnostics says so. Readings LibreNMS files under a transceiver that no single module claims are listed under **Readings not matched to a module** rather than being shown on the wrong module.
 
 **Transceivers** needs LibreNMS 26.12 or later. On older servers it doesn't appear, and **Inventory** shows the device's hardware as before.
+
+## Check a device's sensors
+
+Open **Sensors** under **Health** to see every reading LibreNMS has for the device, worst status first.
+
+- Select a status chip to show only those sensors, and select it again to show them all. Hold Shift or Ctrl as you select to combine statuses. Search narrows the list further.
+- Use **Group by** to put sensors under headings. **Measurement** groups them by what they measure, such as temperature or state. **Component** groups them by the part they're on, such as a slot or power supply. Each heading shows how many sensors it has and the worst status, and folds with its arrow. DashyNMS remembers your choice for the devices you open next.
+- Select a column heading to sort. Within groups, the sensors sort and the groups stay in order.
+- Choose **Graphs** to open the history of one kind of sensor.
+- Use the export button to copy or save the rows shown as CSV.
+
+**No limits** means the sensor has a reading, but neither LibreNMS nor your [Health thresholds](maps-and-health.md) give it a limit to judge it against. **No data** means there is no usable reading. **Unknown state** appears only when a sensor reports a state DashyNMS can't judge. When sensors that measure the same thing share a name, each also shows its LibreNMS index, such as **Fan · 1.2**.
+
+**Last change** is when the reading last changed, not when it was last checked. LibreNMS keeps the old time while a reading stays the same, so a steady sensor can show an old time and still be up to date.
+
+![A device's sensors in a table with status chips and Group by](../../screenshots/device-sensors.png)
 
 ## Compare sensor history
 
@@ -138,11 +166,13 @@ Open **Locations** under **Devices** in the sidebar. The header counts your loca
 
 Open the device and choose **Edit** in its header to update its hostname, display name, type, description, location, contact, poller group, polling status, notes or SNMP settings. A sticky footer at the bottom of the form tracks unsaved changes and provides **Discard** and **Save changes** at any scroll position.
 
-Safe management actions (**Rediscover** and **Schedule maintenance…**) sit at the top of the Edit view. To permanently remove a device from LibreNMS, scroll to the **Danger zone** card at the bottom, choose **Delete device…**, and type the exact device name to confirm. Removing a device deletes its history and graphs and cannot be undone.
+**Rediscover** is in the device's header, whichever section is open. **Rediscover** and **Schedule maintenance…** also sit at the top of the Edit view. To permanently remove a device from LibreNMS, scroll to the **Danger zone** card at the bottom, choose **Delete device…**, and type the exact device name to confirm. Removing a device deletes its history and graphs and cannot be undone.
 
 For planned work, [schedule maintenance](maintenance.md) before making changes to the device.
 
 ## Review potential CVEs
+
+![Vulnerabilities: possible matches across the network with severity, device, firmware and location, and one open beside the list](../../screenshots/vulnerabilities.png)
 
 Open **Vulnerabilities** under **Devices** in the sidebar for a fleet-wide view, or open **Vulnerabilities** in **Device Details** for a single device.
 

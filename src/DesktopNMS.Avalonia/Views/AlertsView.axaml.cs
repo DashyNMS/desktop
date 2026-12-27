@@ -47,6 +47,7 @@ public sealed partial class AlertsView : UserControl
         {
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel.SelectionSyncRequested -= OnSelectionSyncRequested;
+            _viewModel.AlertFilterPopover.Applied -= OnFiltersApplied;
         }
 
         _viewModel = DataContext as MainViewModel;
@@ -54,8 +55,28 @@ public sealed partial class AlertsView : UserControl
         {
             _viewModel.PropertyChanged += OnViewModelPropertyChanged;
             _viewModel.SelectionSyncRequested += OnSelectionSyncRequested;
+            _viewModel.AlertFilterPopover.Applied += OnFiltersApplied;
         }
     }
+
+    /// <summary>Starts each visit from the applied filter: closing without Apply leaves no trace (#722).</summary>
+    private void OnFiltersFlyoutOpening(object? sender, EventArgs e) => _viewModel?.AlertFilterPopover.Open();
+
+    /// <summary>
+    /// Enter in the group search applies, as it did in the dialog this replaced.
+    /// A default button can't do it: inside a popup's own window it never sees the key.
+    /// A focused button or checkbox handles Enter itself, so it doesn't reach here.
+    /// </summary>
+    private void OnFiltersKeyDown(object? sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.Enter && _viewModel is not null)
+        {
+            _viewModel.AlertFilterPopover.ApplyCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
+
+    private void OnFiltersApplied(object? sender, EventArgs e) => FiltersButton.Flyout?.Hide();
 
     /// <summary>Keeps an alert selected from elsewhere - a toast, the Devices tab - in view.</summary>
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)

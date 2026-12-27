@@ -76,6 +76,7 @@ internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowS
             Size(deviceWindow);
             await SectionAsync(deviceWindow, () => device.SelectedSection = DeviceDetailSection.Overview, "device-overview").ConfigureAwait(true);
             await SectionAsync(deviceWindow, () => device.SelectedSection = DeviceDetailSection.Ports, "device-ports").ConfigureAwait(true);
+            await SectionAsync(deviceWindow, () => device.SelectedSection = DeviceDetailSection.Sensors, "device-sensors").ConfigureAwait(true);
             await SectionAsync(deviceWindow, () => device.ShowGraph("device_bits"), "device-graphs").ConfigureAwait(true);
             if (device.Graphs.Events is { } events)
             {

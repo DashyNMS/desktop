@@ -215,6 +215,12 @@ public sealed class GraphWidgetViewModel : DashboardWidgetViewModel, IDisposable
         ? IntelligenceObjectTargets.From(port)
         : _selectedDeviceId is { } device ? IntelligenceObjectTargets.Create(new("device", device), SelectedDeviceName) : null;
 
+    /// <summary>The graph on show as asked about, set with its image; the widget's object alone while there's none (#331).</summary>
+    public IntelligenceSubject? IntelligenceSubject => Svg is not null && _shownSubject is { } shown ? shown
+        : IntelligenceTarget is { } target ? new(target, null) : null;
+
+    private IntelligenceSubject? _shownSubject;
+
     public GraphType? SelectedGraph
     {
         get => _selectedGraph;
@@ -384,6 +390,12 @@ public sealed class GraphWidgetViewModel : DashboardWidgetViewModel, IDisposable
         IsLoading = true;
         ErrorMessage = null;
 
+        // A preset is asked for as "the last day", so what it covers is settled now, as the server settles it.
+        var range = TimeRange.ToTimeRange();
+        var subject = new IntelligenceSubject(IntelligenceTarget, IntelligenceAttachments.ForGraph(
+            (graph.Description ?? graph.Name) + " · " + (SelectedSource?.Port?.DisplayName ?? SelectedDeviceName),
+            graph.Name, range.IsFixed ? range : range.Resolve(DateTimeOffset.UtcNow), deviceId, SelectedDeviceName, SelectedSource?.Port));
+
         try
         {
             // A generous fetch size - the widget's own cell varies with
@@ -393,14 +405,15 @@ public sealed class GraphWidgetViewModel : DashboardWidgetViewModel, IDisposable
             // too small a fetch leaves LibreNMS's own legend/axis text too
             // sparse to be legible once stretched up.
             var rawSvg = _selectedSource?.IfName is { } ifName
-                ? await _client.Graphs.GetPortSvgAsync(deviceId, ifName, graph.Name, TimeRange.ToTimeRange(), width: 500, height: 220, legend: false).ConfigureAwait(true)
-                : await _client.Graphs.GetSvgAsync(deviceId, graph.Name, TimeRange.ToTimeRange(), width: 500, height: 220, legend: false).ConfigureAwait(true);
+                ? await _client.Graphs.GetPortSvgAsync(deviceId, ifName, graph.Name, range, width: 500, height: 220, legend: false).ConfigureAwait(true)
+                : await _client.Graphs.GetSvgAsync(deviceId, graph.Name, range, width: 500, height: 220, legend: false).ConfigureAwait(true);
 
             if (version != _loadVersion)
             {
                 return;
             }
 
+            _shownSubject = subject;
             Svg = GraphSvgTheming.ApplyCurrentThemeForWidget(rawSvg);
         }
         catch (LibreNmsApiException ex)

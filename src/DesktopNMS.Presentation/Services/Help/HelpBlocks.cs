@@ -51,6 +51,19 @@ public static partial class HelpBlocks
     public static IReadOnlyList<HelpBlock> Read(string? markdown)
         => Read((markdown ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'), 0);
 
+    /// <summary>Every link's target in some blocks, as written and in reading order.</summary>
+    public static IEnumerable<string> Links(IEnumerable<HelpBlock> blocks) => blocks.SelectMany(block => block switch
+    {
+        HelpHeadingBlock heading => Links(heading.Spans),
+        HelpParagraphBlock paragraph => Links(paragraph.Spans),
+        HelpTableBlock table => table.Rows.SelectMany(row => row).SelectMany(Links),
+        HelpListBlock list => Links(list.Items.SelectMany(item => item)),
+        HelpQuoteBlock quote => Links(quote.Blocks),
+        _ => [],
+    });
+
+    private static IEnumerable<string> Links(IReadOnlyList<HelpSpan> spans) => spans.Select(span => span.Link).OfType<string>();
+
     private static List<HelpBlock> Read(IReadOnlyList<string> lines, int depth)
     {
         var blocks = new List<HelpBlock>();

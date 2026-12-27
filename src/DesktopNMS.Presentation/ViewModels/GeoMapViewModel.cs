@@ -14,7 +14,14 @@ using Microsoft.Extensions.Logging;
 namespace DesktopNMS.ViewModels;
 
 /// <summary>A device listed under a pin in the Geographical map's details panel.</summary>
-public sealed record GeoDeviceRow(int DeviceId, string Name, DeviceState State);
+public sealed record GeoDeviceRow(int DeviceId, string Name, DeviceState State)
+{
+    /// <summary>The state in words when it isn't up, so the dot's colour is never the only cue (#689).</summary>
+    public string StateText => State == DeviceState.Up ? string.Empty : State.ToString();
+
+    /// <summary>"north-edge-02, Down" - what a screen reader says for the row (#689).</summary>
+    public string AccessibleName => $"{Name}, {State}";
+}
 
 /// <summary>
 /// One location pin on the Geographical map, with how many of its devices
@@ -53,25 +60,61 @@ public sealed class GeoPin
 
     public MapPoint World { get; }
 
+    /// <summary>The state that most needs attention, for the location list's dot; <see cref="SummaryText"/> says the same in words.</summary>
+    public DeviceState WorstState =>
+        DownCount > 0 ? DeviceState.Down :
+        MaintenanceCount > 0 ? DeviceState.Maintenance :
+        UpCount > 0 ? DeviceState.Up :
+        DeviceState.Disabled;
+
     /// <summary>"40 devices · 2 down · 1 in maintenance"</summary>
-    public string SummaryText
+    public string SummaryText => string.Join(" · ", Counts([this]));
+
+    /// <summary>"Branch-North, 42 devices, 1 down" - what a screen reader says for the location (#689).</summary>
+    public string AccessibleName => Describe([this]);
+
+    /// <summary>
+    /// The spoken name of a pin on the map (#689), which may be several
+    /// locations drawn as one: "2 locations: Branch-North, Warehouse-1,
+    /// 104 devices, 1 down".
+    /// </summary>
+    public static string Describe(IReadOnlyList<GeoPin> pins)
     {
-        get
-        {
-            var parts = new List<string> { $"{DeviceCount} {(DeviceCount == 1 ? "device" : "devices")}" };
-            if (DownCount > 0)
-            {
-                parts.Add($"{DownCount} down");
-            }
-
-            if (MaintenanceCount > 0)
-            {
-                parts.Add($"{MaintenanceCount} in maintenance");
-            }
-
-            return string.Join(" · ", parts);
-        }
+        var names = string.Join(", ", pins.Select(p => p.Name));
+        return $"{(pins.Count == 1 ? names : $"{pins.Count} locations: {names}")}, {string.Join(", ", Counts(pins))}";
     }
+
+    /// <summary>The device total, then each state worth mentioning.</summary>
+    internal static IReadOnlyList<string> Counts(IReadOnlyList<GeoPin> pins)
+    {
+        var devices = pins.Sum(p => p.DeviceCount);
+        var parts = new List<string> { $"{devices} {(devices == 1 ? "device" : "devices")}" };
+
+        foreach (var (count, state) in new[]
+        {
+            (pins.Sum(p => p.DownCount), "down"),
+            (pins.Sum(p => p.MaintenanceCount), "in maintenance"),
+            (pins.Sum(p => p.InactiveCount), "disabled or ignored"),
+        })
+        {
+            if (count > 0)
+            {
+                parts.Add($"{count} {state}");
+            }
+        }
+
+        return parts;
+    }
+
+    /// <summary>
+    /// Whether a rebuilt pin says nothing new. Polls keep the old instance
+    /// then, so the list and pins under the user's focus aren't replaced.
+    /// </summary>
+    internal bool IsSameAs(GeoPin other) =>
+        Location.LocationId == other.Location.LocationId
+        && Name == other.Name
+        && World == other.World
+        && Devices.SequenceEqual(other.Devices);
 }
 
 /// <summary>
@@ -102,10 +145,12 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
     private IReadOnlyList<GeoPin> _selectedPins = Array.Empty<GeoPin>();
     private MapScopeOption _selectedScope;
     private string _searchText = string.Empty;
-    private int _unplacedCount;
+    private IReadOnlyList<GeoPin> _listedPins = Array.Empty<GeoPin>();
+    private IReadOnlyList<int> _devicesWithoutLocation = Array.Empty<int>();
+    private int _devicesMissingCoordinates;
+    private bool _reloadLocationsOnShow;
     private bool _isLoading;
     private string? _errorMessage;
-    private bool _hasFittedOnce;
 
     public GeoMapViewModel(
         DeviceMonitor deviceMonitor,
@@ -147,6 +192,21 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
                 _windows.ShowDevicesFilteredByLocations(_selectedPins.Select(p => p.Name).ToList());
             }
         });
+        SelectLocationCommand = new RelayCommand(p =>
+        {
+            if (p is GeoPin pin)
+            {
+                Select(pin);
+            }
+        });
+        ClearSelectionCommand = new RelayCommand(() => SelectedPins = Array.Empty<GeoPin>());
+        FixLocationsCommand = new RelayCommand(() =>
+        {
+            // Coordinates added there should show on the way back, without a Refresh.
+            _reloadLocationsOnShow = true;
+            _windows.ShowLocationsNeedingCoordinates();
+        });
+        ShowDevicesWithoutLocationCommand = new RelayCommand(() => _windows.ShowDevicesByIds(_devicesWithoutLocation));
         ClearFiltersCommand = new RelayCommand(() => SearchText = string.Empty);
 
         _deviceMonitor.Polled += OnDevicesPolled;
@@ -155,9 +215,16 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
         _settings.Changed += OnSettingsChanged;
     }
 
+    /// <summary>How to use the map, for the status bar while it's on screen - as the network map does.</summary>
+    public const string StatusBarHint = "Scroll to zoom · drag to pan · click a pin for its devices · double-click a merged pin to zoom in";
+
     public event EventHandler? FitToViewRequested;
 
-    public event EventHandler<GeoPin>? CenterOnRequested;
+    /// <summary>A location was chosen from the list: bring its pin into view if it isn't already.</summary>
+    public event EventHandler<GeoPin>? RevealRequested;
+
+    /// <summary>A poll is about to replace rows in the side panel: remember which one has the keyboard focus.</summary>
+    public event EventHandler? ListsRebuilding;
 
     /// <summary>For the canvas to fetch tiles through.</summary>
     public IMapTiles Tiles { get; }
@@ -172,7 +239,8 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
             if (value is not null && SetProperty(ref _selectedScope, value))
             {
                 SelectedPins = Array.Empty<GeoPin>();
-                Rebuild(fit: true);
+                Rebuild();
+                FitToViewRequested?.Invoke(this, EventArgs.Empty);
                 RaiseLoadingState();
             }
         }
@@ -187,9 +255,25 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
             {
                 OnPropertyChanged(nameof(SummaryText));
                 OnPropertyChanged(nameof(IsEmpty));
+                UpdateListedPins();
             }
         }
     }
+
+    /// <summary>The side list (#689): every location, or those the search matches, ones with devices down first.</summary>
+    public IReadOnlyList<GeoPin> ListedPins
+    {
+        get => _listedPins;
+        private set
+        {
+            if (SetProperty(ref _listedPins, value))
+            {
+                OnPropertyChanged(nameof(HasNoSearchMatches));
+            }
+        }
+    }
+
+    public bool HasNoSearchMatches => _pins.Count > 0 && _listedPins.Count == 0;
 
     /// <summary>The clicked pin - or several, when pins drawn as one cluster were clicked together.</summary>
     public IReadOnlyList<GeoPin> SelectedPins
@@ -201,11 +285,51 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
             {
                 OnPropertyChanged(nameof(HasSelection));
                 OnPropertyChanged(nameof(ShowInDevicesLabel));
+                OnPropertyChanged(nameof(SelectionTitle));
+                OnPropertyChanged(nameof(SelectionSummary));
+                OnPropertyChanged(nameof(IsMergedSelection));
             }
         }
     }
 
     public bool HasSelection => _selectedPins.Count > 0;
+
+    /// <summary>Several locations drawn as one pin, so each needs its own heading above its devices.</summary>
+    public bool IsMergedSelection => _selectedPins.Count > 1;
+
+    public string SelectionTitle => IsMergedSelection ? $"{_selectedPins.Count} locations" : _selectedPins.FirstOrDefault()?.Name ?? string.Empty;
+
+    public string SelectionSummary => HasSelection ? string.Join(" · ", GeoPin.Counts(_selectedPins)) : string.Empty;
+
+    /// <summary>Opens a location from the list.</summary>
+    public RelayCommand SelectLocationCommand { get; }
+
+    /// <summary>Back to the list of every location.</summary>
+    public RelayCommand ClearSelectionCommand { get; }
+
+    /// <summary>Devices in scope with no pin (#689) - the side panel's warning, with a way to fix it.</summary>
+    public bool HasUnplacedDevices => UnplacedCount > 0;
+
+    /// <summary>Some are at a location without usable coordinates, which is fixed in Locations.</summary>
+    public bool HasLocationsToFix => _devicesMissingCoordinates > 0;
+
+    /// <summary>Some have no location at all, so nothing in Locations would show them.</summary>
+    public bool HasDevicesWithoutLocation => _devicesWithoutLocation.Count > 0;
+
+    public string UnplacedText => $"{UnplacedCount} {(UnplacedCount == 1 ? "device" : "devices")} without coordinates";
+
+    public string UnplacedHint =>
+        !HasDevicesWithoutLocation ? "Add coordinates to their location to put them on the map." :
+        !HasLocationsToFix ? "Give them a location with coordinates to put them on the map." :
+        $"{_devicesMissingCoordinates} at a location without coordinates, {_devicesWithoutLocation.Count} with no location.";
+
+    /// <summary>Opens the Locations tab on the locations that need coordinates.</summary>
+    public RelayCommand FixLocationsCommand { get; }
+
+    /// <summary>Lists the devices with no location in the Devices tab.</summary>
+    public RelayCommand ShowDevicesWithoutLocationCommand { get; }
+
+    private int UnplacedCount => _devicesMissingCoordinates + _devicesWithoutLocation.Count;
 
     /// <summary>Opens the Devices tab filtered to the selected location(s) - every location under the pin, when it's a merged one.</summary>
     public RelayCommand ShowInDevicesCommand { get; }
@@ -229,14 +353,14 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
     {
         get
         {
-            if (_pins.Count == 0 && _unplacedCount == 0)
+            if (_pins.Count == 0 && UnplacedCount == 0)
             {
                 return string.Empty;
             }
 
             var devices = _pins.Sum(p => p.DeviceCount);
             var text = $"{_pins.Count} {(_pins.Count == 1 ? "location" : "locations")} · {devices} {(devices == 1 ? "device" : "devices")}";
-            return _unplacedCount > 0 ? $"{text} · {_unplacedCount} without coordinates" : text;
+            return UnplacedCount > 0 ? $"{text} · {UnplacedCount} without coordinates" : text;
         }
     }
 
@@ -247,7 +371,7 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _searchText, value))
             {
-                FindSearchMatch();
+                UpdateListedPins();
             }
         }
     }
@@ -318,8 +442,12 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
             _deviceMonitor.RequestRefresh();
         }
 
-        if (_locations is null)
+        // Every visit starts with every pin in view (#689).
+        FitToViewRequested?.Invoke(this, EventArgs.Empty);
+
+        if (_locations is null || _reloadLocationsOnShow)
         {
+            _reloadLocationsOnShow = false;
             _ = LoadLocationsAsync();
         }
     }
@@ -344,7 +472,7 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
         try
         {
             _locations = await _client.Locations.ListAsync().ConfigureAwait(true);
-            Rebuild(fit: !_hasFittedOnce);
+            Rebuild();
         }
         catch (LibreNmsApiException ex)
         {
@@ -369,7 +497,7 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
             _devices = result.Devices;
             _maintenanceIds = result.DeviceIdsUnderMaintenance;
             _hasDevices = true;
-            Rebuild(fit: !_hasFittedOnce);
+            Rebuild();
             RaiseLoadingState();
         });
     }
@@ -386,7 +514,7 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
 
         if (_selectedScope.GroupName is not null)
         {
-            Rebuild(fit: previousKey != _selectedScope.Key || _pins.Count == 0);
+            Rebuild();
         }
 
         RaiseLoadingState();
@@ -399,7 +527,7 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(OtherTilesCredit));
 
         // The name style may have changed.
-        Rebuild(fit: false);
+        Rebuild();
     }
 
     private void OnSessionStateChanged(object? sender, EventArgs e) => _dispatcher.InvokeAsync(() =>
@@ -409,7 +537,7 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
             _locations = null;
             _devices = Array.Empty<Device>();
             _hasDevices = false;
-            _hasFittedOnce = false;
+            UpdateUnplaced(Array.Empty<int>());
             SelectedPins = Array.Empty<GeoPin>();
             Pins = Array.Empty<GeoPin>();
         }
@@ -417,8 +545,8 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
         RaiseLoadingState();
     });
 
-    /// <summary>Cheap (tens of locations), so it simply rebuilds every pin on each poll - the canvas keeps its own view, so nothing moves.</summary>
-    private void Rebuild(bool fit)
+    /// <summary>Cheap (tens of locations), so it simply rebuilds every pin on each poll. The canvas keeps its own view: fitted until the user moves it.</summary>
+    private void Rebuild()
     {
         if (_locations is null || !_hasDevices)
         {
@@ -430,6 +558,7 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
             // Without membership the group would look empty - wait (the
             // loading overlay says so) until OnGroupMembershipChanged rebuilds.
             Pins = Array.Empty<GeoPin>();
+            UpdateUnplaced(Array.Empty<int>());
             RaiseLoadingState();
             return;
         }
@@ -442,8 +571,6 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
         var byId = _devices.ToDictionary(d => d.DeviceId);
         var nameStyle = _settings.Current.DeviceNameStyle;
 
-        _unplacedCount = placement.UnplacedDeviceIds.Count;
-
         var pins = placement.Pins.Select(p => new GeoPin(p, p.DeviceIds
                 .Select(id => byId[id])
                 .Select(d => new GeoDeviceRow(
@@ -453,38 +580,62 @@ public sealed class GeoMapViewModel : ObservableObject, IDisposable
                 .OrderBy(r => r.State == DeviceState.Down ? 0 : 1)
                 .ThenBy(r => r.Name, StringComparer.OrdinalIgnoreCase)
                 .ToList()))
+            .Select(p => _pins.FirstOrDefault(p.IsSameAs) ?? p)
             .ToList();
 
-        // Keep the selection across a refresh, matched by location.
-        var selectedIds = _selectedPins.Select(p => p.Location.LocationId).ToHashSet();
-        Pins = pins;
-        SelectedPins = pins.Where(p => selectedIds.Contains(p.Location.LocationId)).ToList();
-        OnPropertyChanged(nameof(SummaryText));
-
-        if (fit && pins.Count > 0)
+        if (!pins.SequenceEqual(_pins))
         {
-            _hasFittedOnce = true;
-            FitToViewRequested?.Invoke(this, EventArgs.Empty);
+            // Keep the selection across a refresh, matched by location.
+            var selectedIds = _selectedPins.Select(p => p.Location.LocationId).ToHashSet();
+            var selected = pins.Where(p => selectedIds.Contains(p.Location.LocationId)).ToList();
+            ListsRebuilding?.Invoke(this, EventArgs.Empty);
+            Pins = pins;
+            if (!selected.SequenceEqual(_selectedPins))
+            {
+                SelectedPins = selected;
+            }
         }
+
+        UpdateUnplaced(placement.UnplacedDeviceIds);
     }
 
-    /// <summary>Finds a location - or the location of a device - by name, and centres on it.</summary>
-    private void FindSearchMatch()
+    private void UpdateUnplaced(IReadOnlyList<int> deviceIds)
+    {
+        var ids = deviceIds.ToHashSet();
+        _devicesWithoutLocation = _devices.Where(d => d.LocationId is null && ids.Contains(d.DeviceId)).Select(d => d.DeviceId).ToList();
+        _devicesMissingCoordinates = ids.Count - _devicesWithoutLocation.Count;
+        OnPropertyChanged(nameof(HasUnplacedDevices));
+        OnPropertyChanged(nameof(HasLocationsToFix));
+        OnPropertyChanged(nameof(HasDevicesWithoutLocation));
+        OnPropertyChanged(nameof(UnplacedText));
+        OnPropertyChanged(nameof(UnplacedHint));
+        OnPropertyChanged(nameof(SummaryText));
+    }
+
+    /// <summary>Filters the side list by location name, or by the name of a device there.</summary>
+    private void UpdateListedPins()
     {
         var term = _searchText.Trim();
-        if (term.Length == 0)
+        var listed = _pins
+            .Where(p => term.Length == 0
+                || p.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
+                || p.Devices.Any(d => d.Name.Contains(term, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(p => p.DownCount > 0 ? 0 : 1)
+            .ThenBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
+            .ToList();
+
+        if (!listed.SequenceEqual(_listedPins))
         {
-            return;
+            ListedPins = listed;
         }
 
-        var match = _pins.FirstOrDefault(p => p.Name.Contains(term, StringComparison.OrdinalIgnoreCase))
-            ?? _pins.FirstOrDefault(p => p.Devices.Any(d => d.Name.Contains(term, StringComparison.OrdinalIgnoreCase)));
+        OnPropertyChanged(nameof(HasNoSearchMatches));
+    }
 
-        if (match is not null)
-        {
-            SelectedPins = new[] { match };
-            CenterOnRequested?.Invoke(this, match);
-        }
+    private void Select(GeoPin pin)
+    {
+        SelectedPins = new[] { pin };
+        RevealRequested?.Invoke(this, pin);
     }
 
     public void Dispose()

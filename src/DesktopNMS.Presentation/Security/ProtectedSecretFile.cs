@@ -51,8 +51,8 @@ public sealed class ProtectedSecretFile(Func<string> path, string purpose, strin
         }
     }
 
-    /// <summary>Encrypts and stores the secret, then clears <paramref name="plain"/>.</summary>
-    public void Save(byte[] plain)
+    /// <summary>Encrypts and stores the secret, then clears <paramref name="plain"/>. False, and logged, when it couldn't be stored.</summary>
+    public bool Save(byte[] plain)
     {
         var file = path();
         try
@@ -61,14 +61,17 @@ public sealed class ProtectedSecretFile(Func<string> path, string purpose, strin
             var temp = file + ".tmp";
             File.WriteAllBytes(temp, cipher);
             File.Move(temp, file, overwrite: true);
+            return true;
         }
         catch (SecretStoreUnavailableException ex)
         {
             logger.LogWarning("The {What} wasn't stored: {Reason}", what, ex.Message);
+            return false;
         }
         catch (Exception ex)
         {
             logger.LogError(ex, "Could not store the {What}", what);
+            return false;
         }
         finally
         {
@@ -76,19 +79,23 @@ public sealed class ProtectedSecretFile(Func<string> path, string purpose, strin
         }
     }
 
-    public void Clear()
+    /// <summary>Deletes the secret. False, and logged, when it's still there.</summary>
+    public bool Clear()
     {
         try
         {
-            var file = path();
-            if (File.Exists(file))
-            {
-                File.Delete(file);
-            }
+            // Not asked whether it exists first: that also says no when the file can't be reached, and deleting one that isn't there is fine.
+            File.Delete(path());
+            return true;
+        }
+        catch (DirectoryNotFoundException)
+        {
+            return true;
         }
         catch (Exception ex)
         {
             logger.LogWarning(ex, "Could not delete the stored {What}", what);
+            return false;
         }
     }
 }

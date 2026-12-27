@@ -61,7 +61,7 @@ public sealed class FleetEventRow
 }
 
 /// <summary>One alert log row on the Logs tab.</summary>
-public sealed class FleetAlertRow : ObservableObject
+public sealed class FleetAlertRow : ExpandableAlertRow
 {
     private static readonly HashSet<string> NoisyExactFieldNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -139,10 +139,7 @@ public sealed class FleetAlertRow : ObservableObject
         "load",
     };
 
-    private readonly AlertDetail _detail;
     private readonly Action<int, bool>? _onExpandedChanged;
-    private bool _isExpanded;
-    private RelayCommand? _toggleExpandedCommand;
 
     public FleetAlertRow(
         AlertLogEntry entry,
@@ -152,16 +149,15 @@ public sealed class FleetAlertRow : ObservableObject
         IReadOnlySet<string>? conditionFields = null,
         bool isExpanded = false,
         Action<int, bool>? onExpandedChanged = null)
+        : base(AlertFaultParser.Parse(entry, conditionFields), isExpanded)
     {
         Entry = entry;
         DeviceName = device;
         Local = local;
         RuleName = rule?.Name ?? $"Rule {entry.RuleId}";
         Severity = rule?.Severity ?? AlertSeverity.Unknown;
-        _detail = AlertFaultParser.Parse(entry, conditionFields);
-        _isExpanded = isExpanded && _detail.HasFaults;
         _onExpandedChanged = onExpandedChanged;
-        DetailText = FormatSummary(_detail);
+        DetailText = FormatSummary(Detail);
     }
 
     public AlertLogEntry Entry { get; }
@@ -201,39 +197,9 @@ public sealed class FleetAlertRow : ObservableObject
     /// <summary>Tooltip for the Detail cell; null when empty so blank rows do not show an empty tooltip.</summary>
     public string? DetailTooltip => string.IsNullOrEmpty(DetailText) ? null : DetailText;
 
-    public bool HasDetail => _detail.HasFaults;
+    protected override string ExpandSubject => $"{RuleName} on {DeviceName}";
 
-    public bool RuleConditionKnown => _detail.RuleConditionKnown;
-
-    /// <summary>True when the expanded raw view shows all recorded fields because the rule condition could not be read.</summary>
-    public bool ShowUnknownConditionNote => HasDetail && !RuleConditionKnown;
-
-    public IReadOnlyList<AlertFault> Faults => _detail.Faults;
-
-    /// <summary>Whether this row's raw detail drawer is currently expanded (#677).</summary>
-    public bool IsExpanded
-    {
-        get => _isExpanded;
-        set
-        {
-            var next = value && HasDetail;
-            if (SetProperty(ref _isExpanded, next))
-            {
-                OnPropertyChanged(nameof(ExpandAccessibleName));
-                OnPropertyChanged(nameof(ExpandToolTip));
-                _onExpandedChanged?.Invoke(Entry.Id, next);
-            }
-        }
-    }
-
-    public RelayCommand ToggleExpandedCommand =>
-        _toggleExpandedCommand ??= new RelayCommand(() => IsExpanded = !IsExpanded, () => HasDetail);
-
-    public string ExpandAccessibleName => IsExpanded
-        ? $"Hide raw detail for {RuleName} on {DeviceName}"
-        : $"Show raw detail for {RuleName} on {DeviceName}";
-
-    public string ExpandToolTip => IsExpanded ? "Hide raw detail" : "Show raw detail";
+    protected override void OnExpandedChanged(bool expanded) => _onExpandedChanged?.Invoke(Entry.Id, expanded);
 
     /// <summary>Matches against the device, rule, summary, and any raw fault field name or value.</summary>
     public bool MatchesSearch(string search)
@@ -245,7 +211,7 @@ public sealed class FleetAlertRow : ObservableObject
             return true;
         }
 
-        foreach (var fault in _detail.Faults)
+        foreach (var fault in Faults)
         {
             if (fault.Title.Contains(search, StringComparison.OrdinalIgnoreCase))
             {
@@ -307,7 +273,8 @@ public sealed class FleetAlertRow : ObservableObject
         return summary;
     }
 
-    private static IReadOnlyList<AlertFaultField> SelectSummaryFields(AlertDetail detail, AlertFault fault)
+    /// <summary>The one or two fields that say what happened, without IDs, indexes or OIDs.</summary>
+    internal static IReadOnlyList<AlertFaultField> SelectSummaryFields(AlertDetail detail, AlertFault fault)
     {
         // AlertFaultParser puts every field into PrimaryFields when RuleConditionKnown is false,
         // so only trust PrimaryFields directly when the rule's condition columns were known (#677).
