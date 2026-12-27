@@ -172,6 +172,8 @@ For planned work, [schedule maintenance](maintenance.md) before making changes t
 
 ## Review potential CVEs
 
+![Vulnerabilities: possible matches across the network with severity, device, firmware and location, and one open beside the list](../../screenshots/vulnerabilities.png)
+
 Open **Vulnerabilities** under **Devices** in the sidebar for a fleet-wide view, or open **Vulnerabilities** in **Device Details** for a single device.
 
 Vulnerability checks are off by default and send no requests until you accept the disclosure for that LibreNMS connection:
