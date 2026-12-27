@@ -6,6 +6,8 @@ Start with the section closest to what you see. Keep the error message and the t
 
 Choose **Help** in the sidebar (or in the tray menu, or the **Help** menu on macOS), or press **F1** on a page or in Settings. Use **Search help** (**Ctrl+F**, or **Cmd+F** on macOS) to find a word. **Alt+Left** and **Alt+Right** go back and forward (**Cmd+[** and **Cmd+]** on macOS). **Help** on the sign-in window opens it before you've signed in.
 
+Longer pages start with **On this page**: choose a part to go straight to it. The line above the title says which part of the guide you're in, and **Related** lists pages to read next. Choose a screenshot to see it larger, and press **Esc** to close it.
+
 The foot of the contents list says which version the help describes. Help comes with the app, so it works without an internet connection.
 
 ## Cannot connect to LibreNMS

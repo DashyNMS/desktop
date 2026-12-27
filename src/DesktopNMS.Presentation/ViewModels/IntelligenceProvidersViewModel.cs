@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Linq;
+using System.Text.RegularExpressions;
 using DesktopNMS.Core.Configuration;
 using DesktopNMS.Infrastructure;
 using DesktopNMS.Services.Intelligence.Agents;
@@ -113,12 +114,14 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
 
     /// <summary>
     /// The provider new chats start with, as Settings shows it: the saved
-    /// choice while it's listed, else the first listed - the same fallback new
-    /// chats use - or empty with none. A preference left from when ChatGPT was
+    /// choice while it's listed, else the first listed that can answer - the
+    /// same fallback new chats use - else the first listed, or empty with none. A preference left from when ChatGPT was
     /// listed by default no longer shows ChatGPT once it isn't (#759).
     /// </summary>
     internal string EffectiveDefault(string preferred)
-        => Listed.FirstOrDefault(e => e.Id == preferred)?.Id ?? Listed.FirstOrDefault()?.Id ?? string.Empty;
+        => (Listed.FirstOrDefault(e => e.Id == preferred)
+            ?? Listed.FirstOrDefault(e => e is { IsReady: true, Route.VisibleModels.Count: > 0 })
+            ?? Listed.FirstOrDefault())?.Id ?? string.Empty;
 
     public RelayCommand AddCommand { get; }
 
@@ -173,7 +176,22 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
     /// <summary>Opens a provider's install page in the browser.</summary>
     internal void Open(Uri page) => _windows?.OpenUrl(page);
 
+    internal bool Confirm(string title, string message, string action) => _windows?.Confirm(title, message, action, destructive: true) == true;
+
     internal AppSettings Draft => _draft;
+
+    internal void RaiseDraftChanged() => DraftChanged?.Invoke();
+
+    private IntelligenceAgentSettingsViewModel? LocalModel => All.FirstOrDefault(e => e.IsLocal)?.Agent;
+
+    /// <summary>An API key was typed for the local model's server and not applied yet: unsaved, though it's in no settings file.</summary>
+    internal bool HasUnsavedKey => LocalModel is { ApiKeyInput.Length: > 0 } && _draft.IntelligenceProviders.GetValueOrDefault(AppSettings.IntelligenceProviderLocal)?.Added != false;
+
+    /// <summary>Stores or drops the local model's key, just before the rest of Settings is applied. True when the server should be checked with it.</summary>
+    internal bool ApplyKeys() => LocalModel?.ApplyKey() == true;
+
+    /// <summary>Why <see cref="ApplyKeys"/> couldn't store or delete the key, or null when it did.</summary>
+    internal string? KeyProblem => LocalModel?.KeyProblem;
 
     internal event Action? DraftChanged;
 
@@ -289,15 +307,17 @@ public sealed class IntelligenceProvidersViewModel : ObservableObject
         AppSettings.IntelligenceProviderClaudeCode => "A Claude plan or Anthropic API key",
         AppSettings.IntelligenceProviderCopilot => "Any Copilot plan, Free included",
         AppSettings.IntelligenceProviderGemini => "A Google account: free, AI Pro or Ultra",
+        AppSettings.IntelligenceProviderLocal => "Ollama, LM Studio or another server you run",
         _ => "Installed on this computer",
     };
 }
 
 /// <summary>One provider in Settings › Providers: its line in the list and its details.</summary>
-public sealed class IntelligenceProviderEntryViewModel : ObservableObject
+public sealed partial class IntelligenceProviderEntryViewModel : ObservableObject
 {
     private readonly IntelligenceProvidersViewModel _owner;
     private bool _isSelected;
+    private bool _isAccountShown;
 
     internal IntelligenceProviderEntryViewModel(IntelligenceProvidersViewModel owner, string id, string name, string requirement)
     {
@@ -311,6 +331,11 @@ public sealed class IntelligenceProviderEntryViewModel : ObservableObject
             if (ShowAdd) _owner.AddProviderCommand.Execute(this);
             else if (ShowInstall && InstallPage is { } page) _owner.Open(page);
         });
+        ToggleAccountCommand = new RelayCommand(() =>
+        {
+            _isAccountShown = !_isAccountShown;
+            RaiseAccount();
+        });
         UseSignInCommand = new RelayCommand(() => Connection = AppSettings.IntelligenceConnectionSignIn);
         UseCodexCommand = new RelayCommand(() => Connection = AppSettings.IntelligenceConnectionCodex);
     }
@@ -323,6 +348,9 @@ public sealed class IntelligenceProviderEntryViewModel : ObservableObject
     public string Requirement { get; }
 
     public bool IsChatGpt => Id == AppSettings.IntelligenceProviderChatGpt;
+
+    /// <summary>A model server at an address (#318): it has no installation or sign-in to look for.</summary>
+    public bool IsLocal => Id == AppSettings.IntelligenceProviderLocal;
 
     /// <summary>In the provider list already - Add provider shows it as added and won't add it twice.</summary>
     public bool IsListed => _owner.Listed.Contains(this);
@@ -364,13 +392,43 @@ public sealed class IntelligenceProviderEntryViewModel : ObservableObject
     };
 
     /// <summary>Installed on this computer, or needs no install - ChatGPT signs in from DashyNMS.</summary>
-    public bool IsInstalled => IsChatGpt || Route is { State: not AgentProviderState.NotInstalled and not AgentProviderState.Checking };
+    public bool IsInstalled => IsChatGpt || IsLocal || Route is { State: not AgentProviderState.NotInstalled and not AgentProviderState.Checking };
 
     /// <summary>Add provider shows Add: installed, and not in the list yet.</summary>
     public bool ShowAdd => CanAdd && IsInstalled;
 
     /// <summary>Add provider shows Install: not installed yet, and not in the list.</summary>
     public bool ShowInstall => CanAdd && !IsInstalled;
+
+    /// <summary>
+    /// Whose account answers, with an email address masked until it's asked for
+    /// (#692), as Settings is often open in a screenshot or a shared screen.
+    /// Each opening of Settings starts masked.
+    /// </summary>
+    public string? AccountText => _isAccountShown ? Route?.AccountText : MaskEmail(Route?.AccountText);
+
+    public bool HasAccount => !string.IsNullOrEmpty(Route?.AccountText);
+
+    /// <summary>There's an address to show or hide; a GitHub user name or an API key note has none.</summary>
+    public bool HasMaskedAccount => HasAccount && MaskEmail(Route!.AccountText) != Route.AccountText;
+
+    public string AccountToggleText => _isAccountShown ? "Hide email" : "Show email";
+
+    public RelayCommand ToggleAccountCommand { get; }
+
+    /// <summary>"Signed in as someone@example.net (ChatGPT Plus)" → "Signed in as s•••@••• (ChatGPT Plus)". The domain goes too, as it can name an employer.</summary>
+    internal static string? MaskEmail(string? account) => account is null ? null : EmailPattern().Replace(account, "$1•••@•••");
+
+    [GeneratedRegex(@"([^\s@(])[^\s@]*@[^\s@)]+")]
+    private static partial Regex EmailPattern();
+
+    private void RaiseAccount()
+    {
+        OnPropertyChanged(nameof(AccountText));
+        OnPropertyChanged(nameof(HasAccount));
+        OnPropertyChanged(nameof(HasMaskedAccount));
+        OnPropertyChanged(nameof(AccountToggleText));
+    }
 
     public RelayCommand UseSignInCommand { get; }
 
@@ -422,9 +480,13 @@ public sealed class IntelligenceProviderEntryViewModel : ObservableObject
 
     public bool IsAgentRoute => Agent is not null;
 
+    /// <summary>An agent installed on this computer, with an executable and its own sign-in.</summary>
+    public bool IsInstalledAgent => IsAgentRoute && !IsLocal;
+
     /// <summary>The bin's tooltip: what removing does for this provider.</summary>
     public string RemoveTip => IsChatGpt
         ? "Remove ChatGPT and disconnect DashyNMS's ChatGPT sign-in. Its chats are kept."
+        : IsLocal ? "Remove the local model and delete its saved API key. Its chats are kept."
         : $"Remove {Name}. Its sign-in stays with {Name} itself, and its chats are kept.";
 
     /// <summary>The list's second line: ready and on what plan, or what's wrong.</summary>
@@ -447,6 +509,28 @@ public sealed class IntelligenceProviderEntryViewModel : ObservableObject
     public IReadOnlyList<ModelSwitch> Models => Route?.Models.Select(m => new ModelSwitch(this, m)).ToList() ?? new List<ModelSwitch>();
 
     public bool HasModels => Route?.Models.Count > 0;
+
+    private bool _showModels;
+
+    /// <summary>Whether the models' switches are open. Closed at first: a provider can list ten or more, and the summary says enough until one needs changing (#693).</summary>
+    public bool ShowModels
+    {
+        get => _showModels;
+        private set
+        {
+            if (!SetProperty(ref _showModels, value)) return;
+            OnPropertyChanged(nameof(ModelsToggleText));
+            OnPropertyChanged(nameof(ModelsToggleName));
+        }
+    }
+
+    public string ModelsToggleText => ShowModels ? "Hide models" : "Choose models";
+
+    public string ModelsToggleName => $"{ModelsToggleText} for {Name}";
+
+    public RelayCommand ToggleModelsCommand => _toggleModelsCommand ??= new RelayCommand(() => ShowModels = !ShowModels);
+
+    private RelayCommand? _toggleModelsCommand;
 
     public string ModelsSummary
     {
@@ -492,7 +576,7 @@ public sealed class IntelligenceProviderEntryViewModel : ObservableObject
     {
         foreach (var (id, agent) in _agents)
         {
-            agent.Detach(saved.IntelligenceProviders.TryGetValue(id, out var chosen) ? chosen.ExecutablePath : null);
+            agent.Detach(IntelligenceViewModel.LocationOf(saved, id));
         }
     }
 
@@ -511,7 +595,7 @@ public sealed class IntelligenceProviderEntryViewModel : ObservableObject
     {
         foreach (var name in new[]
                  {
-                     nameof(Connection), nameof(UsesSignIn), nameof(UsesCodex), nameof(Route), nameof(Agent), nameof(IsAgentRoute),
+                     nameof(Connection), nameof(UsesSignIn), nameof(UsesCodex), nameof(Route), nameof(Agent), nameof(IsAgentRoute), nameof(IsInstalledAgent),
                      nameof(StatusLine), nameof(IsReady), nameof(VersionText), nameof(Models), nameof(HasModels), nameof(ModelsSummary),
                      nameof(IsListed), nameof(CanAdd), nameof(AddNote), nameof(IsInstalled), nameof(ShowAdd), nameof(ShowInstall), nameof(ActionText), nameof(ActionName),
                  })
@@ -519,6 +603,7 @@ public sealed class IntelligenceProviderEntryViewModel : ObservableObject
             OnPropertyChanged(name);
         }
 
+        RaiseAccount();
         Agent?.RaiseDefaults();
     }
 

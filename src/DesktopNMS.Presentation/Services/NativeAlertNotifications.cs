@@ -9,7 +9,8 @@ namespace DesktopNMS.Services;
 
 /// <summary>The platform-independent content and identity of a native notification.</summary>
 public sealed record NativeNotification(string Id, string Title, string Body, string? Alert,
-    bool CanAcknowledge, AlertSeverity Severity, bool Persistent, bool PlaySound, bool IsUpdate, string? DefaultAction = null);
+    bool CanAcknowledge, AlertSeverity Severity, bool Persistent, bool PlaySound, bool IsUpdate,
+    string? DefaultAction = null, string? Payload = null);
 
 public interface INativeNotificationBackend : IDisposable
 {
@@ -26,6 +27,7 @@ public sealed class NativeAlertNotifications : IAlertNotificationService, IDispo
     private readonly ISelfActionTracker _selfActions;
     private readonly ApiPermissions _permissions;
     private readonly INativeNotificationBackend _backend;
+    private readonly IAdvisoryNotificationPreferencesStore? _advisoryPreferences;
     private readonly ILogger _logger;
     private readonly HashSet<string> _shown = new(StringComparer.Ordinal);
     private readonly object _gate = new();
@@ -33,13 +35,15 @@ public sealed class NativeAlertNotifications : IAlertNotificationService, IDispo
     private bool _disposed;
 
     public NativeAlertNotifications(ISettingsStore settings, IDeviceCache devices, ISelfActionTracker selfActions,
-        ILibreNmsClient client, INativeNotificationBackend backend, ILogger<NativeAlertNotifications> logger)
+        ILibreNmsClient client, INativeNotificationBackend backend, ILogger<NativeAlertNotifications> logger,
+        IAdvisoryNotificationPreferencesStore? advisoryPreferences = null)
     {
         _settings = settings;
         _devices = devices;
         _selfActions = selfActions;
         _permissions = client.Permissions;
         _backend = backend;
+        _advisoryPreferences = advisoryPreferences;
         _logger = logger;
         _backend.ActionRequested += OnAction;
     }
@@ -73,19 +77,52 @@ public sealed class NativeAlertNotifications : IAlertNotificationService, IDispo
             foreach (var change in result.Changes.Where(c => c.Kind is AlertChangeKind.Recovered or AlertChangeKind.Acknowledged))
                 await CloseAsync("group-" + change.NotificationTag).ConfigureAwait(false);
 
+            var hideDetails = _advisoryPreferences?.Current.HideDetailsOnLockScreen == true;
             foreach (var planned in plan.Notifications)
             {
                 var change = planned.Change;
                 var id = change is null ? "summary" : "group-" + change.NotificationTag;
-                var body = planned.Detail is null ? planned.Body : planned.Body + "\n" + planned.Detail;
-                await _backend.ShowAsync(new(id, planned.Title, body, change?.Alert.Identity.ToString(),
-                    change is not null && (change.IsProblem || change.Kind == AlertChangeKind.Updated && change.Alert.State != AlertState.Acknowledged)
-                        && !_permissions.IsAcknowledgeRefused(change.Alert.Identity),
+                var canAcknowledge = change is not null
+                    && (change.IsProblem || change.Kind == AlertChangeKind.Updated && change.Alert.State != AlertState.Acknowledged)
+                    && !_permissions.IsAcknowledgeRefused(change.Alert.Identity);
+                var (title, rawBody, detail, effectiveCanAck) = NotificationPrivacyFormatter.FormatAlert(planned, canAcknowledge, hideDetails);
+                var body = detail is null ? rawBody : rawBody + "\n" + detail;
+                await _backend.ShowAsync(new(id, title, body, change?.Alert.Identity.ToString(),
+                    effectiveCanAck,
                     planned.Severity, planned.Persistence != ToastPersistence.Transient, planned.PlaySound, planned.IsUpdate)).ConfigureAwait(false);
                 _shown.Add(id);
             }
         });
     }
+
+    public void ShowAdvisory(AdvisoryNotification notification)
+    {
+        ArgumentNullException.ThrowIfNull(notification);
+        Enqueue(async () =>
+        {
+            var body = notification.Detail is null ? notification.Body : notification.Body + "\n" + notification.Detail;
+            var payload = AdvisoryNotificationPayload.Encode(notification.ScopeKey, notification.DeviceId, notification.CveId);
+            await _backend.ShowAsync(new(
+                notification.Id,
+                notification.Title,
+                body,
+                Alert: null,
+                CanAcknowledge: false,
+                notification.Severity,
+                notification.Persistent,
+                notification.PlaySound,
+                IsUpdate: false,
+                DefaultAction: "advisory",
+                Payload: payload)).ConfigureAwait(false);
+            _shown.Add(notification.Id);
+        });
+    }
+
+    public void WithdrawAdvisoryNotifications() => Enqueue(async () =>
+    {
+        foreach (var id in _shown.Where(id => id.StartsWith(AdvisoryNotificationService.TagPrefix, StringComparison.Ordinal)).ToArray())
+            await CloseAsync(id).ConfigureAwait(false);
+    });
 
     public void ShowPreview(AlertSeverity severity)
     {

@@ -8,6 +8,21 @@ using DesktopNMS.Infrastructure;
 
 namespace DesktopNMS.ViewModels;
 
+/// <summary>
+/// What a sensor's reading amounts to, worst first, so a table can sort by it (#688).
+/// A reading with nothing to judge it against is <see cref="NoLimits"/>, never
+/// <see cref="NoData"/>: a missing limit is not a missing reading.
+/// </summary>
+public enum SensorStatus
+{
+    Critical,
+    Warning,
+    Ok,
+    UnknownState,
+    NoLimits,
+    NoData,
+}
+
 /// <summary>One row in a Health tab category's sensor list.</summary>
 public sealed class SensorItemViewModel : ObservableObject
 {
@@ -20,6 +35,7 @@ public sealed class SensorItemViewModel : ObservableObject
     private AppSettings? _settings;
     private string _healthyRangeText = "–";
     private string? _healthyRangeTooltip;
+    private string? _listName;
 
     public SensorItemViewModel(Sensor sensor, string deviceName, LibreNmsConnection? connection, IThresholdEvaluator thresholds, string unitSuffix, AppSettings? settings = null)
     {
@@ -65,20 +81,22 @@ public sealed class SensorItemViewModel : ObservableObject
     public string GroupKey => SensorGrouping.ExtractGroupKey(Description);
 
     /// <summary>
-    /// What distinguishes this row from its siblings in the same group: the
-    /// measurement on its own (e.g. "Lane 1 RX Power" once "1/1/15" is
-    /// stripped), or the sensor class when the whole description is the group
-    /// key - the case for a group of identically-named sensors, where the
-    /// class is the only thing telling the rows apart.
+    /// The name in Device Details' Sensors table, where no two sensors that
+    /// measure the same thing may share one (#688). Set by
+    /// <see cref="DeviceSensorList"/>: whether a description repeats depends on
+    /// the device's other sensors.
     /// </summary>
-    public string RowLabel
+    public string ListName
     {
-        get
-        {
-            var measurement = SensorGrouping.ExtractMeasurementLabel(Description, GroupKey);
-            return measurement.Length == 0 ? ClassDisplayText : measurement;
-        }
+        get => _listName ?? Description;
+        internal set => SetProperty(ref _listName, value);
     }
+
+    /// <summary>This sensor's place by name, with "Fan 2" before "Fan 10", for the Sensors table to sort by.</summary>
+    public int NameOrder { get; internal set; }
+
+    /// <summary>The Sensors table's group this sensor is under, while it is grouped.</summary>
+    public DeviceSensorGroup? ListGroup { get; internal set; }
 
     public double? Value => _sensor.HasReading ? _sensor.Current : null;
 
@@ -200,9 +218,24 @@ public sealed class SensorItemViewModel : ObservableObject
     /// <summary>Sorts least margin first; readings without one after every reading that has one.</summary>
     public double HeadroomSortKey => Headroom ?? double.MaxValue;
 
-    public string SeverityText => Severity == AlertSeverity.Unknown
-        ? _sensor.HasClass("state") && _sensor.HasReading ? "Unknown state" : "No data"
-        : Severity.ToDisplayString();
+    /// <summary>What the reading amounts to, including why there is no severity when there is none.</summary>
+    public SensorStatus Status => _severity switch
+    {
+        AlertSeverity.Critical => SensorStatus.Critical,
+        AlertSeverity.Warning => SensorStatus.Warning,
+        AlertSeverity.Ok => SensorStatus.Ok,
+        _ when IsNoDataReading => SensorStatus.NoData,
+        _ when _sensor.HasClass("state") => SensorStatus.UnknownState,
+        _ => SensorStatus.NoLimits,
+    };
+
+    public string SeverityText => Status switch
+    {
+        SensorStatus.UnknownState => "Unknown state",
+        SensorStatus.NoLimits => "No limits",
+        SensorStatus.NoData => "No data",
+        _ => Severity.ToDisplayString(),
+    };
 
     public DateTime? LastUpdate => _sensor.LastUpdate;
 
@@ -219,6 +252,7 @@ public sealed class SensorItemViewModel : ObservableObject
     public bool Matches(string term) =>
         DeviceName.Contains(term, StringComparison.OrdinalIgnoreCase)
         || Description.Contains(term, StringComparison.OrdinalIgnoreCase)
+        || ListName.Contains(term, StringComparison.OrdinalIgnoreCase)
         || SensorId.ToString(CultureInfo.InvariantCulture).Contains(term, StringComparison.Ordinal);
 
     /// <summary>Replaces the underlying reading in place so the selection survives a refresh.</summary>
@@ -242,6 +276,7 @@ public sealed class SensorItemViewModel : ObservableObject
         OnPropertyChanged(nameof(ValueAccessibleName));
         OnPropertyChanged(nameof(RawValueText));
         OnPropertyChanged(nameof(ValueTooltip));
+        OnPropertyChanged(nameof(Status));
         OnPropertyChanged(nameof(SeverityText));
         OnPropertyChanged(nameof(HealthyRangeText));
         OnPropertyChanged(nameof(HealthyRangeAccessibleName));
@@ -286,6 +321,7 @@ public sealed class SensorItemViewModel : ObservableObject
             OnPropertyChanged(nameof(IsCritical));
             OnPropertyChanged(nameof(IsWarning));
             OnPropertyChanged(nameof(IsOk));
+            OnPropertyChanged(nameof(Status));
             OnPropertyChanged(nameof(SeverityText));
             OnPropertyChanged(nameof(IsNoDataReading));
             OnPropertyChanged(nameof(ValueText));

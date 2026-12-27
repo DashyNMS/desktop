@@ -802,12 +802,50 @@ public sealed partial class DashboardSwitcherTests
         Assert.False(harness.Vm.IsBuilderOpen);
     }
 
+    [Fact]
+    public async Task The_builder_names_who_answers_as_it_changes_and_keeps_it_while_a_request_runs()
+    {
+        var reply = new Reply("""{"mode":"edit","changes":[]}""") { Pending = new() };
+        using var harness = new Harness(reply);
+        reply.SetFallback("Second answers instead.");
+        harness.Vm.OpenBuilderCommand.Execute("dashboard");
+        var builder = harness.Vm.Builder!;
+        var raised = 0;
+        builder.PropertyChanged += (_, change) => raised += change.PropertyName == nameof(builder.FallbackText) ? 1 : 0;
+        Assert.Equal("Second answers instead.", builder.FallbackText);
+
+        reply.SetFallback(null);
+        Assert.Equal(1, raised);
+        Assert.Null(builder.FallbackText);
+
+        reply.SetFallback("Second answers instead.");
+        builder.Request = "Show alerts";
+        var pending = builder.AskAsync();
+        reply.SetFallback(null);
+        Assert.Equal("Second answers instead.", builder.FallbackText);
+
+        reply.Pending.SetResult(reply.Json);
+        await pending;
+        Assert.Null(builder.FallbackText);
+        builder.Dispose();
+        raised = 0;
+        reply.SetFallback("Second answers instead.");
+        Assert.Equal(0, raised);
+    }
+
     private sealed class Reply(string json) : IDashboardIntelligence
     {
         public TaskCompletionSource<string>? Pending { get; set; }
         public string Json { get; set; } = json;
         public string Prompt { get; private set; } = "";
         public string Context { get; private set; } = "";
+        public string? FallbackText { get; private set; }
+        public event EventHandler? FallbackChanged;
+        public void SetFallback(string? text)
+        {
+            FallbackText = text;
+            FallbackChanged?.Invoke(this, EventArgs.Empty);
+        }
         public Task<string> AskAsync(string instructions, string request, string dashboardContext, CancellationToken cancellationToken)
         {
             Prompt = request;

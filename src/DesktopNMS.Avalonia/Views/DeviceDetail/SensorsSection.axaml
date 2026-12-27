@@ -1,75 +1,244 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:collections="using:Avalonia.Collections"
+             xmlns:infra="using:DesktopNMS.Infrastructure"
              xmlns:vm="using:DesktopNMS.ViewModels"
              xmlns:views="using:DesktopNMS.Views"
+             xmlns:fi="using:FluentIcons.Avalonia"
              x:Class="DesktopNMS.Views.DeviceDetail.SensorsSection"
              x:DataType="vm:DeviceDetailViewModel">
 
-    <!-- The device's sensors, a card per class, with a link to each class's
-         graph (#9). -->
-    <Grid Margin="24" RowDefinitions="Auto,*">
-        <Grid Grid.Row="0" Margin="0,0,0,10" ColumnDefinitions="Auto,*,Auto">
-            <TextBox Classes="search" PlaceholderText="Search sensors" Text="{Binding SensorSearchText, Delay=200}"
-                     ToolTip.Tip="Search by device name, description or sensor id" Width="320" HorizontalAlignment="Left" />
+    <UserControl.Styles>
+        <Style Selector="Border.skeletonBar">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Height" Value="12" />
+            <Setter Property="Margin" Value="10,0" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
+        <Style Selector="Border.skeletonBar.right">
+            <Setter Property="HorizontalAlignment" Value="Right" />
+        </Style>
+        <Style Selector="TextBlock.skeletonHeader">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Margin" Value="10,0" />
+        </Style>
+        <!-- The numeric columns' headings stop short of the edge, where the grid keeps room for its sort arrow. -->
+        <Style Selector="TextBlock.skeletonHeader.right">
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="Margin" Value="10,0,42,0" />
+        </Style>
+        <!-- The chips keep their row while loading, so the table doesn't drop when they appear, but have no counts to show. -->
+        <Style Selector="Grid.statusChips.loading">
+            <Setter Property="Opacity" Value="0" />
+            <Setter Property="IsEnabled" Value="False" />
+        </Style>
+    </UserControl.Styles>
 
-            <!-- One link per sensor class the device reports, to that class's graph. -->
-            <ItemsControl Grid.Column="1" ItemsSource="{Binding SensorGraphLinks}" HorizontalAlignment="Right" Margin="0,0,8,0" VerticalAlignment="Center">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate>
-                        <StackPanel Orientation="Horizontal" Spacing="6" />
-                    </ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
-                <ItemsControl.ItemTemplate>
-                    <DataTemplate x:DataType="vm:SensorGraphLinkViewModel">
-                        <Button Classes="chip" Command="{Binding Command}">
-                            <TextBlock Text="{Binding Label, StringFormat='{}{0} graph'}" />
-                        </Button>
-                    </DataTemplate>
-                </ItemsControl.ItemTemplate>
-            </ItemsControl>
+    <!-- The device's sensors in one table (#688): status chips, search, a Group by
+         remembered for every device, and one menu for the graphs (#9). -->
+    <Grid Margin="24" RowDefinitions="Auto,Auto,*">
+        <Grid Grid.Row="0" Margin="0,0,0,10" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
+            <TextBox Name="SearchBox" Classes="search" PlaceholderText="Search sensors" Text="{Binding SensorList.SearchText, Delay=200}"
+                     ToolTip.Tip="Search by sensor name or ID" AutomationProperties.Name="Search sensors" Width="320" HorizontalAlignment="Left" />
+            <Button Grid.Column="1" Name="GraphsButton" IsVisible="{Binding HasSensorGraphLinks}" VerticalAlignment="Center"
+                    ToolTip.Tip="Open a graph of one kind of sensor" AutomationProperties.Name="Sensor graphs">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <TextBlock Text="Graphs" VerticalAlignment="Center" />
+                    <fi:SymbolIcon Symbol="ChevronDown" FontSize="12" />
+                </StackPanel>
+                <Button.Flyout>
+                    <MenuFlyout Placement="BottomEdgeAlignedRight" ItemsSource="{Binding SensorGraphLinks}">
+                        <MenuFlyout.ItemContainerTheme>
+                            <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="vm:SensorGraphLinkViewModel">
+                                <Setter Property="Header" Value="{Binding Label}" />
+                                <Setter Property="Command" Value="{Binding Command}" />
+                            </ControlTheme>
+                        </MenuFlyout.ItemContainerTheme>
+                    </MenuFlyout>
+                </Button.Flyout>
+            </Button>
             <views:CsvExportButton Grid.Column="2" Export="{Binding SensorsCsv}" VerticalAlignment="Center" />
         </Grid>
 
-        <Panel Grid.Row="1">
-            <!-- A card per class rather than a grouped table: no sorting or selection needed. -->
-            <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding HasVisibleSensorGroups}">
-                <ItemsControl ItemsSource="{Binding SensorGroups}">
+        <Grid Grid.Row="1" Margin="0,0,0,6" ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding !ShowSensorsEmptyMessage}">
+            <Grid Classes="statusChips" Classes.loading="{Binding IsLoadingSensors}" ColumnDefinitions="Auto,*" VerticalAlignment="Center">
+                <ToggleButton Name="AllChip" Classes="statusFilter" IsChecked="{Binding SensorList.IsAllStatuses, Mode=OneWay}" Click="OnAllChipClick"
+                              ToolTip.Tip="Show sensors of every status" AutomationProperties.Name="{Binding SensorList.AllAccessibleName}" Margin="0,0,6,4" VerticalAlignment="Top">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <TextBlock Text="{Binding SensorList.TotalCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <TextBlock Text="All" VerticalAlignment="Center" />
+                    </StackPanel>
+                </ToggleButton>
+                <ItemsControl Name="StatusChips" Grid.Column="1" ItemsSource="{Binding SensorList.StatusFilters}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
-                        <DataTemplate x:DataType="vm:SensorGroupViewModel">
-                            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1" CornerRadius="12" Margin="0,0,0,12">
-                                <StackPanel>
-                                    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="14,10">
-                                        <StackPanel Orientation="Horizontal" Spacing="8">
-                                            <Ellipse Width="9" Height="9" VerticalAlignment="Center" Fill="{Binding WorstSeverity, Converter={x:Static views:Converters.SeverityToBrush}}" />
-                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                            <TextBlock Text="{Binding Count, StringFormat='({0})'}" Classes="subtle" VerticalAlignment="Center" />
-                                        </StackPanel>
-                                    </Border>
-                                    <ItemsControl ItemsSource="{Binding Sensors}" Margin="0,4,0,6">
-                                        <ItemsControl.ItemTemplate>
-                                            <DataTemplate x:DataType="vm:SensorItemViewModel">
-                                                <Grid Margin="14,6" ColumnDefinitions="100,*,120,150">
-                                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                        <Ellipse Width="9" Height="9" VerticalAlignment="Center" Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
-                                                        <TextBlock Text="{Binding SeverityText}" Classes="subtle" VerticalAlignment="Center" />
-                                                    </StackPanel>
-                                                    <TextBlock Grid.Column="1" Text="{Binding RowLabel}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                                    <TextBlock Grid.Column="2" Text="{Binding ValueText}" ToolTip.Tip="{Binding ValueTooltip}" FontWeight="SemiBold" VerticalAlignment="Center" />
-                                                    <TextBlock Grid.Column="3" Text="{Binding LastUpdateText}" Classes="subtle" VerticalAlignment="Center" />
-                                                </Grid>
-                                            </DataTemplate>
-                                        </ItemsControl.ItemTemplate>
-                                    </ItemsControl>
+                        <DataTemplate x:DataType="vm:SensorStatusFilter">
+                            <ToggleButton Classes="statusFilter" IsChecked="{Binding IsActive, Mode=OneWay}" IsVisible="{Binding IsOffered}" Click="OnStatusChipClick"
+                                          ToolTip.Tip="{Binding ToolTip}" AutomationProperties.Name="{Binding AccessibleName}" Margin="0,0,6,4">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <Ellipse Width="8" Height="8" VerticalAlignment="Center" Fill="{Binding Status, Converter={x:Static views:Converters.SensorStatusToBrush}}" />
+                                    <TextBlock Text="{Binding Count}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
                                 </StackPanel>
+                            </ToggleButton>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </Grid>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                <TextBlock Text="Group by" Classes="subtle" VerticalAlignment="Center" />
+                <ComboBox Name="GroupByBox" ItemsSource="{Binding SensorList.GroupingOptions}" SelectedItem="{Binding SensorList.SelectedGrouping}"
+                          DisplayMemberBinding="{ReflectionBinding Label}" MinWidth="130" VerticalAlignment="Center" AutomationProperties.Name="Group by" />
+            </StackPanel>
+        </Grid>
+
+        <Panel Grid.Row="2">
+            <DataGrid infra:GridLayoutMemory.Key="DeviceDetail.Sensors" infra:GridLayoutMemory.SkipSort="True" Name="SensorsGrid"
+                      ItemsSource="{Binding SensorList.Rows}" SelectionMode="Single"
+                      IsVisible="{Binding SensorList.HasRows}" AutomationProperties.Name="Sensors">
+                <DataGrid.Resources>
+                    <!-- A group's heading: "Fan speed · 4 sensors · worst: Critical". The grid's own can
+                         only say how many rows there are, and its fold button has no name to read out. -->
+                    <ControlTheme x:Key="{x:Type DataGridRowGroupHeader}" TargetType="DataGridRowGroupHeader">
+                        <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                        <Setter Property="MinHeight" Value="36" />
+                        <Setter Property="Template">
+                            <ControlTemplate x:DataType="collections:DataGridCollectionViewGroup">
+                                <DataGridFrozenGrid Name="PART_Root" Background="{TemplateBinding Background}" MinHeight="{TemplateBinding MinHeight}"
+                                                    ColumnDefinitions="Auto,Auto,Auto,*" RowDefinitions="*,Auto">
+                                    <Rectangle Name="PART_IndentSpacer" Grid.Column="1" />
+                                    <ToggleButton Name="PART_ExpanderButton" Grid.Column="2" Width="24" Height="24" Margin="6,0,0,0"
+                                                  Theme="{DynamicResource FluentDataGridRowGroupExpanderButtonTheme}"
+                                                  Background="Transparent" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                  AutomationProperties.Name="{Binding ((vm:DeviceSensorGroup)Key).ToggleAccessibleName}" />
+                                    <StackPanel Grid.Column="3" Orientation="Horizontal" Spacing="8" Margin="8,0" VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding ((vm:DeviceSensorGroup)Key).Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding ((vm:DeviceSensorGroup)Key).SummaryText, StringFormat='· {0}'}" Classes="subtle" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                    <DataGridRowHeader Name="PART_RowHeader" Grid.RowSpan="2" DataGridFrozenGrid.IsFrozen="True" />
+                                    <Rectangle Name="PART_BottomGridLine" Grid.Row="1" Grid.ColumnSpan="4" Height="1" />
+                                </DataGridFrozenGrid>
+                            </ControlTemplate>
+                        </Setter>
+                    </ControlTheme>
+                </DataGrid.Resources>
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="Status" Width="136" SortMemberPath="Status">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:SensorItemViewModel">
+                                <Border Classes="stateTag" Classes.down="{Binding IsCritical}" Classes.warn="{Binding IsWarning}" Classes.up="{Binding IsOk}" Margin="10,0">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
+                                        <TextBlock Text="{Binding SeverityText}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Sensor" Width="*" MinWidth="180" SortMemberPath="NameOrder">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:SensorItemViewModel">
+                                <TextBlock Text="{Binding ListName}" ToolTip.Tip="{Binding ListName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <!-- Hidden while grouped by measurement, whose headings already say it; see SensorsSection.axaml.cs. -->
+                    <DataGridTemplateColumn Header="Measures" Tag="Measures" Width="130" SortMemberPath="ClassDisplayText">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:SensorItemViewModel">
+                                <TextBlock Text="{Binding ClassDisplayText}" Classes="subtle" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Value" Width="190" SortMemberPath="Value">
+                        <DataGridTemplateColumn.HeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.HeaderTemplate>
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:SensorItemViewModel">
+                                <TextBlock Text="{Binding ValueText}" AutomationProperties.Name="{Binding ValueAccessibleName}"
+                                           FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                           HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0">
+                                    <!-- The value in full as well: a state's label can be longer than the column. -->
+                                    <ToolTip.Tip>
+                                        <StackPanel Spacing="2">
+                                            <TextBlock Text="{Binding ValueText}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding ValueTooltip}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </ToolTip.Tip>
+                                </TextBlock>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Last change" Width="145" SortMemberPath="LastUpdate">
+                        <DataGridTemplateColumn.HeaderTemplate>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                                           ToolTip.Tip="When the reading last changed. LibreNMS keeps this time while a reading stays the same." />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.HeaderTemplate>
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:SensorItemViewModel">
+                                <TextBlock Text="{Binding LastUpdateText}" Classes="subtle" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                           HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <!-- The table's shape until the first readings come. -->
+            <StackPanel Name="SkeletonView" IsVisible="{Binding IsLoadingSensors}" AutomationProperties.Name="Loading sensors">
+                <Border Background="{DynamicResource DataGridColumnHeaderBackgroundBrush}" BorderBrush="{DynamicResource DataGridGridLinesBrush}" BorderThickness="0,0,0,1" Height="34">
+                    <Grid ColumnDefinitions="136,*,Auto,190,145">
+                        <TextBlock Text="Status" Classes="subtle skeletonHeader" />
+                        <TextBlock Grid.Column="1" Text="Sensor" Classes="subtle skeletonHeader" />
+                        <Panel Grid.Column="2" Width="130" IsVisible="{Binding SensorList.ShowsMeasures}">
+                            <TextBlock Text="Measures" Classes="subtle skeletonHeader" />
+                        </Panel>
+                        <TextBlock Grid.Column="3" Text="Value" Classes="subtle skeletonHeader right" />
+                        <TextBlock Grid.Column="4" Text="Last change" Classes="subtle skeletonHeader right" />
+                    </Grid>
+                </Border>
+                <ItemsControl>
+                    <x:Double>210</x:Double>
+                    <x:Double>178</x:Double>
+                    <x:Double>236</x:Double>
+                    <x:Double>192</x:Double>
+                    <x:Double>164</x:Double>
+                    <x:Double>222</x:Double>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:Double">
+                            <Border BorderBrush="{DynamicResource DataGridGridLinesBrush}" BorderThickness="0,0,0,1">
+                                <Grid Height="32" ColumnDefinitions="136,*,Auto,190,145">
+                                    <Border Classes="skeletonBar" Width="68" Height="20" CornerRadius="10" />
+                                    <Border Grid.Column="1" Classes="skeletonBar" Width="{Binding}" />
+                                    <Panel Grid.Column="2" Width="130" IsVisible="{Binding $parent[UserControl].((vm:DeviceDetailViewModel)DataContext).SensorList.ShowsMeasures}">
+                                        <Border Classes="skeletonBar" Width="80" />
+                                    </Panel>
+                                    <Border Grid.Column="3" Classes="skeletonBar right" Width="72" />
+                                    <Border Grid.Column="4" Classes="skeletonBar right" Width="96" />
+                                </Grid>
                             </Border>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
-            </ScrollViewer>
+            </StackPanel>
 
-            <views:LoadingOverlay Text="Loading sensors…" IsVisible="{Binding IsLoadingSensors}" />
             <views:EmptyState Icon="TopSpeed" Title="No sensors" Hint="LibreNMS reports none for this device." IsVisible="{Binding ShowSensorsEmptyMessage}" />
-            <views:EmptyState Icon="Filter" Title="No sensors match" Hint="Clear the search to see them all." IsVisible="{Binding ShowSensorsNoMatchesMessage}" />
+            <views:EmptyState Name="NoMatches" Icon="Filter" Title="No sensors match" Hint="The search or a status filter hides them all."
+                              ActionText="Clear filters" ActionCommand="{Binding SensorList.ClearFiltersCommand}" IsVisible="{Binding SensorList.ShowNoMatches}" />
         </Panel>
     </Grid>
 </UserControl>

@@ -18,8 +18,9 @@ namespace DesktopNMS.ViewModels;
 /// physical inventory - chassis, slots, power supplies, fans, modules,
 /// transceivers - as LibreNMS's own Inventory tab shows it, drawn as an
 /// expandable tree in a grid (<see cref="Rows"/> is just the rows currently
-/// visible). Ports are hidden by default: the Ports section already lists
-/// them, and on a big switch they'd bury everything else.
+/// visible). Ports and sensors are hidden by default (#696): the Ports and
+/// Sensors sections already list them, and on a big switch they'd bury
+/// everything else.
 /// </summary>
 public sealed class InventorySectionViewModel : ObservableObject
 {
@@ -31,11 +32,13 @@ public sealed class InventorySectionViewModel : ObservableObject
     private IReadOnlyList<InventoryRowViewModel> _roots = Array.Empty<InventoryRowViewModel>();
     private int _entryCount;
     private int _portCount;
+    private int _sensorCount;
     private bool _hasLoaded;
     private bool _isLoading;
     private string? _errorMessage;
     private string _searchText = string.Empty;
-    private bool _showPorts;
+    private bool _hidePorts = true;
+    private bool _hideSensors = true;
     private InventoryRowViewModel? _selectedRow;
 
     public InventorySectionViewModel(int deviceId, ILibreNmsClient client, ILogger logger, CancellationToken windowToken)
@@ -105,19 +108,30 @@ public sealed class InventorySectionViewModel : ObservableObject
     public bool ShowEmptyMessage => _hasLoaded && !IsLoading && !HasError && Rows.Count == 0;
 
     public string EmptyMessageText => HasInventory
-        ? (string.IsNullOrWhiteSpace(SearchText) ? "Only ports here - tick Show ports to see them." : "Nothing in the inventory matches your search.")
+        ? (string.IsNullOrWhiteSpace(SearchText) ? $"Everything here is hidden. Turn off {HidingText} to see it."
+            : HidingText.Length > 0 ? $"Nothing shown matches your search. Turn off {HidingText} to search those too."
+            : "Nothing in the inventory matches your search.")
         : "LibreNMS has no physical inventory for this device.";
 
-    /// <summary>"53 entries - 2 power supplies, 5 fans, 2 modules, 31 ports".</summary>
+    /// <summary>The switches that are holding entries back, as the page names them; empty when none are.</summary>
+    private string HidingText => (HidePorts && HasPorts, HideSensors && HasSensors) switch
+    {
+        (true, true) => "Hide ports or Hide sensors",
+        (true, false) => "Hide ports",
+        (false, true) => "Hide sensors",
+        _ => string.Empty,
+    };
+
+    /// <summary>"53 entries · 31 ports · 5 fans · 2 power supplies": every entry, hidden or not, so the kinds add up to the total.</summary>
     public string SummaryText { get; private set; } = string.Empty;
 
-    /// <summary>Ports are listed by the Ports section already - off by default.</summary>
-    public bool ShowPorts
+    /// <summary>Ports are listed by the Ports section already - hidden by default.</summary>
+    public bool HidePorts
     {
-        get => _showPorts;
+        get => _hidePorts;
         set
         {
-            if (SetProperty(ref _showPorts, value))
+            if (SetProperty(ref _hidePorts, value))
             {
                 RebuildRows();
             }
@@ -126,7 +140,20 @@ public sealed class InventorySectionViewModel : ObservableObject
 
     public bool HasPorts => _portCount > 0;
 
-    public string ShowPortsText => $"Show ports ({_portCount})";
+    /// <summary>Sensors have a section too, with their readings, and are often most of the tree (#696) - hidden by default.</summary>
+    public bool HideSensors
+    {
+        get => _hideSensors;
+        set
+        {
+            if (SetProperty(ref _hideSensors, value))
+            {
+                RebuildRows();
+            }
+        }
+    }
+
+    public bool HasSensors => _sensorCount > 0;
 
     /// <summary>Filters the tree to matching entries and the path down to them.</summary>
     public string SearchText
@@ -164,15 +191,7 @@ public sealed class InventorySectionViewModel : ObservableObject
         try
         {
             var entries = await _client.Devices.GetInventoryAsync(_deviceId, _windowToken).ConfigureAwait(true);
-            var tree = InventoryTree.Build(entries);
-
-            // Keep what was expanded across a refresh, by entity index.
-            var collapsed = _roots.SelectMany(r => r.DescendantsAndSelf()).Where(r => !r.IsExpanded).Select(r => r.Index).ToHashSet();
-            _roots = tree.Select(n => new InventoryRowViewModel(n, collapsed)).ToList();
-
-            _entryCount = entries.Count;
-            _portCount = entries.Count(e => e.IsPort);
-            SummaryText = Summarise(entries);
+            Show(entries);
         }
         catch (OperationCanceledException)
         {
@@ -189,11 +208,31 @@ public sealed class InventorySectionViewModel : ObservableObject
             IsLoading = false;
         }
 
-        OnPropertyChanged(nameof(SummaryText));
-        OnPropertyChanged(nameof(HasPorts));
-        OnPropertyChanged(nameof(ShowPortsText));
         RebuildRows();
     }
+
+    internal void Show(IReadOnlyList<InventoryEntry> entries)
+    {
+        // Keep what was expanded across a refresh, by entity index.
+        var collapsed = _roots.SelectMany(r => r.DescendantsAndSelf()).Where(r => !r.IsExpanded).Select(r => r.Index).ToHashSet();
+        _roots = InventoryTree.Build(entries).Select(n => new InventoryRowViewModel(n, collapsed)).ToList();
+
+        _entryCount = entries.Count;
+        _portCount = entries.Count(e => e.IsPort);
+        _sensorCount = _roots.SelectMany(r => r.DescendantsAndSelf()).Count(r => r.IsSensor);
+        SummaryText = Summarise(entries);
+        OnPropertyChanged(nameof(SummaryText));
+        OnPropertyChanged(nameof(HasPorts));
+        OnPropertyChanged(nameof(HasSensors));
+        RebuildRows();
+    }
+
+    /// <summary>
+    /// Whether a switch hides this row. A sensor holding something else stays,
+    /// so hiding sensors never takes other hardware with it.
+    /// </summary>
+    private bool IsHidden(InventoryRowViewModel row) =>
+        (row.IsPort && HidePorts) || (row.IsSensor && HideSensors && row.Children.All(IsHidden));
 
     private void Toggle(InventoryRowViewModel? row)
     {
@@ -238,7 +277,7 @@ public sealed class InventorySectionViewModel : ObservableObject
             Rows.Clear();
             foreach (var row in visible)
             {
-                row.HasVisibleChildren = row.Children.Any(c => ShowPorts || !c.IsPort);
+                row.HasVisibleChildren = row.Children.Any(c => !IsHidden(c));
                 Rows.Add(row);
             }
         }
@@ -249,7 +288,7 @@ public sealed class InventorySectionViewModel : ObservableObject
         // Returns whether this row (or anything under it) is shown.
         bool Walk(InventoryRowViewModel row)
         {
-            if (row.IsPort && !ShowPorts)
+            if (IsHidden(row))
             {
                 return false;
             }
@@ -285,12 +324,11 @@ public sealed class InventorySectionViewModel : ObservableObject
 
         var counts = entries
             .GroupBy(e => e.Class ?? "other", StringComparer.OrdinalIgnoreCase)
-            .Where(g => !string.Equals(g.Key, "container", StringComparison.OrdinalIgnoreCase))
             .OrderByDescending(g => g.Count())
-            .Select(g => $"{g.Count()} {InventoryRowViewModel.ClassLabel(g.Key, plural: g.Count() != 1).ToLowerInvariant()}");
+            .Select(g => $"{g.Count()} {InventoryRowViewModel.CountLabel(g.Key, g.Count())}");
 
         var noun = entries.Count == 1 ? "entry" : "entries";
-        return $"{entries.Count} {noun} - {string.Join(", ", counts)}";
+        return $"{entries.Count} {noun} · {string.Join(" · ", counts)}";
     }
 
     private static void CopyText(string? text)
@@ -365,9 +403,11 @@ public sealed class InventoryRowViewModel : ObservableObject
 
     public bool IsPort => Entry.IsPort;
 
+    public bool IsSensor => string.Equals(Entry.Class?.Trim(), "sensor", StringComparison.OrdinalIgnoreCase);
+
     public bool HasChildren => Children.Count > 0;
 
-    /// <summary>Whether the expand arrow shows - children that are all hidden ports don't count.</summary>
+    /// <summary>Whether the expand arrow shows - hidden children don't count.</summary>
     public bool HasVisibleChildren
     {
         get => _hasVisibleChildren;
@@ -381,13 +421,13 @@ public sealed class InventoryRowViewModel : ObservableObject
         {
             if (SetProperty(ref _isExpanded, value))
             {
-                OnPropertyChanged(nameof(ExpanderGlyph));
+                OnPropertyChanged(nameof(ToggleName));
             }
         }
     }
 
-    /// <summary>Segoe chevrons: right when collapsed, down when expanded.</summary>
-    public string ExpanderGlyph => IsExpanded ? "" : "";
+    /// <summary>What the arrow does, for a screen reader.</summary>
+    public string ToggleName => IsExpanded ? $"Collapse {Name}" : $"Expand {Name}";
 
     public string Name => Entry.DisplayName;
 
@@ -403,7 +443,9 @@ public sealed class InventoryRowViewModel : ObservableObject
 
     public string? Serial => string.IsNullOrWhiteSpace(Entry.Serial) ? null : Entry.Serial.Trim();
 
-    public string SerialText => Serial ?? string.Empty;
+    public string SerialText => Blank(Entry.Serial);
+
+    public string CopySerialName => $"Copy serial number of {Name}";
 
     public bool HasSerial => Serial is not null;
 
@@ -431,6 +473,13 @@ public sealed class InventoryRowViewModel : ObservableObject
         || Contains(Entry.Serial, term) || Contains(Entry.Class, term) || Contains(TypeText, term)
         || Contains(Entry.Manufacturer, term) || Contains(Entry.FirmwareRev, term)
         || Contains(Entry.SoftwareRev, term) || Contains(Entry.AssetId, term);
+
+    /// <summary>A kind of entry after its count: "fans", but "CPU" keeps its capitals.</summary>
+    public static string CountLabel(string? cls, int count)
+    {
+        var label = ClassLabel(cls, plural: count != 1);
+        return label.StartsWith("CPU", StringComparison.Ordinal) ? label : label.ToLowerInvariant();
+    }
 
     /// <summary>ENTITY-MIB's class names, as words: "powerSupply" is "Power supply".</summary>
     public static string ClassLabel(string? cls, bool plural)
@@ -464,6 +513,7 @@ public sealed class InventoryRowViewModel : ObservableObject
             "Chassis" => "Chassis",
             "Power supply" => "Power supplies",
             "Battery" => "Batteries",
+            "Other" or "Unknown" => singular,
             _ => singular + "s",
         };
     }
@@ -471,7 +521,7 @@ public sealed class InventoryRowViewModel : ObservableObject
     private static bool Contains(string? value, string term) =>
         value?.Contains(term, StringComparison.OrdinalIgnoreCase) == true;
 
-    private static string Blank(string? value) => string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim();
+    private static string Blank(string? value) => string.IsNullOrWhiteSpace(value) ? "–" : value.Trim();
 }
 
 public sealed record InventoryFieldViewModel(string Label, string Value);

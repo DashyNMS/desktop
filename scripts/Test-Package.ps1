@@ -80,7 +80,7 @@ try {
     $requiresNotes = $Version -match '^\d+\.\d+\.\d+(-(nightly|edge)\.\d+)?$'
     [string[]]$notesOptions = @("-p:Version=$Version", "-p:RequireReleaseNotes=$($requiresNotes.ToString().ToLowerInvariant())")
     $env:DASHYNMS_EXPECTED_RELEASE_NOTES = if ($requiresNotes) { Join-Path $root "src/DesktopNMS.Presentation/WhatsNew.md" } else { $null }
-    dotnet test tests/DesktopNMS.Presentation.Tests -c Release @notesOptions --filter 'FullyQualifiedName~McpBundleTests|FullyQualifiedName~BundledWhatsNewTests'
+    dotnet test tests/DesktopNMS.Presentation.Tests -c Release @notesOptions --filter 'FullyQualifiedName~McpBundleTests|FullyQualifiedName~BundledWhatsNewTests|FullyQualifiedName~Intelligence_answers_with_what_the_fleet_page_shows'
     if ($LASTEXITCODE -ne 0) { throw 'Packaged network tools or exact release notes verification failed.' }
 } finally {
     if ($mounted) {

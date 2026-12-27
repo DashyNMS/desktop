@@ -15,6 +15,8 @@ Use logs to compare what happened before and after a fault. Start with a device 
 
 For one device, open its **Event log** or **Alerts** section in Device Details. These keep the investigation focused on that device.
 
+**Alerts** in Device Details lists what's active now, each with **Acknowledge**, above the device's alert history. Each history entry says in one line what the alert was about. Choose **Details** to see the values LibreNMS recorded, and use the **All**, **Alerted**, **Acknowledged** and **Recovered** chips to show one state. **Alerted** entries record when an alert fired; it may have recovered since.
+
 Search filters the entries the view has loaded. If you cannot find an older event, widen the available filters or load more history before concluding that it is absent.
 
 ## Search Graylog messages
@@ -23,7 +25,8 @@ Search filters the entries the view has loaded. If you cannot find an older even
 2. Choose **Graylog** under **Logs**, or open a device's **Graylog** view.
 3. Adjust the time range, severity, stream and search controls in the toolbar. On the fleet **Graylog** view, switch between **Live** and **Paused** (and choose an update interval beside it) to refresh the newest messages automatically.
 4. Page through results with **Newer** and **Older** in the footer bar (up to 1,000 pages deep). Pick a bounded time range when you want a total message count; **All time** hides the total.
-5. Check the device match if messages appear in the network view but not under the device.
+5. If nothing matches, the message names the filters in use. Choose **Clear filters** to remove them all, including the severity level a device's Graylog view starts with.
+6. Check the device match if messages appear in the network view but not under the device.
 
 Graylog uses its own server, credentials and stored messages. A working LibreNMS connection does not establish a Graylog connection.
 
@@ -33,7 +36,7 @@ In the network **Event log** or **Alert log**, in **Graylog**, or in a device's 
 
 - Graylog exports the current page of messages.
 - Event logs and alert logs export the loaded entries.
-- The current search and row sort order apply to these exports.
+- The current search, filters and row sort order apply to these exports.
 
 An export is not a full archive of the server's logs. Check that the entries and period you need are loaded before sharing the file.
 

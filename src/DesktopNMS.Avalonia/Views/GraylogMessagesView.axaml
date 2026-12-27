@@ -237,8 +237,8 @@
 
             <views:LoadingOverlay Text="Searching Graylog…" IsVisible="{Binding IsLoading}" />
 
-            <TextBlock Text="{Binding EmptyMessageText}" Classes="subtle" HorizontalAlignment="Center" VerticalAlignment="Center"
-                       TextWrapping="Wrap" IsHitTestVisible="False" IsVisible="{Binding ShowEmptyMessage}" />
+            <views:EmptyState Name="NoMessages" Icon="Filter" Title="{Binding EmptyTitle}" Hint="{Binding EmptyHint}"
+                              ActionText="{Binding EmptyAction}" ActionCommand="{Binding ClearFiltersCommand}" IsVisible="{Binding ShowEmptyMessage}" />
 
             <Border HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="520" Padding="16,12" CornerRadius="6"
                     Background="{DynamicResource SurfaceAltBrush}" IsVisible="{Binding HasError}">

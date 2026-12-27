@@ -126,6 +126,19 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
         ShowDevicesTab();
     }
 
+    public void ShowLocationsNeedingCoordinates()
+    {
+        Main.Locations.SearchText = string.Empty;
+        Main.Locations.ShowOnlyNeedingAttention = true;
+        ShowMainTab(MainTab.Locations);
+
+        // The tab loads once; a location the map has just flagged may be newer than that.
+        if (Main.Locations.RefreshCommand.CanExecute(null))
+        {
+            Main.Locations.RefreshCommand.Execute(null);
+        }
+    }
+
     public void ShowVulnerabilities(VulnerabilityNavigationFilter? filter = null)
     {
         ShowMain();
@@ -613,14 +626,6 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
     public void ShowNetworkSearchFiltersDialog()
     {
         var window = new NetworkSearchFiltersWindow { DataContext = services.GetRequiredService<NetworkSearchViewModel>() };
-        WindowPlacementMemory.Attach(window, services.GetRequiredService<ISettingsStore>());
-        Modal.Show(window, Owner());
-    }
-
-    /// <summary>Live: MainViewModel is a singleton, so its GroupFilter is the one filtering the grid.</summary>
-    public void ShowAlertFiltersDialog()
-    {
-        var window = new AlertFiltersWindow { DataContext = services.GetRequiredService<MainViewModel>() };
         WindowPlacementMemory.Attach(window, services.GetRequiredService<ISettingsStore>());
         Modal.Show(window, Owner());
     }

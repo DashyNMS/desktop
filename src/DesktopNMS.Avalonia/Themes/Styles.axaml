@@ -259,6 +259,13 @@
             </ControlTemplate>
         </Setter>
     </Style>
+    <!-- Disabled only while its list slides closed (#719), when a change of look would be a flicker. -->
+    <Style Selector="Button.railSub:disabled /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="Opacity" Value="1" />
+    </Style>
     <Style Selector="Button.railSub:pointerover">
         <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
     </Style>
@@ -671,6 +678,14 @@
         <Setter Property="Foreground" Value="{DynamicResource MaintenanceTagForegroundBrush}" />
     </Style>
 
+    <!-- A tag with no state on a card (#694, #695), outlined on the page's surface:
+         grey on the card's own grey disappears, and falls short of AA in the light theme. -->
+    <Style Selector="Border.stateTag.plain">
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+    </Style>
+
     <!-- Active-count badge pill inside toolbar buttons (#667). -->
     <Style Selector="Border.countPill">
         <Setter Property="Background" Value="{DynamicResource AccentFillBrush}" />
@@ -785,6 +800,43 @@
     </Style>
     <Style Selector="Button.bare:pointerover /template/ ContentPresenter#PART_ContentPresenter">
         <Setter Property="Background" Value="Transparent" />
+    </Style>
+
+    <!-- Cards, legend and buttons that float over the network and geographical maps (#675, #689). -->
+    <Style Selector="TextBlock.legendLabel">
+        <Setter Property="FontSize" Value="12" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+    <Style Selector="Border.floatingCard">
+        <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="CornerRadius" Value="8" />
+        <Setter Property="BoxShadow" Value="0 4 14 0 #38000000" />
+    </Style>
+    <Style Selector="Button.mapControl">
+        <Setter Property="Width" Value="32" />
+        <Setter Property="Height" Value="32" />
+        <Setter Property="Padding" Value="0" />
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="0" />
+        <Setter Property="CornerRadius" Value="6" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="HorizontalContentAlignment" Value="Center" />
+        <Setter Property="VerticalContentAlignment" Value="Center" />
+        <Setter Property="Cursor" Value="Hand" />
+    </Style>
+    <Style Selector="Button.mapControl:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+    </Style>
+    <Style Selector="Button.mapControl:focus-visible /template/ ContentPresenter#PART_ContentPresenter">
+        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        <Setter Property="BorderThickness" Value="1.5" />
+    </Style>
+    <Style Selector="Button.mapControl fi|SymbolIcon">
+        <Setter Property="FontSize" Value="15" />
     </Style>
 
     <!-- ======================== Dashboard widgets ======================== -->

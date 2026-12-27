@@ -43,6 +43,35 @@ public sealed class PortsLayoutSettingTests
         Assert.Equal(AppSettings.PortsLayoutCards, Dialog(settings).SelectedPortsLayout.Value);
     }
 
+    [Theory]
+    [InlineData(false, AppSettings.PortsLayoutCards)]
+    [InlineData(true, AppSettings.PortsLayoutTable)]
+    public async Task Apply_keeps_a_layout_picked_on_the_page_unless_the_dialog_chose_one(bool chosenHere, string expected)
+    {
+        var settings = new Settings();
+        var dialog = Dialog(settings);
+        var applied = new TaskCompletionSource();
+        dialog.Applied += (_, _) => applied.TrySetResult();
+        if (chosenHere)
+        {
+            // The dialog opens on Cards and picks Table.
+            settings.Current.PortsLayout = AppSettings.PortsLayoutCards;
+            dialog = Dialog(settings);
+            dialog.Applied += (_, _) => applied.TrySetResult();
+            dialog.SelectedPortsLayout = dialog.PortsLayoutOptions.Single(o => o.Value == AppSettings.PortsLayoutTable);
+        }
+
+        using var page = new PortsLayoutPreference(settings);
+        page.Choose(cards: false);
+        page.Choose(cards: true);
+        dialog.IntelligenceColourStatusIndicators = !dialog.IntelligenceColourStatusIndicators;
+        dialog.SaveCommand.Execute("apply");
+        await applied.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal(expected, settings.Current.PortsLayout);
+        Assert.Equal(expected, dialog.SelectedPortsLayout.Value);
+    }
+
     [Fact]
     public void Cancel_leaves_the_ports_layout_as_it_was()
     {

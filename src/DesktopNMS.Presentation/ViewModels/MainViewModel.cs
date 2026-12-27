@@ -170,7 +170,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         AlertRuleGroups = new ObservableCollection<AlertRuleGroupViewModel>();
         GroupFilter = new FilterFacet(OnFilterChanged);
         GroupFilter.PropertyChanged += OnGroupFilterPropertyChanged;
-        AlertFilterDialog = new AlertFilterDialogViewModel(GroupFilter, OnFilterChanged);
+        AlertFilterPopover = new AlertFilterPopoverViewModel(GroupFilter, OnFilterChanged);
         _groupMembership.Changed += OnGroupMembershipChanged;
 
         AlertsView.Filter = FilterAlert;
@@ -190,7 +190,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         ClearDeviceFilterCommand = new RelayCommand(() => SetDeviceFilter(null, null));
         FilterBySelectedRuleCommand = new RelayCommand(FilterBySelectedRule, () => SelectedAlert is not null);
         FilterBySelectedDeviceCommand = new RelayCommand(FilterBySelectedDevice, () => SelectedAlert is not null);
-        ShowAlertFiltersCommand = new RelayCommand(ShowAlertFilters);
         CopyAlertsCsvCommand = new RelayCommand(CopyAlertsCsv);
         ExportAlertsCsvCommand = new RelayCommand(ExportAlertsCsv);
         ReloadDetailCommand = new RelayCommand(() => ReloadDetail(force: true), () => SelectedAlert is not null);
@@ -292,8 +291,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>Visible alerts grouped by rule for the Alerts tab's "Group by rule" mode (#671).</summary>
     public ObservableCollection<AlertRuleGroupViewModel> AlertRuleGroups { get; }
 
-    /// <summary>Draft-backed view model for <c>AlertFiltersWindow</c> (#671).</summary>
-    public AlertFilterDialogViewModel AlertFilterDialog { get; }
+    /// <summary>Draft-backed view model for the Alerts toolbar's Filters dropdown (#671, #722).</summary>
+    public AlertFilterPopoverViewModel AlertFilterPopover { get; }
 
     public RelayCommand RefreshCommand { get; }
 
@@ -325,9 +324,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RelayCommand FilterBySelectedDeviceCommand { get; }
 
     public RelayCommand ClearDeviceFilterCommand { get; }
-
-    /// <summary>Opens the device-group filter dialog (issue #162).</summary>
-    public RelayCommand ShowAlertFiltersCommand { get; }
 
     public RelayCommand ClearFiltersCommand { get; }
 
@@ -1533,6 +1529,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 ? $"{alertsVisibleCount} shown"
                 : $"{alertsVisibleCount} of {alertsTotalCount} shown",
             MainTab.MapsNetwork => TrimTrailingPeriod(networkMapStatus),
+            MainTab.MapsGeographical => GeoMapViewModel.StatusBarHint,
             _ => string.Empty,
         };
     }
@@ -1874,12 +1871,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void ShowAlertFilters()
-    {
-        AlertFilterDialog.Open();
-        _windows.ShowAlertFiltersDialog();
-    }
-
     /// <summary>Rebuilds the rule-grouped alert list from the current filtered view (#671).</summary>
     private void RebuildRuleGroups()
     {
@@ -2064,6 +2055,21 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
             SelectedAlert = item;
         }
+    }
+
+    /// <summary>
+    /// Opens Devices › Vulnerabilities for a clicked advisory notification if
+    /// the notification's account/connection scope still matches the active session (#750).
+    /// </summary>
+    public bool OpenAdvisoryFromNotification(string? scopeKey, int? deviceId, string? cveId)
+    {
+        if (Vulnerabilities is null || !Vulnerabilities.CanOpenNotification(scopeKey))
+        {
+            return false;
+        }
+
+        SelectedTab = MainTab.Vulnerabilities;
+        return Vulnerabilities.OpenFromNotification(scopeKey, deviceId, cveId);
     }
 
     /// <summary>

@@ -465,7 +465,7 @@
             </Border>
 
             <!-- ==================== The open section ==================== -->
-            <Grid Grid.Column="1" RowDefinitions="Auto,*">
+            <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*">
 
                 <!-- ==================== Device header ==================== -->
                 <!-- Above every section: what the device is and its state, with Open in, Edit and Show alerts. -->
@@ -507,13 +507,35 @@
                                 </MenuFlyout>
                             </Button.Flyout>
                         </Button>
+                        <Button Classes="chip" Content="Rediscover" Command="{Binding RediscoverCommand}" ToolTip.Tip="Ask LibreNMS to rediscover this device now" />
                         <Button Classes="chip" Classes.selected="{Binding IsEditSelected}" Content="Edit" Command="{Binding SelectEditCommand}" ToolTip.Tip="Edit this device" />
                         <Button Content="Show alerts" Classes="primary" Padding="14,6" Command="{Binding SelectAlertsCommand}" ToolTip.Tip="This device's active alerts and history" />
                     </StackPanel>
                 </Grid>
 
+                <!-- ==================== Rediscovery ==================== -->
+                <!-- Over every section, as it can be asked for from any of them (#356):
+                     waiting for LibreNMS, then finished, with the details to reload. -->
+                <Border Name="RediscoveryBanner" Grid.Row="1" DataContext="{Binding Rediscovery}" IsVisible="{Binding IsVisible}"
+                        Margin="24,10,24,4" Padding="14,6,6,6" CornerRadius="8" BorderThickness="1"
+                        Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}">
+                    <Grid ColumnDefinitions="Auto,*,Auto,Auto" MinHeight="30">
+                        <Panel Width="16" Margin="0,0,10,0" VerticalAlignment="Center">
+                            <views:HeartbeatLogo Width="16" Height="16" IsBeating="{Binding IsWaiting}" IsVisible="{Binding IsWaiting}" />
+                            <fi:SymbolIcon Symbol="CheckmarkCircle" FontSize="16" Foreground="{DynamicResource OkBrush}" IsVisible="{Binding IsFinished}" />
+                        </Panel>
+                        <TextBlock Grid.Column="1" Text="{Binding Message}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                        <Button Grid.Column="2" Classes="chip" Content="Refresh details" Command="{Binding RefreshCommand}" IsVisible="{Binding IsFinished}"
+                                Margin="12,0,0,0" VerticalAlignment="Center" ToolTip.Tip="Load what discovery found" />
+                        <Button Grid.Column="3" Classes="icon" Width="30" Height="30" Margin="4,0,0,0" Command="{Binding DismissCommand}"
+                                ToolTip.Tip="Dismiss" AutomationProperties.Name="Dismiss">
+                            <fi:SymbolIcon Symbol="Dismiss" FontSize="13" />
+                        </Button>
+                    </Grid>
+                </Border>
+
                 <!-- ==================== Sections ==================== -->
-                <Panel Name="Sections" Grid.Row="1">
+                <Panel Name="Sections" Grid.Row="2">
                     <dd:OverviewSection IsVisible="{Binding IsOverviewSelected}" />
                     <dd:NeighboursSection IsVisible="{Binding IsNeighboursSelected}" />
                     <dd:SensorsSection IsVisible="{Binding IsSensorsSelected}" />

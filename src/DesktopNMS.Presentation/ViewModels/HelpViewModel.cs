@@ -78,6 +78,9 @@ public sealed class HelpViewModel : ObservableObject, IDisposable
 
     private const int MaxResults = 20;
 
+    /// <summary>A few to choose from; the contents list has them all.</summary>
+    private const int MaxRelated = 6;
+
     private readonly HelpGuideService _guides;
     private readonly IWindowService _windows;
     private readonly bool _mayRefresh;
@@ -92,6 +95,8 @@ public sealed class HelpViewModel : ObservableObject, IDisposable
     private string _searchText = string.Empty;
     private IReadOnlyList<HelpGroupViewModel> _groups = [];
     private IReadOnlyList<HelpResultViewModel> _results = [];
+    private IReadOnlyList<HelpEntryViewModel> _related = [];
+    private Lazy<ILookup<string, string>> _links;
 
     /// <summary>A page that's been read, and how far down.</summary>
     private sealed record Place(HelpTopic Topic, double Offset = 0);
@@ -104,6 +109,7 @@ public sealed class HelpViewModel : ObservableObject, IDisposable
         _mayRefresh = mayRefresh;
         _dispatcher = UiThread.Dispatcher;
         _guide = guides.Current;
+        _links = LinksOf(_guide);
         BackCommand = new RelayCommand(() => Step(-1), () => _at > 0);
         ForwardCommand = new RelayCommand(() => Step(1), () => _at < _history.Count - 1);
         HomeCommand = new RelayCommand(() => Open(HelpTopics.Home));
@@ -157,6 +163,29 @@ public sealed class HelpViewModel : ObservableObject, IDisposable
     public bool HasPage => Page is not null;
 
     public string Title => Page?.Title ?? "Help";
+
+    /// <summary>The contents group the page is in, such as "Everyday tasks", for the breadcrumb (#691). Null for the front page.</summary>
+    public string? SectionName => Groups.FirstOrDefault(group => group.Entries.Any(entry => entry.PageId == Page?.Id))?.Name;
+
+    public bool HasSectionName => SectionName is not null;
+
+    /// <summary>
+    /// Pages to read next (#691): those this one links to, then those that link
+    /// to it. Taken from the guide's own links, so there's no list to keep up.
+    /// </summary>
+    public IReadOnlyList<HelpEntryViewModel> Related
+    {
+        get => _related;
+        private set
+        {
+            if (SetProperty(ref _related, value))
+            {
+                OnPropertyChanged(nameof(HasRelated));
+            }
+        }
+    }
+
+    public bool HasRelated => Related.Count > 0;
 
     public string SearchText
     {
@@ -289,6 +318,9 @@ public sealed class HelpViewModel : ObservableObject, IDisposable
             entry.IsSelected = entry.PageId == Page?.Id;
         }
 
+        OnPropertyChanged(nameof(SectionName));
+        OnPropertyChanged(nameof(HasSectionName));
+        Related = RelatedTo(Page);
         BackCommand.RaiseCanExecuteChanged();
         ForwardCommand.RaiseCanExecuteChanged();
         OpenOnWebCommand.RaiseCanExecuteChanged();
@@ -297,6 +329,32 @@ public sealed class HelpViewModel : ObservableObject, IDisposable
 
     private IReadOnlyList<HelpResultViewModel> Search(string text)
         => _guide.Search(text, MaxResults).Select(result => new HelpResultViewModel(result, (page, anchor) => Open(page, anchor))).ToList();
+
+    /// <summary>The front page links to everything, so it relates to nothing in particular.</summary>
+    private IReadOnlyList<HelpEntryViewModel> RelatedTo(HelpPage? page)
+    {
+        if (page is null || page.Id == HelpGuide.HomeId)
+        {
+            return [];
+        }
+
+        var links = _links.Value;
+        return links[page.Id]
+            .Concat(_guide.Pages.Where(other => links[other.Id].Contains(page.Id)).Select(other => other.Id))
+            .Where(id => id != page.Id && id != HelpGuide.HomeId)
+            .Distinct()
+            .Take(MaxRelated)
+            .Select(id => new HelpEntryViewModel(new HelpContentsEntry(id, _guide.Find(id)!.Title), other => Open(other)))
+            .ToList();
+    }
+
+    /// <summary>The pages each page links to. Read once for a guide, when first asked for.</summary>
+    private static Lazy<ILookup<string, string>> LinksOf(HelpGuide guide) => new(() => guide.Pages
+        .SelectMany(page => HelpBlocks.Links(HelpBlocks.Read(page.Markdown))
+            .Select(target => guide.ResolveLink(page, target))
+            .OfType<HelpPageLink>()
+            .Select(link => (From: page.Id, To: link.PageId)))
+        .ToLookup(link => link.From, link => link.To));
 
     private void LoadContents()
         => Groups = _guide.Contents
@@ -333,6 +391,7 @@ public sealed class HelpViewModel : ObservableObject, IDisposable
         }
 
         _guide = _guides.Current;
+        _links = LinksOf(_guide);
         LoadContents();
         if (_at >= 0)
         {

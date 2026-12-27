@@ -104,6 +104,6 @@ public partial class CustomMapViewer : UserControl
         var items = hit.NodeId is { } node ? vm.NodeMenu(node)
             : hit.EdgeId is { } edge ? vm.EdgeMenu(edge)
             : [];
-        CustomMapMenus.Open(Canvas, hit, items, vm.HasMap ? () => vm.EditMapCommand.Execute(null) : null);
+        CustomMapMenus.Open(Canvas, hit, items, vm.HasMap ? () => vm.EditMapCommand.Execute(null) : null, vm.SubjectOf(hit.NodeId, hit.EdgeId));
     }
 }

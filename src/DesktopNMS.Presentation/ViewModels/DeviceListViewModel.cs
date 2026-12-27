@@ -842,7 +842,7 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
 
         if (failedNames.Count == 0)
         {
-            _windows.ShowInformation("Rediscover requested", $"Rediscovery requested for {devices.Count} device(s).");
+            _windows.ShowInformation("Rediscover requested", $"Rediscovery requested for {devices.Count} device(s). LibreNMS runs it on its own schedule.");
         }
         else
         {

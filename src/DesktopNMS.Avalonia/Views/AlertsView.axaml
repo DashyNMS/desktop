@@ -159,7 +159,7 @@
                              Text="{Binding SearchText, Delay=200}"
                              ToolTip.Tip="Filter by host, rule, note or alert id" />
 
-                    <Button Name="FiltersButton" Padding="10,6" Command="{Binding ShowAlertFiltersCommand}"
+                    <Button Name="FiltersButton" Padding="10,6"
                             AutomationProperties.Name="{Binding AlertFiltersButtonName}"
                             ToolTip.Tip="Filter by device group">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -169,6 +169,25 @@
                                 <TextBlock Text="{Binding ActiveGroupFilterCount}" />
                             </Border>
                         </StackPanel>
+                        <!-- Same dropdown as Devices (#722), so the list stays in view while choosing groups. -->
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedRight" Opening="OnFiltersFlyoutOpening">
+                                <Grid Width="340" Height="390" RowDefinitions="Auto,*,Auto" KeyDown="OnFiltersKeyDown">
+                                    <TextBlock Text="Show alerts on devices in the ticked groups. Counts are alerts, not devices."
+                                               Classes="subtle" TextWrapping="Wrap" Margin="12,10,12,0" />
+                                    <views:DeviceFilterFacetSection Grid.Row="1" DataContext="{Binding AlertFilterPopover.Group}" />
+
+                                    <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="12,10">
+                                        <Grid ColumnDefinitions="Auto,*,Auto">
+                                            <Button Content="Reset" Command="{Binding AlertFilterPopover.ResetCommand}"
+                                                    ToolTip.Tip="Show alerts from every group again" />
+                                            <Button Grid.Column="2" Content="{Binding AlertFilterPopover.ApplyButtonText}"
+                                                    Command="{Binding AlertFilterPopover.ApplyCommand}" Classes="primary" />
+                                        </Grid>
+                                    </Border>
+                                </Grid>
+                            </Flyout>
+                        </Button.Flyout>
                     </Button>
                 </StackPanel>
             </Grid>

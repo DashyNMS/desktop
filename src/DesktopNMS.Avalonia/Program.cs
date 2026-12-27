@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Media;
 using Avalonia.Threading;
 using DesktopNMS.Diagnostics;
+using DesktopNMS.Infrastructure;
 using DesktopNMS.Services.Intelligence.Agents;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -37,6 +38,7 @@ internal static class Program
 #endif
             return;
         }
+        ReducedMotion.Prime();
         AppDomain.CurrentDomain.UnhandledException += OnUnhandledException;
         var observingUi = false;
         try

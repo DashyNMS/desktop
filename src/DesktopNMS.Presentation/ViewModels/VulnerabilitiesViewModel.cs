@@ -676,6 +676,57 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
+    /// Verifies that an advisory notification click still belongs to the active
+    /// account and server connection so switching accounts cannot open another
+    /// account's device (#750).
+    /// </summary>
+    public bool CanOpenNotification(string? scopeKey) =>
+        _advisories.IsEnabled
+        && AdvisoryNotificationPayload.MatchesScope(scopeKey, _advisories.ActiveScopeKey);
+
+    /// <summary>
+    /// Selects the finding referenced by a clicked advisory notification, clearing
+    /// any active filters if the finding is currently hidden (#750).
+    /// </summary>
+    public bool OpenFromNotification(string? scopeKey, int? deviceId, string? cveId)
+    {
+        if (!CanOpenNotification(scopeKey))
+        {
+            return false;
+        }
+
+        EnsureLoaded();
+        RebuildFromSnapshot();
+
+        if (deviceId is not { } targetDeviceId || string.IsNullOrWhiteSpace(cveId))
+        {
+            return true;
+        }
+
+        var match = FindingsView.OfItems<VulnerabilityFindingItemViewModel>()
+            .FirstOrDefault(f => f.DeviceId == targetDeviceId && string.Equals(f.CveId, cveId, StringComparison.OrdinalIgnoreCase));
+
+        if (match is null)
+        {
+            var unfiltered = _allFindings.FirstOrDefault(f =>
+                f.DeviceId == targetDeviceId && string.Equals(f.CveId, cveId, StringComparison.OrdinalIgnoreCase));
+            if (unfiltered is not null)
+            {
+                ClearFilters();
+                match = FindingsView.OfItems<VulnerabilityFindingItemViewModel>()
+                    .FirstOrDefault(f => f.DeviceId == targetDeviceId && string.Equals(f.CveId, cveId, StringComparison.OrdinalIgnoreCase));
+            }
+        }
+
+        if (match is not null)
+        {
+            SelectedFinding = match;
+        }
+
+        return true;
+    }
+
+    /// <summary>
     /// Applies a navigation filter from a Dashboard vulnerability widget (#751)
     /// or coverage shortcut (#782) without resetting unrelated state unexpectedly.
     /// </summary>

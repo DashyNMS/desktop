@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="https://dashynms.net/assets/img/favicon.svg" alt="" width="96" height="96">
+  <img src="docs/assets/readme/header.png" alt="DashyNMS logo surrounded by icons for network equipment" width="100%">
 </p>
-
-<h1 align="center">DashyNMS</h1>
 
 <p align="center">
   <strong>Your LibreNMS network, right on your desktop.</strong><br>
@@ -16,13 +14,11 @@
   <a href="https://dashynms.net/desktop/privacy/">Privacy</a>
 </p>
 
----
-
 DashyNMS is a desktop app for [LibreNMS](https://www.librenms.org/). Sign in once and it sits in your notification area, tells you when an alert fires or clears, and opens to your devices, alerts, maps, logs and graphs when you need to look closer. You don't need to keep a browser tab open.
 
 It works with any LibreNMS server. For your iPhone or iPad, there's [DashyNMS Mobile](https://github.com/DashyNMS/mobile) on the [App Store](https://apps.apple.com/app/dashynms/id6761732613).
 
-![The DashyNMS dashboard: live alerts, alert and device counts, pinned sensors, a traffic graph, pinned and recently viewed devices, top interfaces and the event log](docs/screenshots/dashboard.png)
+![The DashyNMS dashboard: active alerts, alert and device counts, pinned sensors, a traffic graph, pinned and recently viewed devices, top interfaces and the event log](docs/screenshots/dashboard.png)
 
 No server to hand? Choose **Try the demo** in the sign-in window to explore an example network.
 
@@ -44,6 +40,18 @@ From the same place you can add devices one at a time or in bulk, put them into 
 
 ![A device's overview: availability, uptime, ping graph, resources, sensors, neighbours and busiest ports](docs/screenshots/device-overview.png)
 
+## See what happened on a graph
+
+Outages, reboots, port changes and alerts are marked on a device's graphs, so you can match a spike to its cause. Drag to zoom in, step back through time or pick exact dates.
+
+![A device's traffic graph with events marked beneath it, one selected, and the events listed beside it](docs/screenshots/device-graphs-events.png)
+
+## Know which firmware needs patching
+
+DashyNMS can compare your devices' firmware with the US National Vulnerability Database and show which known security flaws may affect them, including the ones attackers already use. Filter the list, export it or open a device from it. Checks are off until you turn them on. The [user guide](docs/guide/how-to/devices.md#review-potential-cves) explains what they send.
+
+![Vulnerabilities: possible matches across the network with severity, device, firmware and location, and one open beside the list](docs/screenshots/vulnerabilities.png)
+
 ## Find anything on the network
 
 Type an IP address, subnet, MAC address or device name into Network Search (**Ctrl+Shift+F**, or **Cmd+Shift+F** on a Mac). It shows the switch port and VLAN the endpoint connects to, which routers know about it, any address conflicts, and which sources it couldn't read.
@@ -58,7 +66,7 @@ Browse network and geographical maps, build maps of your own, and see each devic
 
 ## All your logs in one place
 
-The Logs tab puts the LibreNMS event log and alert log for your whole network next to your Graylog messages. Search and filter them, turn on auto-update, and go back up to 1,000 entries. Double-click an entry to open its device.
+The Logs tab puts the LibreNMS event log and alert log for your whole network next to your Graylog messages. Search and filter them, switch to **Live** to keep them up to date, and go back up to 1,000 entries. Double-click an entry to open its device.
 
 You can copy or save CSV from the event and alert logs, Graylog, and each device's event log and alert history. Exports cover the entries you've loaded, or the current Graylog page, with your search and sort order applied.
 
@@ -66,11 +74,13 @@ You can copy or save CSV from the event and alert logs, Graylog, and each device
 
 ## Ask about your network
 
-Intelligence answers questions in plain words, using your own ChatGPT plan or an agent on your computer: Codex, Claude Code, GitHub Copilot or Gemini. Agents get only DashyNMS's read-only network tools, so they can look but can't change anything. Each answer shows what it checked, and you can export a chat as PDF or Markdown. Read more in the [Intelligence guide](docs/guide/how-to/intelligence.md).
+Intelligence answers questions in plain words, using your own ChatGPT plan or an agent on your computer: Codex, Claude Code, GitHub Copilot or Gemini. It can also use a model on your own server, such as Ollama or LM Studio. Agents get only DashyNMS's read-only network tools, so they can look but can't change anything. Each answer shows what it checked, and you can export a chat as PDF or Markdown.
+
+Right-click a device, port, alert or log line to ask about it. You can also use DashyNMS's network tools from Claude Code, Codex, VS Code and other agents outside the app. Read more in the [Intelligence guide](docs/guide/how-to/intelligence.md).
 
 ## And more
 
-- **Your own dashboard.** Build it from widgets for open alerts, device status, sensor readings, graphs, the event log, Graylog messages, and pinned and recent devices. Drag and resize them, or start from a ready-made layout. Log cards can show only some devices, a group or a location.
+- **Your own dashboards.** Keep one for each job and switch between them. Build them from widgets for open alerts, device status, sensor readings, graphs, the event log, Graylog messages, and pinned and recent devices. Drag and resize them, start from a ready-made layout, or describe what you want and let Intelligence suggest one. Keep a widget to some devices, a group or a location.
 - **A full alert rule editor**, like the one on the LibreNMS website. Build conditions, import from another rule or an SQL query, and choose the devices, groups and locations a rule covers. Edit alert templates and see which rules use each one.
 - **Graylog and Unimus.** Search Graylog messages under Logs and on each device, and see each device's configuration backups from Unimus.
 - **A backup server address.** If your main LibreNMS address stops answering, DashyNMS switches to the backup.
@@ -84,17 +94,17 @@ Intelligence answers questions in plain words, using your own ChatGPT plan or an
   </tr>
   <tr>
     <td><img src="docs/screenshots/network-map.png" alt="The network map, drawn from each device's neighbours"></td>
-    <td><img src="docs/screenshots/alert-rules.png" alt="Alert rules, with how many alerts each has raised and its condition"></td>
+    <td><img src="docs/screenshots/alert-rules.png" alt="Alert rules in plain words, with what each applies to and how many alerts it has firing"></td>
   </tr>
   <tr>
     <td><img src="docs/screenshots/device-ports.png" alt="A device's ports, with status, traffic, speed, MAC address and the neighbour on each link"></td>
-    <td><img src="docs/screenshots/health.png" alt="Health: temperature readings from across the network"></td>
+    <td><img src="docs/screenshots/health.png" alt="Health: the temperature sensors that need attention, with the healthy range for each"></td>
   </tr>
 </table>
 
 ## Private by design
 
-DashyNMS talks to your own LibreNMS server. It contacts Graylog, Unimus or an Intelligence provider only if you set them up. There's no DashyNMS account to create. Error reports and usage and performance metrics are optional and stay off until you turn them on. Your API token goes only to your server, or to your phone if you show it the sign-in QR code. Read the full [privacy notes](PRIVACY.md).
+DashyNMS talks to your own LibreNMS server. It contacts Graylog, Unimus or an Intelligence provider only if you set them up, and vulnerability databases only if you turn on firmware checks. There's no DashyNMS account to create. Error reports and usage and performance metrics are optional and stay off until you turn them on. Your API token goes only to your server, or to your phone if you show it the sign-in QR code. Read the full [privacy notes](PRIVACY.md).
 
 ## Download
 
@@ -108,7 +118,7 @@ The user guide explains how to install, update and remove it on [Windows](docs/g
 
 ## What you need
 
-- Windows 10 (version 1809 or later) or Windows 11, macOS 13 or later, or Linux with a desktop.
+- Windows 10 (version 1809 or later) or Windows 11, macOS 15 or later, or Linux with a desktop.
 - A LibreNMS server you can reach from your computer, with its API turned on, and an account on it with API access.
 
 ## Sign in
@@ -117,13 +127,15 @@ Open DashyNMS, enter your server's address and choose **Sign in with LibreNMS**.
 
 You can paste an API token instead, which you'll need on older servers or without https. In LibreNMS, open the settings menu, choose **API → API Tokens** and create one. If you don't have access, your LibreNMS administrator can make one for you.
 
-To sign DashyNMS Mobile in to the same server, open **Settings → Server**, choose **Show** under **Sign in DashyNMS Mobile** and scan the code with your phone's camera. The phone asks before it signs in. It shares this computer's token, so if you want to revoke them separately, create a separate token for the phone.
+To sign DashyNMS Mobile in to the same server, open **Settings → Server**, choose **Show QR code** under **Sign in DashyNMS Mobile** and scan the code with your phone's camera. The phone asks before it signs in. It shares this computer's token, so if you want to revoke them separately, create a separate token for the phone.
 
 On Windows and macOS, closing the window keeps DashyNMS running in the notification area or menu bar so it can still notify you. [Getting started](docs/guide/getting-started.md) walks through your first sign-in.
 
 ## Help and feedback
 
-Found a bug or have an idea? [Open an issue](https://github.com/DashyNMS/desktop/issues). Planned work is tracked there too, under the [milestones](https://github.com/DashyNMS/desktop/milestones). For common problems, see [troubleshooting](docs/guide/reference/troubleshooting.md).
+Found a bug or have an idea? [Open an issue](https://github.com/DashyNMS/desktop/issues). For common problems, see [troubleshooting](docs/guide/reference/troubleshooting.md).
+
+Enjoying DashyNMS? You can [buy me a coffee](https://buymeacoffee.com/thomaspickup) to support its development.
 
 ## Contributing and accessibility
 

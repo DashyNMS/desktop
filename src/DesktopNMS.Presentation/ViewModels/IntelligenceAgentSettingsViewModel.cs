@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading;
 using DesktopNMS.Core.Configuration;
 using DesktopNMS.Infrastructure;
+using DesktopNMS.Services.Intelligence.Agents;
 
 namespace DesktopNMS.ViewModels;
 
@@ -27,21 +28,38 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
         {
             if (Provider.SetupCommandText is { } command) UiPlatform.Clipboard.SetText(command);
         }, () => Provider.HasSetupCommand);
-        CheckCommand = new AsyncRelayCommand(() =>
-        {
-            // A path that isn't saved yet is checked on the live provider; Detach puts the saved one back if it's never applied.
-            _checked = true;
-            _checkedPath = ExecutablePath;
-            return _pendingCheck = Provider.CheckAsync(CancellationToken.None, ExecutablePath);
-        }, () => !Provider.IsChecking);
+        CheckCommand = new AsyncRelayCommand(CheckEnteredAsync, () => !Provider.IsChecking);
+        _local = provider.Agent as LocalAgentProvider;
+        _storedKey = _local?.Keys.Load();
+        ClearApiKeyCommand = new RelayCommand(ClearApiKey, () => HasStoredKey);
         _originalModel = Chosen?.Model;
         ((INotifyPropertyChanged)Provider).PropertyChanged += OnProviderChanged;
         Provider.Models.CollectionChanged += OnModelsChanged;
     }
 
     private string? _checkedPath;
+
     private bool _checked;
     private Task _pendingCheck = Task.CompletedTask;
+
+    /// <summary>
+    /// Checks what's entered here on the live provider, before it's saved;
+    /// <see cref="Detach"/> puts the saved one back if it's never applied. It
+    /// takes over from a check still running.
+    /// </summary>
+    private Task CheckEnteredAsync()
+    {
+        DropKeyForAnotherServer();
+        _checked = true;
+        _checkedPath = Location;
+        if (_local is not null)
+        {
+            _local.UnsavedKey = ApiKeyInput.Length > 0 && Address is { } address ? new(address.Origin, ApiKeyInput) : null;
+            if (_local.UnsavedKey is { } sent) _testedKeyOrigin = sent.Origin;
+        }
+
+        return _pendingCheck = Provider.CheckAsync(CancellationToken.None, Location ?? (IsLocal ? string.Empty : null));
+    }
 
     /// <summary>The model as saved, so choosing the one shown at open again puts back "unset" rather than saving it.</summary>
     private string? _originalModel;
@@ -55,10 +73,15 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
         {
             CopySetupCommand.RaiseCanExecuteChanged();
             CheckCommand.RaiseCanExecuteChanged();
+            RaiseConnection();
         }
     }
 
-    private void OnModelsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e) => RaiseDefaults();
+    private void OnModelsChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        RaiseDefaults();
+        RaiseConnection();
+    }
 
     /// <summary>
     /// Settings is closing: stops following the live provider, and if an
@@ -74,7 +97,9 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
 
     private void RestoreCheckedPath(string? appliedPath)
     {
-        if (_checked && _checkedPath != appliedPath)
+        var unsavedKey = _local?.UnsavedKey is not null;
+        if (_local is not null) _local.UnsavedKey = null;
+        if (_checked && (_checkedPath != appliedPath || unsavedKey))
         {
             // Not offered until the saved executable is checked again: until then
             // the provider may still hold the unsaved one, and a chat mustn't run it.
@@ -106,8 +131,12 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
 
     internal void Revert()
     {
-        RestoreCheckedPath(ExecutablePath);
+        ApiKeyInput = string.Empty;
+        SetKeyNote(null);
+        RestoreCheckedPath(Location);
         OnPropertyChanged(nameof(ExecutablePath));
+        OnPropertyChanged(nameof(ServerAddress));
+        RaiseConnection();
         RaiseDefaults();
     }
 
@@ -118,10 +147,13 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
     internal void RaiseDefaults()
     {
         OnPropertyChanged(nameof(DefaultModel));
+        OnPropertyChanged(nameof(DefaultModels));
+        OnPropertyChanged(nameof(DefaultModelIndex));
         OnPropertyChanged(nameof(DefaultEfforts));
         OnPropertyChanged(nameof(HasDefaultEfforts));
         OnPropertyChanged(nameof(DefaultEffort));
         OnPropertyChanged(nameof(DefaultEffortIndex));
+        OnPropertyChanged(nameof(ModelNote));
     }
 
     /// <summary>The live provider: status, version, account, models.</summary>
@@ -149,6 +181,182 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
         }
     }
 
+    // ---------------------------------------------------- A local model's server (#318)
+
+    private readonly LocalAgentProvider? _local;
+    private LocalModelKey? _storedKey;
+    private string _apiKeyInput = string.Empty;
+
+    public bool IsLocal => Provider.IsLocal;
+
+    /// <summary>What a check uses: the server's address, or the agent's executable.</summary>
+    private string? Location => IntelligenceViewModel.LocationOf(_owner.Draft, Provider.Id);
+
+    /// <summary>Where the model server answers, as typed.</summary>
+    public string? ServerAddress
+    {
+        get => Chosen?.Endpoint;
+        set
+        {
+            var address = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+            if (ServerAddress == address) return;
+            _owner.Edit(Provider.Id, chosen => chosen.Endpoint = address);
+            OnPropertyChanged();
+            RaiseConnection();
+        }
+    }
+
+    /// <summary>A new API key; blank on save keeps the stored one. Never filled in from what's stored.</summary>
+    public string ApiKeyInput
+    {
+        get => _apiKeyInput;
+        set
+        {
+            if (!SetProperty(ref _apiKeyInput, value?.Trim() ?? string.Empty)) return;
+            _testedKeyOrigin = null;
+            SetKeyNote(null);
+            _owner.RaiseDraftChanged();
+        }
+    }
+
+    /// <summary>The server the key typed was already sent to by a test: from then on it's that server's.</summary>
+    private string? _testedKeyOrigin;
+
+    /// <summary>What happened to the key that the person has to know, in place of the usual line under it.</summary>
+    private string? _keyNote;
+
+    private void SetKeyNote(string? note)
+    {
+        if (_keyNote == note) return;
+        _keyNote = note;
+        OnPropertyChanged(nameof(ApiKeyStatus));
+    }
+
+    /// <summary>A key tested with one server isn't carried to another by editing the address: it has to be entered again.</summary>
+    /// <returns>True when a key was dropped, so the person has to be told.</returns>
+    private bool DropKeyForAnotherServer()
+    {
+        if (_testedKeyOrigin is null || Address is not { } address || address.Origin == _testedKeyOrigin) return false;
+        ApiKeyInput = string.Empty;
+        SetKeyNote("The key you entered was for another server, so it wasn't sent to this one. Enter this server's key if it needs one.");
+        return true;
+    }
+
+    private LocalModelAddress? Address => LocalModelAddress.Parse(ServerAddress, out _);
+
+    /// <summary>A key is stored for the server entered - one for another server isn't sent to this one.</summary>
+    public bool HasStoredKey => _storedKey is { } key && key.Origin == Address?.Origin;
+
+    public string ApiKeyStatus => _keyNote is { } note ? note : HasStoredKey
+        ? "A key is saved for this server. Leave blank to keep it."
+        : "Only if your server asks for one. It's kept encrypted on this computer.";
+
+    public RelayCommand ClearApiKeyCommand { get; }
+
+    private bool IsConnected => Provider.IsReady && Address is { } address && Provider.AccountText == address.Display;
+
+    /// <summary>How the address entered last answered: "Connected · 3 models", or null when it hasn't.</summary>
+    public string? ConnectionText => Provider.IsChecking ? "Connecting…"
+        : IsConnected ? $"Connected · {Provider.Models.Count} {(Provider.Models.Count == 1 ? "model" : "models")}"
+        : null;
+
+    public bool ShowConnected => IsConnected && !Provider.IsChecking;
+
+    /// <summary>What's wrong with the connection - the address itself first, as that's what's being typed.</summary>
+    public string? ConnectionProblem
+    {
+        get
+        {
+            if (Provider.IsChecking || IsConnected) return null;
+            LocalModelAddress.Parse(ServerAddress, out var error);
+            return error ?? (Provider.State == AgentProviderState.Unavailable && Provider.CheckedLocation != Location ? null : Provider.DetailText);
+        }
+    }
+
+    public bool HasConnectionProblem => ConnectionProblem is not null;
+
+    /// <summary>Said before the first question: what's looked up would cross the network readable.</summary>
+    public bool IsUnencrypted => Address?.IsUnencryptedRemote == true;
+
+    /// <summary>What the default model can and can't do.</summary>
+    public string? ModelNote => IsLocal ? Provider.Models.FirstOrDefault(m => m.Id == DefaultModel)?.Abilities : null;
+
+    public bool HasModelNote => ModelNote is not null;
+
+    private void RaiseConnection()
+    {
+        if (!IsLocal) return;
+        foreach (var name in new[]
+                 {
+                     nameof(HasStoredKey), nameof(ApiKeyStatus), nameof(ConnectionText), nameof(ShowConnected), nameof(ConnectionProblem),
+                     nameof(HasConnectionProblem), nameof(IsUnencrypted), nameof(ModelNote), nameof(HasModelNote),
+                 })
+        {
+            OnPropertyChanged(name);
+        }
+
+        ClearApiKeyCommand.RaiseCanExecuteChanged();
+    }
+
+    private void ClearApiKey()
+    {
+        if (_local is null || !_owner.Confirm("Clear API key", $"Remove the saved API key for {_storedKey?.Origin} from this computer? {Confirmations.CannotBeUndone}", "Clear")) return;
+        var cleared = _local.Keys.Clear();
+        if (cleared) _storedKey = null;
+        SetKeyNote(cleared ? null : "The saved key couldn't be removed from this computer. Try Clear again.");
+        RaiseConnection();
+
+        // Not through the command, which waits its turn: a check already running holds the key that was just removed.
+        _ = CheckEnteredAsync();
+    }
+
+    /// <summary>
+    /// Settings is being applied: stores a key that was typed, for the server
+    /// it was typed for, and drops the stored one with the provider. Done
+    /// before the settings change is announced, so the check that follows
+    /// uses it.
+    /// </summary>
+    /// <returns>True when the server should be checked again: its key changed, or was tested and then dropped.</returns>
+    internal bool ApplyKey()
+    {
+        if (_local is null) return false;
+        var tested = _local.UnsavedKey is not null;
+        KeyProblem = DropKeyForAnotherServer()
+            ? "The API key you entered was tested with another server, so it wasn't saved for this one. Your other changes were saved. Enter this server's key if it needs one."
+            : null;
+        _local.UnsavedKey = null;
+        var typed = ApiKeyInput;
+        if (Chosen?.Added == false)
+        {
+            // Even when none was read: a keychain out of reach when Settings opened leaves the key where it is.
+            if (_local.Keys.Clear()) _storedKey = null;
+            else KeyProblem = "The local model was removed, but its API key couldn't be deleted from this computer. Add it again and choose Clear to try once more.";
+        }
+        else if (typed.Length > 0 && Address is { } address)
+        {
+            var key = new LocalModelKey(address.Origin, typed);
+            if (!_local.Keys.Save(key))
+            {
+                // Left in the box, still unsaved, so it can be tried again.
+                KeyProblem = "The API key couldn't be saved on this computer. Your other changes were saved. Try Save again.";
+                return tested;
+            }
+
+            _storedKey = key;
+        }
+        else
+        {
+            return tested;
+        }
+
+        ApiKeyInput = string.Empty;
+        RaiseConnection();
+        return Chosen?.Added != false;
+    }
+
+    /// <summary>Why the last <see cref="ApplyKey"/> couldn't store or delete the key, or null when it did.</summary>
+    internal string? KeyProblem { get; private set; }
+
     /// <summary>The model new chats start with on this provider; the first listed when unset.</summary>
     public string? DefaultModel
     {
@@ -166,6 +374,43 @@ public sealed class IntelligenceAgentSettingsViewModel : ObservableObject
                 if (chosen.Effort is { } effort && !DefaultEfforts.Any(level => level.Key == effort)) chosen.Effort = null;
             });
             RaiseDefaults();
+        }
+    }
+
+    private IReadOnlyList<IntelligenceModelOption> _defaultModels = Array.Empty<IntelligenceModelOption>();
+
+    /// <summary>
+    /// The models to choose the default from. A list of its own, replaced whole
+    /// when they change: models arriving one by one while Settings is open would
+    /// leave the box empty, as its selection was set before its items were there.
+    /// </summary>
+    public IReadOnlyList<IntelligenceModelOption> DefaultModels
+    {
+        get
+        {
+            if (!_defaultModels.SequenceEqual(Provider.Models)) _defaultModels = Provider.Models.ToList();
+            return _defaultModels;
+        }
+    }
+
+    /// <summary><see cref="DefaultModel"/> by its place in <see cref="DefaultModels"/>. -1 is the list clearing itself and changes nothing.</summary>
+    public int DefaultModelIndex
+    {
+        get
+        {
+            var id = DefaultModel;
+            var models = DefaultModels;
+            for (var i = 0; i < models.Count; i++)
+            {
+                if (models[i].Id == id) return i;
+            }
+
+            return -1;
+        }
+        set
+        {
+            var models = DefaultModels;
+            if (value >= 0 && value < models.Count) DefaultModel = models[value].Id;
         }
     }
 

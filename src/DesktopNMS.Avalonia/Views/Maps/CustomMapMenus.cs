@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using DesktopNMS.ViewModels;
+using DesktopNMS.Views.Intelligence;
 
 namespace DesktopNMS.Views.Maps;
 
@@ -11,8 +12,9 @@ namespace DesktopNMS.Views.Maps;
 /// </summary>
 public static class CustomMapMenus
 {
+    /// <param name="subject">What was hit, for "Ask Intelligence" (#331); null for empty space.</param>
     /// <param name="editMap">"Edit map" for the map's own menu; null where the map can't be edited from there.</param>
-    public static void Open(CustomMapCanvas canvas, CustomMapHit hit, IReadOnlyList<CustomMapMenuItem> items, Action? editMap)
+    public static void Open(CustomMapCanvas canvas, CustomMapHit hit, IReadOnlyList<CustomMapMenuItem> items, Action? editMap, object? subject = null)
     {
         if (hit.IsEmpty)
         {
@@ -33,12 +35,14 @@ public static class CustomMapMenus
             items = own;
         }
 
-        if (items.Count == 0)
+        var ask = IntelligenceObjectMenu.ItemFor(canvas, subject);
+        if (items.Count == 0 && ask is null)
         {
             return;
         }
 
         var menu = new ContextMenu();
+        if (ask is not null) menu.Items.Add(ask);
         foreach (var item in items)
         {
             if (item.IsSeparator)

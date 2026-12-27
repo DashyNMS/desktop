@@ -1,14 +1,18 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:fi="using:FluentIcons.Avalonia"
              x:Class="DesktopNMS.Views.Maps.ColourField">
 
-    <!-- A "#RRGGBB" box with a live swatch of the colour - for the custom map
-         editor's colour settings. -->
-    <Grid ColumnDefinitions="56,Auto,*">
-        <TextBlock Name="LabelText" Classes="subtle" VerticalAlignment="Center" />
+    <!-- A "#RRGGBB" box with a live swatch of the colour, and a button back to
+         its default where it has one - for the custom map editor's colour settings. -->
+    <Grid ColumnDefinitions="Auto,Auto,*,Auto">
+        <TextBlock Name="LabelText" Classes="subtle" VerticalAlignment="Center" Width="56" />
         <Border Grid.Column="1" Name="Swatch" Width="20" Height="20" CornerRadius="4" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
                 Margin="0,0,8,0" VerticalAlignment="Center" />
         <!-- Named in code from Label, so a screen reader hears "Fill colour" rather than an unnamed box. -->
-        <TextBox Grid.Column="2" Name="Input" FontFamily="{DynamicResource MonoFont}" />
+        <TextBox Grid.Column="2" Name="Input" MinWidth="0" FontFamily="{DynamicResource MonoFont}" />
+        <Button Grid.Column="3" Name="ResetButton" Classes="icon" Margin="4,0,0,0" IsVisible="False">
+            <fi:SymbolIcon Symbol="ArrowReset" />
+        </Button>
     </Grid>
 </UserControl>

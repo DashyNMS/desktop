@@ -64,6 +64,19 @@ public sealed class SecretStorageTests : IDisposable
     }
 
     [Fact]
+    public void Clearing_says_when_something_is_still_there()
+    {
+        ProtectedSecretFile Secret(string path) => new(() => path, "purpose", "API token", Keyring(new FakeKeyStore()), NullLogger.Instance);
+
+        // File.Exists says no to this one, though it can't be deleted.
+        var blocked = Directory.CreateDirectory(Path.Combine(_folder, "blocked.dat")).FullName;
+        Assert.False(Secret(blocked).Clear());
+
+        Assert.True(Secret(Path.Combine(_folder, "never-saved.dat")).Clear());
+        Assert.True(Secret(Path.Combine(_folder, "no-folder", "token.dat")).Clear());
+    }
+
+    [Fact]
     public void The_saved_plain_text_is_cleared_and_never_written()
     {
         var path = Path.Combine(_folder, "graylog-password.dat");

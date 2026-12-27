@@ -47,6 +47,15 @@ public static class Converters
         _ => UnknownBrush,
     });
 
+    /// <summary>A sensor status chip's dot (#688), the same colours as the rows it counts.</summary>
+    public static readonly IValueConverter SensorStatusToBrush = new FuncValueConverter<SensorStatus, IBrush>(status => status switch
+    {
+        SensorStatus.Critical => CriticalBrush,
+        SensorStatus.Warning => WarningBrush,
+        SensorStatus.Ok => OkBrush,
+        _ => UnknownBrush,
+    });
+
     /// <summary>
     /// True when the severity is the one named in the parameter ("Critical",
     /// "Warning", "Ok") - for style classes, whose brushes follow the theme

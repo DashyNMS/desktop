@@ -18,6 +18,7 @@ using Avalonia.Threading;
 using Avalonia.VisualTree;
 using DesktopNMS.Core.Configuration;
 using DesktopNMS.Core.Models;
+using DesktopNMS.Infrastructure;
 using DesktopNMS.ViewModels;
 
 namespace DesktopNMS.Views;
@@ -102,7 +103,7 @@ public partial class DashboardView : UserControl
         _viewModel = ViewModel;
         if (_viewModel is not null)
         {
-            if (_reducedMotion) _viewModel.PauseAnimations = true;
+            if (ReducedMotion.IsOn) _viewModel.PauseAnimations = true;
             _viewModel.Widgets.CollectionChanged += OnWidgetsChanged;
             _viewModel.WidgetAdded += OnWidgetAdded;
             _viewModel.FirstLayoutApplied += OnFirstLayoutApplied;
@@ -111,6 +112,7 @@ public partial class DashboardView : UserControl
             _viewModel.PropertyChanged += OnBuilderChanged;
         }
 
+        WidgetPickerDrawer.DataContext = _viewModel?.WidgetPicker;
         WatchSlots(_viewModel?.Builder?.Slots);
         UpdateBuilderDock();
         UpdateCanvasExtent();
@@ -207,7 +209,6 @@ public partial class DashboardView : UserControl
     }
 
     private bool _returnToAsk;
-    private readonly bool _reducedMotion = SystemPrefersReducedMotion();
     private (bool Generating, bool Open, bool Panel) _builderState;
 
     /// <summary>The builder the person can see: the centred dialog, or the panel docked beside the canvas.</summary>
@@ -239,6 +240,12 @@ public partial class DashboardView : UserControl
                 else Focus();
             }, DispatcherPriority.Input);
         }
+        // A closed picker is kept, so the drawer slides out with its cards still in it rather than empty (#726).
+        if (e.PropertyName == nameof(DashboardViewModel.WidgetPicker) && _viewModel?.WidgetPicker is { } picker)
+        {
+            WidgetPickerDrawer.DataContext = picker;
+        }
+
         if (e.PropertyName == nameof(DashboardViewModel.IsWidgetPickerOpen)
             && _viewModel is { IsWidgetPickerOpen: false, IsEditMode: true })
         {
@@ -354,15 +361,6 @@ public partial class DashboardView : UserControl
     }
 
     // ------------------------------------------------------------ generation (#770, #771)
-
-    private static bool SystemPrefersReducedMotion()
-    {
-#if WINDOWS
-        return !new Windows.UI.ViewManagement.UISettings().AnimationsEnabled;
-#else
-        return false;
-#endif
-    }
 
     /// <summary>
     /// After a first generation is applied: hands the canvas-wide field each

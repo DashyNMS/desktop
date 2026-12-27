@@ -215,6 +215,10 @@ public partial class App : Application
         ConfigureGraylogIfEnabled();
         _services.GetRequiredService<AvaloniaAppActivity>().Start();
 
+        // Agents given the network tools (#333) may already be running and asking. In the background: it reads their settings files.
+        var otherAgents = _services.GetRequiredService<DesktopNMS.Services.Intelligence.OtherAgents.OtherAgentTools>();
+        _ = Task.Run(() => otherAgents.StartAsync());
+
         _mainViewModel = _services.GetRequiredService<MainViewModel>();
         _mainWindow = new MainWindow(_mainViewModel, settings);
         StartupTimingObserver.Observe(_mainWindow, Program.Startup, Program.Metrics, () => _startupMetricsAllowed);
@@ -271,6 +275,7 @@ public partial class App : Application
             }
         };
         var notifications = _services.GetRequiredService<IAlertNotificationService>();
+        _ = _services.GetRequiredService<AdvisoryNotificationService>();
 #if WINDOWS
         ToastIdentity.EnsureStartMenuShortcut(_logger);
         _services.GetRequiredService<AlertNotificationService>().Initialise();
@@ -476,6 +481,19 @@ public partial class App : Application
             }
 
             if (!_mainViewModel.IsConnected) { ShowMainOrSignIn(); return; }
+
+            if (request.Action == ToastAction.OpenAdvisory)
+            {
+                if (_mainViewModel.OpenAdvisoryFromNotification(request.AdvisoryScopeKey, request.AdvisoryDeviceId, request.AdvisoryCveId))
+                {
+                    _services.GetRequiredService<IWindowService>().ShowMain();
+                }
+                else
+                {
+                    _logger?.LogInformation("Ignored advisory notification click for an inactive account or disabled vulnerability scope");
+                }
+                return;
+            }
 
             if (request.Action == ToastAction.Acknowledge && request.Alert is { } acknowledge)
                 await _mainViewModel.AcknowledgeAsync(acknowledge).ConfigureAwait(true);
@@ -750,8 +768,9 @@ public partial class App : Application
         Program.Metrics.Flush();
         _updateTimer?.Stop();
         _sensorDefinitionsTimer?.Stop();
-        // Stop the sole asynchronous service first, so UI-owned tray resources
+        // Stop the asynchronous services first, so UI-owned tray resources
         // are then disposed synchronously on this thread by the container.
+        _services?.GetService<DesktopNMS.Services.Intelligence.OtherAgents.OtherAgentTools>()?.DisposeAsync().AsTask().GetAwaiter().GetResult();
         _services?.GetService<McpToolHost>()?.StopAsync().GetAwaiter().GetResult();
         _logger?.LogInformation("Network tools stopped; disposing application services for process {ProcessId}", Environment.ProcessId);
         _services?.DisposeAsync().AsTask().GetAwaiter().GetResult();
@@ -954,6 +973,7 @@ public partial class App : Application
         services.AddSingleton<IFleetPorts, FleetPorts>();
         services.AddSingleton<INeighbourDirectory, NeighbourDirectory>();
         services.AddSingleton<McpToolHost>();
+        services.AddSingleton<DesktopNMS.Services.Intelligence.OtherAgents.OtherAgentTools>();
 
         // Agent providers (#316): each runs in an empty folder of DashyNMS's own, so it never sees a project.
         services.AddSingleton<DesktopNMS.Services.Intelligence.Agents.IAgentProvider>(sp => new DesktopNMS.Services.Intelligence.Agents.CodexAgentProvider(
@@ -969,7 +989,14 @@ public partial class App : Application
             System.IO.Path.Combine(AppPaths.DataDirectory, "intelligence", "agents", "gemini"),
             sp.GetRequiredService<ILogger<DesktopNMS.Services.Intelligence.Agents.GeminiAgentProvider>>()));
 
+        services.AddSingleton<DesktopNMS.Services.Intelligence.Agents.ILocalModelKeyStore, LocalModelKeyStore>();
+        services.AddSingleton<DesktopNMS.Services.Intelligence.Agents.IAgentProvider>(sp => new DesktopNMS.Services.Intelligence.Agents.LocalAgentProvider(
+            sp.GetRequiredService<DesktopNMS.Services.Intelligence.Agents.ILocalModelKeyStore>(),
+            sp.GetRequiredService<ILogger<DesktopNMS.Services.Intelligence.Agents.LocalAgentProvider>>()));
+
+        services.AddSingleton<IAdvisoryNotificationPreferencesStore, AdvisoryNotificationPreferencesStore>();
         services.AddSingleton<IAdvisoryService, AdvisoryService>();
+        services.AddSingleton<AdvisoryNotificationService>();
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<TrayViewModel>();
         services.AddSingleton<TrayIconService>();

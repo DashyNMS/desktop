@@ -4,10 +4,22 @@
              x:Class="DesktopNMS.Views.CsvExportButton"
              x:Name="Root">
 
+    <UserControl.Styles>
+        <Style Selector="Button.labelled">
+            <Setter Property="Padding" Value="10,6" />
+        </Style>
+        <Style Selector="Button.labelled fi|SymbolIcon">
+            <Setter Property="FontSize" Value="14" />
+        </Style>
+    </UserControl.Styles>
+
     <!-- The share icon on a table's toolbar: Copy as CSV or Save as CSV… for
          whatever Export the table's view model provides - the Alerts tab's menu. -->
-    <Button Classes="icon" AutomationProperties.Name="Export" ToolTip.Tip="{Binding #Root.ScopeHint}" IsEnabled="{Binding #Root.Export, Converter={x:Static ObjectConverters.IsNotNull}}">
-        <fi:SymbolIcon Symbol="Share" />
+    <Button Classes.icon="{Binding !#Root.ShowLabel}" Classes.labelled="{Binding #Root.ShowLabel}" AutomationProperties.Name="Export" AutomationProperties.HelpText="{Binding #Root.ScopeHint}" ToolTip.Tip="{Binding #Root.ScopeHint}" IsEnabled="{Binding #Root.Export, Converter={x:Static ObjectConverters.IsNotNull}}">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+            <fi:SymbolIcon Symbol="Share" VerticalAlignment="Center" />
+            <TextBlock Text="Export" VerticalAlignment="Center" IsVisible="{Binding #Root.ShowLabel}" />
+        </StackPanel>
         <Button.Flyout>
             <MenuFlyout Placement="BottomEdgeAlignedRight">
                 <MenuItem Header="Copy as CSV" Command="{Binding #Root.Export.CopyCommand}" />

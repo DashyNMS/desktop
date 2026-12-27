@@ -302,7 +302,7 @@ public sealed class FleetLogsViewTests
 
             // RowDetailsTemplate builds the inline raw-detail card with >= 12 px typography.
             Assert.NotNull(alertsGrid.RowDetailsTemplate);
-            var detailsCard = Assert.IsType<Border>(alertsGrid.RowDetailsTemplate!.Build(firstAlert));
+            var detailsCard = Assert.IsType<AlertRawDetail>(alertsGrid.RowDetailsTemplate!.Build(firstAlert));
             detailsCard.DataContext = firstAlert;
             foreach (var tb in detailsCard.GetVisualDescendants().OfType<TextBlock>())
             {

@@ -103,8 +103,6 @@
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="CornerRadius" Value="8" />
             <Setter Property="ClipToBounds" Value="True" />
-            <Setter Property="HorizontalAlignment" Value="Left" />
-            <Setter Property="Margin" Value="0,2,0,14" />
         </Style>
         <Style Selector="SelectableTextBlock.helpImageText">
             <Setter Property="FontStyle" Value="Italic" />
@@ -115,10 +113,51 @@
             <Setter Property="Foreground" Value="{DynamicResource LinkBrush}" />
             <Setter Property="TextDecorations" Value="Underline" />
         </Style>
+        <!-- Its own look comes from the picture, so the button adds only the focus ring and a hand. -->
+        <Style Selector="Button.helpPicture">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Margin" Value="0,2,0,14" />
+        </Style>
+        <Style Selector="Button.helpPicture:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <Style Selector="Button.helpPicture:pointerover Border.helpImage">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+        </Style>
+        <Style Selector="Border.helpParts">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="8" />
+            <Setter Property="Padding" Value="14,12,14,10" />
+            <Setter Property="Margin" Value="0,2,0,14" />
+        </Style>
+        <Style Selector="TextBlock.helpPartsTitle">
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Margin" Value="0,0,0,4" />
+        </Style>
+        <Style Selector="Button.helpPart">
+            <Setter Property="Padding" Value="0,3" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
         <Style Selector="Button.helpEntry TextBlock">
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
     </UserControl.Styles>
+
+    <UserControl.Resources>
+        <!-- Beside the page or under it, by width; the links are the same. -->
+        <DataTemplate x:Key="RelatedPage" x:DataType="vm:HelpEntryViewModel">
+            <Button Classes="link helpPart" Command="{Binding OpenCommand}" AutomationProperties.Name="{Binding Title}">
+                <TextBlock Text="{Binding Title}" TextWrapping="Wrap" />
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
 
     <Grid ColumnDefinitions="270,*">
 
@@ -177,8 +216,8 @@
         </Border>
 
         <!-- ============================ The page ============================ -->
-        <Grid Grid.Column="1" RowDefinitions="Auto,*">
-            <Border Grid.Row="0" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="12,6">
+        <Grid x:Name="PageArea" Grid.Column="1" RowDefinitions="Auto,*" ColumnDefinitions="*,Auto">
+            <Border Grid.Row="0" Grid.ColumnSpan="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="12,6">
                 <StackPanel Orientation="Horizontal" Spacing="2">
                     <Button Classes="icon" Width="32" Height="30" Command="{Binding BackCommand}" ToolTip.Tip="Back (Alt+Left)" AutomationProperties.Name="Back">
                         <fi:SymbolIcon Symbol="ArrowLeft" />
@@ -197,8 +236,31 @@
             </Border>
 
             <ScrollViewer x:Name="PageScroller" Grid.Row="1" ScrollChanged="OnPageScrolled" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasPage}">
-                <help:HelpPageView x:Name="PageView" Page="{Binding Page}" MaxWidth="820" HorizontalAlignment="Left" Margin="28,24,28,40" />
+                <StackPanel x:Name="PageContent" MaxWidth="820" HorizontalAlignment="Left" Margin="28,24,28,40">
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,0,8" IsVisible="{Binding HasSectionName}">
+                        <Button Classes="link" Command="{Binding HomeCommand}" AutomationProperties.Name="Help contents">
+                            <TextBlock Text="Help" FontSize="12" />
+                        </Button>
+                        <TextBlock Text="›" Classes="subtle" AutomationProperties.AccessibilityView="Raw" />
+                        <TextBlock Text="{Binding SectionName}" Classes="subtle" />
+                    </StackPanel>
+                    <help:HelpPageView x:Name="PageView" Page="{Binding Page}" />
+                    <StackPanel x:Name="RelatedBelow" Margin="0,14,0,0">
+                        <Border Classes="helpRule" />
+                        <TextBlock Text="RELATED" Classes="section" Margin="0,4,0,4" AutomationProperties.HeadingLevel="2" AutomationProperties.Name="Related" />
+                        <ItemsControl ItemsSource="{Binding Related}" ItemTemplate="{StaticResource RelatedPage}" />
+                    </StackPanel>
+                </StackPanel>
             </ScrollViewer>
+            <Border x:Name="RelatedPane" Grid.Row="1" Grid.Column="1" Width="220" Background="{DynamicResource SurfaceBrush}"
+                    BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
+                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="16,16,16,16">
+                        <TextBlock Text="RELATED" Classes="section" Margin="0,0,0,6" AutomationProperties.HeadingLevel="2" AutomationProperties.Name="Related" />
+                        <ItemsControl ItemsSource="{Binding Related}" ItemTemplate="{StaticResource RelatedPage}" />
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
             <TextBlock Grid.Row="1" Text="The user guide couldn't be read." Classes="subtle" HorizontalAlignment="Center" VerticalAlignment="Center"
                        IsVisible="{Binding !HasPage}" />
         </Grid>

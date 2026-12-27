@@ -58,10 +58,18 @@ public sealed class LinuxNotificationBackend(ILogger<LinuxNotificationBackend> l
             if (_deliveries.TryGetValue(delivery.Notification.Id, out var current) && ReferenceEquals(current, delivery)
                 && action is "default" or "acknowledge")
             {
-                AlertKey? alert = AlertKey.TryParse(delivery.Notification.Alert, out var key) ? key : null;
-                var request = action == "acknowledge" && delivery.Notification.CanAcknowledge ? ToastAction.Acknowledge
-                    : delivery.Notification.DefaultAction switch { "install-update" => ToastAction.InstallUpdate, "updates" => ToastAction.OpenUpdates, _ => ToastAction.Show };
-                ActionRequested?.Invoke(this, new(request, alert));
+                if (action == "default" && delivery.Notification.DefaultAction == "advisory"
+                    && AdvisoryNotificationPayload.TryDecode(delivery.Notification.Payload, out var scopeKey, out var deviceId, out var cveId))
+                {
+                    ActionRequested?.Invoke(this, ToastActionRequest.ForAdvisory(scopeKey, deviceId, cveId));
+                }
+                else
+                {
+                    AlertKey? alert = AlertKey.TryParse(delivery.Notification.Alert, out var key) ? key : null;
+                    var request = action == "acknowledge" && delivery.Notification.CanAcknowledge ? ToastAction.Acknowledge
+                        : delivery.Notification.DefaultAction switch { "install-update" => ToastAction.InstallUpdate, "updates" => ToastAction.OpenUpdates, _ => ToastAction.Show };
+                    ActionRequested?.Invoke(this, new(request, alert));
+                }
             }
             await delivery.Process.WaitForExitAsync().ConfigureAwait(false);
             var error = await errors.ConfigureAwait(false);
@@ -140,6 +148,15 @@ public sealed class MacNotificationBackend : INativeNotificationBackend
             using var data = JsonDocument.Parse(Marshal.PtrToStringUTF8(json) ?? "{}");
             if (data.RootElement.TryGetProperty("error", out var error)) { _logger.LogWarning("macOS notifications: {Reason}", error.GetString()); return; }
             var action = data.RootElement.GetProperty("action").GetString();
+            if (string.Equals(action, "advisory", StringComparison.Ordinal))
+            {
+                var payload = data.RootElement.TryGetProperty("payload", out var payloadEl) ? payloadEl.GetString() : null;
+                if (AdvisoryNotificationPayload.TryDecode(payload, out var scopeKey, out var deviceId, out var cveId))
+                {
+                    ActionRequested?.Invoke(this, ToastActionRequest.ForAdvisory(scopeKey, deviceId, cveId));
+                }
+                return;
+            }
             var value = data.RootElement.TryGetProperty("alert", out var alert) ? alert.GetString() : null;
             AlertKey? key = AlertKey.TryParse(value, out var parsed) ? parsed : null;
             var request = action switch { "acknowledge" => ToastAction.Acknowledge, "install-update" => ToastAction.InstallUpdate, "updates" => ToastAction.OpenUpdates, _ => ToastAction.Show };

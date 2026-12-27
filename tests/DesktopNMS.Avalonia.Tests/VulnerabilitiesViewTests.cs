@@ -411,7 +411,6 @@ public sealed class VulnerabilitiesViewTests
         public void ShowSettingsSection(SettingsSection section) => ShownSettingsSections.Add(section);
         public void ShowDeviceFiltersDialog() { }
         public void ShowNetworkSearchFiltersDialog() { }
-        public void ShowAlertFiltersDialog() { }
         public bool ShowSignInDialog() => false;
         public bool ShowAddDeviceDialog() => false;
         public bool ShowBulkAddDevicesDialog() => false;
