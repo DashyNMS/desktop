@@ -813,7 +813,7 @@
                                 <TextBlock Text="API token" Classes="section" Margin="0,14,0,6" />
                                 <!-- Saved token state with explicit Replace action (#680). -->
                                 <views:SavedSecretBanner Name="SavedTokenBanner" IsVisible="{Binding ShowSavedServerTokenState}"
-                                                         SecretName="API token" Status="{Binding ServerTokenStatusBadge}" Description="{Binding ServerTokenStatusText}"
+                                                         AppliesTo="API token" Status="{Binding ServerTokenStatusBadge}" Description="{Binding ServerTokenStatusText}"
                                                          ReplaceCommand="{Binding StartReplaceServerTokenCommand}" />
                                 <StackPanel IsVisible="{Binding ShowServerTokenInput}" Spacing="6">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
@@ -917,7 +917,7 @@
                                 <TextBox Text="{Binding UnimusUrl}" ToolTip.Tip="e.g. https://unimus.example.com" AutomationProperties.Name="Unimus URL" />
                                 <TextBlock Text="API token" Classes="section" Margin="0,16,0,6" />
                                 <views:SavedSecretBanner Name="SavedUnimusTokenBanner" IsVisible="{Binding ShowSavedUnimusTokenState}"
-                                                         SecretName="Unimus API token" Status="Saved" Description="API token is saved."
+                                                         AppliesTo="Unimus API token" Status="Saved" Description="API token is saved."
                                                          ReplaceCommand="{Binding StartReplaceUnimusTokenCommand}" ClearCommand="{Binding ClearUnimusTokenCommand}" />
                                 <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowUnimusTokenInput}">
                                     <TextBox PasswordChar="•" Text="{Binding UnimusTokenInput}" PlaceholderText="Paste a Unimus API token" AutomationProperties.Name="Unimus API token" />
@@ -977,7 +977,7 @@
                                 <TextBox Text="{Binding GraylogUsername}" AutomationProperties.Name="Graylog username" />
                                 <TextBlock Text="Password" Classes="section" Margin="0,16,0,6" />
                                 <views:SavedSecretBanner Name="SavedGraylogPasswordBanner" IsVisible="{Binding ShowSavedGraylogPasswordState}"
-                                                         SecretName="Graylog password" Status="Saved" Description="Password is saved."
+                                                         AppliesTo="Graylog password" Status="Saved" Description="Password is saved."
                                                          ReplaceCommand="{Binding StartReplaceGraylogPasswordCommand}" ClearCommand="{Binding ClearGraylogPasswordCommand}" />
                                 <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowGraylogPasswordInput}">
                                     <TextBox PasswordChar="•" Text="{Binding GraylogPasswordInput}" PlaceholderText="Enter the Graylog password" AutomationProperties.Name="Graylog password" />

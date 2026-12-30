@@ -7,7 +7,7 @@ namespace DesktopNMS.Views;
 /// <summary>Says a secret is stored and offers to replace it, the same for the server and every integration (#822).</summary>
 public sealed partial class SavedSecretBanner : UserControl
 {
-    public static readonly StyledProperty<string?> SecretNameProperty = AvaloniaProperty.Register<SavedSecretBanner, string?>(nameof(SecretName));
+    public static readonly StyledProperty<string?> AppliesToProperty = AvaloniaProperty.Register<SavedSecretBanner, string?>(nameof(AppliesTo));
 
     public static readonly StyledProperty<string?> StatusProperty = AvaloniaProperty.Register<SavedSecretBanner, string?>(nameof(Status));
 
@@ -23,10 +23,10 @@ public sealed partial class SavedSecretBanner : UserControl
     }
 
     /// <summary>Which secret the buttons act on, for their accessible names.</summary>
-    public string? SecretName
+    public string? AppliesTo
     {
-        get => GetValue(SecretNameProperty);
-        set => SetValue(SecretNameProperty, value);
+        get => GetValue(AppliesToProperty);
+        set => SetValue(AppliesToProperty, value);
     }
 
     /// <summary>The tag, such as Saved.</summary>

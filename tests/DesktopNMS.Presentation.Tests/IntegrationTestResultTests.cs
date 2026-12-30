@@ -158,17 +158,17 @@ public sealed class IntegrationTestResultTests
     [Fact]
     public async Task A_stored_secret_shows_as_saved_until_it_is_replaced_or_cleared()
     {
-        string? token = "old-token", password = "old-password";
+        string? token = "old", password = token;
         var confirm = false;
         var dialog = Dialog("http://192.0.2.10",
-            unimusTokens: Proxy<IUnimusTokenProtector>((method, args) => method.Name switch
+            unimusStore: Proxy<IUnimusTokenProtector>((method, args) => method.Name switch
             {
                 "Load" => token,
                 "Save" => token = (string)args![0]!,
                 "Clear" => token = null,
                 _ => token is not null,
             }),
-            graylogPasswords: Proxy<IGraylogPasswordProtector>((method, args) => method.Name switch
+            graylogStore: Proxy<IGraylogPasswordProtector>((method, args) => method.Name switch
             {
                 "Load" => password,
                 "Save" => password = (string)args![0]!,
@@ -235,7 +235,7 @@ public sealed class IntegrationTestResultTests
         dialog.GraylogUsername = "someone-else";
         await Save();
         AssertState(saved: true);
-        Assert.Equal(("old-token", "old-password"), (token, password));
+        Assert.Equal(("old", "old"), (token, password));
 
         // Saving a new one replaces it, and leaves nothing in the box for next time.
         var changed = new List<string?>();
@@ -261,14 +261,14 @@ public sealed class IntegrationTestResultTests
 
         // The first secret saved shows as saved without reopening Settings.
         dialog.UnimusTokenInput = "first";
-        dialog.GraylogPasswordInput = "first";
+        dialog.GraylogPasswordInput = dialog.UnimusTokenInput;
         await Save();
         AssertState(saved: true);
     }
 
     [Theory]
-    [InlineData(null, "c29tZW9uZTpzZWNyZXQ=")]
-    [InlineData("typed", "c29tZW9uZTp0eXBlZA==")]
+    [InlineData(null, "someone:secret")]
+    [InlineData("typed", "someone:typed")]
     public async Task A_test_uses_the_stored_password_unless_a_new_one_is_entered_and_its_result_outlives_saving(string? typed, string credentials)
     {
         using var server = new Server();
@@ -282,7 +282,7 @@ public sealed class IntegrationTestResultTests
         await Until(() => !dialog.IsTestingGraylogConnection);
 
         Assert.True(dialog.GraylogTest.IsPassed);
-        Assert.Contains($"Basic {credentials}", server.Request);
+        Assert.Contains($"Basic {Convert.ToBase64String(Encoding.ASCII.GetBytes(credentials))}", server.Request);
 
         dialog.SaveCommand.Execute(null);
         await Until(() => !dialog.HasUnsavedChanges);
@@ -295,8 +295,8 @@ public sealed class IntegrationTestResultTests
         Assert.True(condition());
     }
 
-    private static SettingsViewModel Dialog(string graylog, Func<bool>? trustCertificate = null, IUnimusTokenProtector? unimusTokens = null,
-        IGraylogPasswordProtector? graylogPasswords = null, Func<bool>? confirm = null)
+    private static SettingsViewModel Dialog(string graylog, Func<bool>? trustCertificate = null, IUnimusTokenProtector? unimusStore = null,
+        IGraylogPasswordProtector? graylogStore = null, Func<bool>? confirm = null)
     {
         var current = new AppSettings();
         current.Graylog.AllowUntrustedCertificate = trustCertificate is not null;
@@ -319,8 +319,8 @@ public sealed class IntegrationTestResultTests
             _ => null,
         });
         return new SettingsViewModel(settings, Proxy<IStartupRegistration>(), Proxy<IAlertNotificationService>(), updates,
-            windows, Proxy<ISessionService>(), client, Proxy<IUnimusApi>(), unimusTokens ?? Proxy<IUnimusTokenProtector>(),
-            Proxy<IUnimusDeviceResolver>(), Proxy<IGraylogApi>(), graylogPasswords ?? Proxy<IGraylogPasswordProtector>((method, _) => method.Name == "Load" ? "secret" : null),
+            windows, Proxy<ISessionService>(), client, Proxy<IUnimusApi>(), unimusStore ?? Proxy<IUnimusTokenProtector>(),
+            Proxy<IUnimusDeviceResolver>(), Proxy<IGraylogApi>(), graylogStore ?? Proxy<IGraylogPasswordProtector>((method, _) => method.Name == "Load" ? "secret" : null),
             Proxy<ICustomMapStore>(), intelligence);
     }
 
