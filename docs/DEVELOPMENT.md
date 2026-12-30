@@ -12,8 +12,8 @@ privately under [SECURITY.md](../SECURITY.md).
 ## Requirements
 
 - Windows 10 1809 (build 17763) or later, macOS 15 or later, or Linux with a desktop session.
-- [.NET 10 SDK](https://dotnet.microsoft.com/download/dotnet/10.0) to build, run and test.
-  `winget install Microsoft.DotNet.SDK.10`, or install Visual Studio with the
+- [.NET 11 SDK](https://dotnet.microsoft.com/download/dotnet/11.0) to build, run and test.
+  `winget install Microsoft.DotNet.SDK.11`, or install Visual Studio with the
   **.NET desktop development** workload on Windows. Install the .NET SDK directly on macOS or Linux.
 - A LibreNMS instance with the API enabled, and a token from
   **Settings, API, API Access**.
@@ -58,7 +58,7 @@ dotnet run --project src/DesktopNMS.Avalonia/DesktopNMS.Avalonia.csproj
 ```
 
 The same commands build and run the app on macOS and Linux. Install the
-.NET 10 SDK from Microsoft's packages or your distribution, and set
+.NET 11 SDK from Microsoft's packages or your distribution, and set
 `DASHYNMS_PACKAGES_TOKEN` (see [Core](#core)) in the shell first. On Linux, the
 app needs a desktop session, and these packages for everything to work:
 
@@ -150,7 +150,7 @@ Every DashyNMS repository writes its release notes the same way. **`docs/release
 **Raising `<Version>`:** the same pull request adds `docs/releases/<new version>.md` with its first line, because CI won't pass without it.
 
 For a local portable Windows build, publish the pinned MCP source first
-(requires .NET 10), then:
+(requires .NET 11), then:
 
 ```powershell
 ./scripts/Publish-Dev.ps1
@@ -658,7 +658,7 @@ then pin this app to the edge package it produces.
 To produce a single self-contained `.exe`:
 
 For an installable build with Intelligence's network tools, first publish
-the MCP server (requires the .NET 10 SDK, and Python 3 for
+the MCP server (requires the .NET 11 SDK, and Python 3 for
 its dependency notices):
 
 ```powershell
