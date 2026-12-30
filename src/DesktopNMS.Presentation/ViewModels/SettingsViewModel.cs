@@ -187,11 +187,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     private string? _serverInfoStatusText;
 
     private bool _hasStoredUnimusToken;
+    private bool _isReplacingUnimusToken;
     private string _unimusTokenInput = string.Empty;
     private bool _isTestingUnimusConnection;
     private IntegrationTestResult _unimusTest = IntegrationTestResult.None;
 
     private bool _hasStoredGraylogPassword;
+    private bool _isReplacingGraylogPassword;
     private string _graylogPasswordInput = string.Empty;
     private bool _isTestingGraylogConnection;
     private IntegrationTestResult _graylogTest = IntegrationTestResult.None;
@@ -327,9 +329,21 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         OpenLogFolderCommand = new RelayCommand(OpenLogFolder);
 
         TestUnimusConnectionCommand = new AsyncRelayCommand(TestUnimusConnectionAsync, () => !IsTestingUnimusConnection && !string.IsNullOrWhiteSpace(UnimusUrl));
-        ClearUnimusTokenCommand = new RelayCommand(ClearUnimusToken, () => HasStoredUnimusToken || !string.IsNullOrEmpty(UnimusTokenInput));
+        ClearUnimusTokenCommand = new RelayCommand(ClearUnimusToken, () => HasStoredUnimusToken);
+        StartReplaceUnimusTokenCommand = new RelayCommand(() => IsReplacingUnimusToken = true);
+        CancelReplaceUnimusTokenCommand = new RelayCommand(() =>
+        {
+            UnimusTokenInput = string.Empty;
+            IsReplacingUnimusToken = false;
+        });
         TestGraylogConnectionCommand = new AsyncRelayCommand(TestGraylogConnectionAsync, () => !IsTestingGraylogConnection && !string.IsNullOrWhiteSpace(GraylogServer));
-        ClearGraylogPasswordCommand = new RelayCommand(ClearGraylogPassword, () => HasStoredGraylogPassword || !string.IsNullOrEmpty(GraylogPasswordInput));
+        ClearGraylogPasswordCommand = new RelayCommand(ClearGraylogPassword, () => HasStoredGraylogPassword);
+        StartReplaceGraylogPasswordCommand = new RelayCommand(() => IsReplacingGraylogPassword = true);
+        CancelReplaceGraylogPasswordCommand = new RelayCommand(() =>
+        {
+            GraylogPasswordInput = string.Empty;
+            IsReplacingGraylogPassword = false;
+        });
 
         _ = CheckForUpdatesAsync(notifyIfNewer: false);
         PropertyChanged += OnTrackingPropertyChanged;
@@ -529,8 +543,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         nameof(IsNewerVersionAvailable),
         nameof(IsRefreshingServerInfo),
         nameof(ServerInfoStatusText),
+        nameof(IsReplacingUnimusToken),
+        nameof(ShowUnimusTokenInput),
+        nameof(ShowSavedUnimusTokenState),
         nameof(IsTestingUnimusConnection),
         nameof(UnimusTest),
+        nameof(IsReplacingGraylogPassword),
+        nameof(ShowGraylogPasswordInput),
+        nameof(ShowSavedGraylogPasswordState),
         nameof(IsTestingGraylogConnection),
         nameof(GraylogTest),
     };
@@ -558,9 +578,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     private void OnTrackingPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
         // A tag saying "Connected" must not outlive the details it was about.
-        // An empty name is Revert, which can change any of them.
-        if (string.IsNullOrEmpty(e.PropertyName) || UnimusTestInputs.Contains(e.PropertyName)) UnimusTest = IntegrationTestResult.None;
-        if (string.IsNullOrEmpty(e.PropertyName) || GraylogTestInputs.Contains(e.PropertyName)) GraylogTest = IntegrationTestResult.None;
+        // An empty name is Revert, which can change any of them. Saving empties the
+        // secret boxes too, but the secret that was tested is then the stored one.
+        if (!_suppressDirtyRefresh)
+        {
+            if (string.IsNullOrEmpty(e.PropertyName) || UnimusTestInputs.Contains(e.PropertyName)) UnimusTest = IntegrationTestResult.None;
+            if (string.IsNullOrEmpty(e.PropertyName) || GraylogTestInputs.Contains(e.PropertyName)) GraylogTest = IntegrationTestResult.None;
+        }
 
         if (_suppressDirtyRefresh || (e.PropertyName is not null && NonSettingProperties.Contains(e.PropertyName)))
         {
@@ -648,7 +672,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
             _serverTokenInput = string.Empty;
             _isReplacingServerToken = false;
             _unimusTokenInput = string.Empty;
+            _isReplacingUnimusToken = false;
             _graylogPasswordInput = string.Empty;
+            _isReplacingGraylogPassword = false;
             ConnectionError = null;
         }
         finally
@@ -1347,13 +1373,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     public string UnimusTokenInput
     {
         get => _unimusTokenInput;
-        set
-        {
-            if (SetProperty(ref _unimusTokenInput, value ?? string.Empty))
-            {
-                ClearUnimusTokenCommand.RaiseCanExecuteChanged();
-            }
-        }
+        set => SetProperty(ref _unimusTokenInput, value ?? string.Empty);
     }
 
     public bool HasStoredUnimusToken
@@ -1363,13 +1383,34 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         {
             if (SetProperty(ref _hasStoredUnimusToken, value))
             {
-                OnPropertyChanged(nameof(UnimusTokenStatusText));
+                OnPropertyChanged(nameof(ShowSavedUnimusTokenState));
+                OnPropertyChanged(nameof(ShowUnimusTokenInput));
                 ClearUnimusTokenCommand.RaiseCanExecuteChanged();
             }
         }
     }
 
-    public string UnimusTokenStatusText => HasStoredUnimusToken ? "A token is saved." : "No token saved yet.";
+    /// <summary>True once Replace is chosen, until the new token is saved or the stored one is kept (#822).</summary>
+    public bool IsReplacingUnimusToken
+    {
+        get => _isReplacingUnimusToken;
+        private set
+        {
+            if (SetProperty(ref _isReplacingUnimusToken, value))
+            {
+                OnPropertyChanged(nameof(ShowSavedUnimusTokenState));
+                OnPropertyChanged(nameof(ShowUnimusTokenInput));
+            }
+        }
+    }
+
+    public bool ShowSavedUnimusTokenState => HasStoredUnimusToken && !IsReplacingUnimusToken;
+
+    public bool ShowUnimusTokenInput => !ShowSavedUnimusTokenState;
+
+    public RelayCommand StartReplaceUnimusTokenCommand { get; }
+
+    public RelayCommand CancelReplaceUnimusTokenCommand { get; }
 
     public RelayCommand ClearUnimusTokenCommand { get; }
 
@@ -1382,6 +1423,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
 
         UnimusTokenInput = string.Empty;
         HasStoredUnimusToken = false;
+        IsReplacingUnimusToken = false;
         _unimusTokens.Clear();
         OtherAgents.Refresh();
         _unimus.Clear();
@@ -1593,13 +1635,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     public string GraylogPasswordInput
     {
         get => _graylogPasswordInput;
-        set
-        {
-            if (SetProperty(ref _graylogPasswordInput, value ?? string.Empty))
-            {
-                ClearGraylogPasswordCommand.RaiseCanExecuteChanged();
-            }
-        }
+        set => SetProperty(ref _graylogPasswordInput, value ?? string.Empty);
     }
 
     public bool HasStoredGraylogPassword
@@ -1609,13 +1645,34 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         {
             if (SetProperty(ref _hasStoredGraylogPassword, value))
             {
-                OnPropertyChanged(nameof(GraylogPasswordStatusText));
+                OnPropertyChanged(nameof(ShowSavedGraylogPasswordState));
+                OnPropertyChanged(nameof(ShowGraylogPasswordInput));
                 ClearGraylogPasswordCommand.RaiseCanExecuteChanged();
             }
         }
     }
 
-    public string GraylogPasswordStatusText => HasStoredGraylogPassword ? "A password is saved." : "No password saved yet.";
+    /// <summary>True once Replace is chosen, until the new password is saved or the stored one is kept (#822).</summary>
+    public bool IsReplacingGraylogPassword
+    {
+        get => _isReplacingGraylogPassword;
+        private set
+        {
+            if (SetProperty(ref _isReplacingGraylogPassword, value))
+            {
+                OnPropertyChanged(nameof(ShowSavedGraylogPasswordState));
+                OnPropertyChanged(nameof(ShowGraylogPasswordInput));
+            }
+        }
+    }
+
+    public bool ShowSavedGraylogPasswordState => HasStoredGraylogPassword && !IsReplacingGraylogPassword;
+
+    public bool ShowGraylogPasswordInput => !ShowSavedGraylogPasswordState;
+
+    public RelayCommand StartReplaceGraylogPasswordCommand { get; }
+
+    public RelayCommand CancelReplaceGraylogPasswordCommand { get; }
 
     public RelayCommand ClearGraylogPasswordCommand { get; }
 
@@ -1628,6 +1685,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
 
         GraylogPasswordInput = string.Empty;
         HasStoredGraylogPassword = false;
+        IsReplacingGraylogPassword = false;
         _graylogPasswords.Clear();
         OtherAgents.Refresh();
         _graylog.Clear();
@@ -3369,8 +3427,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         {
             ServerTokenInput = string.Empty;
             IsReplacingServerToken = false;
-            _unimusTokenInput = string.Empty;
-            _graylogPasswordInput = string.Empty;
+            UnimusTokenInput = string.Empty;
+            HasStoredUnimusToken = _unimusTokens.HasStoredToken;
+            IsReplacingUnimusToken = false;
+            GraylogPasswordInput = string.Empty;
+            HasStoredGraylogPassword = _graylogPasswords.HasStoredPassword;
+            IsReplacingGraylogPassword = false;
         }
         finally
         {

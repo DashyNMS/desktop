@@ -812,19 +812,9 @@
                                            Text="Optional. Another address for the same LibreNMS server, as a URL like the server address - https://192.0.2.20/ or http://nms-backup:8080/. Used if the server address stops answering twice in a row, until you switch back. If only the host differs, HTTPS still checks the certificate against the server's own name." />
                                 <TextBlock Text="API token" Classes="section" Margin="0,14,0,6" />
                                 <!-- Saved token state with explicit Replace action (#680). -->
-                                <Border Name="SavedTokenBanner" Background="{DynamicResource SurfaceAltBrush}" BorderBrush="{DynamicResource BorderBrush}"
-                                        BorderThickness="1" CornerRadius="6" Padding="12,8"
-                                        IsVisible="{Binding ShowSavedServerTokenState}">
-                                    <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
-                                        <Border Classes="stateTag up" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding ServerTokenStatusBadge}" />
-                                        </Border>
-                                        <TextBlock Grid.Column="1" Text="{Binding ServerTokenStatusText}" Classes="subtle" VerticalAlignment="Center" TextWrapping="Wrap" />
-                                        <Button Name="ReplaceTokenButton" Grid.Column="2" Content="Replace" Padding="10,5"
-                                                Command="{Binding StartReplaceServerTokenCommand}"
-                                                AutomationProperties.Name="Replace API token" />
-                                    </Grid>
-                                </Border>
+                                <views:SavedSecretBanner Name="SavedTokenBanner" IsVisible="{Binding ShowSavedServerTokenState}"
+                                                         AppliesTo="API token" Status="{Binding ServerTokenStatusBadge}" Description="{Binding ServerTokenStatusText}"
+                                                         ReplaceCommand="{Binding StartReplaceServerTokenCommand}" />
                                 <StackPanel IsVisible="{Binding ShowServerTokenInput}" Spacing="6">
                                     <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
                                         <TextBox x:Name="ServerTokenBox" PasswordChar="•" Text="{Binding ServerTokenInput}"
@@ -926,13 +916,18 @@
                                 <TextBlock Text="Unimus URL" Classes="section" Margin="0,16,0,6" />
                                 <TextBox Text="{Binding UnimusUrl}" ToolTip.Tip="e.g. https://unimus.example.com" AutomationProperties.Name="Unimus URL" />
                                 <TextBlock Text="API token" Classes="section" Margin="0,16,0,6" />
-                                <TextBox PasswordChar="•" Text="{Binding UnimusTokenInput}" AutomationProperties.Name="Unimus API token" />
-                                <Grid ColumnDefinitions="*,Auto" Margin="0,6,0,0">
-                                    <TextBlock Text="{Binding UnimusTokenStatusText}" Classes="subtle" VerticalAlignment="Center" />
-                                    <Button Grid.Column="1" Content="Clear" Command="{Binding ClearUnimusTokenCommand}" Padding="10,4" />
+                                <views:SavedSecretBanner Name="SavedUnimusTokenBanner" IsVisible="{Binding ShowSavedUnimusTokenState}"
+                                                         AppliesTo="Unimus API token" Status="Saved" Description="API token is saved."
+                                                         ReplaceCommand="{Binding StartReplaceUnimusTokenCommand}" ClearCommand="{Binding ClearUnimusTokenCommand}" />
+                                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowUnimusTokenInput}">
+                                    <TextBox PasswordChar="•" Text="{Binding UnimusTokenInput}" PlaceholderText="Paste a Unimus API token" AutomationProperties.Name="Unimus API token" />
+                                    <Button Grid.Column="1" Content="Keep existing" Padding="10,6" Margin="8,0,0,0"
+                                            Command="{Binding CancelReplaceUnimusTokenCommand}"
+                                            IsVisible="{Binding HasStoredUnimusToken}"
+                                            AutomationProperties.Name="Keep existing Unimus API token" />
                                 </Grid>
-                                <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0"
-                                           Text="Leave blank and save to keep the token already stored. Generate one in Unimus under User management, API tokens." />
+                                <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,6,0,0"
+                                           Text="Generate a token in Unimus under User management, API tokens." />
                                 <CheckBox Content="Allow an untrusted or self-signed certificate" IsChecked="{Binding UnimusAllowUntrustedCertificate}" Margin="0,16,0,0" />
                                 <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0"
                                            Text="For a self-signed or internally-issued certificate. Testing the connection shows the certificate and asks before trusting it; after that only that exact certificate is accepted." />
@@ -981,13 +976,18 @@
                                 <TextBlock Text="Username" Classes="section" Margin="0,16,0,6" />
                                 <TextBox Text="{Binding GraylogUsername}" AutomationProperties.Name="Graylog username" />
                                 <TextBlock Text="Password" Classes="section" Margin="0,16,0,6" />
-                                <TextBox PasswordChar="•" Text="{Binding GraylogPasswordInput}" AutomationProperties.Name="Graylog password" />
-                                <Grid ColumnDefinitions="*,Auto" Margin="0,6,0,0">
-                                    <TextBlock Text="{Binding GraylogPasswordStatusText}" Classes="subtle" VerticalAlignment="Center" />
-                                    <Button Grid.Column="1" Content="Clear" Command="{Binding ClearGraylogPasswordCommand}" Padding="10,4" />
+                                <views:SavedSecretBanner Name="SavedGraylogPasswordBanner" IsVisible="{Binding ShowSavedGraylogPasswordState}"
+                                                         AppliesTo="Graylog password" Status="Saved" Description="Password is saved."
+                                                         ReplaceCommand="{Binding StartReplaceGraylogPasswordCommand}" ClearCommand="{Binding ClearGraylogPasswordCommand}" />
+                                <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ShowGraylogPasswordInput}">
+                                    <TextBox PasswordChar="•" Text="{Binding GraylogPasswordInput}" PlaceholderText="Enter the Graylog password" AutomationProperties.Name="Graylog password" />
+                                    <Button Grid.Column="1" Content="Keep existing" Padding="10,6" Margin="8,0,0,0"
+                                            Command="{Binding CancelReplaceGraylogPasswordCommand}"
+                                            IsVisible="{Binding HasStoredGraylogPassword}"
+                                            AutomationProperties.Name="Keep existing Graylog password" />
                                 </Grid>
-                                <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0"
-                                           Text="Leave blank and save to keep the password already stored. To use a Graylog access token instead, enter the token as the username and the word token as the password." />
+                                <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,6,0,0"
+                                           Text="To use a Graylog access token instead, enter the token as the username and the word token as the password." />
                                 <CheckBox Content="Allow an untrusted or self-signed certificate" IsChecked="{Binding GraylogAllowUntrustedCertificate}" Margin="0,16,0,0" />
                                 <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0"
                                            Text="For a self-signed or internally-issued certificate. Testing the connection shows the certificate and asks before trusting it; after that only that exact certificate is accepted." />

@@ -154,13 +154,149 @@ public sealed class IntegrationTestResultTests
         Assert.Contains("Choose Stable", dialog.UpdateChannelDescription);
     }
 
+    /// <summary>#822: an empty box for a stored secret read as nothing being saved.</summary>
+    [Fact]
+    public async Task A_stored_secret_shows_as_saved_until_it_is_replaced_or_cleared()
+    {
+        string? token = "old", password = token;
+        var confirm = false;
+        var dialog = Dialog("http://192.0.2.10",
+            unimusStore: Proxy<IUnimusTokenProtector>((method, args) => method.Name switch
+            {
+                "Load" => token,
+                "Save" => token = (string)args![0]!,
+                "Clear" => token = null,
+                _ => token is not null,
+            }),
+            graylogStore: Proxy<IGraylogPasswordProtector>((method, args) => method.Name switch
+            {
+                "Load" => password,
+                "Save" => password = (string)args![0]!,
+                "Clear" => password = null,
+                _ => password is not null,
+            }),
+            confirm: () => confirm);
+
+        void AssertState(bool saved, bool stored = true)
+        {
+            Assert.Equal(saved, dialog.ShowSavedUnimusTokenState);
+            Assert.Equal(!saved, dialog.ShowUnimusTokenInput);
+            Assert.Equal(stored, dialog.HasStoredUnimusToken);
+            Assert.Equal(stored, dialog.ClearUnimusTokenCommand.CanExecute(null));
+            Assert.Equal(saved, dialog.ShowSavedGraylogPasswordState);
+            Assert.Equal(!saved, dialog.ShowGraylogPasswordInput);
+            Assert.Equal(stored, dialog.HasStoredGraylogPassword);
+            Assert.Equal(stored, dialog.ClearGraylogPasswordCommand.CanExecute(null));
+        }
+
+        void Replace(string value)
+        {
+            dialog.StartReplaceUnimusTokenCommand.Execute(null);
+            dialog.StartReplaceGraylogPasswordCommand.Execute(null);
+            dialog.UnimusTokenInput = value;
+            dialog.GraylogPasswordInput = value;
+        }
+
+        async Task Save()
+        {
+            var applied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            void OnApplied(object? sender, EventArgs e) => applied.TrySetResult();
+            dialog.Applied += OnApplied;
+            dialog.SaveCommand.Execute(null);
+            await applied.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            dialog.Applied -= OnApplied;
+        }
+
+        AssertState(saved: true);
+
+        // Opening the box is not itself a change.
+        Replace("");
+        AssertState(saved: false);
+        Assert.False(dialog.HasUnsavedChanges);
+
+        // Keep existing throws away what was typed.
+        Replace("typed");
+        Assert.Equal(2, dialog.UnsavedChangeCount);
+        dialog.CancelReplaceUnimusTokenCommand.Execute(null);
+        dialog.CancelReplaceGraylogPasswordCommand.Execute(null);
+        AssertState(saved: true);
+        Assert.False(dialog.HasUnsavedChanges);
+        Assert.Equal(("", ""), (dialog.UnimusTokenInput, dialog.GraylogPasswordInput));
+
+        // So does Revert.
+        Replace("typed");
+        dialog.RevertCommand.Execute(null);
+        AssertState(saved: true);
+        Assert.False(dialog.HasUnsavedChanges);
+        Assert.Equal(("", ""), (dialog.UnimusTokenInput, dialog.GraylogPasswordInput));
+
+        // Saving something else with the box open but empty keeps the stored secret.
+        Replace("");
+        dialog.GraylogUsername = "someone-else";
+        await Save();
+        AssertState(saved: true);
+        Assert.Equal(("old", "old"), (token, password));
+
+        // Saving a new one replaces it, and leaves nothing in the box for next time.
+        var changed = new List<string?>();
+        dialog.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+        Replace("new");
+        changed.Clear();
+        await Save();
+        AssertState(saved: true);
+        Assert.Equal(("new", "new"), (token, password));
+        Assert.Equal(("", ""), (dialog.UnimusTokenInput, dialog.GraylogPasswordInput));
+        Assert.Contains(nameof(dialog.UnimusTokenInput), changed);
+        Assert.Contains(nameof(dialog.GraylogPasswordInput), changed);
+
+        // Clear asks first, then leaves an empty box with nothing to keep.
+        dialog.ClearUnimusTokenCommand.Execute(null);
+        dialog.ClearGraylogPasswordCommand.Execute(null);
+        AssertState(saved: true);
+        confirm = true;
+        dialog.ClearUnimusTokenCommand.Execute(null);
+        dialog.ClearGraylogPasswordCommand.Execute(null);
+        AssertState(saved: false, stored: false);
+        Assert.Equal((null, null), (token, password));
+
+        // The first secret saved shows as saved without reopening Settings.
+        dialog.UnimusTokenInput = "first";
+        dialog.GraylogPasswordInput = dialog.UnimusTokenInput;
+        await Save();
+        AssertState(saved: true);
+    }
+
+    [Theory]
+    [InlineData(null, "someone:secret")]
+    [InlineData("typed", "someone:typed")]
+    public async Task A_test_uses_the_stored_password_unless_a_new_one_is_entered_and_its_result_outlives_saving(string? typed, string credentials)
+    {
+        using var server = new Server();
+        server.Answer.SetResult("""{"total":1,"streams":[{"id":"a","title":"All"}]}""");
+        var dialog = Dialog(server.Address);
+        dialog.StartReplaceGraylogPasswordCommand.Execute(null);
+        dialog.GraylogPasswordInput = typed ?? "";
+        dialog.GraylogTimezone = "Europe/London";
+
+        dialog.TestGraylogConnectionCommand.Execute(null);
+        await Until(() => !dialog.IsTestingGraylogConnection);
+
+        Assert.True(dialog.GraylogTest.IsPassed);
+        Assert.Contains($"Basic {Convert.ToBase64String(Encoding.ASCII.GetBytes(credentials))}", server.Request);
+
+        dialog.SaveCommand.Execute(null);
+        await Until(() => !dialog.HasUnsavedChanges);
+        Assert.True(dialog.GraylogTest.IsPassed);
+    }
+
     private static async Task Until(Func<bool> condition)
     {
         for (var attempt = 0; attempt < 200 && !condition(); attempt++) await Task.Delay(50);
         Assert.True(condition());
     }
 
-    private static SettingsViewModel Dialog(string graylog, Func<bool>? trustCertificate = null)
+    private static SettingsViewModel Dialog(string graylog, Func<bool>? trustCertificate = null, IUnimusTokenProtector? unimusStore = null,
+        IGraylogPasswordProtector? graylogStore = null, Func<bool>? confirm = null)
     {
         var current = new AppSettings();
         current.Graylog.AllowUntrustedCertificate = trustCertificate is not null;
@@ -176,10 +312,15 @@ public sealed class IntegrationTestResultTests
         var updates = Proxy<IUpdateCheckService>((method, _) =>
             method.Name == nameof(IUpdateCheckService.CheckAsync) ? Task.FromResult(new UpdateCheckResult(true, null, false)) : null);
 
-        var windows = Proxy<IWindowService>((method, _) => method.Name == nameof(IWindowService.ConfirmTrustCertificate) ? trustCertificate!() : null);
+        var windows = Proxy<IWindowService>((method, _) => method.Name switch
+        {
+            nameof(IWindowService.ConfirmTrustCertificate) => trustCertificate!(),
+            nameof(IWindowService.Confirm) => confirm!(),
+            _ => null,
+        });
         return new SettingsViewModel(settings, Proxy<IStartupRegistration>(), Proxy<IAlertNotificationService>(), updates,
-            windows, Proxy<ISessionService>(), client, Proxy<IUnimusApi>(), Proxy<IUnimusTokenProtector>(),
-            Proxy<IUnimusDeviceResolver>(), Proxy<IGraylogApi>(), Proxy<IGraylogPasswordProtector>((method, _) => method.Name == "Load" ? "secret" : null),
+            windows, Proxy<ISessionService>(), client, Proxy<IUnimusApi>(), unimusStore ?? Proxy<IUnimusTokenProtector>(),
+            Proxy<IUnimusDeviceResolver>(), Proxy<IGraylogApi>(), graylogStore ?? Proxy<IGraylogPasswordProtector>((method, _) => method.Name == "Load" ? "secret" : null),
             Proxy<ICustomMapStore>(), intelligence);
     }
 
@@ -205,6 +346,9 @@ public sealed class IntegrationTestResultTests
 
         /// <summary>A request has arrived and is waiting for <see cref="Answer"/>.</summary>
         public TaskCompletionSource Connected { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        /// <summary>What the last request said, headers included.</summary>
+        public string Request { get; private set; } = "";
 
         public TaskCompletionSource<string> Answer { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -252,6 +396,7 @@ public sealed class IntegrationTestResultTests
                 request += Encoding.ASCII.GetString(buffer, 0, read);
             }
 
+            Request = request;
             await stream.WriteAsync(Encoding.UTF8.GetBytes(
                 $"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {Encoding.UTF8.GetByteCount(body)}\r\nConnection: close\r\n\r\n{body}"));
         }
