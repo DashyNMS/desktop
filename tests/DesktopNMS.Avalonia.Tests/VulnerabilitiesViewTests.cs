@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Automation.Peers;
 using Avalonia.Automation.Provider;
 using Avalonia.Controls;
@@ -88,7 +89,7 @@ public sealed class VulnerabilitiesViewTests
             KevCataloguePublished: now,
             KevRetrievedAt: now,
             IsKevCurrent: true,
-            Devices: [new DeviceAdvisoryResult(1, DeviceAdvisoryStatus.PotentialMatches, now, true, [advisory])]);
+            Devices: [new DeviceAdvisoryResult(1, DeviceAdvisoryStatus.PotentialMatches, now, true, [advisory]) { Caveats = [VulnerabilityCaveat.ReleaseNotListed] }]);
 
         var settings = new InMemorySettings();
         var cache = new InMemoryDeviceCache(new Device
@@ -123,6 +124,7 @@ public sealed class VulnerabilitiesViewTests
             Assert.NotNull(grid);
             Assert.NotNull(fleetView.FindControl<TextBox>("SearchBox"));
             Assert.NotNull(fleetView.FindControl<Button>("FiltersButton"));
+            Assert.Equal("Release not listed by NVD", Assert.Single(ShownCaveats(fleetView)).Label);
         }
         finally
         {
@@ -139,12 +141,17 @@ public sealed class VulnerabilitiesViewTests
         {
             Assert.True(deviceVm.HasFindings);
             Assert.Equal("CVE-2023-20198", deviceVm.SelectedFinding?.CveId);
+            Assert.Equal("Release not listed by NVD", Assert.Single(ShownCaveats(deviceView)).Label);
         }
         finally
         {
             host2.Close();
         }
     }
+
+    private static IEnumerable<VulnerabilityCaveatItem> ShownCaveats(Control view) =>
+        view.GetVisualDescendants().OfType<CaveatNotes>().Where(notes => notes.IsEffectivelyVisible)
+            .SelectMany(notes => (IReadOnlyList<VulnerabilityCaveatItem>)notes.DataContext!);
 
     [AvaloniaFact]
     public void VulnerabilitiesView_UnsupportedBreakdown_ShowsInPopoverAndEmptyState()
@@ -237,12 +244,21 @@ public sealed class VulnerabilitiesViewTests
 
             var flyoutRoot = Assert.IsAssignableFrom<Control>(flyout.Content);
             var typesList = flyoutRoot.FindControl<ItemsControl>("UnsupportedTypesList")!;
-            var typeButton = Assert.Single(typesList.GetVisualDescendants().OfType<Button>());
+            var typeButton = Assert.Single(typesList.GetVisualDescendants().OfType<Button>(), b => b.Command == vm.InspectUnsupportedTypeCommand);
             Assert.NotNull(typeButton.Command);
 
             ((IInvokeProvider)ControlAutomationPeer.CreatePeerForElement(typeButton)).Invoke();
             global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
             Assert.Equal([20, 21], windows.ShownDeviceIdFilters.Single());
+
+            // The definitions link beside it (#823).
+            flyout.ShowAt(unsupportedBtn);
+            global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            var definitionsButton = Assert.Single(typesList.GetVisualDescendants().OfType<Button>(), b => b.Command == vm.BrowseDefinitionsForTypeCommand);
+            Assert.Equal("See what the vulnerability definitions cover for HP ProCurve (procurve)", AutomationProperties.GetName(definitionsButton));
+            ((IInvokeProvider)ControlAutomationPeer.CreatePeerForElement(definitionsButton)).Invoke();
+            global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
+            Assert.Equal("procurve", Assert.Single(windows.ShownDefinitions));
 
             flyout.ShowAt(unsupportedBtn);
             global::Avalonia.Threading.Dispatcher.UIThread.RunJobs();
@@ -409,6 +425,8 @@ public sealed class VulnerabilitiesViewTests
         public bool ShowSettingsDialog(SettingsSection? section = null) => false;
         public void ShowMainTab(MainTab tab) { }
         public void ShowSettingsSection(SettingsSection section) => ShownSettingsSections.Add(section);
+        public List<string?> ShownDefinitions { get; } = [];
+        public void ShowVulnerabilityDefinitions(string? operatingSystem = null) => ShownDefinitions.Add(operatingSystem);
         public void ShowDeviceFiltersDialog() { }
         public void ShowNetworkSearchFiltersDialog() { }
         public bool ShowSignInDialog() => false;

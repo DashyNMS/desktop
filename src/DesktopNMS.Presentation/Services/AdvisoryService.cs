@@ -1027,7 +1027,10 @@ internal sealed class DemoAdvisoryBackend : IAdvisoryBackend
                     MatchedRanges: ImmutableArray.Create(new AdvisoryRange("cpe:2.3:o:cisco:ios_xe:*:*:*:*:*:*:*:*", "17.3.1", null, "17.9.3", null)),
                     MissingEvidence: null));
 
-            return new DeviceAdvisoryResult(device.DeviceId, DeviceAdvisoryStatus.PotentialMatches, retrievedAt, true, advisories, device.Os);
+            return new DeviceAdvisoryResult(device.DeviceId, DeviceAdvisoryStatus.PotentialMatches, retrievedAt, true, advisories, device.Os)
+            {
+                Caveats = [VulnerabilityCaveat.ReleaseNotListed],
+            };
         }
 
         if (os is "fortigate" or "panos" or "junos" or "routeros")
@@ -1068,7 +1071,10 @@ internal sealed class DemoAdvisoryBackend : IAdvisoryBackend
 
         if (os is "nxos" or "arubaos" or "arubaos-cx")
         {
-            return new DeviceAdvisoryResult(device.DeviceId, DeviceAdvisoryStatus.NoKnownMatches, retrievedAt, true, ImmutableArray<DeviceAdvisory>.Empty, device.Os);
+            return new DeviceAdvisoryResult(device.DeviceId, DeviceAdvisoryStatus.NoKnownMatches, retrievedAt, true, ImmutableArray<DeviceAdvisory>.Empty, device.Os)
+            {
+                Caveats = [VulnerabilityCaveat.FewRecentCves, VulnerabilityCaveat.PatchLevelNotReported],
+            };
         }
 
         if (os is "unifi")

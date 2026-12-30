@@ -189,8 +189,31 @@ Once enabled:
 - Filter findings by **Severity** (**Critical**, **High**, **Medium**, **Low**), **Uncertain**, **KEV only**, search text, or **Filters** (**Manufacturer**, **OS** and **Location**). In the summary strip, **Affected devices**, **Distinct CVEs** and **KEV flagged** reconcile with all active filters (including severity, KEV, uncertain and search); **Assessed** and **Unsupported** reflect the Manufacturer, OS and Location scope; and **Last update** shows the last completed feed refresh.
 - Select a finding to inspect installed firmware, applicable version ranges, CVSS score, publication date, summary, uncertainty or stale-data callouts, and NVD/CISA source links. A KEV flag describes known exploitation of the CVE in the wild, never proof that a device is compromised.
 - Double-click a row or choose **Open device details** to jump straight to that device's **Vulnerabilities** section.
-- Choose **Unsupported** in the summary strip (or inspect the breakdown card shown in the **No supported devices assessed** empty state) to see every unsupported LibreNMS OS / device type with its device count (for example `HP ProCurve (procurve) · 39`), alongside **Missing firmware version** and **Uncertain matches**. Select any row to inspect those devices, or choose **Configure vulnerability definitions…** to open Settings.
+- Choose **Unsupported** in the summary strip (or inspect the breakdown card shown in the **No supported devices assessed** empty state) to see every unsupported LibreNMS OS / device type with its device count (for example `HP ProCurve (procurve) · 39`), alongside **Missing firmware version** and **Uncertain matches**. Select any row to inspect those devices, select the button beside an operating system to see whether [the definitions cover it](#see-what-vulnerability-checks-cover), or choose **Configure vulnerability definitions…** to open Settings.
 - Choose **Export CSV** to save or copy the currently filtered rows as a formula-safe CSV file, or **Refresh** to retry lookups immediately. Cached advisory results are retained on disk across restarts and reused when NVD or CISA feeds are unreachable once your LibreNMS session is active.
+- A result can come with **Why this result may be incomplete**, beside the finding and at the top of the device's **Vulnerabilities** section. It appears there even when nothing matched. See [what the caveats mean](#what-the-caveats-mean).
+
+### See what vulnerability checks cover
+
+![Settings, Vulnerability definitions: the products one operating system maps to, with the first one open to show its hardware, version pattern and caveat](../../screenshots/vulnerability-definitions.png)
+
+1. Open **Settings → Vulnerability definitions** and choose **Browse definitions**.
+2. Search by operating system, manufacturer or NVD product, or choose a caveat to list only what it affects. **Custom mappings** shows what comes from your own file. Those entries are marked **Custom** and replace the official definition.
+3. Select an operating system to see the NVD products it maps to. Open a product for the hardware it applies to, other NVD names that are checked, the version patterns and any caveats.
+
+To check one device's details, choose **Try a version** and enter its operating system, hardware and version as LibreNMS reports them. You'll see the product and release that would be checked, or why there's no match. This happens on your computer and sends nothing to NVD.
+
+The list shows the definitions in use, including the bundled ones when you're offline, and updates when they refresh.
+
+#### What the caveats mean
+
+| Caveat | What it means |
+| --- | --- |
+| Few recent CVEs | NVD has few or no recent CVEs for the product, so no matches may only mean that nobody files them. |
+| Single releases only | NVD's CVEs name single releases rather than ranges, so other affected releases can be missed. |
+| Patch level not reported | LibreNMS doesn't report the patch level, so a device that has the fix can still show a CVE. |
+| Product not certain | LibreNMS doesn't report enough to tell which of several products the device is. |
+| Release not listed by NVD | NVD doesn't list the release, so its version was compared with the version ranges in the CVEs instead. |
 
 ### Configure vulnerability definitions and custom local mappings
 

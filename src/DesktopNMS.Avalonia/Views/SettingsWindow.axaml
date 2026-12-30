@@ -159,7 +159,7 @@
             </Border>
 
             <!-- ======================== Content (capped at 760 px, left-aligned beside sidebar, #680) ======================== -->
-            <ScrollViewer x:Name="SettingsContent" Grid.Column="1" VerticalScrollBarVisibility="Auto" Padding="28,24">
+            <ScrollViewer x:Name="SettingsContent" Grid.Column="1" IsVisible="{Binding !VulnerabilityBrowser.IsOpen, FallbackValue=True}" VerticalScrollBarVisibility="Auto" Padding="28,24">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" MaxWidth="760" />
@@ -175,6 +175,17 @@
                                 <TextBlock Text="Downloading vulnerability definitions fetches static public files only and sends zero device data, hostnames, IP addresses, or firmware versions. Actual NVD CVE queries remain controlled separately in Devices → Vulnerabilities."
                                            Classes="subtle" TextWrapping="Wrap" FontSize="12" LineHeight="18" />
                             </StackPanel>
+                        </Border>
+                        <Border Classes="card" Margin="0,0,0,16">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                <StackPanel Spacing="4" VerticalAlignment="Center">
+                                    <TextBlock Text="What's covered" Classes="section" Margin="0" />
+                                    <TextBlock Text="See the operating systems and products in use, their caveats, and what a version would match." Classes="subtle" TextWrapping="Wrap" />
+                                    <TextBlock Text="Save your changes first to include them." Classes="subtle" TextWrapping="Wrap" IsVisible="{Binding HasPendingVulnerabilityDefinitionChanges}" />
+                                </StackPanel>
+                                <Button Name="BrowseDefinitionsButton" Grid.Column="1" Content="Browse definitions" VerticalAlignment="Center"
+                                        Command="{Binding VulnerabilityBrowser.OpenCommand}" />
+                            </Grid>
                         </Border>
                         <CheckBox Content="Automatically refresh vulnerability definitions" IsChecked="{Binding VulnerabilityDefinitionsAutoRefresh}" />
                         <TextBlock Text="A bundled baseline works offline out of the box. Preferences stay with this installation after sign-out." Classes="subtle" TextWrapping="Wrap" Margin="0,6,0,16" />
@@ -1529,6 +1540,11 @@
                     </Panel>
                 </Grid>
             </ScrollViewer>
+
+            <!-- The definitions viewer takes the page's place (#823), with lists that scroll themselves. -->
+            <Panel Grid.Column="1" IsVisible="{Binding VulnerabilityBrowser.IsOpen, FallbackValue=False}">
+                <views:VulnerabilityDefinitionBrowser x:Name="DefinitionsBrowser" DataContext="{Binding VulnerabilityBrowser}" />
+            </Panel>
         </Grid>
 
         <!-- One save model: unsaved status on the left, Revert then primary Save on the right (#680). -->

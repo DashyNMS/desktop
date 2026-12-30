@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             x:Class="DesktopNMS.Views.CaveatNotes"
+             x:DataType="x:Object">
+
+    <!-- Vulnerability caveats in plain words, the same beside a result as in the definitions viewer (#823). -->
+    <ItemsControl ItemsSource="{Binding}">
+        <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+                <StackPanel Spacing="6" />
+            </ItemsPanelTemplate>
+        </ItemsControl.ItemsPanel>
+        <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="vm:VulnerabilityCaveatItem">
+                <TextBlock FontSize="12" LineHeight="18" TextWrapping="Wrap">
+                    <Run Text="{Binding Label, Mode=OneWay, StringFormat='{}{0}.'}" FontWeight="SemiBold" />
+                    <Run Text="{Binding Explanation, Mode=OneWay}" />
+                </TextBlock>
+            </DataTemplate>
+        </ItemsControl.ItemTemplate>
+    </ItemsControl>
+</UserControl>

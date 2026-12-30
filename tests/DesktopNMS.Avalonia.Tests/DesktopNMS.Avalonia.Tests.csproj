@@ -50,6 +50,10 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceAddOptionsView.axaml" Link="Views/DeviceAddOptionsView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/Modal.cs" Link="Infrastructure/Modal.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/PermissionGate.cs" Link="Views/PermissionGate.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/CaveatNotes.axaml.cs" Link="Views/CaveatNotes.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/CaveatNotes.axaml" Link="Views/CaveatNotes.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/VulnerabilityDefinitionBrowser.axaml.cs" Link="Views/VulnerabilityDefinitionBrowser.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/VulnerabilityDefinitionBrowser.axaml" Link="Views/VulnerabilityDefinitionBrowser.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/ConfirmDialog.axaml.cs" Link="Views/ConfirmDialog.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/ConfirmDialog.axaml" Link="Views/ConfirmDialog.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/MaintenanceScheduleWindow.axaml.cs" Link="Views/MaintenanceScheduleWindow.axaml.cs" />

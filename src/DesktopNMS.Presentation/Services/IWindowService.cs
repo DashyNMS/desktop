@@ -142,6 +142,9 @@ public interface IWindowService
     /// <summary>Opens Settings on a section, with everything Settings normally refreshes on close - the welcome card's setup links (#233).</summary>
     void ShowSettingsSection(DesktopNMS.ViewModels.SettingsSection section);
 
+    /// <summary>Opens Settings on the viewer of the vulnerability definitions in use, filtered to <paramref name="operatingSystem"/> if given (#823).</summary>
+    void ShowVulnerabilityDefinitions(string? operatingSystem = null) => ShowSettingsSection(DesktopNMS.ViewModels.SettingsSection.VulnerabilityDefinitions);
+
     /// <summary>
     /// Shows the Devices tab's Type/Location/Group filter dialog, modal to
     /// the main window. Every checkbox inside it filters the device list

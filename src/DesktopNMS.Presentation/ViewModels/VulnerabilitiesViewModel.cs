@@ -43,6 +43,11 @@ public sealed record UnsupportedDeviceTypeItem(
 
     public string DisplayWithCount => $"{Label} · {DeviceCount}";
 
+    /// <summary>Whether there's an operating system to look up in the definitions; a device can report none.</summary>
+    public bool CanBrowseDefinitions => !string.IsNullOrWhiteSpace(OsKey);
+
+    public string BrowseDefinitionsName => $"See what the vulnerability definitions cover for {Label}";
+
     public string AccessibleName =>
         $"{Label}, {DeviceCount} {(DeviceCount == 1 ? "device" : "devices")}. Inspect devices";
 }
@@ -273,6 +278,13 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
         OpenSourceLinkCommand = new RelayCommand(OpenSourceLink);
         UnsupportedDeviceTypes = new ObservableCollection<UnsupportedDeviceTypeItem>();
         InspectUnsupportedTypeCommand = new RelayCommand(InspectUnsupportedType);
+        BrowseDefinitionsForTypeCommand = new RelayCommand(parameter =>
+        {
+            if (parameter is UnsupportedDeviceTypeItem { CanBrowseDefinitions: true } item)
+            {
+                _windows.ShowVulnerabilityDefinitions(item.OsKey);
+            }
+        });
         InspectMissingVersionDevicesCommand = new RelayCommand(InspectMissingVersionDevices, () => _missingVersionDeviceIds.Count > 0);
         InspectUncertainDevicesCommand = new RelayCommand(InspectUncertainDevices, () => _uncertainDeviceIds.Count > 0);
         OpenVulnerabilityDefinitionsSettingsCommand = new RelayCommand(OpenVulnerabilityDefinitionsSettings);
@@ -345,6 +357,9 @@ public sealed class VulnerabilitiesViewModel : ObservableObject, IDisposable
     public RelayCommand InspectUncertainDevicesCommand { get; }
 
     public RelayCommand OpenVulnerabilityDefinitionsSettingsCommand { get; }
+
+    /// <summary>An unsupported operating system's link to the definitions viewer (#823).</summary>
+    public RelayCommand BrowseDefinitionsForTypeCommand { get; }
 
     /// <summary>Raised when a navigation action asks the view to open the Unsupported breakdown flyout (#751, #782).</summary>
     public event EventHandler? UnsupportedBreakdownRequested;
