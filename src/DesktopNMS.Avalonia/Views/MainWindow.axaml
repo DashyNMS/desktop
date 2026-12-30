@@ -152,18 +152,34 @@
                                 <TextBlock Text="Help" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding IsNavExpanded}" />
                             </StackPanel>
                         </Button>
+                        <!-- LibreNMS itself, as opposed to the network it watches (#49). Its own click opens Poller Status. -->
+                        <Button x:Name="ServerSection" Classes="rail" Classes.selected="{Binding IsServerFamilyTabSelected}"
+                                Command="{Binding SelectPollerStatusTabCommand}" AutomationProperties.Name="Server">
+                            <StackPanel Orientation="Horizontal">
+                                <fi:SymbolIcon Symbol="HardDrive" />
+                                <TextBlock Text="Server" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding IsNavExpanded}" />
+                            </StackPanel>
+                            <FlyoutBase.AttachedFlyout>
+                                <Flyout Placement="RightEdgeAlignedBottom" ShowMode="TransientWithDismissOnPointerMoveAway">
+                                    <StackPanel MinWidth="160">
+                                        <TextBlock Text="SERVER" Classes="flyoutHeader" />
+                                        <Button Content="Poller Status" Classes="flyoutItem" Classes.selected="{Binding IsPollerStatusTabSelected}" Command="{Binding SelectPollerStatusTabCommand}" />
+                                        <Button Content="Poller Performance" Classes="flyoutItem" Classes.selected="{Binding IsPollerPerformanceTabSelected}" Command="{Binding SelectPollerPerformanceTabCommand}" />
+                                    </StackPanel>
+                                </Flyout>
+                            </FlyoutBase.AttachedFlyout>
+                        </Button>
+                        <views:SlidingPanel IsVisible="{Binding IsNavExpanded}" IsOpen="{Binding IsServerFamilyTabSelected}">
+                            <StackPanel Margin="0,0,0,4">
+                                <Button Content="Poller Status" Classes="railSub" Classes.selected="{Binding IsPollerStatusTabSelected}" Command="{Binding SelectPollerStatusTabCommand}" />
+                                <Button Content="Poller Performance" Classes="railSub" Classes.selected="{Binding IsPollerPerformanceTabSelected}" Command="{Binding SelectPollerPerformanceTabCommand}" />
+                            </StackPanel>
+                        </views:SlidingPanel>
                         <Button Classes="rail" Command="{Binding SettingsCommand}"
                                 ToolTip.Tip="Settings" AutomationProperties.Name="Settings">
                             <StackPanel Orientation="Horizontal">
                                 <fi:SymbolIcon Symbol="Settings" />
                                 <TextBlock Text="Settings" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding IsNavExpanded}" />
-                            </StackPanel>
-                        </Button>
-                        <Button Classes="rail" Command="{Binding SignOutCommand}"
-                                ToolTip.Tip="Sign out" AutomationProperties.Name="Sign out">
-                            <StackPanel Orientation="Horizontal">
-                                <fi:SymbolIcon Symbol="SignOut" />
-                                <TextBlock Text="Sign out" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding IsNavExpanded}" />
                             </StackPanel>
                         </Button>
                     </StackPanel>
@@ -394,6 +410,8 @@
                     <views:GroupsView Name="GroupsViewControl" DataContext="{Binding Groups}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsGroupsTabSelected}" />
                     <views:LocationsView Name="LocationsViewControl" DataContext="{Binding Locations}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsLocationsTabSelected}" />
                     <views:VulnerabilitiesView Name="VulnerabilitiesViewControl" DataContext="{Binding Vulnerabilities}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsVulnerabilitiesTabSelected}" />
+                    <views:PollerStatusView Name="PollerStatusViewControl" DataContext="{Binding PollerStatus}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPollerStatusTabSelected}" />
+                    <views:PollerPerformanceView Name="PollerPerformanceViewControl" DataContext="{Binding PollerPerformance}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPollerPerformanceTabSelected}" />
                     <views:HealthView Name="HealthViewControl" DataContext="{Binding Health}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsHealthTabSelected}" />
                     <views:NeighboursView Name="NeighboursViewControl" DataContext="{Binding Neighbours}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsNeighboursTabSelected}" />
                     <views:LogsView Name="LogsViewControl" DataContext="{Binding Logs}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsLogsFamilyTabSelected}" />

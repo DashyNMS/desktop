@@ -884,6 +884,19 @@
                             </StackPanel>
                         </Border>
 
+                        <!-- Moved here from the sidebar (#49); the tray has it too, but not every desktop has a tray. -->
+                        <Border Classes="card" Margin="0,0,0,14" IsEnabled="{Binding IsConnectedToServer}">
+                            <StackPanel>
+                                <TextBlock Text="{Binding SignOutLabel}" Classes="section" Margin="0,0,0,6" />
+                                <TextBlock Text="{Binding SignOutText}" Classes="subtle" TextWrapping="Wrap" />
+                                <Button Name="SignOutButton" Command="{Binding SignOutCommand}" Padding="10,6" Margin="0,12,0,0" AutomationProperties.Name="{Binding SignOutLabel}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <fi:SymbolIcon Symbol="SignOut" FontSize="14" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding SignOutLabel, StringFormat='{}{0}…'}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
 
                     <!-- ==================== Server information ==================== -->

@@ -9,7 +9,7 @@ Open Settings from the gear button, or on macOS from **DashyNMS → Settings…*
 3. To change your API token, choose **Replace** beside the saved token banner and paste the new token.
 4. Choose **Save**. DashyNMS checks the connection before saving the change.
 
-For a new sign-in, follow [Getting started](../getting-started.md). Signing out removes local settings and saved credentials, so it is not the first step for a temporary connection problem.
+For a new sign-in, follow [Getting started](../getting-started.md). **Sign out**, at the bottom of **Settings → Server**, removes local settings and saved credentials, so it is not the first step for a temporary connection problem.
 
 ## Add a backup address
 
@@ -21,7 +21,7 @@ DashyNMS uses the backup after the main address fails twice in a row, and stays 
 
 Open **Settings → Polling** and adjust **Refresh interval** or **Request timeout**. The refresh interval also applies to Devices and Health after you have opened those tabs.
 
-A shorter interval asks LibreNMS for data more often. It does not make LibreNMS poll equipment faster. If readings are stale on both the website and the app, investigate server-side polling.
+A shorter interval asks LibreNMS for data more often. It does not make LibreNMS poll equipment faster. If readings are stale on both the website and the app, [check that polling is keeping up](polling.md).
 
 ## Choose your appearance and opening tab
 

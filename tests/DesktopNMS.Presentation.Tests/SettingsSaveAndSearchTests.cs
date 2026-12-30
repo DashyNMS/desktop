@@ -431,6 +431,12 @@ public sealed class SettingsSaveAndSearchTests
         var dialog = CreateDialog(store, connected: false);
         Assert.False(dialog.IsConnectedToServer);
 
+        // Sign out is offered as soon as a session connects behind the open window.
+        var raised = new List<string?>();
+        dialog.PropertyChanged += (_, e) => raised.Add(e.PropertyName);
+        dialog.OnSessionStateChanged();
+        Assert.Contains(nameof(dialog.IsConnectedToServer), raised);
+
         dialog.SelectedSection = SettingsSection.Updates;
         dialog.DownloadUpdatesAutomatically = false;
         dialog.ServerAddress = "https://untested.example.net";

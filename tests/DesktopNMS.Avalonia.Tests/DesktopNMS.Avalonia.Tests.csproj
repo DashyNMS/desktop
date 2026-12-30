@@ -166,6 +166,10 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/TemplatesView.axaml" Link="Views/TemplatesView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/GroupsView.axaml.cs" Link="Views/GroupsView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/GroupsView.axaml" Link="Views/GroupsView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/PollerStatusView.axaml.cs" Link="Views/PollerStatusView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/PollerStatusView.axaml" Link="Views/PollerStatusView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/PollerPerformanceView.axaml.cs" Link="Views/PollerPerformanceView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/PollerPerformanceView.axaml" Link="Views/PollerPerformanceView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/LocationsView.axaml.cs" Link="Views/LocationsView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/LocationsView.axaml" Link="Views/LocationsView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/VulnerabilitiesView.axaml.cs" Link="Views/VulnerabilitiesView.axaml.cs" />

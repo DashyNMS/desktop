@@ -11,7 +11,7 @@ namespace DesktopNMS.Demo;
 /// README and release screenshots are rendered from. It runs in a copy of the
 /// app started with <see cref="Argument"/>, in its own data folder, so the
 /// real settings, token and layouts are never read or touched; leaving it
-/// (Sign out) starts the normal app again.
+/// (Settings → Server, or Sign out on the tray) starts the normal app again.
 /// </summary>
 public sealed class DemoMode
 {

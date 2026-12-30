@@ -38,6 +38,15 @@ public partial class MainWindow : Window
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
         Closed += (_, _) => viewModel.PropertyChanged -= OnViewModelPropertyChanged;
 
+        // In the tray or minimised, the pages that refresh themselves stop until it's back.
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty || e.Property == WindowStateProperty)
+            {
+                viewModel.OnWindowVisibilityChanged(IsVisible && WindowState != WindowState.Minimized);
+            }
+        };
+
         TitleBarFit.Attach(this, TitleBarContent, left: 19);
 
         // The menu bar's Help menu on macOS. Windows and Linux have no menu
@@ -54,7 +63,7 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnFindKeyDown, RoutingStrategies.Tunnel);
 
         // Narrow, a section's sub-pages open in a flyout to its right on hover (#118).
-        foreach (var section in new[] { DevicesSection, NeighboursSection, MapsSection, LogsSection, AlertsSection })
+        foreach (var section in new[] { DevicesSection, NeighboursSection, MapsSection, LogsSection, AlertsSection, ServerSection })
         {
             if (FlyoutBase.GetAttachedFlyout(section) is not Flyout flyout)
             {
@@ -133,6 +142,7 @@ public partial class MainWindow : Window
             { IsAlertsTabSelected: true } => AlertsViewControl.FocusSearch,
             { IsGroupsTabSelected: true } => GroupsViewControl.FocusSearch,
             { IsLocationsTabSelected: true } => LocationsViewControl.FocusSearch,
+            { IsPollerPerformanceTabSelected: true } => PollerPerformanceViewControl.FocusSearch,
             { IsNeighboursTabSelected: true } => NeighboursViewControl.FocusSearch,
             { IsNetworkMapTabSelected: true } => NetworkMapViewControl.FocusSearch,
             { IsGeoMapTabSelected: true } => GeoMapViewControl.FocusSearch,
