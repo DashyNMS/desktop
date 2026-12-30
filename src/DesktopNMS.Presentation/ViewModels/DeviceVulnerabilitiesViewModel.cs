@@ -218,6 +218,11 @@ public sealed class DeviceVulnerabilitiesViewModel : ObservableObject, IDisposab
         _ => string.Empty,
     };
 
+    /// <summary>Why this result can be incomplete or wrong, which matters as much when nothing matched (#823).</summary>
+    public IReadOnlyList<VulnerabilityCaveatItem> Caveats { get; private set; } = [];
+
+    public bool HasCaveats => Caveats.Count > 0;
+
     public bool HasSelection => SelectedFinding is not null;
 
     private bool _suppressSelectionClear;
@@ -318,6 +323,7 @@ public sealed class DeviceVulnerabilitiesViewModel : ObservableObject, IDisposab
         }
 
         _result = _advisories.GetDeviceResult(_deviceId);
+        Caveats = VulnerabilityCaveatItem.From(_result?.Caveats ?? []);
         var device = _getDevice();
         var previousCve = _pendingCveSelection ?? SelectedFinding?.CveId;
 
@@ -399,6 +405,8 @@ public sealed class DeviceVulnerabilitiesViewModel : ObservableObject, IDisposab
         OnPropertyChanged(nameof(HardwareDisplay));
         OnPropertyChanged(nameof(Status));
         OnPropertyChanged(nameof(IsStale));
+        OnPropertyChanged(nameof(Caveats));
+        OnPropertyChanged(nameof(HasCaveats));
         OnPropertyChanged(nameof(StatusLabel));
         OnPropertyChanged(nameof(LastUpdatedText));
         OnPropertyChanged(nameof(LastUpdatedTooltip));

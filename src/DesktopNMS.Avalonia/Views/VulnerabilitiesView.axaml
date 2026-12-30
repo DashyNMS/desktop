@@ -161,24 +161,33 @@
                                             <ItemsControl Name="UnsupportedTypesList" ItemsSource="{Binding UnsupportedDeviceTypes}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate x:DataType="vm:UnsupportedDeviceTypeItem">
-                                                        <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                                                Padding="9,6" Margin="0,0,0,4"
-                                                                Command="{Binding $parent[ItemsControl].((vm:VulnerabilitiesViewModel)DataContext).InspectUnsupportedTypeCommand}"
-                                                                CommandParameter="{Binding}"
-                                                                Click="OnBreakdownActionClick"
-                                                                AutomationProperties.Name="{Binding AccessibleName}">
-                                                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                                <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                                    <TextBlock Text="{Binding DisplayName}" FontWeight="Medium" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                                    <TextBlock Text="{Binding OsKey}" Classes="subtle" FontFamily="{DynamicResource MonoFont}" FontSize="12"
-                                                                               IsVisible="{Binding HasDistinctOsKey}" VerticalAlignment="Center" />
-                                                                </StackPanel>
-                                                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                                    <TextBlock Text="{Binding DeviceCount}" FontFamily="{DynamicResource MonoFont}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
-                                                                    <fi:SymbolIcon Symbol="ChevronRight" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                                                                </StackPanel>
-                                                            </Grid>
-                                                        </Button>
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4" Margin="0,0,0,4">
+                                                            <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                                    Padding="9,6"
+                                                                    Command="{Binding $parent[ItemsControl].((vm:VulnerabilitiesViewModel)DataContext).InspectUnsupportedTypeCommand}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Click="OnBreakdownActionClick"
+                                                                    AutomationProperties.Name="{Binding AccessibleName}">
+                                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                                    <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding DisplayName}" FontWeight="Medium" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                                        <TextBlock Text="{Binding OsKey}" Classes="subtle" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                                                                   IsVisible="{Binding HasDistinctOsKey}" VerticalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding DeviceCount}" FontFamily="{DynamicResource MonoFont}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                                                                        <fi:SymbolIcon Symbol="ChevronRight" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                </Grid>
+                                                            </Button>
+                                                            <Button Grid.Column="1" Classes="glyph" VerticalAlignment="Center" IsVisible="{Binding CanBrowseDefinitions}"
+                                                                    Command="{Binding $parent[ItemsControl].((vm:VulnerabilitiesViewModel)DataContext).BrowseDefinitionsForTypeCommand}"
+                                                                    CommandParameter="{Binding}"
+                                                                    Click="OnBreakdownActionClick"
+                                                                    ToolTip.Tip="{Binding BrowseDefinitionsName}" AutomationProperties.Name="{Binding BrowseDefinitionsName}">
+                                                                <fi:SymbolIcon Symbol="DocumentSearch" />
+                                                            </Button>
+                                                        </Grid>
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
@@ -442,23 +451,31 @@
                                     <ItemsControl Name="EmptyStateUnsupportedTypesList" ItemsSource="{Binding UnsupportedDeviceTypes}">
                                         <ItemsControl.ItemTemplate>
                                             <DataTemplate x:DataType="vm:UnsupportedDeviceTypeItem">
-                                                <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
-                                                        Padding="9,6" Margin="0,0,0,4"
-                                                        Command="{Binding $parent[UserControl].((vm:VulnerabilitiesViewModel)DataContext).InspectUnsupportedTypeCommand}"
-                                                        CommandParameter="{Binding}"
-                                                        AutomationProperties.Name="{Binding AccessibleName}">
-                                                    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
-                                                        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding DisplayName}" FontWeight="Medium" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
-                                                            <TextBlock Text="{Binding OsKey}" Classes="subtle" FontFamily="{DynamicResource MonoFont}" FontSize="12"
-                                                                       IsVisible="{Binding HasDistinctOsKey}" VerticalAlignment="Center" />
-                                                        </StackPanel>
-                                                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding DeviceCount}" FontFamily="{DynamicResource MonoFont}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
-                                                            <fi:SymbolIcon Symbol="ChevronRight" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
-                                                        </StackPanel>
-                                                    </Grid>
-                                                </Button>
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4" Margin="0,0,0,4">
+                                                    <Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                                                            Padding="9,6"
+                                                            Command="{Binding $parent[UserControl].((vm:VulnerabilitiesViewModel)DataContext).InspectUnsupportedTypeCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            AutomationProperties.Name="{Binding AccessibleName}">
+                                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                                            <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding DisplayName}" FontWeight="Medium" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                                <TextBlock Text="{Binding OsKey}" Classes="subtle" FontFamily="{DynamicResource MonoFont}" FontSize="12"
+                                                                           IsVisible="{Binding HasDistinctOsKey}" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding DeviceCount}" FontFamily="{DynamicResource MonoFont}" FontWeight="SemiBold" FontSize="12" VerticalAlignment="Center" />
+                                                                <fi:SymbolIcon Symbol="ChevronRight" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" />
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Button>
+                                                    <Button Grid.Column="1" Classes="glyph" VerticalAlignment="Center" IsVisible="{Binding CanBrowseDefinitions}"
+                                                            Command="{Binding $parent[UserControl].((vm:VulnerabilitiesViewModel)DataContext).BrowseDefinitionsForTypeCommand}"
+                                                            CommandParameter="{Binding}"
+                                                            ToolTip.Tip="{Binding BrowseDefinitionsName}" AutomationProperties.Name="{Binding BrowseDefinitionsName}">
+                                                        <fi:SymbolIcon Symbol="DocumentSearch" />
+                                                    </Button>
+                                                </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
@@ -680,6 +697,17 @@
                                         IsVisible="{Binding IsStale}">
                                     <TextBlock Text="Cached advisory data is stale. Refresh to re-check NVD and CISA KEV."
                                                Classes="subtle" FontSize="12" TextWrapping="Wrap" />
+                                </Border>
+
+                                <!-- The device result's caveats (#823) -->
+                                <Border CornerRadius="8" Padding="12,10"
+                                        Background="{DynamicResource BackgroundBrush}"
+                                        BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1"
+                                        IsVisible="{Binding HasCaveats}">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="Why this result may be incomplete" FontWeight="SemiBold" FontSize="12" />
+                                        <views:CaveatNotes DataContext="{Binding Caveats}" />
+                                    </StackPanel>
                                 </Border>
 
                                 <!-- KEV note -->

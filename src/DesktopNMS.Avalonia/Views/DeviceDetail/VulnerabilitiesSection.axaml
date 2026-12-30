@@ -147,6 +147,14 @@
                     Padding="20,10" IsVisible="{Binding HasError}">
                 <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
             </Border>
+            <!-- The result's caveats (#823), shown whether or not anything matched. -->
+            <Border Name="CaveatStrip" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1"
+                    Padding="20,10" IsVisible="{Binding HasCaveats}">
+                <StackPanel Spacing="6" MaxWidth="900" HorizontalAlignment="Left">
+                    <TextBlock Text="Why this result may be incomplete" FontWeight="SemiBold" FontSize="12" />
+                    <views:CaveatNotes DataContext="{Binding Caveats}" />
+                </StackPanel>
+            </Border>
         </StackPanel>
 
         <!-- ======================== Enabled content ======================== -->

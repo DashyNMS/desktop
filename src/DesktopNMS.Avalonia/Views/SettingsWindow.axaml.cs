@@ -40,6 +40,12 @@ public partial class SettingsWindow : Window
         viewModel.RequestClose += OnRequestClose;
         viewModel.Applied += OnApplied;
         viewModel.PropertyChanged += OnSettingsSectionChanged;
+        if (viewModel.VulnerabilityBrowser is { } definitions)
+        {
+            definitions.Returned += OnDefinitionsReturned;
+            Closed += (_, _) => definitions.Returned -= OnDefinitionsReturned;
+        }
+
         Closed += (_, _) =>
         {
             viewModel.RequestClose -= OnRequestClose;
@@ -95,6 +101,15 @@ public partial class SettingsWindow : Window
                     viewModel.SearchQuery = string.Empty;
                     e.Handled = true;
                 }
+                else if (viewModel.VulnerabilityBrowser is { IsOpen: true } browser)
+                {
+                    // A step back, as its Back link is, unless it's closing a drop-down.
+                    if (!DefinitionsBrowser.HasOpenDropDown)
+                    {
+                        browser.GoBack();
+                        e.Handled = true;
+                    }
+                }
                 else if (!viewModel.IntelligenceProviders.IsAdding)
                 {
                     e.Handled = true;
@@ -143,6 +158,10 @@ public partial class SettingsWindow : Window
             Dispatcher.UIThread.Post(() => CancelAddToAgent.Focus(), DispatcherPriority.Loaded);
         }
     }
+
+    /// <summary>Back from the definitions viewer: on to the button that opened it, as its own controls have gone.</summary>
+    private void OnDefinitionsReturned(object? sender, EventArgs e) =>
+        Dispatcher.UIThread.Post(() => BrowseDefinitionsButton.Focus(), DispatcherPriority.Loaded);
 
     private void OnApplied(object? sender, EventArgs e) => Saved = true;
 

@@ -103,10 +103,15 @@ public sealed class AdvisoryNotificationsUiTests
         }
     }
 
+    /// <summary>Settings over nothing but <paramref name="definitions"/>, for the definitions viewer's tests (#823).</summary>
+    internal static SettingsViewModel CreateSettingsViewModel(VulnerabilityDefinitionStore definitions) =>
+        CreateSettingsViewModel(new InMemorySettings(), new InMemoryAdvisoryPrefs(AdvisoryNotificationOptions.Default), new DisabledAdvisoryService(), definitions);
+
     private static SettingsViewModel CreateSettingsViewModel(
         ISettingsStore store,
         IAdvisoryNotificationPreferencesStore advisoryPrefs,
-        IAdvisoryService advisories)
+        IAdvisoryService advisories,
+        VulnerabilityDefinitionStore? definitions = null)
     {
         var devices = Proxy<IDeviceCache>((method, _) => method.Name == "get_All" ? Array.Empty<Device>() : null);
         var client = Proxy<ILibreNmsClient>((_, _) => null);
@@ -140,6 +145,7 @@ public sealed class AdvisoryNotificationsUiTests
             Proxy<IGraylogPasswordProtector>((_, _) => false),
             Proxy<ICustomMapStore>((_, _) => null),
             intelligence,
+            vulnerabilityDefinitions: definitions,
             advisoryNotificationPreferences: advisoryPrefs,
             advisories: advisories);
     }

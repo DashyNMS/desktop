@@ -44,6 +44,7 @@ internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowS
             vulns.EnableCommand.Execute(null);
             await SettleAsync(TimeSpan.FromSeconds(1.5)).ConfigureAwait(true);
             await SectionAsync(mainWindow, () => main.SelectedTab = MainTab.Vulnerabilities, "vulnerabilities").ConfigureAwait(true);
+            await DefinitionsAsync().ConfigureAwait(true);
         }
         await TabAsync(mainWindow, MainTab.Alerts, "alerts", 3).ConfigureAwait(true);
         await TabAsync(mainWindow, MainTab.Rules, "alert-rules", 3).ConfigureAwait(true);
@@ -185,6 +186,31 @@ internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowS
 
         var whole = dashboards.CreateCustomMapDashboard(map.Name, map.Id);
         await SectionAsync(window, () => main.Dashboard.ShowDashboard(whole.Id), "dashboard-custom-map").ConfigureAwait(true);
+    }
+
+    /// <summary>The vulnerability definitions viewer (#823), in Settings at the size it opens.</summary>
+    private async Task DefinitionsAsync()
+    {
+        // Posted, as opening Settings waits for it to close.
+        Dispatcher.UIThread.Post(() => windows.ShowVulnerabilityDefinitions());
+        await SettleAsync(TimeSpan.FromSeconds(1.5)).ConfigureAwait(true);
+        var settings = (Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Windows.OfType<SettingsWindow>().FirstOrDefault();
+        if (settings is not { DataContext: SettingsViewModel { VulnerabilityBrowser: { } browser } })
+        {
+            logger.LogWarning("Screenshots: the vulnerability definitions didn't open");
+            return;
+        }
+
+        browser.ShowSystemCommand.Execute(browser.Systems.FirstOrDefault(system => system.OsKey == "scalance"));
+        await SettleAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(true);
+        if (browser.Products.FirstOrDefault(product => product.HasCaveats) is { } product)
+        {
+            product.IsExpanded = true;
+        }
+
+        await SettleAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(true);
+        Save(settings, "vulnerability-definitions");
+        settings.Close();
     }
 
     private async Task TabAsync(Window window, MainTab tab, string name, double seconds)

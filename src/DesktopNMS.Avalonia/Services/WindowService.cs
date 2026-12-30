@@ -30,6 +30,7 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
     private HelpWindow? _helpWindow;
     private SettingsWindow? _settingsWindow;
     private SettingsViewModel? _settingsViewModel;
+    private Action<SettingsViewModel>? _arrangeSettings;
 
     /// <summary>Raised by Exit - the app decides how to close.</summary>
     public event EventHandler? ExitRequested;
@@ -209,6 +210,13 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
         Main.OpenSettingsAt(section);
     }
 
+    public void ShowVulnerabilityDefinitions(string? operatingSystem = null)
+    {
+        // Opening Settings waits for it to close, so what to show in it goes in first.
+        _arrangeSettings = settings => settings.BrowseVulnerabilityDefinitions(operatingSystem);
+        ShowSettingsSection(SettingsSection.VulnerabilityDefinitions);
+    }
+
     public void Exit() => ExitRequested?.Invoke(this, EventArgs.Empty);
 
     // --------------------------------------------------------------- sign-in
@@ -230,12 +238,16 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
 
     public bool ShowSettingsDialog(SettingsSection? section = null)
     {
+        var arrange = _arrangeSettings;
+        _arrangeSettings = null;
         if (_settingsWindow is { IsVisible: true } openWindow && _settingsViewModel is { } openViewModel)
         {
             if (section is { } target)
             {
                 openViewModel.NavigateToSection(target, triggerUpdateCheck: target == SettingsSection.Updates);
             }
+
+            arrange?.Invoke(openViewModel);
 
             if (openWindow.WindowState == WindowState.Minimized)
             {
@@ -251,6 +263,8 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
         {
             viewModel.NavigateToSection(open, triggerUpdateCheck: false);
         }
+
+        arrange?.Invoke(viewModel);
 
         var window = new SettingsWindow(viewModel);
         _settingsWindow = window;

@@ -447,6 +447,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
 
     private void JumpToSection(SettingsSection section)
     {
+        VulnerabilityBrowser?.Close();
         SelectedSection = section;
         if (section == SettingsSection.About)
         {
@@ -498,7 +499,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         new(SettingsSection.Intelligence, "Intelligence", "Integrations", "ai assistant chat model personality single chat other agents mcp server network tools claude desktop codex copilot cursor vs code vscode antigravity"),
         new(SettingsSection.IntelligenceProviders, "Providers", "Integrations", "chatgpt codex claude agent executable models local ollama lm studio server address api key"),
         new(SettingsSection.SensorDefinitions, "Sensor definitions", "Integrations", "repository catalogue sync state readings"),
-        new(SettingsSection.VulnerabilityDefinitions, "Vulnerability definitions", "Integrations", "cve nvd cpe firmware mappings override feed repository"),
+        new(SettingsSection.VulnerabilityDefinitions, "Vulnerability definitions", "Integrations", "cve nvd cpe firmware mappings override feed repository browse caveats covered operating systems try version"),
         new(SettingsSection.About, "About", "Application", "version component what's new release notes licences"),
         new(SettingsSection.ServerInformation, "Server information", "Application", "librenms version php database commit branch"),
         new(SettingsSection.Updates, "Updates", "Application", "update channel stable nightly edge automatic download"),
@@ -805,6 +806,8 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
                 OnPropertyChanged(nameof(IsDiagnosticsSectionSelected));
                 OnPropertyChanged(nameof(IsSensorDefinitionsSectionSelected));
                 OnPropertyChanged(nameof(IsVulnerabilityDefinitionsSectionSelected));
+
+                VulnerabilityBrowser?.Close();
 
                 if (value == SettingsSection.Notifications)
                 {
