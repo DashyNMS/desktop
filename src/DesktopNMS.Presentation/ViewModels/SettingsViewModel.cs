@@ -1201,6 +1201,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     /// <summary>Whether a LibreNMS session is active; server connection fields require an active session to validate before saving.</summary>
     public bool IsConnectedToServer => _session.IsConnected;
 
+    /// <summary>The session connected or ended while Settings was open, as when it's opened during sign-in at launch.</summary>
+    public void OnSessionStateChanged() => OnPropertyChanged(nameof(IsConnectedToServer));
+
     private bool ConnectionChanged =>
         !string.Equals(_draft.ServerUrl?.Trim(), _store.Current.ServerUrl?.Trim(), StringComparison.OrdinalIgnoreCase)
         || _draft.AllowUntrustedCertificate != _store.Current.AllowUntrustedCertificate

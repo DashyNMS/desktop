@@ -257,10 +257,14 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
         _settingsViewModel = viewModel;
         viewModel.Applied += OnSettingsApplied;
         viewModel.SignOutRequested += OnSignOutRequested;
+        var session = services.GetRequiredService<ISessionService>();
+        EventHandler sessionChanged = (_, _) => UiThread.Dispatcher.Post(viewModel.OnSessionStateChanged);
+        session.StateChanged += sessionChanged;
         window.Closed += (_, _) =>
         {
             viewModel.Applied -= OnSettingsApplied;
             viewModel.SignOutRequested -= OnSignOutRequested;
+            session.StateChanged -= sessionChanged;
             if (ReferenceEquals(_settingsWindow, window))
             {
                 _settingsWindow = null;

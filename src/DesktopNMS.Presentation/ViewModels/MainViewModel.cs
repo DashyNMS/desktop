@@ -832,7 +832,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     _customMaps.OnShown();
                 }
 
-                UpdatePollerPages(isWindowVisible: true);
+                UpdatePollerPages();
 
                 // Unlike the others, Neighbours, Logs and the poller pages also
                 // need telling when they're left - they only refresh while on screen.
@@ -884,7 +884,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// </summary>
     public void OnWindowVisibilityChanged(bool isVisible)
     {
-        UpdatePollerPages(isVisible);
+        _isWindowVisible = isVisible;
+        UpdatePollerPages();
 
         if (isVisible && SelectedTab == MainTab.Neighbours)
         {
@@ -905,15 +906,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    private bool _isWindowVisible = true;
+
     /// <summary>Tells each of the Server pages whether it's on screen, as they refresh themselves only then (#49).</summary>
-    private void UpdatePollerPages(bool isWindowVisible)
+    private void UpdatePollerPages()
     {
         Update(PollerStatus, IsPollerStatusTabSelected);
         Update(PollerPerformance, IsPollerPerformanceTabSelected);
 
         void Update(PollerPageViewModel? page, bool isSelected)
         {
-            if (isWindowVisible && isSelected)
+            if (_isWindowVisible && isSelected)
             {
                 page?.OnShown();
             }
@@ -1854,7 +1857,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
         else if (IsServerFamilyTabSelected)
         {
-            UpdatePollerPages(isWindowVisible: true);
+            UpdatePollerPages();
         }
         else if (SelectedTab == MainTab.Neighbours)
         {

@@ -16,6 +16,8 @@ public sealed class PollerPagesTests
 {
     private readonly FakePollers _api = new();
     private readonly List<int> _opened = [];
+    private LibreNmsConnection _connection = new(new Uri("https://librenms.example.net/"), "token");
+    private EventHandler? _stateChanged;
 
     [Fact]
     public void Silent_pollers_come_first_and_say_what_that_means()
@@ -235,6 +237,91 @@ public sealed class PollerPagesTests
         Assert.Equal(["b-sw-01"], Shown(vm));
     }
 
+    [Fact]
+    public async Task An_answer_that_was_already_old_is_fetched_again()
+    {
+        var vm = Performance();
+        var slow = _api.Hold();
+        vm.OnShown();
+
+        // The link is followed while the page's own refresh is still on its way.
+        vm.ShowOverdueIn([2], "Branch");
+        slow.SetResult();
+        await Idle(vm);
+        vm.OnHidden();
+        _api.Log = _api.Overdue = [Poll("b-sw-01", 2, minutesAgo: 20)];
+        vm.OnShown();
+
+        Assert.Equal(["b-sw-01"], Shown(vm));
+    }
+
+    [Fact]
+    public async Task Another_servers_rows_go_at_once_and_its_late_answer_is_dropped()
+    {
+        _api.Pollers = [Node(1, "old-poller", "0", 30, 1, 0.1)];
+        _api.Log = [Poll("old-sw", 0)];
+        var (status, performance) = (Status(), Performance());
+        status.OnShown();
+        performance.OnShown();
+
+        // The same server again keeps them.
+        _stateChanged?.Invoke(this, EventArgs.Empty);
+        Assert.Single(status.Pollers);
+        Assert.Single(performance.Devices);
+
+        var slow = _api.Hold();
+        status.RefreshCommand.Execute(null);
+        performance.RefreshCommand.Execute(null);
+        _connection = new LibreNmsConnection(new Uri("https://other.example.net/"), "token");
+        _stateChanged?.Invoke(this, EventArgs.Empty);
+        slow.SetResult();
+        await Idle(status);
+        await Idle(performance);
+
+        Assert.Empty(status.Pollers);
+        Assert.False(status.HasSelection);
+        Assert.Empty(performance.Devices);
+        Assert.True(performance.LoadState.IsLoading);
+        Assert.False(performance.ShowEmpty);
+        Assert.Equal("never", performance.LastUpdatedText);
+
+        // What the new server can't answer is its own problem, with nothing old beside it.
+        _api.LogError = new LibreNmsApiException("no", HttpStatusCode.Forbidden);
+        performance.OnHidden();
+        performance.OnShown();
+        Assert.True(performance.ShowNotAllowed);
+        Assert.False(performance.ShowStaleBanner);
+    }
+
+    [Fact]
+    public void A_page_waits_until_the_window_is_back_to_load()
+    {
+        _api.Log = [Poll("sw", 0)];
+        var vm = Performance();
+        var main = new AlertListTestHost(vm).Main;
+
+        // Started somewhere with nothing to leave: the host's Dashboard is only a stand-in.
+        typeof(MainViewModel).GetField("_selectedTab", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(main, MainTab.Devices);
+
+        main.OnWindowVisibilityChanged(false);
+        main.SelectedTab = MainTab.ServerPollerPerformance;
+        Assert.Empty(vm.Devices);
+
+        main.OnWindowVisibilityChanged(true);
+        Assert.Single(vm.Devices);
+    }
+
+    /// <summary>A held answer resumes the page through the test's own context, so not always before SetResult returns.</summary>
+    private static async Task Idle(PollerPageViewModel page)
+    {
+        for (var i = 0; i < 2000 && page.IsBusy; i++)
+        {
+            await Task.Delay(1);
+        }
+
+        Assert.False(page.IsBusy);
+    }
+
     private void LoadMixedLog()
     {
         _api.Log =
@@ -301,7 +388,16 @@ public sealed class PollerPagesTests
         });
     }
 
-    private static ISessionService Session() => Proxy<ISessionService>((method, _) => method.Name == "get_IsConnected" ? true : null);
+    private ISessionService Session() => Proxy<ISessionService>((method, args) =>
+    {
+        switch (method.Name)
+        {
+            case "get_IsConnected": return true;
+            case "get_Connection": return _connection;
+            case "add_StateChanged": _stateChanged += (EventHandler)args![0]!; return null;
+            default: return null;
+        }
+    });
 
     private static ISettingsStore Settings()
     {
@@ -337,13 +433,28 @@ public sealed class PollerPagesTests
 
         public int PollerCalls { get; private set; }
 
+        private TaskCompletionSource? _held;
+
+        /// <summary>Every call from now waits for the returned source, and answers with what there was when it was made.</summary>
+        public TaskCompletionSource Hold() => _held = new TaskCompletionSource();
+
+        private async Task<T> AnswerAsync<T>(Task<T> answer)
+        {
+            if (_held is { Task.IsCompleted: false } held)
+            {
+                await held.Task;
+            }
+
+            return await answer;
+        }
+
         public Task<IReadOnlyList<Poller>> ListAsync(CancellationToken cancellationToken = default)
         {
             PollerCalls++;
-            return PollersError is { } error ? Task.FromException<IReadOnlyList<Poller>>(error) : Task.FromResult(Pollers);
+            return AnswerAsync(PollersError is { } error ? Task.FromException<IReadOnlyList<Poller>>(error) : Task.FromResult(Pollers));
         }
 
         public Task<IReadOnlyList<DevicePoll>> ListDevicePollsAsync(bool overdueOnly = false, CancellationToken cancellationToken = default)
-            => LogError is { } error ? Task.FromException<IReadOnlyList<DevicePoll>>(error) : Task.FromResult(overdueOnly ? Overdue : Log);
+            => AnswerAsync(LogError is { } error ? Task.FromException<IReadOnlyList<DevicePoll>>(error) : Task.FromResult(overdueOnly ? Overdue : Log));
     }
 }

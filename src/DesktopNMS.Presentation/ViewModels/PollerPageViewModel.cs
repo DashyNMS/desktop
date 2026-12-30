@@ -41,6 +41,9 @@ public abstract class PollerPageViewModel : ObservableObject, IDisposable
     private DateTimeOffset? _nextRefresh;
     private PollerPageProblem _problem;
     private string? _errorMessage;
+    private (Uri? Server, string? Token) _source;
+    private int _invalidations;
+    private int _sourceChanges;
 
     protected PollerPageViewModel(ISessionService session, ISettingsStore settings, ILogger logger)
     {
@@ -100,13 +103,24 @@ public abstract class PollerPageViewModel : ObservableObject, IDisposable
     private bool IsDue => _nextRefresh is not { } next || DateTimeOffset.UtcNow >= next;
 
     /// <summary>What's loaded is out of date, however recent: the page loads again as soon as it's on screen.</summary>
-    protected void Invalidate() => _nextRefresh = null;
+    protected void Invalidate()
+    {
+        _invalidations++;
+        _nextRefresh = null;
+    }
 
     /// <summary>Whether there are rows from this or an earlier refresh, whatever the filter hides.</summary>
     protected abstract bool HasRows { get; }
 
-    /// <summary>Fetches and shows the page's data. Runs on the UI thread, and throws what the API throws.</summary>
-    protected abstract Task LoadCoreAsync();
+    /// <summary>
+    /// Fetches the page's data and returns what puts it on screen, apart so an
+    /// answer from a server since left can be dropped. Runs on the UI thread,
+    /// and throws what the API throws.
+    /// </summary>
+    protected abstract Task<Action> FetchAsync();
+
+    /// <summary>Forgets the rows and anything chosen among them: they were another server's.</summary>
+    protected abstract void Clear();
 
     /// <summary>Raises whatever is counted from the rows, after they or a problem change.</summary>
     protected abstract void RaiseCounts();
@@ -141,8 +155,30 @@ public abstract class PollerPageViewModel : ObservableObject, IDisposable
         _session.StateChanged -= OnSessionStateChanged;
     }
 
-    /// <summary>Settings can move the app to another server, whose pollers these aren't.</summary>
-    private void OnSessionStateChanged(object? sender, EventArgs e) => UiThread.Dispatcher.Post(Invalidate);
+    /// <summary>
+    /// Settings can move the app to another server or account, whose pollers
+    /// these aren't, so they go at once rather than linger under that server's
+    /// error. Signing in again to the same one only refreshes them.
+    /// </summary>
+    private void OnSessionStateChanged(object? sender, EventArgs e) => UiThread.Dispatcher.Post(() =>
+    {
+        Invalidate();
+        if (_source == CurrentSource)
+        {
+            return;
+        }
+
+        _source = CurrentSource;
+        _sourceChanges++;
+        _lastUpdated = null;
+        Clear();
+        LoadState.BeginLoad();
+        SetProblem(PollerPageProblem.None, null);
+        RaiseCounts();
+        OnPropertyChanged(nameof(LastUpdatedText));
+    });
+
+    private (Uri? Server, string? Token) CurrentSource => (_session.Connection?.WebRoot, _session.Connection?.ApiToken);
 
     private void OnTick(object? sender, EventArgs e)
     {
@@ -161,6 +197,8 @@ public abstract class PollerPageViewModel : ObservableObject, IDisposable
         }
 
         IsBusy = true;
+        _source = CurrentSource;
+        var (invalidations, sourceChanges) = (_invalidations, _sourceChanges);
         if (!HasRows)
         {
             LoadState.BeginLoad();
@@ -169,13 +207,24 @@ public abstract class PollerPageViewModel : ObservableObject, IDisposable
 
         try
         {
-            await LoadCoreAsync().ConfigureAwait(true);
+            var show = await FetchAsync().ConfigureAwait(true);
+            if (sourceChanges != _sourceChanges)
+            {
+                return;
+            }
+
+            show();
             _lastUpdated = DateTimeOffset.Now;
             SetProblem(PollerPageProblem.None, null);
         }
         catch (LibreNmsApiException ex)
         {
             _logger.LogWarning(ex, "Could not load {Page}", GetType().Name);
+            if (sourceChanges != _sourceChanges)
+            {
+                return;
+            }
+
             SetProblem(
                 ex.IsPermissionDenied ? PollerPageProblem.NotAllowed
                     : ex.StatusCode == System.Net.HttpStatusCode.NotFound ? PollerPageProblem.ServerTooOld
@@ -184,8 +233,13 @@ public abstract class PollerPageViewModel : ObservableObject, IDisposable
         }
         finally
         {
-            _nextRefresh = DateTimeOffset.UtcNow + Interval;
-            CompleteLoadState();
+            // Invalidated part-way, this answer may already be old: still due, so the next tick loads again.
+            _nextRefresh = invalidations == _invalidations ? DateTimeOffset.UtcNow + Interval : null;
+            if (sourceChanges == _sourceChanges)
+            {
+                CompleteLoadState();
+            }
+
             IsBusy = false;
             RaiseProblem();
             RaiseCounts();

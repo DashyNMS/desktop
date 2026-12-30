@@ -173,7 +173,7 @@ public sealed class PollerPerformanceViewModel : PollerPageViewModel
         Filter = DevicePollFilter.Overdue;
     }
 
-    protected override async Task LoadCoreAsync()
+    protected override async Task<Action> FetchAsync()
     {
         var log = _client.Pollers.ListDevicePollsAsync();
         var overdue = _client.Pollers.ListDevicePollsAsync(overdueOnly: true);
@@ -191,15 +191,29 @@ public sealed class PollerPerformanceViewModel : PollerPageViewModel
         var utc = Settings.Current.ServerTimestampsAreUtc;
         var style = Settings.Current.DeviceNameStyle;
 
-        using (Devices.BeginBatch())
+        var items = log.Result
+            .Select(poll => new DevicePollItemViewModel(poll, known.GetValueOrDefault(poll.Hostname), style,
+                overdueHosts.Contains(poll.Hostname), utc, id => _windows.ShowDeviceDetail(id)))
+            .ToList();
+
+        return () =>
         {
-            Devices.Clear();
-            foreach (var poll in log.Result)
+            using (Devices.BeginBatch())
             {
-                Devices.Add(new DevicePollItemViewModel(poll, known.GetValueOrDefault(poll.Hostname), style,
-                    overdueHosts.Contains(poll.Hostname), utc, id => _windows.ShowDeviceDetail(id)));
+                Devices.Clear();
+                foreach (var item in items)
+                {
+                    Devices.Add(item);
+                }
             }
-        }
+        };
+    }
+
+    /// <summary>The filters go too: a poller group's id means another group on another server.</summary>
+    protected override void Clear()
+    {
+        Devices.Clear();
+        ClearFilters();
     }
 
     protected override void CompleteLoadState() => LoadState.CompleteLoad(Devices.Count, DevicesView.Count);

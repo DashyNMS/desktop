@@ -23,7 +23,7 @@ internal sealed class AlertListTestHost : IDisposable
     private readonly AlertMonitor _monitor;
     private readonly AppSettings _settings = new();
 
-    public AlertListTestHost()
+    public AlertListTestHost(PollerPerformanceViewModel? pollerPerformance = null)
     {
         var store = Proxy<ISettingsStore>((method, _) => method.Name == "get_Current" ? _settings : null);
         var session = Proxy<ISessionService>((method, _) => method.Name == "get_IsConnected" ? true : null);
@@ -62,10 +62,10 @@ internal sealed class AlertListTestHost : IDisposable
             Proxy<IWindowService>((_, _) => null),
             Idle<DeviceListViewModel>(), Idle<HealthViewModel>(), Idle<IntelligenceViewModel>(), Idle<DashboardViewModel>(),
             Idle<GroupsViewModel>(), Idle<LocationsViewModel>(), Idle<NeighboursViewModel>(), Idle<RulesViewModel>(),
-            Idle<TemplatesViewModel>(), Idle<NetworkMapViewModel>(), Idle<GeoMapViewModel>(), Idle<CustomMapsViewModel>(), Idle<LogsViewModel>(),
+            Idle<TemplatesViewModel>(), Idle<NetworkMapViewModel>(), Idle<GeoMapViewModel>(), Idle<CustomMapsViewModel>(), Logs(),
             Proxy<IGraylogApi>((_, _) => null), Proxy<ISelfActionTracker>((_, _) => null), Proxy<IUpdateCheckService>((_, _) => null),
             Idle<DemoMode>(), Idle<NotificationRuleService>(), NullLogger<MainViewModel>.Instance,
-            loadNavPreference: () => true, saveNavPreference: _ => { });
+            loadNavPreference: () => true, saveNavPreference: _ => { }, pollerPerformance: pollerPerformance);
         Main.ShowAcknowledged = true;
     }
 
@@ -168,7 +168,31 @@ internal sealed class AlertListTestHost : IDisposable
         return Task.CompletedTask;
     }
 
-    private static T Idle<T>() where T : class => (T)RuntimeHelpers.GetUninitializedObject(typeof(T));
+    private static T Idle<T>() where T : class => (T)Idle(typeof(T));
+
+    /// <summary>Never constructed, but with timers to stop: a page is told whenever it's off screen.</summary>
+    private static object Idle(Type type)
+    {
+        var page = RuntimeHelpers.GetUninitializedObject(type);
+        foreach (var field in type.GetFields(BindingFlags.Instance | BindingFlags.NonPublic).Where(f => f.FieldType == typeof(IUiTimer)))
+        {
+            field.SetValue(page, Proxy<IUiTimer>((_, _) => null));
+        }
+
+        return page;
+    }
+
+    private static LogsViewModel Logs()
+    {
+        var page = Idle<LogsViewModel>();
+        foreach (var pane in new[] { nameof(LogsViewModel.Graylog), nameof(LogsViewModel.Fleet) })
+        {
+            typeof(LogsViewModel).GetField($"<{pane}>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!
+                .SetValue(page, Idle(typeof(LogsViewModel).GetProperty(pane)!.PropertyType));
+        }
+
+        return page;
+    }
 
     private static T Proxy<T>(Func<MethodInfo, object?[]?, object?> handler) where T : class
     {

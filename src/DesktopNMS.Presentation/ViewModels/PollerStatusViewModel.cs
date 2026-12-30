@@ -85,7 +85,7 @@ public sealed class PollerStatusViewModel : PollerPageViewModel
 
     protected override bool HasRows => Pollers.Count > 0;
 
-    protected override async Task LoadCoreAsync()
+    protected override async Task<Action> FetchAsync()
     {
         var pollersTask = _client.Pollers.ListAsync();
         var groupsTask = OptionalAsync(() => _client.PollerGroups.ListAsync(), "poller groups");
@@ -108,8 +108,22 @@ public sealed class PollerStatusViewModel : PollerPageViewModel
             .ThenBy(p => p.Name, StringComparer.CurrentCultureIgnoreCase)
             .ToList();
 
-        _deviceCount = log?.Count;
-        _overdueCount = overdue?.Count;
+        return () => Show(items, log?.Count, overdue?.Count);
+    }
+
+    protected override void Clear()
+    {
+        Pollers.Clear();
+        _selected = null;
+        _deviceCount = _overdueCount = null;
+        OnPropertyChanged(nameof(Selected));
+        OnPropertyChanged(nameof(HasSelection));
+    }
+
+    private void Show(List<PollerListItemViewModel> items, int? deviceCount, int? overdueCount)
+    {
+        _deviceCount = deviceCount;
+        _overdueCount = overdueCount;
 
         // The first load opens the pane on the first row, the likeliest to need looking at.
         var isFirstLoad = Pollers.Count == 0;

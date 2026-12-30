@@ -38,6 +38,15 @@ public partial class MainWindow : Window
         viewModel.PropertyChanged += OnViewModelPropertyChanged;
         Closed += (_, _) => viewModel.PropertyChanged -= OnViewModelPropertyChanged;
 
+        // In the tray or minimised, the pages that refresh themselves stop until it's back.
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty || e.Property == WindowStateProperty)
+            {
+                viewModel.OnWindowVisibilityChanged(IsVisible && WindowState != WindowState.Minimized);
+            }
+        };
+
         TitleBarFit.Attach(this, TitleBarContent, left: 19);
 
         // The menu bar's Help menu on macOS. Windows and Linux have no menu
