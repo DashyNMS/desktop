@@ -3,6 +3,7 @@
         xmlns:vm="using:DesktopNMS.ViewModels"
         xmlns:models="using:DesktopNMS.Core.Configuration"
         xmlns:views="using:DesktopNMS.Views"
+        xmlns:infra="using:DesktopNMS.Infrastructure"
         xmlns:intel="using:DesktopNMS.Views.Intelligence"
         xmlns:maps="using:DesktopNMS.Views.Maps"
         xmlns:help="using:DesktopNMS.Views.Help"
@@ -335,6 +336,7 @@
                                         Classes.critical="{Binding AlertBadgeIsCritical}"
                                         Classes.expanded="{Binding IsNavExpanded}"
                                         IsVisible="{Binding ShowAlertBadge}"
+                                        infra:Motion.Bumps="{Binding AlertBadgeBumps}"
                                         AutomationProperties.AccessibilityView="Raw">
                                     <Border.Styles>
                                         <Style Selector="Border.alertBadge">

@@ -18,6 +18,8 @@ Use **Undo** while editing to reverse a change, or **Cancel** to abandon the edi
 
 A useful first layout pairs **Alert totals** and **Device status** near the top with **Active alerts** and a traffic graph underneath. Leave room for the event log so you can compare an alert with recent changes.
 
+Counts and rings move briefly to their new values when LibreNMS changes them, and alerts come and go as they do on the Alerts page. To stop this, see [Turn animations off](settings.md#turn-animations-off).
+
 ## Describe a dashboard or widget
 
 **Edit dashboard** → **Ask…** always works on the dashboard you have open. Describe what you need to spot, or ask what the layout misses. To start fresh, choose **New dashboard** from the dashboard switcher, name it and choose **Describe a dashboard…** or **Add widgets**. Ask and Describe appear only when Intelligence is enabled and you have accepted its data sharing notice.

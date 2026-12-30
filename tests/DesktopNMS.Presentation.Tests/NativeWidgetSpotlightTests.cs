@@ -222,6 +222,70 @@ public sealed class NativeWidgetSpotlightTests
         }
     }
 
+    [Fact]
+    public async Task Counts_animate_only_when_LibreNMS_changed_them_not_on_first_load_or_a_new_spotlight()
+    {
+        var fixture = new Fixture();
+        using var status = fixture.Status(SpotlightTarget.Group(5, "North site"));
+        using var gauge = fixture.Gauge();
+        fixture.PollDevices();
+        fixture.PollAlerts(new Alert { Id = 1, DeviceId = 1, SeverityText = "critical", StateValue = 1 });
+        await fixture.Settled();
+        Assert.False(status.AnimatesValues);
+        Assert.False(gauge.AnimatesValues);
+
+        fixture.PollDevices();
+        fixture.PollAlerts();
+        await fixture.Settled();
+        Assert.True(status.AnimatesValues);
+        Assert.True(gauge.AnimatesValues);
+    }
+
+    [Fact]
+    public async Task A_refresh_before_the_first_poll_leaves_that_poll_as_the_first_load()
+    {
+        var fixture = new Fixture();
+        using var widget = fixture.Alerts();
+        widget.Reload();
+        await fixture.Settled();
+        fixture.PollAlerts(new Alert { Id = 1, DeviceId = 1, SeverityText = "critical", StateValue = 1 });
+        await fixture.Settled();
+        Assert.Single(widget.Alerts);
+        Assert.False(widget.AnimatesValues);
+    }
+
+    [Fact]
+    public async Task An_acknowledged_row_in_the_alerts_widget_shows_its_state_before_it_leaves()
+    {
+        var fixture = new Fixture();
+        using var widget = fixture.Alerts();
+        widget.IncludeAcknowledged = false;
+        var changes = new List<ListChange>();
+        widget.Motion.Changed += changes.Add;
+        Alert At(int state) => new() { Id = 1, DeviceId = 1, RuleId = 1, SeverityText = "critical", StateValue = state };
+
+        fixture.PollAlerts(At(1));
+        await fixture.Settled();
+        Assert.Empty(changes);
+
+        fixture.PollAlerts(At(2));
+        await fixture.Settled();
+        var row = Assert.Single(widget.Alerts);
+        Assert.Equal(AlertState.Acknowledged, row.State);
+        Assert.NotNull(row.StateChange);
+        Assert.Equal((0, 1), (widget.CriticalCount, widget.AcknowledgedCount));
+
+        widget.EndLinger();
+        Assert.Empty(widget.Alerts);
+        Assert.Contains(row, changes[^1].Removed);
+
+        // Bringing them back is the filter's doing, so nothing is animated.
+        changes.Clear();
+        widget.IncludeAcknowledged = true;
+        Assert.Single(widget.Alerts);
+        Assert.Empty(changes);
+    }
+
     private sealed class Fixture
     {
         private readonly AppSettings _settings = new();

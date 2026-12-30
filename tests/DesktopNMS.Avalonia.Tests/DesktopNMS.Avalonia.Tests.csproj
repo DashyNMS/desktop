@@ -23,6 +23,12 @@
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/MacFullScreenExit.cs" Link="MacFullScreenExit.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/ReducedMotion.cs" Link="Infrastructure/ReducedMotion.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/SlidingPanel.cs" Link="Views/SlidingPanel.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/Motion.cs" Link="Infrastructure/Motion.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/CountText.cs" Link="Views/CountText.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/RingArc.cs" Link="Views/RingArc.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/StateMotion.cs" Link="Views/StateMotion.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/RowMotionLayer.cs" Link="Views/RowMotionLayer.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/MapStatusMotion.cs" Link="Views/Maps/MapStatusMotion.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/ThemeSetup.cs" Link="ThemeSetup.cs" />
     <AvaloniaResource Include="../../src/DesktopNMS.Avalonia/Themes/Palette.axaml" Link="Themes/Palette.axaml" />
     <AvaloniaResource Include="../../src/DesktopNMS.Avalonia/Themes/Styles.axaml" Link="Themes/Styles.axaml" />
@@ -116,6 +122,7 @@
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/NetworkMapView.axaml.cs" Link="Views/Maps/NetworkMapView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/Maps/NetworkMapView.axaml" Link="Views/Maps/NetworkMapView.axaml" />
     <Compile Include="../DesktopNMS.Presentation.Tests/GeoMapTestHost.cs" Link="GeoMapTestHost.cs" />
+    <Compile Include="../DesktopNMS.Presentation.Tests/AlertListTestHost.cs" Link="AlertListTestHost.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/GeoMapPin.cs" Link="Views/Maps/GeoMapPin.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/GeoMapCanvas.cs" Link="Views/Maps/GeoMapCanvas.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/GeoMapView.axaml.cs" Link="Views/Maps/GeoMapView.axaml.cs" />

@@ -122,6 +122,98 @@ public sealed class DashboardViewTests
     }
 
     [AvaloniaFact]
+    public async Task Counts_rings_and_alert_rows_animate_a_change_but_not_the_first_load_or_while_paused()
+    {
+        ReducedMotion.Override = false;
+        using var harness = CreateDashboard(DemoWidgets());
+        var view = new DashboardView { DataContext = harness.ViewModel };
+        var window = HostWithTheme(view, 1440, 900);
+        window.Show();
+        try
+        {
+            harness.Poll(up: 3, down: 1, alerts: 2);
+            Settle();
+            var rows = view.GetVisualDescendants().OfType<RowMotionLayer>().Single();
+            var rings = view.GetVisualDescendants().OfType<RingArc>().ToList();
+            var counts = view.GetVisualDescendants().OfType<CountText>().ToList();
+            Assert.NotEmpty(rings);
+            Assert.False(rows.IsMoving);
+            Assert.All(rings, r => Assert.Equal(r.Fraction, r.ShownFraction));
+            Assert.All(counts, c => Assert.Equal(c.Text, c.ShownText));
+
+            harness.Poll(up: 1, down: 3, alerts: 5);
+            Settle();
+            Assert.True(rows.IsMoving);
+            Assert.Contains(rings, r => r.Fraction != r.ShownFraction);
+            Assert.Contains(counts, c => c.Text != c.ShownText);
+
+            for (var i = 0; i < 200 && rows.IsMoving; i++)
+            {
+                await Task.Delay(10);
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            }
+
+            Assert.All(rings, r => Assert.Equal(r.Fraction, r.ShownFraction, 6));
+            Assert.All(counts, c => Assert.Equal(c.Text, c.ShownText));
+
+            harness.ViewModel.PauseAnimations = true;
+            Settle();
+            Assert.True(Motion.GetIsPaused(rows));
+            harness.Poll(up: 4, down: 0, alerts: 1);
+            Settle();
+            Assert.False(rows.IsMoving);
+            Assert.All(rings, r => Assert.Equal(r.Fraction, r.ShownFraction));
+            Assert.All(counts, c => Assert.Equal(c.Text, c.ShownText));
+        }
+        finally { window.Close(); }
+
+        void Settle()
+        {
+            Dispatcher.UIThread.RunJobs(DispatcherPriority.Loaded);
+            window.UpdateLayout();
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_pause_the_system_asked_for_ends_with_it_but_a_chosen_one_stays(bool chosen)
+    {
+        ReducedMotion.Override = true;
+        using var harness = CreateDashboard(DemoWidgets());
+        var vm = harness.ViewModel;
+        var view = new DashboardView { DataContext = vm };
+        var window = HostWithTheme(view, 1440, 900);
+        var other = new Window();
+        window.Show();
+        try
+        {
+            Assert.True(vm.PauseAnimations);
+            Assert.False(Motion.GetIsPaused(view));
+            if (chosen)
+            {
+                vm.PauseAnimations = false;
+                vm.PauseAnimations = true;
+            }
+
+            other.Show();
+            other.Activate();
+            ReducedMotion.Override = false;
+            window.Activate();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(chosen, vm.PauseAnimations);
+            Assert.Equal(chosen, Motion.GetIsPaused(view));
+        }
+        finally
+        {
+            ReducedMotion.Override = false;
+            other.Close();
+            window.Close();
+        }
+    }
+
+    [AvaloniaFact]
     public void Builder_opens_from_the_picker_and_cancel_keeps_the_layout()
     {
         using var harness = CreateDashboard(DemoWidgets());
@@ -1043,6 +1135,31 @@ public sealed class DashboardViewTests
         string sharingPath) : IDisposable
     {
         public DashboardViewModel ViewModel { get; } = viewModel;
+
+        /// <summary>The monitors poll on background loops, so their events are raised directly.</summary>
+        public void Poll(int up, int down, int alerts)
+        {
+            Raise(deviceMonitor, new DevicePollResult
+            {
+                Succeeded = true,
+                Devices = Enumerable.Range(1, up + down).Select(id => new Device { DeviceId = id, Hostname = $"switch-{id:000}.example.net", Status = id <= up }).ToList(),
+                CompletedAt = DateTimeOffset.Now,
+            });
+            Raise(alertMonitor, new AlertPollResult
+            {
+                Succeeded = true,
+                Alerts = Enumerable.Range(1, alerts).Select(id => new Alert { Id = id, DeviceId = id, RuleId = 1, Hostname = $"switch-{id:000}.example.net", RuleName = "Device down", SeverityText = "critical", StateValue = 1 }).ToList(),
+                Changes = [],
+                CompletedAt = DateTimeOffset.Now,
+                IsFirstPoll = false,
+            });
+        }
+
+        private static void Raise<T>(object monitor, T result)
+        {
+            var field = monitor.GetType().GetField("Polled", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            ((EventHandler<T>?)field.GetValue(monitor))?.Invoke(monitor, result);
+        }
 
         public void Dispose()
         {

@@ -30,6 +30,7 @@ public sealed class AlertsWidgetViewModel : DashboardWidgetViewModel, IDisposabl
     private readonly Dictionary<AlertGroupKey, AlertItemViewModel> _index = new();
 
     private IReadOnlyList<Alert> _lastAlerts = Array.Empty<Alert>();
+    private bool _hasPolled;
 
     /// <summary>The alerts the current <see cref="_scope"/> was worked out for - what the filter toggles re-render, so a newer poll is never shown under an older scope.</summary>
     private IReadOnlyList<Alert> _scopedAlerts = Array.Empty<Alert>();
@@ -39,6 +40,9 @@ public sealed class AlertsWidgetViewModel : DashboardWidgetViewModel, IDisposabl
     private Core.Spotlights.SpotlightScope _scope = Core.Spotlights.SpotlightScope.WholeNetwork;
     private bool _scopeKnown;
     private int _scopeVersion;
+    private bool _hasRendered;
+    private readonly HashSet<AlertItemViewModel> _lingering = new();
+    private IUiTimer? _lingerTimer;
 
     public AlertsWidgetViewModel(
         IDashboardLayoutService layout,
@@ -57,6 +61,7 @@ public sealed class AlertsWidgetViewModel : DashboardWidgetViewModel, IDisposabl
             // A changed Spotlight (or Undo of one) shows nothing until it's worked out, never the old scope's alerts.
             _scopedAlerts = Array.Empty<Alert>();
             Render();
+            _hasRendered = false;
             _ = ResolveAndRenderAsync();
         });
         _session = session;
@@ -69,6 +74,7 @@ public sealed class AlertsWidgetViewModel : DashboardWidgetViewModel, IDisposabl
         _includeAcknowledged = model.AlertsIncludeAcknowledged;
 
         Alerts = new ObservableCollection<AlertItemViewModel>();
+        Motion = new ListMotion(() => Alerts, item => AlertItemViewModel.ToneOf(((AlertItemViewModel)item).Severity));
 
         OpenAlertCommand = new RelayCommand(parameter =>
         {
@@ -106,6 +112,9 @@ public sealed class AlertsWidgetViewModel : DashboardWidgetViewModel, IDisposabl
     }
 
     public ObservableCollection<AlertItemViewModel> Alerts { get; }
+
+    /// <summary>Says when LibreNMS, not the filter, changed the list (#832).</summary>
+    public ListMotion Motion { get; }
 
     /// <summary>Drives the loading/empty/no-matches split on this widget (issue #16) - IsNoMatches is meaningful here, unlike most other widgets, since this one has its own severity/acknowledged filter.</summary>
     public ListLoadState LoadState { get; } = new();
@@ -206,6 +215,7 @@ public sealed class AlertsWidgetViewModel : DashboardWidgetViewModel, IDisposabl
         _dispatcher.InvokeAsync(() =>
         {
             _lastAlerts = result.Alerts;
+            _hasPolled = true;
             _ = ResolveAndRenderAsync();
         });
     }
@@ -229,11 +239,15 @@ public sealed class AlertsWidgetViewModel : DashboardWidgetViewModel, IDisposabl
         _scope = scope;
         _scopedAlerts = _lastAlerts;
         _scopeKnown = true;
-        Render();
+        Render(live: _hasRendered);
+
+        // Refreshed before the first poll there's nothing to show yet, so that poll is still the first load.
+        _hasRendered = _hasPolled;
     }
 
     /// <summary>Re-applies the current filter to the last-seen alerts. Cheap - no API call. One row per device and rule (#353).</summary>
-    private void Render()
+    /// <param name="live">Whether this is news from LibreNMS rather than a first load or a changed filter, so it's animated (#832).</param>
+    private void Render(bool live = false)
     {
         // The filter toggles re-render at once; until a Spotlight has been worked out there's nothing scoped to show.
         if (!_scopeKnown)
@@ -244,12 +258,93 @@ public sealed class AlertsWidgetViewModel : DashboardWidgetViewModel, IDisposabl
         var context = AlertDisplayContext.Create(_settings.Current, _session.Connection, _devices);
 
         var groups = AlertGrouping.ByDeviceAndRule(_scopedAlerts.Where(a => a.State != AlertState.Recovered && _scope.Includes(a.DeviceId)));
+        if (live)
+        {
+            NoteAcknowledged(groups);
+        }
+        else
+        {
+            _lingering.Clear();
+        }
+
         var filtered = groups
-            .Where(PassesFilter)
+            .Where(g => PassesFilter(g) || (_index.TryGetValue(g.Key, out var row) && _lingering.Contains(row)))
             .OrderByDescending(g => g.Severity)
             .ThenByDescending(g => g.LastChanged)
             .ToList();
 
+        AnimatesValues = live;
+        void Show()
+        {
+            Sync(filtered, context, live);
+
+            // Recovered alerts are never shown here regardless of the severity/
+            // acknowledged toggles, so they don't count as "there's data the
+            // filter is hiding" - only open groups count toward the
+            // empty-vs-no-matches distinction.
+            // Before the view is told, since an empty list is hidden: the first alert has to have somewhere to open.
+            LoadState.CompleteLoad(groups.Count, Alerts.Count);
+        }
+
+        if (filtered.Select(g => (g.Key, g.State)).SequenceEqual(Alerts.Select(a => (a.Key, a.State))))
+        {
+            Show();
+        }
+        else
+        {
+            using (Motion.Begin(live))
+            {
+                Show();
+            }
+        }
+
+        CriticalCount = groups.Count(g => g.State != AlertState.Acknowledged && g.Severity == AlertSeverity.Critical);
+        WarningCount = groups.Count(g => g.State != AlertState.Acknowledged && g.Severity == AlertSeverity.Warning);
+        AcknowledgedCount = groups.Count(g => g.State == AlertState.Acknowledged);
+        OnPropertyChanged(nameof(CriticalCount));
+        OnPropertyChanged(nameof(WarningCount));
+        OnPropertyChanged(nameof(AcknowledgedCount));
+    }
+
+    /// <summary>An alert just acknowledged, with acknowledged ones hidden, shows its new state before it leaves (#833).</summary>
+    private void NoteAcknowledged(IReadOnlyList<AlertGroup> groups)
+    {
+        foreach (var group in groups)
+        {
+            if (group.State == AlertState.Acknowledged && !PassesFilter(group)
+                && _index.TryGetValue(group.Key, out var row) && row.State != AlertState.Acknowledged)
+            {
+                _lingering.Add(row);
+            }
+        }
+
+        if (_lingering.Count > 0)
+        {
+            _lingerTimer ??= CreateLingerTimer();
+            _lingerTimer.Stop();
+            _lingerTimer.Start();
+        }
+    }
+
+    private IUiTimer CreateLingerTimer()
+    {
+        var timer = UiThread.CreateTimer(TimeSpan.FromMilliseconds(700));
+        timer.Tick += (_, _) => EndLinger();
+        return timer;
+    }
+
+    internal void EndLinger()
+    {
+        _lingerTimer?.Stop();
+        if (_lingering.Count > 0)
+        {
+            _lingering.Clear();
+            Render(live: true);
+        }
+    }
+
+    private void Sync(IReadOnlyList<AlertGroup> filtered, AlertDisplayContext context, bool live)
+    {
         var incoming = filtered.Select(g => g.Key).ToHashSet();
 
         for (var i = Alerts.Count - 1; i >= 0; i--)
@@ -267,7 +362,7 @@ public sealed class AlertsWidgetViewModel : DashboardWidgetViewModel, IDisposabl
 
             if (_index.TryGetValue(group.Key, out var existing))
             {
-                existing.Update(group, context);
+                existing.Update(group, context, live);
 
                 var currentIndex = Alerts.IndexOf(existing);
                 if (currentIndex >= 0 && currentIndex != target && target < Alerts.Count)
@@ -282,18 +377,6 @@ public sealed class AlertsWidgetViewModel : DashboardWidgetViewModel, IDisposabl
                 Alerts.Insert(Math.Min(target, Alerts.Count), item);
             }
         }
-
-        // Recovered alerts are never shown here regardless of the severity/
-        // acknowledged toggles, so they don't count as "there's data the
-        // filter is hiding" - only open groups count toward the
-        // empty-vs-no-matches distinction.
-        CriticalCount = groups.Count(g => g.State != AlertState.Acknowledged && g.Severity == AlertSeverity.Critical);
-        WarningCount = groups.Count(g => g.State != AlertState.Acknowledged && g.Severity == AlertSeverity.Warning);
-        AcknowledgedCount = groups.Count(g => g.State == AlertState.Acknowledged);
-        OnPropertyChanged(nameof(CriticalCount));
-        OnPropertyChanged(nameof(WarningCount));
-        OnPropertyChanged(nameof(AcknowledgedCount));
-        LoadState.CompleteLoad(groups.Count, Alerts.Count);
     }
 
     private bool PassesFilter(AlertGroup group)
@@ -312,7 +395,12 @@ public sealed class AlertsWidgetViewModel : DashboardWidgetViewModel, IDisposabl
             _ => true,
         };
     }
-    public void Dispose() => _monitor.Polled -= OnPolled;
+
+    public void Dispose()
+    {
+        _monitor.Polled -= OnPolled;
+        _lingerTimer?.Stop();
+    }
 }
 
 /// <summary>The Alerts widget's title-bar controls: Critical, Warning and Acknowledged toggles with their counts (#212). Its own type so the title bar templates it without re-drawing the widget.</summary>

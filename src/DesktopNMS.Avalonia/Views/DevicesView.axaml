@@ -242,10 +242,11 @@
                                         Classes.up="{Binding IsUp}"
                                         Classes.down="{Binding IsDown}"
                                         Classes.maintenance="{Binding IsMaintenance}"
+                                        views:StateMotion.Change="{Binding StateChange}"
                                         Margin="10,0">
                                     <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                        <fi:SymbolIcon Symbol="{Binding State, Converter={x:Static views:Converters.DeviceStateToIcon}}" />
-                                        <TextBlock Text="{Binding StateText}" />
+                                        <fi:SymbolIcon Symbol="{Binding State, Converter={x:Static views:Converters.DeviceStateToIcon}}" views:StateMotion.Change="{Binding StateChange}" />
+                                        <views:CrossFadeText Text="{Binding StateText}" views:StateMotion.Change="{Binding StateChange}" />
                                     </StackPanel>
                                 </Border>
                             </DataTemplate>
@@ -357,6 +358,9 @@
                 </DataGrid.ContextMenu>
             </DataGrid>
 
+            <!-- A device's row is tinted as its status changes (#834). -->
+            <views:RowMotionLayer Name="DeviceMotionLayer" Grid.Column="0" List="DeviceGrid" Changes="{Binding Motion}" />
+
             <views:LoadingOverlay Grid.Column="0" Text="Loading devices…" IsVisible="{Binding LoadState.IsLoading}" />
             <views:EmptyState Grid.Column="0" Icon="Server" Title="No devices yet" Hint="Use Add device to add your first device." IsVisible="{Binding LoadState.IsEmpty}" />
             <views:EmptyState Grid.Column="0" Icon="Filter" Title="Nothing matches the filters" Hint="Clear the search or filters to see more." IsVisible="{Binding LoadState.IsNoMatches}" />
@@ -386,10 +390,11 @@
                             <Border Classes="stateTag"
                                     Classes.up="{Binding IsUp}"
                                     Classes.down="{Binding IsDown}"
-                                    Classes.maintenance="{Binding IsMaintenance}">
+                                    Classes.maintenance="{Binding IsMaintenance}"
+                                    views:StateMotion.Change="{Binding StateChange}">
                                 <StackPanel Orientation="Horizontal" Spacing="5" VerticalAlignment="Center">
-                                    <fi:SymbolIcon Symbol="{Binding State, Converter={x:Static views:Converters.DeviceStateToIcon}}" />
-                                    <TextBlock Text="{Binding StateText}" />
+                                    <fi:SymbolIcon Symbol="{Binding State, Converter={x:Static views:Converters.DeviceStateToIcon}}" views:StateMotion.Change="{Binding StateChange}" />
+                                    <views:CrossFadeText Text="{Binding StateText}" views:StateMotion.Change="{Binding StateChange}" />
                                 </StackPanel>
                             </Border>
 

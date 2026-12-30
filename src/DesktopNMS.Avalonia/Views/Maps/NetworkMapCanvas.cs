@@ -63,6 +63,7 @@ public sealed class NetworkMapCanvas : Control, IIntelligenceTargetSource
 
     private readonly Dictionary<MapNode, FormattedText> _labels = new();
     private readonly List<(MapNode Node, Rect Bounds)> _lastRenderedLabels = new();
+    private readonly MapStatusMotion _status;
     private readonly JiggleSimulation<MapNode> _jiggle;
 
     private double _scale = 1;
@@ -87,6 +88,7 @@ public sealed class NetworkMapCanvas : Control, IIntelligenceTargetSource
     {
         ClipToBounds = true;
         _jiggle = new JiggleSimulation<MapNode>(InvalidateVisual);
+        _status = new MapStatusMotion(this);
         ActualThemeVariantChanged += (_, _) =>
         {
             _labels.Clear();
@@ -233,6 +235,7 @@ public sealed class NetworkMapCanvas : Control, IIntelligenceTargetSource
         else if (change.Property == RenderVersionProperty)
         {
             _labels.Clear();
+            _status.Play((Nodes ?? []).Select(n => n.StateChange));
         }
         else if (change.Property == JiggleEnabledProperty)
         {
@@ -253,6 +256,13 @@ public sealed class NetworkMapCanvas : Control, IIntelligenceTargetSource
         _zoomNotificationPending = false;
         _jiggle.Clear();
     }
+
+    /// <summary>Whether a node is easing to a new status.</summary>
+    internal bool IsStatusMoving => _status.IsRunning;
+
+    private static DrawingContext.PushedState? Swell(DrawingContext context, double scale, Point centre) => scale > 1
+        ? context.PushTransform(Matrix.CreateTranslation(-centre.X, -centre.Y) * Matrix.CreateScale(scale, scale) * Matrix.CreateTranslation(centre.X, centre.Y))
+        : null;
 
     public override void Render(DrawingContext context)
     {
@@ -321,7 +331,8 @@ public sealed class NetworkMapCanvas : Control, IIntelligenceTargetSource
             using (context.PushOpacity(faded ? 0.3 : 1))
             using (_jiggle.Stretch(node, centre, _scale) is { } stretch ? context.PushTransform(stretch) : default(DrawingContext.PushedState?))
             {
-                var fill = Converters.StateBrush(node.State);
+                var fill = _status.Colour(node.StateChange, Converters.StateBrush(node.StateChange?.From), Converters.StateBrush(node.State));
+                using var swell = Swell(context, _status.Scale(node.StateChange, node.State == DeviceState.Down, radius * 2), centre);
                 var isDisabled = node.State is DeviceState.Disabled or DeviceState.Ignored;
 
                 if (node.IsNeighbour)

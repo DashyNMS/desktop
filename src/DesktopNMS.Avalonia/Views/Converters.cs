@@ -229,7 +229,9 @@ public static class Converters
     /// A 0-1 fraction as a ring gauge's arc, in a 100x100 space (radius 40,
     /// centred), clockwise from twelve o'clock - the gauges' Viewbox scales it.
     /// </summary>
-    public static readonly IValueConverter GaugeArc = new FuncValueConverter<double, Geometry?>(fraction =>
+    public static readonly IValueConverter GaugeArc = new FuncValueConverter<double, Geometry?>(Arc);
+
+    internal static Geometry? Arc(double fraction)
     {
         fraction = Math.Clamp(fraction, 0, 0.9999);
         if (fraction <= 0)
@@ -258,7 +260,7 @@ public static class Converters
             var radians = degrees * Math.PI / 180;
             return new Point(centre.X + radius * Math.Cos(radians), centre.Y + radius * Math.Sin(radians));
         }
-    });
+    }
 
     /// <summary>An SVG document's text (LibreNMS's graphs) as an image; nothing until there is one.</summary>
     public static readonly IValueConverter SvgToImage = new FuncValueConverter<string?, IImage?>(svg =>

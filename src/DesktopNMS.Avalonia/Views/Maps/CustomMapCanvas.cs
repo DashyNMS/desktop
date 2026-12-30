@@ -85,6 +85,7 @@ public sealed class CustomMapCanvas : Control
     private readonly Dictionary<(string Symbol, string Colour), IImage> _symbols = new();
     private readonly Dictionary<string, IBrush> _brushes = new(StringComparer.OrdinalIgnoreCase);
     private readonly JiggleSimulation<CustomMapNode> _jiggle;
+    private readonly MapStatusMotion _status;
     private Rect? _legendBounds;
 
     private double _scale = 1;
@@ -125,6 +126,7 @@ public sealed class CustomMapCanvas : Control
     {
         ClipToBounds = true;
         _jiggle = new JiggleSimulation<CustomMapNode>(InvalidateVisual);
+        _status = new MapStatusMotion(this);
     }
 
     public CustomMapDocument? Map { get => GetValue(MapProperty); set => SetValue(MapProperty, value); }
@@ -230,6 +232,10 @@ public sealed class CustomMapCanvas : Control
         {
             _images.Clear();
             _jiggle.Clear();
+        }
+        else if (change.Property == VisualsProperty)
+        {
+            _status.Play(Visuals.Nodes.Values.Select(n => n.Change));
         }
         else if (change.Property == JiggleEnabledProperty)
         {
@@ -465,14 +471,19 @@ public sealed class CustomMapCanvas : Control
         // keeps its fill, so its label stays readable on any background.
         var dashed = visual.Status == CustomMapNodeStatus.Unknown;
         using var muted = dashed ? context.PushOpacity(0.55) : default(DrawingContext.PushedState?);
-        IBrush? fill = BrushFor(visual.Background);
+        IBrush? fill = _status.Colour(visual.Change, BrushFor(visual.Change?.From.Background ?? visual.Background), BrushFor(visual.Background));
+        var border = _status.Colour(visual.Change, BrushFor(visual.Change?.From.Border ?? visual.Border), BrushFor(visual.Border));
         var pen = dashed
-            ? new Pen(BrushFor(visual.Border), Math.Max(1.5, node.BorderWidth), new DashStyle([3.0, 2.0], 0))
+            ? new Pen(border, Math.Max(1.5, node.BorderWidth), new DashStyle([3.0, 2.0], 0))
             : node.BorderWidth > 0 || visual.Status != CustomMapNodeStatus.None
-                ? new Pen(BrushFor(visual.Border), Math.Max(node.BorderWidth, visual.Status == CustomMapNodeStatus.None ? 0 : 1.5))
+                ? new Pen(border, Math.Max(node.BorderWidth, visual.Status == CustomMapNodeStatus.None ? 0 : 1.5))
                 : null;
         var centre = new Point(node.X, node.Y) + _jiggle.Offset(node);
         var stretch = _jiggle.Stretch(node, centre, _scale);
+        var swell = _status.Scale(visual.Change, visual.Status == CustomMapNodeStatus.Down, Math.Max(shape.Body.Width, shape.Body.Height));
+        using var swollen = swell > 1
+            ? context.PushTransform(Matrix.CreateTranslation(-centre.X, -centre.Y) * Matrix.CreateScale(swell, swell) * Matrix.CreateTranslation(centre.X, centre.Y))
+            : default(DrawingContext.PushedState?);
         DrawingContext.PushedState? stretched = stretch is { } matrix ? context.PushTransform(matrix) : null;
 
         var body = new Rect(centre.X - (shape.Body.Width / 2), centre.Y - (shape.Body.Height / 2), shape.Body.Width, shape.Body.Height);

@@ -85,6 +85,48 @@ public partial class DashboardView : UserControl
 
     private DashboardViewModel? ViewModel => DataContext as DashboardViewModel;
 
+    /// <summary>Pause animation was ticked because the system asks for less motion, not by the person.</summary>
+    private bool _pausedBySystem;
+    private Window? _window;
+
+    /// <summary>
+    /// Unticks a pause the system's setting ticked. The setting changes in
+    /// another window, so coming back to this one is when to ask again.
+    /// </summary>
+    private void OnWindowActivated(object? sender, EventArgs e)
+    {
+        if (!ReducedMotion.IsOn) EndSystemPause();
+    }
+
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnAttachedToVisualTree(e);
+        if (TopLevel.GetTopLevel(this) is Window window)
+        {
+            _window = window;
+            window.Activated += OnWindowActivated;
+        }
+    }
+
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        base.OnDetachedFromVisualTree(e);
+        if (_window is not null)
+        {
+            _window.Activated -= OnWindowActivated;
+            _window = null;
+        }
+    }
+
+    private void EndSystemPause()
+    {
+        if (_pausedBySystem && _viewModel is not null)
+        {
+            _pausedBySystem = false;
+            _viewModel.PauseAnimations = false;
+        }
+    }
+
     protected override void OnDataContextChanged(EventArgs e)
     {
         base.OnDataContextChanged(e);
@@ -97,13 +139,21 @@ public partial class DashboardView : UserControl
             _viewModel.LayoutUpdated -= OnLayoutUpdated;
             _viewModel.PropertyChanged -= OnViewModelPropertyChanged;
             _viewModel.PropertyChanged -= OnBuilderChanged;
+            EndSystemPause();
         }
 
         _appliedCellWidth = null;
         _viewModel = ViewModel;
         if (_viewModel is not null)
         {
-            if (ReducedMotion.IsOn) _viewModel.PauseAnimations = true;
+            // Only a pause someone chose: reduced motion is asked about as it's needed, so turning it off applies at once (#835).
+            Motion.SetIsPaused(this, _viewModel.PauseAnimations);
+            if (ReducedMotion.IsOn && !_viewModel.PauseAnimations)
+            {
+                _viewModel.PauseAnimations = true;
+                _pausedBySystem = true;
+            }
+
             _viewModel.Widgets.CollectionChanged += OnWidgetsChanged;
             _viewModel.WidgetAdded += OnWidgetAdded;
             _viewModel.FirstLayoutApplied += OnFirstLayoutApplied;
@@ -218,6 +268,9 @@ public partial class DashboardView : UserControl
     {
         if (e.PropertyName == nameof(DashboardViewModel.PauseAnimations))
         {
+            // Ticked or unticked by hand from here on, so it's theirs to change back.
+            _pausedBySystem = false;
+            Motion.SetIsPaused(this, ViewModel?.PauseAnimations == true);
             foreach (var container in ProposalLayer.GetRealizedContainers()) SetSlotTransitions(container);
         }
         if (e.PropertyName is nameof(DashboardViewModel.IsGenerating) or nameof(DashboardViewModel.IsBuilderOpen) or nameof(DashboardViewModel.ShowBuilderPanel)

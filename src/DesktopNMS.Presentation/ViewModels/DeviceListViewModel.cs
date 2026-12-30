@@ -81,6 +81,7 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
         Devices = new BatchObservableCollection<DeviceItemViewModel>();
         DevicesView = new FilteredView(Devices);
         DevicesView.Filter = FilterDevice;
+        Motion = new ListMotion(() => DevicesView, item => DeviceStateChange.ToneOf(((DeviceItemViewModel)item).State), movesRows: false);
 
         // Pinned devices first, then by name - the default order. Once a
         // column is clicked, DevicesView.xaml.cs's Sorting handler sorts the
@@ -155,6 +156,9 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
     public BatchObservableCollection<DeviceItemViewModel> Devices { get; }
 
     public FilteredView DevicesView { get; }
+
+    /// <summary>Says which devices a refresh found in a new status, so their rows are tinted (#834). The rows themselves don't move.</summary>
+    public ListMotion Motion { get; }
 
     /// <summary>
     /// Devices opened recently (see DeviceDetailViewModel.RecordRecentlyViewed),
@@ -582,6 +586,7 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
         var incoming = ordered.Select(d => d.DeviceId).ToHashSet();
 
         var visibilityChanged = false;
+        var changed = new Dictionary<object, MotionTone>();
 
         // A first fill (sign-in, or this list opened for the first time)
         // lands as one Reset rather than a notification per row (#70);
@@ -607,8 +612,11 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
                     // updated in place - e.g. gone down while only up devices are
                     // showing - would otherwise stay until a filter next changes.
                     var wasShown = FilterDevice(existing);
-                    existing.Update(device, nameStyle);
-                    existing.IsUnderMaintenance = maintenanceIds.Contains(device.DeviceId);
+                    if (existing.Refresh(device, nameStyle, maintenanceIds.Contains(device.DeviceId)))
+                    {
+                        changed[existing] = DeviceStateChange.ToneOf(existing.State);
+                    }
+
                     existing.IsPinned = _pinnedIds.Contains(device.DeviceId);
                     existing.ServerTimestampsAreUtc = _settings.Current.ServerTimestampsAreUtc;
                     visibilityChanged |= FilterDevice(existing) != wasShown;
@@ -637,6 +645,12 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
         if (visibilityChanged)
         {
             DevicesView.Refresh();
+        }
+
+        if (changed.Count > 0)
+        {
+            // Only the tint: the list keeps its own order, and hundreds may change at once.
+            Motion.Begin(live: true, _ => changed)?.Dispose();
         }
 
         _lastOrderedDevices = ordered;
@@ -693,7 +707,7 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
     private void OnGroupMembershipChanged(object? sender, EventArgs e)
     {
         RebuildGroupFilter(_lastOrderedDevices);
-        OnFilterChanged();
+        ApplyFilter();
     }
 
     /// <summary>A device's group names, or the single "not in a group" key when it has none - so ungrouped devices are a filterable option of their own.</summary>
@@ -1165,6 +1179,13 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
         string.IsNullOrWhiteSpace(group) ? "Not in a group" : group;
 
     private void OnFilterChanged()
+    {
+        // The person's own doing, so nothing is animated.
+        Motion.Interrupt();
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
     {
         DevicesView.Refresh();
         OnPropertyChanged(nameof(VisibleCount));

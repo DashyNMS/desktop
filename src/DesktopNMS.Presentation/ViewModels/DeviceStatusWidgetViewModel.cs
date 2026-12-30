@@ -31,6 +31,7 @@ public sealed class DeviceStatusWidgetViewModel : DashboardWidgetViewModel, IDis
     private int _totalCount;
     private DevicePollResult? _last;
     private int _applyVersion;
+    private bool _hasCounted;
 
     public DeviceStatusWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, DeviceMonitor monitor, IWindowService windows,
         WidgetSpotlightServices? spotlight = null)
@@ -40,7 +41,8 @@ public sealed class DeviceStatusWidgetViewModel : DashboardWidgetViewModel, IDis
         EnableSpotlight(model, spotlight, () =>
         {
             // Counts for the old scope would be wrong for the new one; show none until it's worked out.
-            Count(Array.Empty<Device>(), ImmutableHashSet<int>.Empty);
+            Count(Array.Empty<Device>(), ImmutableHashSet<int>.Empty, live: false);
+            _hasCounted = false;
             _ = ApplyAsync();
         });
 
@@ -125,12 +127,13 @@ public sealed class DeviceStatusWidgetViewModel : DashboardWidgetViewModel, IDis
             return;
         }
 
-        Count(result.Devices.Where(device => scope.Includes(device.DeviceId)).ToList(), result.DeviceIdsUnderMaintenance);
+        Count(result.Devices.Where(device => scope.Includes(device.DeviceId)).ToList(), result.DeviceIdsUnderMaintenance, live: _hasCounted);
+        _hasCounted = true;
     }
 
-    private void Count(IReadOnlyList<Device> devices, IReadOnlySet<int> maintenanceIds)
+    private void Count(IReadOnlyList<Device> devices, IReadOnlySet<int> maintenanceIds, bool live)
     {
-
+        AnimatesValues = live;
         var up = 0;
         var down = 0;
         var maintenance = 0;

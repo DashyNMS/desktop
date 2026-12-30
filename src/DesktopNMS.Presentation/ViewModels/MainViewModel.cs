@@ -70,6 +70,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private AlertItemViewModel? _selectedAlert;
     private readonly List<AlertItemViewModel> _selectedAlerts = new();
+
+    /// <summary>Alerts whose new state the filters hide, kept showing long enough to be seen changing (#833).</summary>
+    private readonly HashSet<AlertItemViewModel> _lingering = new();
+    private IUiTimer? _lingerTimer;
+
+    /// <summary>What LibreNMS accepted while a poll was already on its way, which that poll may not know about yet.</summary>
+    private readonly Dictionary<AlertKey, Alert> _acceptedMidPoll = new();
+    private bool _hasLoadedAlerts;
+    private int _alertBadgeBumps;
+    private string _stateAnnouncement = string.Empty;
     private string _statusMessage = "Starting...";
     private string? _errorMessage;
     private bool _isBusy;
@@ -168,6 +178,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Alerts = new BatchObservableCollection<AlertItemViewModel>();
         AlertsView = new FilteredView(Alerts);
         AlertRuleGroups = new ObservableCollection<AlertRuleGroupViewModel>();
+        AlertMotion = new ListMotion(() => AlertsView, ToneOf);
+        RuleGroupMotion = new ListMotion(RuleGroupRows, ToneOf);
         GroupFilter = new FilterFacet(OnFilterChanged);
         GroupFilter.PropertyChanged += OnGroupFilterPropertyChanged;
         AlertFilterPopover = new AlertFilterPopoverViewModel(GroupFilter, OnFilterChanged);
@@ -287,6 +299,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public BatchObservableCollection<AlertItemViewModel> Alerts { get; }
 
     public FilteredView AlertsView { get; }
+
+    /// <summary>Says when LibreNMS, not a filter, changed the flat list (#832).</summary>
+    public ListMotion AlertMotion { get; }
+
+    /// <summary>The same for the list grouped by rule: its cards, and the alerts in the open ones.</summary>
+    public ListMotion RuleGroupMotion { get; }
 
     /// <summary>Visible alerts grouped by rule for the Alerts tab's "Group by rule" mode (#671).</summary>
     public ObservableCollection<AlertRuleGroupViewModel> AlertRuleGroups { get; }
@@ -1173,6 +1191,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _actionToastUndo = undo;
         ActionToastIsError = isError;
         ActionToastText = text;
+        Announce(text);
         OnPropertyChanged(nameof(ActionToastCanUndo));
         UndoAcknowledgeCommand.RaiseCanExecuteChanged();
 
@@ -1218,17 +1237,52 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             return await Actions.UnacknowledgeGroupAsync(item.Key, "Unacknowledged from DashyNMS").ConfigureAwait(true);
         }
 
-        AlertActionResult? last = null;
+        if (acknowledged.Changed.Count == 0)
+        {
+            return await Actions.UnacknowledgeGroupAsync(item.Key, "Unacknowledged from DashyNMS").ConfigureAwait(true);
+        }
+
+        var results = new List<AlertActionResult>();
+        string? stopped = null;
         foreach (var fault in acknowledged.Changed)
         {
-            last = await Actions.UnacknowledgeFaultAsync(fault, "Unacknowledged from DashyNMS").ConfigureAwait(true);
-            if (last.RefusedScope is not null)
+            try
+            {
+                results.Add(await Actions.UnacknowledgeFaultAsync(fault, "Unacknowledged from DashyNMS").ConfigureAwait(true));
+            }
+            catch (LibreNmsApiException ex) when (results.Count > 0)
+            {
+                // The ones before it did go back, so they still have to show it.
+                _logger.LogWarning(ex, "Undo stopped part-way for {Group}", item.Key);
+                stopped = ex.ToUserMessage();
+                break;
+            }
+
+            if (results[^1].RefusedScope is not null)
             {
                 break;
             }
         }
 
-        return last ?? await Actions.UnacknowledgeGroupAsync(item.Key, "Unacknowledged from DashyNMS").ConfigureAwait(true);
+        return Combine(results, stopped);
+    }
+
+    /// <summary>One result for a group whose faults were acted on one at a time.</summary>
+    private static AlertActionResult Combine(IReadOnlyList<AlertActionResult> results, string? error)
+    {
+        var changed = Faults(r => r.Changed);
+        var done = changed.Select(f => f.Identity).ToHashSet();
+        return new AlertActionResult(
+            results[0].Kind,
+            results[0].Source,
+            changed,
+            Faults(r => r.AlreadyDone).Where(f => !done.Contains(f.Identity)).ToList(),
+            Faults(r => r.Unchanged).Where(f => !done.Contains(f.Identity)).ToList(),
+            Faults(r => r.Gone),
+            error ?? results.Select(r => r.Error).LastOrDefault(e => e is not null),
+            results[^1].RefusedScope);
+
+        List<Alert> Faults(Func<AlertActionResult, IEnumerable<Alert>> of) => results.SelectMany(of).DistinctBy(f => f.Identity).ToList();
     }
 
     /// <summary>"core-sw-01 · Port down" for one alert, "3 alerts" for several.</summary>
@@ -1359,6 +1413,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(SelectionSummary));
         OnPropertyChanged(nameof(AcknowledgeButtonLabel));
         OnPropertyChanged(nameof(UnacknowledgeButtonLabel));
+        RaiseSelectionActionsChanged();
+
+        foreach (var group in AlertRuleGroups)
+        {
+            group.RefreshState();
+        }
+    }
+
+    /// <summary>What can be done with the selected alerts, which changes with their state as well as with the selection.</summary>
+    private void RaiseSelectionActionsChanged()
+    {
         OnPropertyChanged(nameof(CanAcknowledge));
         OnPropertyChanged(nameof(CanUnacknowledge));
         OnPropertyChanged(nameof(ShowAcknowledgeNoteInput));
@@ -1366,11 +1431,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowUnacknowledgeAction));
         OnPropertyChanged(nameof(IsUnacknowledgePrimary));
         RaiseCommandStates();
-
-        foreach (var group in AlertRuleGroups)
-        {
-            group.RefreshState();
-        }
     }
 
     public bool CanAcknowledge =>
@@ -1616,6 +1676,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _settings.Current.AlertTabBadgeIncludesAcknowledged));
 
     public int AlertBadgeCount => BadgeAlerts.Count();
+
+    /// <summary>Goes up each time the badge's count does, for the badge to bump once (#835). A fall, the first load and a change in Settings don't count.</summary>
+    public int AlertBadgeBumps
+    {
+        get => _alertBadgeBumps;
+        private set => SetProperty(ref _alertBadgeBumps, value);
+    }
 
     /// <summary>Red while any counted alert is critical; orange otherwise.</summary>
     public bool AlertBadgeIsCritical => BadgeAlerts.Any(a => a.Severity == AlertSeverity.Critical);
@@ -1874,18 +1941,28 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>Rebuilds the rule-grouped alert list from the current filtered view (#671).</summary>
     private void RebuildRuleGroups()
     {
+        var existing = AlertRuleGroups.ToDictionary(g => (g.RuleId, g.RuleName));
         var grouped = AlertsView.Cast<AlertItemViewModel>()
             .GroupBy(a => (a.RuleId, a.RuleName))
-            .Select(g => new AlertRuleGroupViewModel(
-                g.Key.RuleId,
-                g.Key.RuleName,
-                g.ToList(),
-                isExpanded: _expandedRuleGroupIds.Contains(g.Key.RuleId),
-                onExpandedChanged: OnRuleGroupExpandedChanged,
-                onToggleSelectAll: ToggleRuleGroupSelection,
-                onFilterByRule: FilterToRuleGroup,
-                onAcknowledgeRule: AcknowledgeRuleGroupAsync,
-                canExecuteActions: () => _isConnected && !_isBulkUpdating))
+            .Select(g =>
+            {
+                if (existing.TryGetValue(g.Key, out var group))
+                {
+                    group.Update(g.ToList());
+                    return group;
+                }
+
+                return new AlertRuleGroupViewModel(
+                    g.Key.RuleId,
+                    g.Key.RuleName,
+                    g.ToList(),
+                    isExpanded: _expandedRuleGroupIds.Contains(g.Key.RuleId),
+                    onExpandedChanged: OnRuleGroupExpandedChanged,
+                    onToggleSelectAll: ToggleRuleGroupSelection,
+                    onFilterByRule: FilterToRuleGroup,
+                    onAcknowledgeRule: AcknowledgeRuleGroupAsync,
+                    canExecuteActions: () => _isConnected && !_isBulkUpdating);
+            })
             .OrderBy(g => g.Severity switch
             {
                 AlertSeverity.Critical => 0,
@@ -1896,10 +1973,193 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             .ThenBy(g => g.RuleName, StringComparer.OrdinalIgnoreCase)
             .ToList();
 
-        AlertRuleGroups.Clear();
-        foreach (var group in grouped)
+        AlertRuleGroups.SyncTo(grouped);
+    }
+
+    private static MotionTone ToneOf(object item) => AlertItemViewModel.ToneOf(item switch
+    {
+        AlertItemViewModel alert => alert.Severity,
+        AlertRuleGroupViewModel group => group.Severity,
+        _ => AlertSeverity.Unknown,
+    });
+
+    /// <summary>The grouped list from the top as it's drawn: each card, then its alerts while it's open.</summary>
+    private IEnumerable<object> RuleGroupRows() => AlertRuleGroups.SelectMany(g => g.IsExpanded ? g.Alerts.Prepend<object>(g) : new object[] { g });
+
+    /// <summary>
+    /// Runs a change that came from LibreNMS, so both lists can show it
+    /// happening (#832) and the count on the navigation rail can nod to a rise (#835).
+    /// </summary>
+    private void ChangeAlerts(bool live, Action change)
+    {
+        var badge = AlertBadgeCount;
+        var shown = AlertsView.ToHashSet();
+
+        using (AlertMotion.Begin(live))
+        using (RuleGroupMotion.Begin(live, added => RuleGroupTints(added, shown)))
         {
-            AlertRuleGroups.Add(group);
+            change();
+
+            // Before the views are told, since an empty list is hidden: the first alert has to have somewhere to open.
+            LoadState.CompleteLoad(TotalCount, VisibleCount);
+        }
+
+        if (live && AlertBadgeCount > badge)
+        {
+            AlertBadgeBumps++;
+        }
+    }
+
+    /// <summary>A new alert tints its own row, or its card when that's new too or closed over it.</summary>
+    private Dictionary<object, MotionTone> RuleGroupTints(IReadOnlySet<object> added, HashSet<object> shown)
+    {
+        var tints = new Dictionary<object, MotionTone>();
+        foreach (var group in AlertRuleGroups)
+        {
+            var arrived = group.Alerts.Where(a => !shown.Contains(a)).ToList();
+            if (arrived.Count == 0)
+            {
+                continue;
+            }
+
+            if (!group.IsExpanded || added.Contains(group))
+            {
+                tints[group] = AlertItemViewModel.ToneOf(arrived.MaxBy(a => a.Severity)!.Severity);
+                continue;
+            }
+
+            foreach (var alert in arrived)
+            {
+                tints[alert] = ToneOf(alert);
+            }
+        }
+
+        return tints;
+    }
+
+    /// <summary>
+    /// Updates one row from LibreNMS. One the filters now hide stays long
+    /// enough to show its new state, instead of vanishing as if it had cleared (#833).
+    /// </summary>
+    private bool UpdateAlert(AlertItemViewModel item, AlertGroup group, AlertDisplayContext context, bool live)
+    {
+        var wasShown = FilterAlert(item);
+        var changedState = item.Update(group, context, live);
+        if (live && changedState && wasShown && item.State == AlertState.Acknowledged && !FilterAlert(item))
+        {
+            _lingering.Add(item);
+            _lingerTimer ??= CreateLingerTimer();
+            _lingerTimer.Stop();
+            _lingerTimer.Start();
+        }
+
+        return changedState;
+    }
+
+    private IUiTimer CreateLingerTimer()
+    {
+        var timer = UiThread.CreateTimer(TimeSpan.FromMilliseconds(700));
+        timer.Tick += (_, _) => EndLinger();
+        return timer;
+    }
+
+    /// <summary>The acknowledged rows the filters hide have been seen changing, and now leave.</summary>
+    internal void EndLinger()
+    {
+        _lingerTimer?.Stop();
+        if (_lingering.Count == 0)
+        {
+            return;
+        }
+
+        ChangeAlerts(true, () =>
+        {
+            _lingering.Clear();
+            AlertsView.Refresh();
+            RaiseCountsChanged();
+            RebuildRuleGroups();
+        });
+    }
+
+    /// <summary>
+    /// Shows what LibreNMS has just confirmed it did, rather than waiting for
+    /// the next poll to say so (#833): every row, count and card together.
+    /// </summary>
+    private void ApplyAccepted(IEnumerable<(AlertItemViewModel Item, AlertActionResult Result)> results)
+    {
+        var accepted = results
+            .Where(r => r.Result.Changed.Count > 0 && _index.TryGetValue(r.Item.Key, out var row) && ReferenceEquals(row, r.Item))
+            .ToList();
+        if (accepted.Count == 0)
+        {
+            return;
+        }
+
+        if (_isBusy)
+        {
+            foreach (var fault in accepted.SelectMany(r => r.Result.Changed))
+            {
+                _acceptedMidPoll[fault.Identity] = fault;
+            }
+        }
+
+        var context = CreateDisplayContext();
+        ChangeAlerts(true, () =>
+        {
+            var visibilityChanged = false;
+            foreach (var (item, result) in accepted)
+            {
+                var wasShown = FilterAlert(item);
+                var changed = result.Changed.ToDictionary(f => f.Identity);
+                var faults = item.Group.Faults.Select(f => changed.GetValueOrDefault(f.Identity) ?? f);
+                UpdateAlert(item, AlertGrouping.ByDeviceAndRule(faults)[0], context, live: true);
+                visibilityChanged |= FilterAlert(item) != wasShown;
+            }
+
+            if (visibilityChanged)
+            {
+                AlertsView.Refresh();
+            }
+
+            RaiseCountsChanged();
+            RebuildRuleGroups();
+        });
+        LoadState.UpdateVisibleCount(VisibleCount);
+        RaiseSelectionActionsChanged();
+    }
+
+    /// <summary>A poll that was already on its way when an action was accepted mustn't show the alerts going back and forth.</summary>
+    private IEnumerable<Alert> KeepAccepted(IEnumerable<Alert> alerts)
+    {
+        if (_acceptedMidPoll.Count == 0)
+        {
+            return alerts;
+        }
+
+        var kept = alerts.Select(a => _acceptedMidPoll.GetValueOrDefault(a.Identity) ?? a).ToList();
+        _acceptedMidPoll.Clear();
+        return kept;
+    }
+
+    /// <summary>What a screen reader is told when alerts change state, once per change (#833).</summary>
+    public string StateAnnouncement
+    {
+        get => _stateAnnouncement;
+        private set => SetProperty(ref _stateAnnouncement, value);
+    }
+
+    private void Announce(string text)
+    {
+        // The same words twice running are still two pieces of news.
+        StateAnnouncement = string.Empty;
+        StateAnnouncement = text;
+    }
+
+    private void AnnounceStates(IReadOnlyList<AlertItemViewModel> changed)
+    {
+        if (changed.Count > 0)
+        {
+            Announce(string.Join(". ", changed.GroupBy(a => a.StateText).Select(g => $"{Describe(g.ToList())}: {g.Key.ToLowerInvariant()}")));
         }
     }
 
@@ -2090,6 +2350,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             var result = await Actions.AcknowledgeGroupAsync(item.Key, "Acknowledged from DashyNMS", untilClear: true).ConfigureAwait(true);
             RecordSelfActions(result);
+            ApplyAccepted(new[] { (item, result) });
+            if (result.Changed.Count > 0)
+            {
+                AnnounceStates(new[] { item });
+            }
+
             StatusMessage = result.Summary + ".";
             _logger.LogInformation("{Summary} for {Group}", result.Summary, item.Key);
             if (!result.Succeeded)
@@ -2141,6 +2407,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         if (!result.Succeeded)
         {
+            _acceptedMidPoll.Clear();
             IsTokenRejected = result.IsAuthenticationFailure;
             ErrorMessage = result.ErrorMessage;
             StatusMessage = "Last refresh failed.";
@@ -2172,18 +2439,59 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void ApplyAlerts(IReadOnlyList<Alert> alerts)
     {
-        var context = CreateDisplayContext();
+        var live = _hasLoadedAlerts;
+        _hasLoadedAlerts = true;
 
         // One row per device and rule (#353) - a rule firing on eight cores is one row of eight faults.
-        var groups = AlertGrouping.ByDeviceAndRule(CurrentAlertIncidents.Select(alerts));
+        var groups = AlertGrouping.ByDeviceAndRule(KeepAccepted(CurrentAlertIncidents.Select(alerts)));
+
+        // Most polls change nothing, and shouldn't cost the lists anything.
+        if (groups.Select(g => (g.Key, g.State, g.Severity)).SequenceEqual(Alerts.Select(a => (a.Key, a.State, a.Severity))))
+        {
+            SyncAlerts(groups, live);
+        }
+        else
+        {
+            ChangeAlerts(live, () => SyncAlerts(groups, live));
+        }
+
+        // Drop any selected alerts that were removed by this refresh.
+        if (_selectedAlerts.RemoveAll(a => !_index.ContainsKey(a.Key)) > 0)
+        {
+            RaiseSelectionChanged();
+        }
+
+        // The selected row may have been removed by this refresh.
+        if (SelectedAlert is not null && !_index.ContainsKey(SelectedAlert.Key))
+        {
+            SelectedAlert = null;
+        }
+        else
+        {
+            OnPropertyChanged(nameof(CanAcknowledge));
+            OnPropertyChanged(nameof(CanUnacknowledge));
+            OnPropertyChanged(nameof(ShowAcknowledgeNoteInput));
+            OnPropertyChanged(nameof(ShowAcknowledgeAction));
+            OnPropertyChanged(nameof(ShowUnacknowledgeAction));
+            OnPropertyChanged(nameof(IsUnacknowledgePrimary));
+            RaiseCommandStates();
+
+            // The alert may have moved on since the faults were fetched.
+            ReloadDetail(force: false);
+        }
+    }
+
+    private void SyncAlerts(IReadOnlyList<AlertGroup> groups, bool live)
+    {
+        var context = CreateDisplayContext();
         var incoming = groups.Select(g => g.Key).ToHashSet();
-
         var visibilityChanged = false;
+        var changedState = new List<AlertItemViewModel>();
 
-        // A first fill (sign-in, or this list opened for the first time)
-        // lands as one Reset rather than a notification per row (#70);
-        // after that it's synced in place, keeping selection and scroll.
-        using (Alerts.Count == 0 ? Alerts.BeginBatch() : null)
+        // One Reset for the lot (#70, #832), so the list changes once. The
+        // view raises a Reset for each change anyway, and the grid keeps its
+        // selection and scroll position across one.
+        using (Alerts.BeginBatch())
         {
             // Drop anything the server no longer reports.
             for (var i = Alerts.Count - 1; i >= 0; i--)
@@ -2191,6 +2499,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 if (!incoming.Contains(Alerts[i].Key))
                 {
                     _index.Remove(Alerts[i].Key);
+                    _lingering.Remove(Alerts[i]);
                     Alerts.RemoveAt(i);
                 }
             }
@@ -2208,7 +2517,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     // alerts hidden - would otherwise stay showing until a filter
                     // is next changed.
                     var wasShown = FilterAlert(existing);
-                    existing.Update(group, context);
+                    if (UpdateAlert(existing, group, context, live))
+                    {
+                        changedState.Add(existing);
+                    }
+
                     visibilityChanged |= FilterAlert(existing) != wasShown;
 
                     var currentIndex = Alerts.IndexOf(existing, target);
@@ -2237,29 +2550,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         RebuildGroupFilter();
         RebuildRuleGroups();
 
-        // Drop any selected alerts that were removed by this refresh.
-        if (_selectedAlerts.RemoveAll(a => !_index.ContainsKey(a.Key)) > 0)
+        if (live)
         {
-            RaiseSelectionChanged();
-        }
-
-        // The selected row may have been removed by this refresh.
-        if (SelectedAlert is not null && !_index.ContainsKey(SelectedAlert.Key))
-        {
-            SelectedAlert = null;
-        }
-        else
-        {
-            OnPropertyChanged(nameof(CanAcknowledge));
-            OnPropertyChanged(nameof(CanUnacknowledge));
-            OnPropertyChanged(nameof(ShowAcknowledgeNoteInput));
-            OnPropertyChanged(nameof(ShowAcknowledgeAction));
-            OnPropertyChanged(nameof(ShowUnacknowledgeAction));
-            OnPropertyChanged(nameof(IsUnacknowledgePrimary));
-            RaiseCommandStates();
-
-            // The alert may have moved on since the faults were fetched.
-            ReloadDetail(force: false);
+            AnnounceStates(changedState);
         }
     }
 
@@ -2474,6 +2767,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 ? await Actions.AcknowledgeFaultAsync(row.Fault, string.IsNullOrWhiteSpace(AcknowledgeNote) ? "Acknowledged from DashyNMS" : AcknowledgeNote.Trim()).ConfigureAwait(true)
                 : await Actions.UnacknowledgeFaultAsync(row.Fault, "Unacknowledged from DashyNMS").ConfigureAwait(true);
             RecordSelfActions(result);
+            if (item is not null)
+            {
+                ApplyAccepted(new[] { (item, result) });
+            }
 
             if (result.RefusedScope is { } scope)
             {
@@ -2609,6 +2906,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             }
         })).ConfigureAwait(true);
 
+        ApplyAccepted(results);
         foreach (var item in allowed)
         {
             item.IsUpdating = false;
@@ -2618,9 +2916,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _bulkKind = null;
         OnPropertyChanged(nameof(AcknowledgeButtonLabel));
         OnPropertyChanged(nameof(UnacknowledgeButtonLabel));
-        OnPropertyChanged(nameof(CanAcknowledge));
-        OnPropertyChanged(nameof(CanUnacknowledge));
-        RaiseCommandStates();
+        RaiseSelectionActionsChanged();
 
         var verb = kind == AlertChangeKind.Acknowledged ? "Acknowledged" : "Returned to active";
         var undo = kind == AlertChangeKind.Acknowledged
@@ -3045,6 +3341,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             return false;
         }
 
+        if (_lingering.Contains(alert))
+        {
+            return true;
+        }
+
         var severityAllowed = alert.Severity switch
         {
             AlertSeverity.Critical => ShowCritical,
@@ -3095,6 +3396,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     private void OnFilterChanged()
     {
+        // The person's own doing, so nothing is animated and nothing is held back.
+        AlertMotion.Interrupt();
+        RuleGroupMotion.Interrupt();
+        _lingering.Clear();
         AlertsView.Refresh();
 
         // Prune selections that are no longer visible after a filter or search
@@ -3240,6 +3545,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         _screenLoad.Complete(MetricOutcome.Cancelled);
         _ageTimer.Stop();
+        _lingerTimer?.Stop();
         _refreshCountdown.Dispose();
         _monitor.Polled -= OnPolled;
         _monitor.PollStarted -= OnPollStarted;

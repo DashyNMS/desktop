@@ -28,6 +28,7 @@ public sealed class AlertsGaugeWidgetViewModel : DashboardWidgetViewModel, IDisp
     private int _totalActive;
     private IReadOnlyList<Alert>? _last;
     private int _applyVersion;
+    private bool _hasCounted;
 
     public AlertsGaugeWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, AlertMonitor monitor, IWindowService windows,
         WidgetSpotlightServices? spotlight = null)
@@ -37,7 +38,8 @@ public sealed class AlertsGaugeWidgetViewModel : DashboardWidgetViewModel, IDisp
         EnableSpotlight(model, spotlight, () =>
         {
             // Totals for the old scope would be wrong for the new one; show none until it's worked out.
-            Count(Array.Empty<Alert>());
+            Count(Array.Empty<Alert>(), live: false);
+            _hasCounted = false;
             _ = ApplyAsync();
         });
 
@@ -120,12 +122,13 @@ public sealed class AlertsGaugeWidgetViewModel : DashboardWidgetViewModel, IDisp
             return;
         }
 
-        Count(alerts.Where(a => a.State != AlertState.Recovered && scope.Includes(a.DeviceId)).ToList());
+        Count(alerts.Where(a => a.State != AlertState.Recovered && scope.Includes(a.DeviceId)).ToList(), live: _hasCounted);
+        _hasCounted = true;
     }
 
-    private void Count(IReadOnlyList<Alert> active)
+    private void Count(IReadOnlyList<Alert> active, bool live)
     {
-
+        AnimatesValues = live;
         _acknowledgedCount = active.Count(a => a.IsAcknowledged);
         _criticalCount = active.Count(a => a.Severity == AlertSeverity.Critical && !a.IsAcknowledged);
         _warningCount = active.Count(a => a.Severity == AlertSeverity.Warning && !a.IsAcknowledged);

@@ -37,6 +37,7 @@ public sealed class AtRiskOpticsWidgetViewModel : DashboardWidgetViewModel
     private bool _hasLoaded;
     private bool _scopeUnknown;
     private int _version;
+    private bool _hasCounted;
 
     /// <param name="openTransceiver">Opens a device on its Transceivers section, with the module at that ENTITY-MIB index picked when known.</param>
     public AtRiskOpticsWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, Action<int, int?> openTransceiver, WidgetSpotlightServices? spotlight = null)
@@ -51,7 +52,11 @@ public sealed class AtRiskOpticsWidgetViewModel : DashboardWidgetViewModel
                 _openTransceiver(item.DeviceId, item.EntityPhysicalIndex);
             }
         });
-        EnableSpotlight(model, spotlight, () => _ = ApplyAsync());
+        EnableSpotlight(model, spotlight, () =>
+        {
+            _hasCounted = false;
+            _ = ApplyAsync();
+        });
     }
 
     public BatchObservableCollection<AtRiskOpticItemViewModel> Readings { get; }
@@ -109,6 +114,7 @@ public sealed class AtRiskOpticsWidgetViewModel : DashboardWidgetViewModel
         _version++;
         _poll = null;
         _summary = OpticalFleetSummary.None;
+        AnimatesValues = _hasCounted = false;
         _hasLoaded = false;
         _scopeUnknown = false;
         Readings.Clear();
@@ -161,6 +167,8 @@ public sealed class AtRiskOpticsWidgetViewModel : DashboardWidgetViewModel
             IsPermissionDenied = poll.IsPermissionDenied,
         };
         _summary = OpticalFleet.Summarise(scoped, _settings);
+        AnimatesValues = _hasCounted;
+        _hasCounted = true;
 
         var atRisk = _summary.Readings.Where(r => r.Severity is AlertSeverity.Critical or AlertSeverity.Warning).ToList();
         var nearest = _summary.Readings.Where(r => r.Severity == AlertSeverity.Ok).Take(NearestHealthy);

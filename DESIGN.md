@@ -382,6 +382,22 @@ Items are 40 px high with an 18 px icon and a 13 px label. The current page has 
 
 Motion shows where something went. The rail and sub-page lists slide in 150 ms and dashboard widgets settle in 240 ms, both easing out. Check `ReducedMotion.IsOn` before adding movement; the sub-page lists and dashboard already do.
 
+Motion also shows that something in LibreNMS changed. The durations and easing (cubic ease out) are in `Infrastructure/Motion.cs`; use them rather than new ones.
+
+| What changed | What moves | How long |
+| --- | --- | --- |
+| A row arrives, leaves or changes place (`RowMotionLayer`) | It opens, fades and closes up, or slides, and the rows below follow | 240 ms |
+| A row has news | A tint in its status colour sweeps across from the left and leaves on the right | 900 ms |
+| Several rows at once | Each starts 30 ms after the last, and never more than 120 ms after the first | |
+| An alert or device changes state (`StateMotion`) | The old colour and word ease into the new, with an outline that fades | 240 ms, the outline 900 ms |
+| A device goes down on a map (`MapStatusMotion`) | Its node swells once, up to 1.7 times, and settles | 500 ms |
+| A count or ring changes (`CountText`, `RingArc`) | The count ticks through the values between; the ring sweeps | 240 ms |
+
+- **Only news moves.** First loads, filters, searches and sorting are instant. An action animates once LibreNMS has accepted it.
+- **The truth comes first.** The real value, text and layout are in place from the start and only the drawing moves, so anything can be clicked, read out or interrupted part-way.
+- **Once, then still.** Nothing loops, and nothing plays back after being hidden or minimised.
+- **Reduced motion** changes everything at once. A row with news keeps a still tint for 4 seconds instead of the sweep.
+
 ## Do's and Don'ts
 
 ### Do:

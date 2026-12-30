@@ -83,6 +83,9 @@ public sealed class VulnerabilitiesWidgetViewModel : DashboardWidgetViewModel, I
     private IReadOnlyList<int>? _spotlightDeviceIds;
     private bool _scopeUnknown;
     private int _version;
+
+    /// <summary>There were scoped devices to count last time, so the next counts are a change and not a first load.</summary>
+    private bool _hasCounted;
     private bool _disposed;
 
     // Reconciled metrics for the current Spotlight scope
@@ -162,7 +165,11 @@ public sealed class VulnerabilitiesWidgetViewModel : DashboardWidgetViewModel, I
         OpenUncertainCommand = new RelayCommand(() =>
             _windows.ShowVulnerabilities(new VulnerabilityNavigationFilter(UncertainOnly: true, DeviceIds: _spotlightDeviceIds)));
 
-        EnableSpotlight(model, spotlight, () => _ = ApplyAsync());
+        EnableSpotlight(model, spotlight, () =>
+        {
+            _hasCounted = false;
+            _ = ApplyAsync();
+        });
 
         _advisories.Changed += OnAdvisoriesChanged;
         _settings.Changed += OnSettingsChanged;
@@ -592,11 +599,14 @@ public sealed class VulnerabilitiesWidgetViewModel : DashboardWidgetViewModel, I
         NewlyDetected.ReplaceAll(newlyDetectedList);
         AffectedDevices.ReplaceAll(affectedList);
 
+        AnimatesValues = _hasCounted;
+        _hasCounted = _totalScopedDeviceCount > 0 && !_isDataUnavailable;
         RaiseAllChanged();
     }
 
     private void ClearComputed()
     {
+        AnimatesValues = _hasCounted = false;
         _isStale = false;
         _hasPartialCoverage = false;
         _isDataUnavailable = false;

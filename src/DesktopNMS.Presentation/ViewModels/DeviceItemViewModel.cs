@@ -7,6 +7,27 @@ using DesktopNMS.Infrastructure;
 
 namespace DesktopNMS.ViewModels;
 
+/// <summary>A device going down, recovering, or entering or leaving maintenance, for its indicators to show happening (#834).</summary>
+public sealed class DeviceStateChange(string fromText, DeviceState from, DeviceState to) : StateChange(fromText)
+{
+    public DeviceState From { get; } = from;
+
+    public DeviceState To { get; } = to;
+
+    /// <summary>The status colour the device's row is tinted in.</summary>
+    internal static MotionTone ToneOf(DeviceState state) => state switch
+    {
+        DeviceState.Up => MotionTone.Ok,
+        DeviceState.Down => MotionTone.Critical,
+        DeviceState.Maintenance => MotionTone.Maintenance,
+        _ => MotionTone.Neutral,
+    };
+
+    /// <summary>What to show after a refresh: nothing when the state is the same or this isn't news, otherwise the change.</summary>
+    internal static DeviceStateChange? Between(DeviceState from, DeviceState to, bool isNews, DeviceStateChange? current) =>
+        from == to ? current : isNews ? new DeviceStateChange(from.ToDisplayString(), from, to) : null;
+}
+
 /// <summary>One row in the device list.</summary>
 public sealed class DeviceItemViewModel : ObservableObject
 {
@@ -82,6 +103,29 @@ public sealed class DeviceItemViewModel : ObservableObject
     public DeviceState State => _isUnderMaintenance ? DeviceState.Maintenance : _device.State;
 
     public string StateText => State.ToDisplayString();
+
+    private DeviceStateChange? _stateChange;
+
+    /// <summary>The last change of status, while it's fresh enough to animate.</summary>
+    public DeviceStateChange? StateChange
+    {
+        get => _stateChange;
+        private set => SetProperty(ref _stateChange, value);
+    }
+
+    /// <summary>
+    /// Takes a poll's device and maintenance together: they arrive as one, so
+    /// a device going down into maintenance is one change, not two (#834).
+    /// </summary>
+    /// <returns>Whether its status changed.</returns>
+    internal bool Refresh(Device device, DeviceNameStyle nameStyle, bool isUnderMaintenance)
+    {
+        var from = State;
+        Update(device, nameStyle);
+        IsUnderMaintenance = isUnderMaintenance;
+        StateChange = DeviceStateChange.Between(from, State, isNews: true, StateChange);
+        return State != from;
+    }
 
     public bool IsUp => State == DeviceState.Up;
 
