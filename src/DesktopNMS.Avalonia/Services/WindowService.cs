@@ -28,6 +28,8 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
 
     private MainWindow? _mainWindow;
     private HelpWindow? _helpWindow;
+    private SettingsWindow? _settingsWindow;
+    private SettingsViewModel? _settingsViewModel;
 
     /// <summary>Raised by Exit - the app decides how to close.</summary>
     public event EventHandler? ExitRequested;
@@ -224,21 +226,53 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
 
     public bool ShowSettingsDialog(SettingsSection? section = null)
     {
+        if (_settingsWindow is { IsVisible: true } openWindow && _settingsViewModel is { } openViewModel)
+        {
+            if (section is { } target)
+            {
+                openViewModel.NavigateToSection(target, triggerUpdateCheck: target == SettingsSection.Updates);
+            }
+
+            if (openWindow.WindowState == WindowState.Minimized)
+            {
+                openWindow.WindowState = WindowState.Normal;
+            }
+
+            openWindow.Activate();
+            return false;
+        }
+
         var viewModel = services.GetRequiredService<SettingsViewModel>();
         if (section is { } open)
         {
-            viewModel.SelectedSection = open;
+            viewModel.NavigateToSection(open, triggerUpdateCheck: false);
         }
 
         var window = new SettingsWindow(viewModel);
+        _settingsWindow = window;
+        _settingsViewModel = viewModel;
         viewModel.Applied += OnSettingsApplied;
-        window.Closed += (_, _) => viewModel.Applied -= OnSettingsApplied;
+        window.Closed += (_, _) =>
+        {
+            viewModel.Applied -= OnSettingsApplied;
+            if (ReferenceEquals(_settingsWindow, window))
+            {
+                _settingsWindow = null;
+                _settingsViewModel = null;
+            }
+        };
         WindowPlacementMemory.Attach(window, services.GetRequiredService<ISettingsStore>());
         Modal.Show(window, Owner());
         return window.Saved;
     }
 
-    private void OnSettingsApplied(object? sender, EventArgs e) => Main.RefreshAfterSettingsChange();
+    private void OnSettingsApplied(object? sender, EventArgs e)
+    {
+        if (Main.IsConnected)
+        {
+            Main.RefreshAfterSettingsChange();
+        }
+    }
 
     public bool ShowWhatsNew()
     {

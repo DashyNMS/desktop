@@ -44,17 +44,9 @@ public partial class MainWindow : Window
         // bar here: Help is in the sidebar and the tray's menu.
         if (OperatingSystem.IsMacOS())
         {
-            NativeMenu.SetMenu(this, new NativeMenu
-            {
-                new NativeMenuItem("Help")
-                {
-                    Menu = new NativeMenu
-                    {
-                        new NativeMenuItem("DashyNMS Help") { Command = viewModel.SelectHelpTabCommand },
-                        new NativeMenuItem("Help with This Page") { Command = viewModel.HelpForTabCommand },
-                    },
-                },
-            });
+            NativeMenu.SetMenu(this, MacAppMenu.CreateHelpMenu(
+                viewModel.SelectHelpTabCommand,
+                viewModel.HelpForTabCommand));
         }
 
         // Ctrl+F (Cmd+F on a Mac) to the showing tab's search box - tunnelling,

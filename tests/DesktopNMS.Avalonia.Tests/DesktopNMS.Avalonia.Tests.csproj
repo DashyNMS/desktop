@@ -19,6 +19,7 @@
     <Compile Include="../../src/DesktopNMS.Avalonia/Services/MacUpdateInstallation.cs" Link="MacUpdateInstallation.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/StartupTimingObserver.cs" Link="StartupTimingObserver.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/MainWindowLifetime.cs" Link="MainWindowLifetime.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/MacAppMenu.cs" Link="Infrastructure/MacAppMenu.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/MacFullScreenExit.cs" Link="MacFullScreenExit.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/ReducedMotion.cs" Link="Infrastructure/ReducedMotion.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/SlidingPanel.cs" Link="Views/SlidingPanel.cs" />

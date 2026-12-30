@@ -1,6 +1,6 @@
 # Change your connection and desktop settings
 
-Open Settings from the gear button. Use the search box (`Ctrl+F`) at the top of the sidebar to jump straight to any settings page. Changes are tracked in the footer bar (**1 unsaved change**); choose **Save** to apply and store them, or **Revert** to discard them. Press **F1** for help with the section you have open.
+Open Settings from the gear button, or on macOS from **DashyNMS → Settings…** (**Cmd+,**), **About DashyNMS**, or **Check for Updates…** in the menu bar. Use the search box (`Ctrl+F`, or **Cmd+F** on macOS) at the top of the sidebar to jump straight to any settings page. Changes are tracked in the footer bar (**1 unsaved change**); choose **Save** to apply and store them, or **Revert** to discard them. Press **F1** for help with the section you have open.
 
 ## Change the server address or token
 
