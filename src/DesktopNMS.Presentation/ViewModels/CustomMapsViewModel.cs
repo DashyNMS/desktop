@@ -16,13 +16,21 @@ using Microsoft.Extensions.Logging;
 
 namespace DesktopNMS.ViewModels;
 
+/// <summary>A node's status changing, for the map to ease from the colours it had (#834).</summary>
+public sealed class CustomMapStatusChange(CustomMapNodeStatus from, CustomMapNodeStatus to) : StateChange(from.ToString())
+{
+    public CustomMapNodeVisual From { get; } = CustomMapStatus.Style(from);
+
+    public CustomMapNodeStatus To { get; } = to;
+}
+
 /// <summary>
 /// How a node is drawn right now: its own colours or its status colours
 /// (#783), the <see cref="Status"/> behind them for the canvas's non-colour
 /// cues, and the <see cref="Label"/> to show - null for the node's own,
 /// empty for none (a compact widget), "Node 3" in screenshot mode.
 /// </summary>
-public sealed record CustomMapNodeVisual(string Background, string Border, string Text, CustomMapNodeStatus Status = CustomMapNodeStatus.None, string? Label = null);
+public sealed record CustomMapNodeVisual(string Background, string Border, string Text, CustomMapNodeStatus Status = CustomMapNodeStatus.None, string? Label = null, CustomMapStatusChange? Change = null);
 
 /// <summary>How each half of a link is drawn right now: "from" is node 1 → midpoint, "to" is node 2 → midpoint.</summary>
 public sealed record CustomMapEdgeVisual(string ColourFrom, string ColourTo, double WidthFrom, double WidthTo, string LabelFrom, string LabelTo);

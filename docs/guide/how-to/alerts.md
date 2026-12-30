@@ -15,6 +15,8 @@ Use Alerts to work out what needs attention and leave a note for the next person
 
 Choose **Filters** to narrow the list by device group. It opens under the button, so you can still see the list, and shows the number of alerts in each group. Tick the groups you want, then choose **Apply** (or **Reset** to show every group again). Press Esc or click elsewhere to close it without changing anything. The **Filters** button shows a count badge while a group filter is active. Clear search and filters if an expected alert is missing. Counts and lists only cover devices your LibreNMS account can see, so an empty list on a restricted account does not guarantee the whole network is clear.
 
+When the list refreshes, a new alert slides open with a brief tint in its severity's colour, and a cleared one closes up. If you've scrolled down, the rows you're reading stay where they are, so scroll up to see what's new. To stop the movement, see [Turn animations off](settings.md#turn-animations-off).
+
 ## Work out why it fired
 
 1. Select the alert and read the rule and matched values in its details.
@@ -31,6 +33,8 @@ An alert can contain several faults, such as a rule firing on several sensors or
 2. Enter a note in the detail pane, such as `Investigating uplink errors; next check at 14:30`.
 3. Choose **Acknowledge** (or press **Ctrl+A**).
 4. Check the resulting state or action message before moving on.
+
+The alert changes to **Acknowledged** once LibreNMS has accepted it. If the **Acknowledged** filter is off, you see the new state for a moment before the alert leaves the list.
 
 When an alert is already acknowledged, **Return to active** becomes the primary action in the detail pane. An **Undo** action appears for supported acknowledgement changes. If the controls are unavailable, check your LibreNMS account's permissions.
 

@@ -32,6 +32,16 @@ A shorter interval asks LibreNMS for data more often. It does not make LibreNMS 
 
 See [platform differences](../reference/platform-differences.md) for the behaviour on your operating system.
 
+### Turn animations off
+
+DashyNMS briefly animates what changes: new and cleared alerts, acknowledgements, devices going up or down, and dashboard counts. It follows your system's own setting for less motion:
+
+- **Windows:** turn off **Settings → Accessibility → Visual effects → Animation effects**.
+- **macOS:** turn on **System Settings → Accessibility → Motion → Reduce motion**.
+- **Linux (GNOME):** turn on **Settings → Accessibility → Seeing → Reduce Animation**. Reopen DashyNMS for it to take effect.
+
+Changes then appear at once. A new alert, or a device whose status changed, keeps a still tint for a few seconds so you can still spot it.
+
 ## Choose an update channel
 
 1. Open **Settings → Updates**.

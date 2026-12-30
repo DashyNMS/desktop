@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
@@ -31,24 +32,10 @@ public sealed class AlertRuleGroupViewModel : ObservableObject
     {
         RuleId = ruleId;
         RuleName = ruleName;
-        Alerts = alerts;
         _isExpanded = isExpanded;
         _onExpandedChanged = onExpandedChanged;
-
-        Severity = alerts.Any(a => a.Severity == AlertSeverity.Critical)
-            ? AlertSeverity.Critical
-            : alerts.Any(a => a.Severity == AlertSeverity.Warning)
-                ? AlertSeverity.Warning
-                : alerts.FirstOrDefault()?.Severity ?? AlertSeverity.Unknown;
-
-        ActiveCount = alerts.Count(a => a.State != AlertState.Acknowledged);
-        AcknowledgedCount = alerts.Count - ActiveCount;
-
-        OldestAgeText = alerts
-            .Where(a => a.LocalTimestamp.HasValue)
-            .OrderBy(a => a.LocalTimestamp)
-            .Select(a => a.AgeText)
-            .FirstOrDefault() ?? string.Empty;
+        Alerts = new ObservableCollection<AlertItemViewModel>(alerts);
+        Count();
 
         ToggleExpandedCommand = new RelayCommand(() => IsExpanded = !IsExpanded);
         ToggleSelectAllCommand = new RelayCommand(() => onToggleSelectAll(this));
@@ -62,17 +49,17 @@ public sealed class AlertRuleGroupViewModel : ObservableObject
 
     public string RuleName { get; }
 
-    public IReadOnlyList<AlertItemViewModel> Alerts { get; }
+    public ObservableCollection<AlertItemViewModel> Alerts { get; }
 
     public int AlertCount => Alerts.Count;
 
-    public int ActiveCount { get; }
+    public int ActiveCount { get; private set; }
 
-    public int AcknowledgedCount { get; }
+    public int AcknowledgedCount { get; private set; }
 
     public int UnacknowledgedCount => ActiveCount;
 
-    public AlertSeverity Severity { get; }
+    public AlertSeverity Severity { get; private set; }
 
     public string SeverityText => Severity.ToDisplayString();
 
@@ -101,7 +88,7 @@ public sealed class AlertRuleGroupViewModel : ObservableObject
         }
     }
 
-    public string OldestAgeText { get; }
+    public string OldestAgeText { get; private set; } = string.Empty;
 
     public bool IsExpanded
     {
@@ -160,6 +147,52 @@ public sealed class AlertRuleGroupViewModel : ObservableObject
     public RelayCommand FilterByRuleCommand { get; }
 
     public AsyncRelayCommand AcknowledgeRuleCommand { get; }
+
+    /// <summary>
+    /// Brings the group in line with a refresh. The card stays the same one
+    /// (#832), so it can be seen to change, and keeps the keyboard focus.
+    /// </summary>
+    internal void Update(IReadOnlyList<AlertItemViewModel> alerts)
+    {
+        Alerts.SyncTo(alerts);
+        Count();
+
+        OnPropertyChanged(nameof(AlertCount));
+        OnPropertyChanged(nameof(CountText));
+        OnPropertyChanged(nameof(ActiveCount));
+        OnPropertyChanged(nameof(AcknowledgedCount));
+        OnPropertyChanged(nameof(UnacknowledgedCount));
+        OnPropertyChanged(nameof(Severity));
+        OnPropertyChanged(nameof(SeverityText));
+        OnPropertyChanged(nameof(IsCritical));
+        OnPropertyChanged(nameof(IsWarning));
+        OnPropertyChanged(nameof(SummaryText));
+        OnPropertyChanged(nameof(OldestAgeText));
+        OnPropertyChanged(nameof(CanAcknowledge));
+        OnPropertyChanged(nameof(AcknowledgeButtonLabel));
+        OnPropertyChanged(nameof(AcknowledgeAccessibleName));
+        OnPropertyChanged(nameof(AcknowledgeToolTip));
+        OnPropertyChanged(nameof(SelectGroupAccessibleName));
+        RefreshState();
+    }
+
+    private void Count()
+    {
+        Severity = Alerts.Any(a => a.Severity == AlertSeverity.Critical)
+            ? AlertSeverity.Critical
+            : Alerts.Any(a => a.Severity == AlertSeverity.Warning)
+                ? AlertSeverity.Warning
+                : Alerts.FirstOrDefault()?.Severity ?? AlertSeverity.Unknown;
+
+        ActiveCount = Alerts.Count(a => a.State != AlertState.Acknowledged);
+        AcknowledgedCount = Alerts.Count - ActiveCount;
+
+        OldestAgeText = Alerts
+            .Where(a => a.LocalTimestamp.HasValue)
+            .OrderBy(a => a.LocalTimestamp)
+            .Select(a => a.AgeText)
+            .FirstOrDefault() ?? string.Empty;
+    }
 
     /// <summary>Re-evaluates the tri-state checkbox and command state after selection or busy changes.</summary>
     public void RefreshState()

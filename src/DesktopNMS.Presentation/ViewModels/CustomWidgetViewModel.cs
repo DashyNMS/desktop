@@ -28,6 +28,7 @@ public sealed class CustomWidgetViewModel : DashboardWidgetViewModel, IDisposabl
     private int _page;
     private readonly bool _preview;
     private CustomWidgetDisplay _display = new("Loading…");
+    private CustomWidgetDefinition? _shown;
 
     public CustomWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model, DeviceMonitor deviceMonitor,
         AlertMonitor alertMonitor, SensorMonitor sensorMonitor, IDeviceCache devices, IFleetPorts fleetPorts,
@@ -218,6 +219,9 @@ public sealed class CustomWidgetViewModel : DashboardWidgetViewModel, IDisposabl
         var result = CustomWidgetFields.Query(definition, _devices, _groups, _alerts ?? [], _sensors ?? [], _ports ?? [], _settings.Current, _maintenance, _page, knownLocations);
         _page = result.Page;
         var rows = _preview ? result.Rows.Select(row => row with { DeviceId = 0 }).ToArray() : result.Rows;
+        // A count follows its data, but one that has just been set up or redesigned isn't news.
+        AnimatesValues = Display.IsStat && _shown == definition;
+        _shown = definition;
         Display = definition.Visual != "stat" && result.Rows.Count == 0
             ? new($"No matching {definition.Source}.")
             : new(string.Empty, definition.Visual, definition.Source, definition.Field, result.Count, rows, result.Summary, result.Page, result.Pages);

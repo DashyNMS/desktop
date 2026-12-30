@@ -44,6 +44,7 @@ public sealed class WirelessWidgetViewModel : DashboardWidgetViewModel, IDisposa
     private IReadOnlyList<Device> _fleet = Array.Empty<Device>();
     private bool _isLoading;
     private bool _hasLoaded;
+    private bool _hasCounted;
     private string? _errorMessage;
     private int _loadVersion;
 
@@ -55,6 +56,7 @@ public sealed class WirelessWidgetViewModel : DashboardWidgetViewModel, IDisposa
         EnableSpotlight(model, spotlight, () =>
         {
             // The old scope's controllers would be wrong for the new one; show none until it's worked out.
+            _hasCounted = false;
             Apply(Array.Empty<(Device, WirelessControllerSummary)>());
             Reload();
         });
@@ -202,6 +204,7 @@ public sealed class WirelessWidgetViewModel : DashboardWidgetViewModel, IDisposa
                 .Select(d => (Device: d, Summary: WirelessFleet.Summarise(d.DeviceId, readings[d.DeviceId])))
                 .Where(x => x.Summary.HasAny)
                 .ToList());
+            _hasCounted = true;
         }
         finally
         {
@@ -264,6 +267,7 @@ public sealed class WirelessWidgetViewModel : DashboardWidgetViewModel, IDisposa
             }
         }
 
+        AnimatesValues = _hasCounted;
         OnPropertyChanged(nameof(TotalClientsText));
         OnPropertyChanged(nameof(ControllersText));
         RaiseStateChanged();

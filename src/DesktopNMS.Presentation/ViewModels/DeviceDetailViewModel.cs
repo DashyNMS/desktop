@@ -2346,6 +2346,16 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     public string StateText => State.ToDisplayString();
 
+    private DeviceStateChange? _stateChange;
+    private bool _hasPolledState;
+
+    /// <summary>The last change of status while the window has been open, for the header to show happening (#834).</summary>
+    public DeviceStateChange? StateChange
+    {
+        get => _stateChange;
+        private set => SetProperty(ref _stateChange, value);
+    }
+
     /// <summary>The state as a colour - the Neighbours graph's centre node.</summary>
     public AlertSeverity StateSeverity => State switch
     {
@@ -3082,9 +3092,14 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             return;
         }
 
+        // The first answer isn't a change of status: the window opens on a remembered device, which says nothing of maintenance.
+        var from = State;
+        var isNews = _hasPolledState;
+        _hasPolledState = true;
         _device = device;
         _isUnderMaintenance = result.DeviceIdsUnderMaintenance.Contains(_deviceId);
         RaiseDeviceChanged();
+        StateChange = DeviceStateChange.Between(from, State, isNews, StateChange);
         Vulnerabilities?.RefreshDeviceContext();
         NotifyEditChangesStateChanged();
         _screenLoad.Complete(MetricOutcome.Success);

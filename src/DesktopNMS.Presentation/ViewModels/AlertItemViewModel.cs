@@ -18,6 +18,14 @@ public enum AlertDetailState
     Failed,
 }
 
+/// <summary>An alert acknowledged, or returned to active, for its rows to show happening (#833).</summary>
+public sealed class AlertStateChange(string fromText, AlertState from) : StateChange(fromText)
+{
+    public AlertState From { get; } = from;
+
+    public bool WasAcknowledged => From == AlertState.Acknowledged;
+}
+
 /// <summary>
 /// One row in the alert list: a rule firing on a device (#353). On LibreNMS
 /// 26.10 that's every fault it keeps for them - one per matching core, port
@@ -354,16 +362,48 @@ public sealed class AlertItemViewModel : ObservableObject
     public void Update(Alert alert, AlertDisplayContext context)
         => Update(AlertGrouping.ByDeviceAndRule(new[] { alert })[0], context);
 
-    /// <summary>Replaces the group in place so the selection and expansion survive a refresh.</summary>
-    public void Update(AlertGroup group, AlertDisplayContext context)
+    /// <summary>
+    /// Replaces the group in place so the selection and expansion survive a
+    /// refresh. A change of state is noted for the row to animate when it
+    /// <paramref name="isNews"/> from LibreNMS, whoever made it.
+    /// </summary>
+    /// <returns>Whether the state changed.</returns>
+    public bool Update(AlertGroup group, AlertDisplayContext context, bool isNews = false)
     {
+        var (state, text) = (State, StateText);
         _group = group;
         _alert = group.Primary;
         _context = context;
         _children = BuildChildren(group, context);
 
         RaiseAllChanged();
+
+        if (State == state && StateText == text)
+        {
+            return false;
+        }
+
+        StateChange = isNews ? new AlertStateChange(text, state) : null;
+        return true;
     }
+
+    private AlertStateChange? _stateChange;
+
+    /// <summary>The last change of state, while it's fresh enough to animate.</summary>
+    public AlertStateChange? StateChange
+    {
+        get => _stateChange;
+        private set => SetProperty(ref _stateChange, value);
+    }
+
+    /// <summary>The colour the row is tinted when it arrives.</summary>
+    internal static MotionTone ToneOf(AlertSeverity severity) => severity switch
+    {
+        AlertSeverity.Critical => MotionTone.Critical,
+        AlertSeverity.Warning => MotionTone.Warning,
+        AlertSeverity.Ok => MotionTone.Ok,
+        _ => MotionTone.Neutral,
+    };
 
     private static IReadOnlyList<AlertFaultRowViewModel> BuildChildren(AlertGroup group, AlertDisplayContext context)
         => group.IsSingle

@@ -12,6 +12,8 @@ Maps help you follow connections and locations. Health helps you compare sensor 
 
 ![Network map showing devices and their links](../../screenshots/network-map.png)
 
+While the map is open, a device that changes state fades to its new colour, and one that goes down swells once so you can spot it. Custom maps do the same.
+
 The map depends on the neighbours LibreNMS has discovered. An absent link does not prove that two devices are disconnected. Check their neighbour data and discovery status.
 
 ## Use the geographical map

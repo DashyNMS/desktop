@@ -298,6 +298,7 @@
                                 <DataTemplate x:DataType="vm:AlertItemViewModel">
                                     <StackPanel Margin="10,2" VerticalAlignment="Center"
                                                 Opacity="{Binding State, Converter={x:Static views:Converters.AlertStateToOpacity}}"
+                                                    views:StateMotion.FromOpacity="{Binding StateChange.From, Converter={x:Static views:Converters.AlertStateToOpacity}, FallbackValue=1}" views:StateMotion.Change="{Binding StateChange}"
                                                 ToolTip.Tip="{Binding DeviceTooltip}">
                                         <views:MiddleEllipsisTextBlock FullText="{Binding DeviceName}" FontWeight="SemiBold" />
                                         <TextBlock Text="{Binding AlternateDeviceName}" Classes="subtle"
@@ -322,7 +323,8 @@
                                                 <fi:SymbolIcon Symbol="ChevronDown" FontSize="12" IsVisible="{Binding IsExpanded}" />
                                             </Panel>
                                         </Button>
-                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Opacity="{Binding State, Converter={x:Static views:Converters.AlertStateToOpacity}}">
+                                        <StackPanel Grid.Column="1" VerticalAlignment="Center" Opacity="{Binding State, Converter={x:Static views:Converters.AlertStateToOpacity}}"
+                                                    views:StateMotion.FromOpacity="{Binding StateChange.From, Converter={x:Static views:Converters.AlertStateToOpacity}, FallbackValue=1}" views:StateMotion.Change="{Binding StateChange}">
                                             <TextBlock Text="{Binding RuleName}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding RuleName}" />
                                             <!-- "8 faults · 3 acknowledged" for a group, "CPU 0" for one fault. -->
                                             <TextBlock Text="{Binding GroupSummary}" Classes="subtle" FontSize="12" IsVisible="{Binding IsGroup}" />
@@ -344,8 +346,8 @@
                         <DataGridTemplateColumn Header="State" Width="118" MinWidth="96" SortMemberPath="State">
                             <DataGridTemplateColumn.CellTemplate>
                                 <DataTemplate x:DataType="vm:AlertItemViewModel">
-                                    <Border Classes="stateTag" Margin="10,0">
-                                        <TextBlock Text="{Binding StateText}" />
+                                    <Border Classes="stateTag" Margin="10,0" views:StateMotion.Change="{Binding StateChange}">
+                                        <views:CrossFadeText Text="{Binding StateText}" views:StateMotion.Change="{Binding StateChange}" />
                                     </Border>
                                 </DataTemplate>
                             </DataGridTemplateColumn.CellTemplate>
@@ -510,8 +512,8 @@
                                                                 </StackPanel>
                                                             </Button>
 
-                                                            <Border Grid.Column="2" Classes="stateTag">
-                                                                <TextBlock Text="{Binding StateText}" />
+                                                            <Border Grid.Column="2" Classes="stateTag" views:StateMotion.Change="{Binding StateChange}">
+                                                                <views:CrossFadeText Text="{Binding StateText}" views:StateMotion.Change="{Binding StateChange}" />
                                                             </Border>
 
                                                             <TextBlock Grid.Column="3" Text="{Binding AgeText}" Classes="subtle"
@@ -530,6 +532,15 @@
                     </ItemsControl>
                 </ScrollViewer>
             </Panel>
+
+            <!-- Alerts arriving, clearing and changing place (#832), drawn over whichever list is showing.
+                 Outside the panel, which hides as the last alert closes up. -->
+            <views:RowMotionLayer Grid.Column="0" Name="AlertMotionLayer" List="AlertGrid" Changes="{Binding AlertMotion}" />
+            <views:RowMotionLayer Grid.Column="0" Name="RuleGroupMotionLayer" List="RuleGroupsScroller" Changes="{Binding RuleGroupMotion}" HasNestedRows="True" RowRadius="8" />
+
+            <!-- An alert's new state, for screen readers only: said once, whether it changed here or in LibreNMS (#833). -->
+            <TextBlock Name="StateAnnouncer" Grid.Column="0" Text="{Binding StateAnnouncement}" Width="1" Height="1" Opacity="0" IsHitTestVisible="False"
+                       HorizontalAlignment="Left" VerticalAlignment="Top" AutomationProperties.LiveSetting="Polite" />
 
             <!-- How an acknowledge or return to active went, with Undo after an acknowledgement. -->
             <Border Grid.Column="0" HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,18" Padding="12,6,8,6" MaxWidth="560"

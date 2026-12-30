@@ -11,6 +11,8 @@ Start with its status, then compare the measurements and events around the time 
 3. Open the device to see its details, or select a row to inspect it in the side pane and use **Open device**, **Show alerts for this device**, or **More** for grouping, pinning, rediscovery and maintenance.
 4. To keep a device nearby, click the star beside it in the list, or choose **Pin** from the right-click menu or the detail pane's **More** menu.
 
+When a device goes down, recovers, or enters or leaves maintenance, its state fades to the new colour and its row is briefly tinted.
+
 Pinned devices appear at the top of the list and can appear in a [dashboard widget](dashboard.md). To remove a pin, click the star again or choose **Unpin**.
 
 If your LibreNMS account has permission to add devices, use **Add device** in the page header to add one device (optional settings such as port, transport, location, poller group and force-add sit under **Advanced**), or **Bulk add…** beside it to add several devices at once. **Add several…** in the corner of the Add device dialog switches to bulk add too. In **Bulk add devices**, set shared SNMP or ping options on the left, then either **Paste a list** of hostnames or IP addresses or choose **Import a CSV** (**Save template…** exports a sample file). Only the `hostname` column is required; filled CSV cells override the shared settings. If any entries fail, fix them and choose **Retry failed**.

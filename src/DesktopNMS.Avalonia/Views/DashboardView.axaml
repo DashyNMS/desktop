@@ -4,6 +4,7 @@
              xmlns:models="using:DesktopNMS.Core.Models"
              xmlns:views="using:DesktopNMS.Views"
              xmlns:maps="using:DesktopNMS.Views.Maps"
+             xmlns:infra="using:DesktopNMS.Infrastructure"
              xmlns:fi="using:FluentIcons.Avalonia"
              xmlns:sys="using:System"
              x:Class="DesktopNMS.Views.DashboardView"
@@ -328,7 +329,7 @@
 
     <UserControl.DataTemplates>
         <DataTemplate DataType="vm:CustomWidgetViewModel">
-            <views:CustomWidgetView />
+            <views:CustomWidgetView infra:Motion.IsLive="{Binding AnimatesValues}" />
         </DataTemplate>
         <!-- ======================== Sensors ======================== -->
         <!-- Two-line rows (#212): device and sensor, the value on the right in its severity's colour. -->
@@ -384,7 +385,7 @@
         <!-- Two-line rows (#212): a severity dot, the device, the alert under it and its age. -->
         <DataTemplate DataType="vm:AlertsWidgetViewModel">
             <Panel>
-                <ScrollViewer VerticalScrollBarVisibility="Auto" IsVisible="{Binding LoadState.HasVisibleItems}">
+                <ScrollViewer Name="AlertRows" VerticalScrollBarVisibility="Auto" IsVisible="{Binding LoadState.HasVisibleItems}">
                     <StackPanel Margin="-2,0">
                         <Grid Margin="8,0,8,2" ColumnDefinitions="*,Auto">
                             <TextBlock Text="Device · alert" Classes="widgetHeading" />
@@ -409,7 +410,9 @@
                                         </Button.ContextMenu>
                                         <!-- Acknowledged ones are dimmed, as on the Alerts tab. -->
                                         <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto"
-                                              Opacity="{Binding IsAcknowledged, Converter={x:Static views:Converters.DimWhen}}">
+                                              Opacity="{Binding IsAcknowledged, Converter={x:Static views:Converters.DimWhen}}"
+                                              views:StateMotion.FromOpacity="{Binding StateChange.WasAcknowledged, Converter={x:Static views:Converters.DimWhen}, FallbackValue=1}"
+                                              views:StateMotion.Change="{Binding StateChange}">
                                             <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
                                                 <Ellipse Classes="dot" Fill="{Binding Severity, Converter={x:Static views:Converters.SeverityToBrush}}" />
                                                 <TextBlock Text="{Binding DeviceName}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
@@ -424,6 +427,7 @@
                         </ItemsControl>
                     </StackPanel>
                 </ScrollViewer>
+                <views:RowMotionLayer List="AlertRows" Changes="{Binding Motion}" RowRadius="6" />
 
                 <TextBlock Text="Loading…" Classes="widgetState" IsVisible="{Binding LoadState.IsLoading}" />
                 <views:EmptyState Icon="Checkmark" Title="No active alerts" Hint="All clear." IsVisible="{Binding LoadState.IsEmpty}" />
@@ -434,13 +438,13 @@
         <!-- The Alerts widget's title-bar filter toggles (#212, #673): Critical,
              Warning and Acknowledged. Shift-click a severity to show only it. -->
         <DataTemplate DataType="vm:AlertsWidgetHeader">
-            <StackPanel Orientation="Horizontal" Spacing="4">
+            <StackPanel infra:Motion.IsLive="{Binding Widget.AnimatesValues}" Orientation="Horizontal" Spacing="4">
                 <ToggleButton Classes="chip severity" Tag="Critical" IsChecked="{Binding Widget.ShowCritical}"
                               AutomationProperties.Name="{Binding Widget.CriticalCount, StringFormat='Filter critical alerts ({0})'}"
                               ToolTip.Tip="Filter critical alerts - shift-click to show only critical">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                         <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{DynamicResource CriticalBrush}" />
-                        <TextBlock Text="{Binding Widget.CriticalCount}" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
+                        <views:CountText Text="{Binding Widget.CriticalCount}" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
                     </StackPanel>
                 </ToggleButton>
                 <ToggleButton Classes="chip severity" Tag="Warning" IsChecked="{Binding Widget.ShowWarning}"
@@ -448,7 +452,7 @@
                               ToolTip.Tip="Filter warning alerts - shift-click to show only warning">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                         <Ellipse Width="7" Height="7" VerticalAlignment="Center" Fill="{DynamicResource WarningBrush}" />
-                        <TextBlock Text="{Binding Widget.WarningCount}" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
+                        <views:CountText Text="{Binding Widget.WarningCount}" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
                     </StackPanel>
                 </ToggleButton>
                 <ToggleButton Classes="chip" IsChecked="{Binding Widget.IncludeAcknowledged}"
@@ -456,7 +460,7 @@
                               ToolTip.Tip="Include acknowledged alerts">
                     <StackPanel Orientation="Horizontal" Spacing="5">
                         <fi:SymbolIcon Symbol="Checkmark" FontSize="12" VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding Widget.AcknowledgedCount}" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
+                        <views:CountText Text="{Binding Widget.AcknowledgedCount}" FontFamily="{DynamicResource MonoFont}" FontSize="12" />
                     </StackPanel>
                 </ToggleButton>
             </StackPanel>
@@ -466,7 +470,7 @@
         <!-- Three rings - unacknowledged critical, unacknowledged warning and
              acknowledged - each a share of every active alert. -->
         <DataTemplate DataType="vm:AlertsGaugeWidgetViewModel">
-            <Grid RowDefinitions="*,Auto">
+            <Grid infra:Motion.IsLive="{Binding AnimatesValues}" RowDefinitions="*,Auto">
                 <UniformGrid Columns="3">
                     <Button Classes="count" Command="{Binding OpenCriticalCommand}"
                             AutomationProperties.Name="{Binding CriticalCount, StringFormat='Critical alerts: {0}'}">
@@ -474,8 +478,8 @@
                             <Viewbox MaxWidth="76" MaxHeight="76" Stretch="Uniform" StretchDirection="DownOnly">
                                 <Panel Width="100" Height="100">
                                     <Ellipse Width="80" Height="80" Stroke="{DynamicResource BorderBrush}" StrokeThickness="10" />
-                                    <Path Data="{Binding CriticalFraction, Converter={x:Static views:Converters.GaugeArc}}" Stroke="{DynamicResource CriticalBrush}" StrokeThickness="10" StrokeLineCap="Round" />
-                                    <TextBlock Text="{Binding CriticalCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <views:RingArc Fraction="{Binding CriticalFraction}" Stroke="{DynamicResource CriticalBrush}" StrokeThickness="10" StrokeLineCap="Round" />
+                                    <views:CountText Text="{Binding CriticalCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Panel>
                             </Viewbox>
                             <TextBlock Text="Critical" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" TextTrimming="CharacterEllipsis" />
@@ -487,8 +491,8 @@
                             <Viewbox MaxWidth="76" MaxHeight="76" Stretch="Uniform" StretchDirection="DownOnly">
                                 <Panel Width="100" Height="100">
                                     <Ellipse Width="80" Height="80" Stroke="{DynamicResource BorderBrush}" StrokeThickness="10" />
-                                    <Path Data="{Binding WarningFraction, Converter={x:Static views:Converters.GaugeArc}}" Stroke="{DynamicResource WarningBrush}" StrokeThickness="10" StrokeLineCap="Round" />
-                                    <TextBlock Text="{Binding WarningCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <views:RingArc Fraction="{Binding WarningFraction}" Stroke="{DynamicResource WarningBrush}" StrokeThickness="10" StrokeLineCap="Round" />
+                                    <views:CountText Text="{Binding WarningCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Panel>
                             </Viewbox>
                             <TextBlock Text="Warning" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" TextTrimming="CharacterEllipsis" />
@@ -500,8 +504,8 @@
                             <Viewbox MaxWidth="76" MaxHeight="76" Stretch="Uniform" StretchDirection="DownOnly">
                                 <Panel Width="100" Height="100">
                                     <Ellipse Width="80" Height="80" Stroke="{DynamicResource BorderBrush}" StrokeThickness="10" />
-                                    <Path Data="{Binding AcknowledgedFraction, Converter={x:Static views:Converters.GaugeArc}}" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="10" StrokeLineCap="Round" />
-                                    <TextBlock Text="{Binding AcknowledgedCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <views:RingArc Fraction="{Binding AcknowledgedFraction}" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="10" StrokeLineCap="Round" />
+                                    <views:CountText Text="{Binding AcknowledgedCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Panel>
                             </Viewbox>
                             <TextBlock Text="Acknowledged" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" TextTrimming="CharacterEllipsis" ToolTip.Tip="Acknowledged" />
@@ -510,14 +514,14 @@
                 </UniformGrid>
 
                 <TextBlock Grid.Row="1" Text="No active alerts" HorizontalAlignment="Center" Margin="0,12,0,0" Classes="subtle" IsVisible="{Binding HasNoActiveAlerts}" />
-                <TextBlock Grid.Row="1" Text="{Binding TotalActiveText}" HorizontalAlignment="Center" Margin="0,12,0,0" Classes="subtle" IsVisible="{Binding !HasNoActiveAlerts}" />
+                <views:CountText Grid.Row="1" Text="{Binding TotalActiveText}" HorizontalAlignment="Center" Margin="0,12,0,0" Classes="subtle" IsVisible="{Binding !HasNoActiveAlerts}" />
             </Grid>
         </DataTemplate>
 
         <!-- ======================== Device status ======================== -->
         <!-- Four rings - up, down, maintenance and disabled - each a share of every device. -->
         <DataTemplate DataType="vm:DeviceStatusWidgetViewModel">
-            <Grid RowDefinitions="*,Auto">
+            <Grid infra:Motion.IsLive="{Binding AnimatesValues}" RowDefinitions="*,Auto">
                 <UniformGrid Columns="4" IsVisible="{Binding LoadState.HasVisibleItems}">
                     <Button Classes="count" Command="{Binding OpenUpCommand}"
                             AutomationProperties.Name="{Binding UpCount, StringFormat='Devices up: {0}'}">
@@ -525,8 +529,8 @@
                             <Viewbox MaxWidth="76" MaxHeight="76" Stretch="Uniform" StretchDirection="DownOnly">
                                 <Panel Width="100" Height="100">
                                     <Ellipse Width="80" Height="80" Stroke="{DynamicResource BorderBrush}" StrokeThickness="10" />
-                                    <Path Data="{Binding UpFraction, Converter={x:Static views:Converters.GaugeArc}}" Stroke="{DynamicResource OkBrush}" StrokeThickness="10" StrokeLineCap="Round" />
-                                    <TextBlock Text="{Binding UpCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <views:RingArc Fraction="{Binding UpFraction}" Stroke="{DynamicResource OkBrush}" StrokeThickness="10" StrokeLineCap="Round" />
+                                    <views:CountText Text="{Binding UpCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Panel>
                             </Viewbox>
                             <TextBlock Text="Up" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" TextTrimming="CharacterEllipsis" />
@@ -538,8 +542,8 @@
                             <Viewbox MaxWidth="76" MaxHeight="76" Stretch="Uniform" StretchDirection="DownOnly">
                                 <Panel Width="100" Height="100">
                                     <Ellipse Width="80" Height="80" Stroke="{DynamicResource BorderBrush}" StrokeThickness="10" />
-                                    <Path Data="{Binding DownFraction, Converter={x:Static views:Converters.GaugeArc}}" Stroke="{DynamicResource CriticalBrush}" StrokeThickness="10" StrokeLineCap="Round" />
-                                    <TextBlock Text="{Binding DownCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <views:RingArc Fraction="{Binding DownFraction}" Stroke="{DynamicResource CriticalBrush}" StrokeThickness="10" StrokeLineCap="Round" />
+                                    <views:CountText Text="{Binding DownCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Panel>
                             </Viewbox>
                             <TextBlock Text="Down" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" TextTrimming="CharacterEllipsis" />
@@ -551,8 +555,8 @@
                             <Viewbox MaxWidth="76" MaxHeight="76" Stretch="Uniform" StretchDirection="DownOnly">
                                 <Panel Width="100" Height="100">
                                     <Ellipse Width="80" Height="80" Stroke="{DynamicResource BorderBrush}" StrokeThickness="10" />
-                                    <Path Data="{Binding MaintenanceFraction, Converter={x:Static views:Converters.GaugeArc}}" Stroke="{DynamicResource MaintenanceBrush}" StrokeThickness="10" StrokeLineCap="Round" />
-                                    <TextBlock Text="{Binding MaintenanceCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <views:RingArc Fraction="{Binding MaintenanceFraction}" Stroke="{DynamicResource MaintenanceBrush}" StrokeThickness="10" StrokeLineCap="Round" />
+                                    <views:CountText Text="{Binding MaintenanceCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Panel>
                             </Viewbox>
                             <TextBlock Text="Maintenance" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" TextTrimming="CharacterEllipsis" ToolTip.Tip="Maintenance" />
@@ -564,8 +568,8 @@
                             <Viewbox MaxWidth="76" MaxHeight="76" Stretch="Uniform" StretchDirection="DownOnly">
                                 <Panel Width="100" Height="100">
                                     <Ellipse Width="80" Height="80" Stroke="{DynamicResource BorderBrush}" StrokeThickness="10" />
-                                    <Path Data="{Binding DisabledFraction, Converter={x:Static views:Converters.GaugeArc}}" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="10" StrokeLineCap="Round" />
-                                    <TextBlock Text="{Binding DisabledCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    <views:RingArc Fraction="{Binding DisabledFraction}" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="10" StrokeLineCap="Round" />
+                                    <views:CountText Text="{Binding DisabledCount}" FontSize="24" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" HorizontalAlignment="Center" VerticalAlignment="Center" />
                                 </Panel>
                             </Viewbox>
                             <TextBlock Text="Disabled" HorizontalAlignment="Center" Margin="0,8,0,0" Classes="subtle" TextTrimming="CharacterEllipsis" ToolTip.Tip="Disabled" />
@@ -575,16 +579,16 @@
 
                 <TextBlock Grid.Row="1" Text="Loading…" HorizontalAlignment="Center" Margin="0,12,0,0" Classes="subtle" IsVisible="{Binding LoadState.IsLoading}" />
                 <views:EmptyState Grid.RowSpan="2" Icon="Server" Title="No devices" IsVisible="{Binding LoadState.IsEmpty}" />
-                <TextBlock Grid.Row="1" Text="{Binding TotalText}" HorizontalAlignment="Center" Margin="0,12,0,0" Classes="subtle" IsVisible="{Binding LoadState.HasVisibleItems}" />
+                <views:CountText Grid.Row="1" Text="{Binding TotalText}" HorizontalAlignment="Center" Margin="0,12,0,0" Classes="subtle" IsVisible="{Binding LoadState.HasVisibleItems}" />
             </Grid>
         </DataTemplate>
 
         <!-- ======================== Wireless (#55) ======================== -->
         <!-- The fleet's clients, then a row per controller; a row opens its Device Details. -->
         <DataTemplate DataType="vm:WirelessWidgetViewModel">
-            <Grid RowDefinitions="Auto,*,Auto">
+            <Grid infra:Motion.IsLive="{Binding AnimatesValues}" RowDefinitions="Auto,*,Auto">
                 <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="8,0,8,6" IsVisible="{Binding HasControllers}">
-                    <TextBlock Text="{Binding TotalClientsText}" FontSize="22" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" VerticalAlignment="Bottom" />
+                    <views:CountText Text="{Binding TotalClientsText}" FontSize="22" FontFamily="{DynamicResource DisplayFont}" FontWeight="Bold" VerticalAlignment="Bottom" />
                     <TextBlock Text="{Binding ControllersText, StringFormat='clients · {0}'}" VerticalAlignment="Bottom" Margin="6,0,0,3" Classes="subtle" />
                 </StackPanel>
 
@@ -696,16 +700,16 @@
              Dashboard polls: critical, then warning, then the healthy ones nearest a limit.
              A row opens the device on that transceiver. -->
         <DataTemplate DataType="vm:AtRiskOpticsWidgetViewModel">
-            <Grid RowDefinitions="Auto,*,Auto">
+            <Grid infra:Motion.IsLive="{Binding AnimatesValues}" RowDefinitions="Auto,*,Auto">
                 <StackPanel Grid.Row="0" Margin="8,0,8,6" Spacing="2" IsVisible="{Binding HasOptics}">
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasCritical}">
                             <Ellipse Width="8" Height="8" Fill="{DynamicResource CriticalBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding CriticalCount, StringFormat='{}{0} critical'}" FontWeight="SemiBold" />
+                            <views:CountText Text="{Binding CriticalCount, StringFormat='{}{0} critical'}" FontWeight="SemiBold" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding HasWarning}">
                             <Ellipse Width="8" Height="8" Fill="{DynamicResource WarningBrush}" VerticalAlignment="Center" />
-                            <TextBlock Text="{Binding WarningCount, StringFormat='{}{0} warning'}" FontWeight="SemiBold" />
+                            <views:CountText Text="{Binding WarningCount, StringFormat='{}{0} warning'}" FontWeight="SemiBold" />
                         </StackPanel>
                         <StackPanel Orientation="Horizontal" Spacing="6" IsVisible="{Binding IsAllClear}">
                             <Ellipse Width="8" Height="8" Fill="{DynamicResource OkBrush}" VerticalAlignment="Center" />
@@ -753,7 +757,7 @@
         <!-- Single configurable widget serving all five vulnerability and coverage views
              from the shared scoped AdvisorySnapshot without extra scans. -->
         <DataTemplate DataType="vm:VulnerabilitiesWidgetViewModel">
-            <Grid RowDefinitions="Auto,*,Auto,Auto">
+            <Grid infra:Motion.IsLive="{Binding AnimatesValues}" RowDefinitions="Auto,*,Auto,Auto">
                 <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="8,0,8,6">
                     <TextBlock Text="{Binding ModeSubtitle}" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
                     <Button Grid.Column="1" Classes="link" Command="{Binding OpenVulnerabilitiesCommand}"
@@ -789,7 +793,7 @@
                                     Command="{Binding OpenSeverityCommand}" CommandParameter="Critical"
                                     AutomationProperties.Name="Critical CVEs">
                                 <StackPanel HorizontalAlignment="Center" Spacing="2">
-                                    <TextBlock Text="{Binding CriticalCveCount}" FontFamily="{DynamicResource MonoFont}" FontSize="20" FontWeight="Bold"
+                                    <views:CountText Text="{Binding CriticalCveCount}" FontFamily="{DynamicResource MonoFont}" FontSize="20" FontWeight="Bold"
                                                Foreground="{DynamicResource CriticalBrush}" HorizontalAlignment="Center" />
                                     <TextBlock Text="Critical CVEs" Classes="subtle" FontSize="12" HorizontalAlignment="Center" />
                                 </StackPanel>
@@ -798,7 +802,7 @@
                                     Command="{Binding OpenSeverityCommand}" CommandParameter="High"
                                     AutomationProperties.Name="High CVEs">
                                 <StackPanel HorizontalAlignment="Center" Spacing="2">
-                                    <TextBlock Text="{Binding HighCveCount}" FontFamily="{DynamicResource MonoFont}" FontSize="20" FontWeight="Bold"
+                                    <views:CountText Text="{Binding HighCveCount}" FontFamily="{DynamicResource MonoFont}" FontSize="20" FontWeight="Bold"
                                                Foreground="#D96B27" HorizontalAlignment="Center" />
                                     <TextBlock Text="High CVEs" Classes="subtle" FontSize="12" HorizontalAlignment="Center" />
                                 </StackPanel>
@@ -807,7 +811,7 @@
                                     Command="{Binding OpenSeverityCommand}" CommandParameter="Medium"
                                     AutomationProperties.Name="Medium CVEs">
                                 <StackPanel HorizontalAlignment="Center" Spacing="2">
-                                    <TextBlock Text="{Binding MediumCveCount}" FontFamily="{DynamicResource MonoFont}" FontSize="20" FontWeight="Bold"
+                                    <views:CountText Text="{Binding MediumCveCount}" FontFamily="{DynamicResource MonoFont}" FontSize="20" FontWeight="Bold"
                                                Foreground="{DynamicResource WarningBrush}" HorizontalAlignment="Center" />
                                     <TextBlock Text="Medium CVEs" Classes="subtle" FontSize="12" HorizontalAlignment="Center" />
                                 </StackPanel>
@@ -816,7 +820,7 @@
                                     Command="{Binding OpenSeverityCommand}" CommandParameter="Low"
                                     AutomationProperties.Name="Low CVEs">
                                 <StackPanel HorizontalAlignment="Center" Spacing="2">
-                                    <TextBlock Text="{Binding LowCveCount}" FontFamily="{DynamicResource MonoFont}" FontSize="20" FontWeight="Bold"
+                                    <views:CountText Text="{Binding LowCveCount}" FontFamily="{DynamicResource MonoFont}" FontSize="20" FontWeight="Bold"
                                                Foreground="{DynamicResource MaintenanceBrush}" HorizontalAlignment="Center" />
                                     <TextBlock Text="Low CVEs" Classes="subtle" FontSize="12" HorizontalAlignment="Center" />
                                 </StackPanel>
@@ -929,28 +933,28 @@
                                     Command="{Binding OpenVulnerabilitiesCommand}" AutomationProperties.Name="Assessed devices">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <TextBlock Text="Assessed" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Text="{Binding AssessedDevicesText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <views:CountText Grid.Column="1" Text="{Binding AssessedDevicesText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 </Grid>
                             </Button>
                             <Button Margin="4,0,0,4" Padding="8,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                     Command="{Binding OpenCoverageBreakdownCommand}" AutomationProperties.Name="Unsupported OS devices">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <TextBlock Text="Unsupported OS" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Text="{Binding UnsupportedDevicesText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <views:CountText Grid.Column="1" Text="{Binding UnsupportedDevicesText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 </Grid>
                             </Button>
                             <Button Margin="0,4,4,0" Padding="8,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                     Command="{Binding OpenCoverageBreakdownCommand}" AutomationProperties.Name="Devices missing firmware version">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <TextBlock Text="Missing version" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Text="{Binding MissingVersionDevicesText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <views:CountText Grid.Column="1" Text="{Binding MissingVersionDevicesText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 </Grid>
                             </Button>
                             <Button Margin="4,4,0,0" Padding="8,6" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
                                     Command="{Binding OpenUncertainCommand}" AutomationProperties.Name="Uncertain devices">
                                 <Grid ColumnDefinitions="*,Auto">
                                     <TextBlock Text="Uncertain" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="1" Text="{Binding UncertainDevicesText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                    <views:CountText Grid.Column="1" Text="{Binding UncertainDevicesText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
                                 </Grid>
                             </Button>
                         </UniformGrid>

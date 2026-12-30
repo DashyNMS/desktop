@@ -185,12 +185,13 @@ public sealed class DeviceEditAndDeleteTests
         Device device,
         Func<string, string, string, string, string, bool>? onConfirmTyped = null,
         Action? onDelete = null,
-        Action<int>? onCloseDeviceDetail = null)
+        Action<int>? onCloseDeviceDetail = null,
+        bool answersPolls = true)
     {
         var devicesApi = Proxy<IDevicesApi>((method, _) => method.Name switch
         {
             nameof(IDevicesApi.DeleteAsync) => DeleteTask(),
-            nameof(IDevicesApi.ListAsync) => Task.FromResult<IReadOnlyList<Device>>([device]),
+            nameof(IDevicesApi.ListAsync) => !answersPolls ? new TaskCompletionSource<IReadOnlyList<Device>>().Task : Task.FromResult<IReadOnlyList<Device>>([device]),
             _ => null,
         });
 

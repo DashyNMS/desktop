@@ -129,6 +129,35 @@ public sealed class CustomMapLiveTests : IDisposable
     }
 
     [Fact]
+    public void A_node_changes_status_only_when_LibreNMS_says_so()
+    {
+        using var app = new App(_folder);
+        var map = SampleMap();
+        app.Store.Save(map);
+        app.Maps.OpenMap(map.Id);
+        var id = map.Nodes[0].Id;
+        CustomMapStatusChange? Change() => app.Maps.Visuals.Nodes[id].Change;
+
+        app.Poll(up: true);
+        Assert.Null(Change());
+
+        app.Poll(up: false);
+        var down = Change()!;
+        Assert.Equal(CustomMapNodeStatus.Down, down.To);
+        Assert.Equal(CustomMapStatus.Style(CustomMapNodeStatus.Up), down.From);
+
+        // Neither the next poll nor redrawing the map makes it a new change.
+        app.Poll(up: false);
+        app.Maps.IsScreenshotMode = true;
+        Assert.Same(down, Change());
+
+        // Opened afresh, it's just down.
+        app.Maps.EditMapCommand.Execute(null);
+        app.Maps.OpenMap(map.Id);
+        Assert.Null(Change());
+    }
+
+    [Fact]
     public void A_node_s_menu_offers_its_device_pages_linked_map_and_name_but_not_while_editing()
     {
         using var app = new App(_folder);
@@ -267,11 +296,11 @@ public sealed class CustomMapLiveTests : IDisposable
         private readonly AlertMonitor _alerts;
         private readonly DeviceMonitor _devices;
 
-        public App(string folder)
+        public App(string folder, bool isConnected = false)
         {
             var settings = new AppSettings();
             var settingsStore = Proxy<ISettingsStore>((method, _) => method.Name == "get_Current" ? settings : null);
-            var session = Proxy<ISessionService>((method, _) => method.Name == "get_IsConnected" ? false : null);
+            var session = Proxy<ISessionService>((method, _) => method.Name == "get_IsConnected" ? isConnected : null);
             var activity = Proxy<IAppActivity>((method, _) => method.Name == "get_IsInBackground" ? false : null);
             var cache = Proxy<IDeviceCache>((method, _) => method.Name == "get_All" ? Array.Empty<Device>() : null);
             var client = Proxy<ILibreNmsClient>((_, _) => null);
@@ -296,6 +325,14 @@ public sealed class CustomMapLiveTests : IDisposable
         }
 
         public List<MainTab> Tabs { get; } = [];
+
+        /// <summary>The monitor polls on a background loop, so its event is raised directly.</summary>
+        public void Poll(bool up)
+        {
+            var field = typeof(DeviceMonitor).GetField("Polled", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            var devices = new[] { 12, 13 }.Select(id => new Device { DeviceId = id, Status = up || id != 12, Uptime = 900_000 }).ToList();
+            ((EventHandler<DevicePollResult>?)field.GetValue(_devices))?.Invoke(_devices, new DevicePollResult { Succeeded = true, Devices = devices, CompletedAt = DateTimeOffset.Now });
+        }
 
         public CustomMapStore Store { get; }
 

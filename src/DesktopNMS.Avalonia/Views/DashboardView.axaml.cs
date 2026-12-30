@@ -103,6 +103,8 @@ public partial class DashboardView : UserControl
         _viewModel = ViewModel;
         if (_viewModel is not null)
         {
+            // Only a pause someone chose: reduced motion is asked about as it's needed, so turning it off applies at once (#835).
+            Motion.SetIsPaused(this, _viewModel.PauseAnimations);
             if (ReducedMotion.IsOn) _viewModel.PauseAnimations = true;
             _viewModel.Widgets.CollectionChanged += OnWidgetsChanged;
             _viewModel.WidgetAdded += OnWidgetAdded;
@@ -218,6 +220,7 @@ public partial class DashboardView : UserControl
     {
         if (e.PropertyName == nameof(DashboardViewModel.PauseAnimations))
         {
+            Motion.SetIsPaused(this, ViewModel?.PauseAnimations == true);
             foreach (var container in ProposalLayer.GetRealizedContainers()) SetSlotTransitions(container);
         }
         if (e.PropertyName is nameof(DashboardViewModel.IsGenerating) or nameof(DashboardViewModel.IsBuilderOpen) or nameof(DashboardViewModel.ShowBuilderPanel)

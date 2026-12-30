@@ -28,7 +28,7 @@
         <TextBlock Text="{Binding Message}" IsVisible="{Binding HasMessage}" TextWrapping="Wrap"
                    HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
         <StackPanel IsVisible="{Binding IsStat}" HorizontalAlignment="Center" VerticalAlignment="Center">
-            <TextBlock Text="{Binding Count, StringFormat={}{0:N0}}" FontFamily="{DynamicResource DisplayFont}"
+            <views:CountText Text="{Binding Count, StringFormat={}{0:N0}}" FontFamily="{DynamicResource DisplayFont}"
                        FontSize="36" FontWeight="SemiBold" HorizontalAlignment="Center" />
             <TextBlock Text="{Binding SourceLabel}" Foreground="{DynamicResource TextSecondaryBrush}" HorizontalAlignment="Center" />
         </StackPanel>

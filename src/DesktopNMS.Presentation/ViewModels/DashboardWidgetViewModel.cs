@@ -43,6 +43,18 @@ public abstract class DashboardWidgetViewModel : ObservableObject
     private bool _isRenaming;
     private bool _isSelected;
     private bool _isHighlighted;
+    private bool _animatesValues;
+
+    /// <summary>
+    /// Whether the values being shown changed in LibreNMS, so counts and rings
+    /// may move to them (#835). False for a first load or a changed Spotlight,
+    /// which aren't news. Set it before raising the values.
+    /// </summary>
+    public bool AnimatesValues
+    {
+        get => _animatesValues;
+        protected set => SetProperty(ref _animatesValues, value);
+    }
 
     protected DashboardWidgetViewModel(IDashboardLayoutService layout, DashboardWidget model)
     {

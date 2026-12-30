@@ -121,6 +121,12 @@ public sealed class CustomMapLiveView : ObservableObject, IDisposable
     private readonly Dictionary<int, Port> _ports = new();
     private readonly Dictionary<int, IReadOnlyList<Port>> _portsByDevice = new();
     private readonly Dictionary<string, CustomMapNodeStatus> _statuses = new();
+
+    /// <summary>The last change of each node's status, kept across redraws so one part-way through carries on.</summary>
+    private readonly Dictionary<string, CustomMapStatusChange> _changes = new();
+
+    /// <summary>The map whose statuses are from LibreNMS, so the next difference is a change rather than the first load.</summary>
+    private CustomMapDocument? _statusesOf;
     private CustomMapDocument? _map;
     private CustomMapVisuals _visuals = CustomMapVisuals.Empty;
     private DateTimeOffset _portsFetchedAt;
@@ -506,14 +512,23 @@ public sealed class CustomMapLiveView : ObservableObject, IDisposable
     /// </summary>
     public void Rebuild()
     {
+        var before = new Dictionary<string, CustomMapNodeStatus>(_statuses);
         _statuses.Clear();
         if (_map is null)
         {
+            _statusesOf = null;
             Visuals = CustomMapVisuals.Empty;
             return;
         }
 
         var devices = _source.Devices;
+        var isNews = ReferenceEquals(_statusesOf, _map) && !_isEditing && devices.Count > 0;
+        _statusesOf = !_isEditing && devices.Count > 0 ? _map : null;
+        if (!isNews)
+        {
+            _changes.Clear();
+        }
+
         var nodeVisuals = new Dictionary<string, CustomMapNodeVisual>();
 
         for (var i = 0; i < _map.Nodes.Count; i++)
@@ -522,10 +537,22 @@ public sealed class CustomMapLiveView : ObservableObject, IDisposable
             var label = !_showLabels ? string.Empty : _maskLabels ? MaskedName(node) : node.Label;
             var status = _isEditing ? CustomMapNodeStatus.None : CustomMapStatus.OfNode(_map, node, devices, _source.Maintenance, _store.Load);
             _statuses[node.Id] = status;
+            if (isNews && before.GetValueOrDefault(node.Id) is var was && was != status)
+            {
+                // A node changed by hand to stop or start following a device hasn't changed status.
+                if (was == CustomMapNodeStatus.None || status == CustomMapNodeStatus.None)
+                {
+                    _changes.Remove(node.Id);
+                }
+                else
+                {
+                    _changes[node.Id] = new CustomMapStatusChange(was, status);
+                }
+            }
 
             nodeVisuals[node.Id] = status == CustomMapNodeStatus.None
                 ? new CustomMapNodeVisual(node.BackgroundColour, node.BorderColour, node.TextColour, Label: label)
-                : CustomMapStatus.Style(status) with { Label = label };
+                : CustomMapStatus.Style(status) with { Label = label, Change = _changes.GetValueOrDefault(node.Id) };
         }
 
         var edgeVisuals = new Dictionary<string, CustomMapEdgeVisual>();

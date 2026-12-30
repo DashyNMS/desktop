@@ -47,6 +47,25 @@ public sealed class MapNode : ObservableObject
         }
     }
 
+    /// <summary>The last change of status, for the map to show happening (#834).</summary>
+    public DeviceStateChange? StateChange { get; private set; }
+
+    private bool _hasStatus;
+
+    /// <summary>Sets the status from a poll. The first one isn't a change: until then a node only looks down.</summary>
+    internal void Refresh(DeviceState state)
+    {
+        StateChange = DeviceStateChange.Between(_state, state, _hasStatus, StateChange);
+        _hasStatus = true;
+        State = state;
+    }
+
+    /// <summary>Takes over from the node that stood for the same device, so a change arriving with a new layout is still a change.</summary>
+    internal void CarryOnFrom(MapNode previous)
+    {
+        (_state, _hasStatus, StateChange) = (previous._state, previous._hasStatus, previous.StateChange);
+    }
+
     public DeviceState State
     {
         get => _state;
@@ -1074,6 +1093,14 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
 
         var edges = allEdges.Select(e => new MapEdge(nodes[e.DeviceA], nodes[e.DeviceB], e)).ToList();
 
+        foreach (var previous in _nodes)
+        {
+            if (nodes.TryGetValue(previous.DeviceId, out var node))
+            {
+                node.CarryOnFrom(previous);
+            }
+        }
+
         var selectedId = _selectedNode?.DeviceId;
         Nodes = nodes.Values.ToList();
         Edges = edges;
@@ -1166,7 +1193,7 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
             if (byId.TryGetValue(node.DeviceId, out var device))
             {
                 node.Name = nameStyle.Resolve(device, device.Hostname);
-                node.State = _maintenanceIds.Contains(node.DeviceId) ? DeviceState.Maintenance : device.State;
+                node.Refresh(_maintenanceIds.Contains(node.DeviceId) ? DeviceState.Maintenance : device.State);
                 node.Ip = device.Ip;
                 node.Location = device.Location;
                 node.Hardware = device.Hardware;
@@ -1174,7 +1201,7 @@ public sealed class NetworkMapViewModel : ObservableObject, IDisposable
             else if (node.IsNeighbour && _neighbours is { } snapshot)
             {
                 // A neighbour follows its switch - down with it, see NeighbourItemViewModel.
-                node.State = NeighbourNodeState(snapshot.Neighbours.Where(n => Neighbours.NodeId(n) == node.DeviceId).ToList());
+                node.Refresh(NeighbourNodeState(snapshot.Neighbours.Where(n => Neighbours.NodeId(n) == node.DeviceId).ToList()));
             }
         }
 
