@@ -304,6 +304,10 @@ public sealed class PollerPagesTests
         typeof(MainViewModel).GetField("_selectedTab", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(main, MainTab.Devices);
 
         main.OnWindowVisibilityChanged(false);
+
+        // The host's Neighbours and Logs can only be hidden: showing either behind the window would throw.
+        main.SelectedTab = MainTab.Neighbours;
+        main.SelectedTab = MainTab.LogsEvents;
         main.SelectedTab = MainTab.ServerPollerPerformance;
         Assert.Empty(vm.Devices);
 

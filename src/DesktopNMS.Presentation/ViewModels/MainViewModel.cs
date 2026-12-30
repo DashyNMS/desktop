@@ -807,7 +807,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 {
                     Vulnerabilities?.EnsureLoaded();
                 }
-                else if (value == MainTab.Neighbours)
+                else if (value == MainTab.Neighbours && _isWindowVisible)
                 {
                     _neighbours.OnShown();
                 }
@@ -844,7 +844,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 if (LogsSectionFor(value) is { } section)
                 {
                     _logs.SelectedView = section;
-                    _logs.OnShown();
+                    if (_isWindowVisible)
+                    {
+                        _logs.OnShown();
+                    }
                 }
                 else
                 {
@@ -906,6 +909,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>A tab opened, or a session connected, behind a hidden window waits for <see cref="OnWindowVisibilityChanged"/>.</summary>
     private bool _isWindowVisible = true;
 
     /// <summary>Tells each of the Server pages whether it's on screen, as they refresh themselves only then (#49).</summary>
@@ -1859,7 +1863,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             UpdatePollerPages();
         }
-        else if (SelectedTab == MainTab.Neighbours)
+        else if (SelectedTab == MainTab.Neighbours && _isWindowVisible)
         {
             _neighbours.OnShown();
         }
@@ -1883,7 +1887,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             _customMaps.OnShown();
         }
-        else if (IsLogsFamilyTabSelected)
+        else if (IsLogsFamilyTabSelected && _isWindowVisible)
         {
             _logs.OnShown();
         }
