@@ -18,17 +18,17 @@
     <Authors>Thomas Pickup</Authors>
     <Copyright>Copyright (c) 2026 Thomas Pickup</Copyright>
     <!-- The version being built towards: edge and nightly builds are
-         2.1.0-edge.N and 2.1.0-nightly.N, and a release is 2.1.0. -->
-    <Version>2.1.0</Version>
+         2.2.0-edge.N and 2.2.0-nightly.N, and a release is 2.2.0. -->
+    <Version>2.2.0</Version>
     <NeutralLanguage>en-GB</NeutralLanguage>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <DashyNMSSentryDsn Condition="'$(DashyNMSSentryDsn)' == ''">$(DASHYNMS_SENTRY_DSN)</DashyNMSSentryDsn>
     <!-- DashyNMS/core, from GitHub Packages (see nuget.config): an exact
          nightly or edge package between Core releases, and a release to ship. -->
-    <DashyNMSCoreVersion>2.1.0</DashyNMSCoreVersion>
+    <DashyNMSCoreVersion>2.2.0-edge.43</DashyNMSCoreVersion>
     <!-- The DashyNMS/mcp commit whose server the installers bundle:
-         v2.1.0, which takes the same Core package. -->
-    <DashyNMSMcpRevision>e14a7525eece62b27265246aa9921f25ed9a65c4</DashyNMSMcpRevision>
+         its 2.2.0 bump, which takes the same Core package. -->
+    <DashyNMSMcpRevision>b7f12c60ab54deab53d3a6e0774ab8517162dcae</DashyNMSMcpRevision>
   </PropertyGroup>
 
 </Project>

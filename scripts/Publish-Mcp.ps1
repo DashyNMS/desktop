@@ -6,7 +6,7 @@
     Publishes DashyNMS/mcp's server as a self-contained native executable
     into artifacts/mcp/<runtime>, where DesktopNMS.Avalonia.csproj picks
     the matching runtime up and copies it beside the app in mcp/.
-    Needs the .NET 10 SDK.
+    Needs the .NET 11 SDK.
 
 .EXAMPLE
     ./scripts/Publish-Mcp.ps1 -Source ..\mcp
@@ -53,7 +53,7 @@ try {
     $compression = if ($Runtime.StartsWith('osx-')) { 'false' } else { 'true' }
     # Without the HTTP transport: the app only uses stdio, so ASP.NET Core would
     # be installer weight, and a way to open a port that nothing here needs.
-    # Resolve the MCP repo's .NET 10 global.json rather than the desktop SDK.
+    # Resolve the MCP repo's .NET 11 global.json rather than the desktop SDK.
     dotnet publish (Join-Path $source 'src\DashyNMS.Mcp\DashyNMS.Mcp.csproj') `
         -c Release -r $Runtime --self-contained true `
         -p:PublishSingleFile=true $nativeLibraries "-p:EnableCompressionInSingleFile=$compression" `

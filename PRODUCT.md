@@ -8,7 +8,7 @@ web
 
 ## Stack
 
-Avalonia 12 on .NET 10: a native desktop app for Windows, macOS and Linux. `Platform` above says `web` only because Impeccable has no desktop value; the app is not a website, and phone or tablet guidance does not apply to it.
+Avalonia 12 on .NET 11: a native desktop app for Windows, macOS and Linux. `Platform` above says `web` only because Impeccable has no desktop value; the app is not a website, and phone or tablet guidance does not apply to it.
 
 ## Users
 

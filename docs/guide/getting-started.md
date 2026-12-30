@@ -6,6 +6,8 @@
   - Windows 10 (version 1809 or later) or Windows 11, on a 64-bit Intel or AMD processor.
   - macOS 15 Sequoia or later, on an Apple silicon or Intel Mac.
   - Linux with a desktop, on a 64-bit Intel, AMD or ARM processor.
+
+  An Intel or AMD processor needs to support x86-64-v2. Nearly all of them since about 2013 do.
 - A LibreNMS server that your computer can reach, with its API turned on.
 - An account on that server that's allowed to use the API.
 
