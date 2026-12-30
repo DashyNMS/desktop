@@ -30,15 +30,21 @@ internal sealed class AlertListTestHost : IDisposable
         var cache = Proxy<IDeviceCache>((method, _) => method.Name == "get_All" ? Array.Empty<Device>() : null);
         var alerts = Proxy<IAlertsApi>((method, args) => method.Name switch
         {
-            nameof(IAlertsApi.ListAsync) => Task.FromResult<IReadOnlyList<Alert>>(Server.ToList()),
+            nameof(IAlertsApi.ListAsync) => ReadsLeft-- == 0
+                ? throw new LibreNmsApiException("Not answering", System.Net.HttpStatusCode.InternalServerError)
+                : Task.FromResult<IReadOnlyList<Alert>>(Server.ToList()),
             nameof(IAlertsApi.AcknowledgeAsync) => Write((int)args![0]!, 2),
             nameof(IAlertsApi.UnmuteAsync) => Write((int)args![0]!, 1),
             _ => null,
         });
         var logs = Proxy<ILogsApi>((method, _) => throw new LibreNmsApiException("Not in this test", System.Net.HttpStatusCode.NotFound));
+        var rules = Proxy<IAlertRulesApi>((method, _) => method.Name == nameof(IAlertRulesApi.GetAsync)
+            ? Task.FromResult<AlertRule?>(new AlertRule { NotifyPerEntity = true, MaxEntities = 10 })
+            : null);
         var client = Proxy<ILibreNmsClient>((method, _) => method.Name switch
         {
             "get_Alerts" => alerts,
+            "get_Rules" => rules,
             "get_Logs" => logs,
             "get_Permissions" => new ApiPermissions(),
             "get_Failover" => _failover,
@@ -73,6 +79,9 @@ internal sealed class AlertListTestHost : IDisposable
     /// <summary>Set to have LibreNMS turn down an acknowledgement.</summary>
     public bool RefusesWrites { get; set; }
 
+    /// <summary>Set to have LibreNMS stop answering once this many more alert lists have been read.</summary>
+    public int? ReadsLeft { get; set; }
+
     public static Alert Alert(int id, string severity = "critical", int state = 1, int rule = 1, int minutesAgo = 0) => new()
     {
         Id = id,
@@ -83,6 +92,20 @@ internal sealed class AlertListTestHost : IDisposable
         SeverityText = severity,
         StateValue = state,
         Timestamp = new DateTime(2026, 1, 1, 12, 0, 0).AddMinutes(-(minutesAgo == 0 ? id : minutesAgo)),
+    };
+
+    /// <summary>One of several faults open for the same device and rule, as LibreNMS 26.10 lists them.</summary>
+    public static Alert Fault(int id, int state = 1) => new()
+    {
+        Id = id,
+        DeviceId = 1,
+        RuleId = 1,
+        Source = AlertSource.Fault,
+        Hostname = "switch-001.example.net",
+        RuleName = "Rule 1",
+        SeverityText = "critical",
+        StateValue = state,
+        Timestamp = new DateTime(2026, 1, 1, 12, 0, 0).AddMinutes(-id),
     };
 
     /// <summary>The monitor polls on a background loop, so its event is raised directly.</summary>
@@ -114,7 +137,7 @@ internal sealed class AlertListTestHost : IDisposable
         Server[at] = new Alert
         {
             Id = was.Id, DeviceId = was.DeviceId, RuleId = was.RuleId, Hostname = was.Hostname, RuleName = was.RuleName,
-            SeverityText = was.SeverityText, Timestamp = was.Timestamp, StateValue = state,
+            SeverityText = was.SeverityText, Timestamp = was.Timestamp, Source = was.Source, StateValue = state,
         };
     }
 

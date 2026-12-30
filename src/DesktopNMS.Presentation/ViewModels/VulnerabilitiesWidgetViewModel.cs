@@ -600,7 +600,7 @@ public sealed class VulnerabilitiesWidgetViewModel : DashboardWidgetViewModel, I
         AffectedDevices.ReplaceAll(affectedList);
 
         AnimatesValues = _hasCounted;
-        _hasCounted = _assessedDeviceCount > 0;
+        _hasCounted = _totalScopedDeviceCount > 0 && !_isDataUnavailable;
         RaiseAllChanged();
     }
 

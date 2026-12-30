@@ -117,12 +117,12 @@ public sealed class RowMotionLayer : Control
         {
             if (change.GetOldValue<Control?>() is { } old)
             {
-                old.LayoutUpdated -= OnListLayout;
+                Unwatch(old);
             }
 
             if (List is { } list)
             {
-                list.LayoutUpdated += OnListLayout;
+                Watch(list);
             }
         }
     }
@@ -133,7 +133,7 @@ public sealed class RowMotionLayer : Control
         Subscribe(Changes);
         if (List is { } list)
         {
-            list.LayoutUpdated += OnListLayout;
+            Watch(list);
         }
     }
 
@@ -143,11 +143,32 @@ public sealed class RowMotionLayer : Control
         Unsubscribe(Changes);
         if (List is { } list)
         {
-            list.LayoutUpdated -= OnListLayout;
+            Unwatch(list);
         }
 
         End();
     }
+
+    private void Watch(Control list)
+    {
+        list.LayoutUpdated += OnListLayout;
+        if (list is DataGrid grid)
+        {
+            grid.Sorting += OnSorting;
+        }
+    }
+
+    private void Unwatch(Control list)
+    {
+        list.LayoutUpdated -= OnListLayout;
+        if (list is DataGrid grid)
+        {
+            grid.Sorting -= OnSorting;
+        }
+    }
+
+    /// <summary>A click on a column heading is the person's own doing, and only the grid hears about it.</summary>
+    private void OnSorting(object? sender, DataGridColumnEventArgs e) => End();
 
     private void Subscribe(ListMotion? motion)
     {

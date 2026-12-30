@@ -174,6 +174,45 @@ public sealed class DashboardViewTests
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_pause_the_system_asked_for_ends_with_it_but_a_chosen_one_stays(bool chosen)
+    {
+        ReducedMotion.Override = true;
+        using var harness = CreateDashboard(DemoWidgets());
+        var vm = harness.ViewModel;
+        var view = new DashboardView { DataContext = vm };
+        var window = HostWithTheme(view, 1440, 900);
+        var other = new Window();
+        window.Show();
+        try
+        {
+            Assert.True(vm.PauseAnimations);
+            Assert.False(Motion.GetIsPaused(view));
+            if (chosen)
+            {
+                vm.PauseAnimations = false;
+                vm.PauseAnimations = true;
+            }
+
+            other.Show();
+            other.Activate();
+            ReducedMotion.Override = false;
+            window.Activate();
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(chosen, vm.PauseAnimations);
+            Assert.Equal(chosen, Motion.GetIsPaused(view));
+        }
+        finally
+        {
+            ReducedMotion.Override = false;
+            other.Close();
+            window.Close();
+        }
+    }
+
     [AvaloniaFact]
     public void Builder_opens_from_the_picker_and_cancel_keeps_the_layout()
     {

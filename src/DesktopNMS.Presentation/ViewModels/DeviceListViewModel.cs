@@ -707,7 +707,7 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
     private void OnGroupMembershipChanged(object? sender, EventArgs e)
     {
         RebuildGroupFilter(_lastOrderedDevices);
-        OnFilterChanged();
+        ApplyFilter();
     }
 
     /// <summary>A device's group names, or the single "not in a group" key when it has none - so ungrouped devices are a filterable option of their own.</summary>
@@ -1179,6 +1179,13 @@ public sealed class DeviceListViewModel : ObservableObject, IDisposable
         string.IsNullOrWhiteSpace(group) ? "Not in a group" : group;
 
     private void OnFilterChanged()
+    {
+        // The person's own doing, so nothing is animated.
+        Motion.Interrupt();
+        ApplyFilter();
+    }
+
+    private void ApplyFilter()
     {
         DevicesView.Refresh();
         OnPropertyChanged(nameof(VisibleCount));

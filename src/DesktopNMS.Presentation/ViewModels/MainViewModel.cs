@@ -1237,17 +1237,52 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             return await Actions.UnacknowledgeGroupAsync(item.Key, "Unacknowledged from DashyNMS").ConfigureAwait(true);
         }
 
-        AlertActionResult? last = null;
+        if (acknowledged.Changed.Count == 0)
+        {
+            return await Actions.UnacknowledgeGroupAsync(item.Key, "Unacknowledged from DashyNMS").ConfigureAwait(true);
+        }
+
+        var results = new List<AlertActionResult>();
+        string? stopped = null;
         foreach (var fault in acknowledged.Changed)
         {
-            last = await Actions.UnacknowledgeFaultAsync(fault, "Unacknowledged from DashyNMS").ConfigureAwait(true);
-            if (last.RefusedScope is not null)
+            try
+            {
+                results.Add(await Actions.UnacknowledgeFaultAsync(fault, "Unacknowledged from DashyNMS").ConfigureAwait(true));
+            }
+            catch (LibreNmsApiException ex) when (results.Count > 0)
+            {
+                // The ones before it did go back, so they still have to show it.
+                _logger.LogWarning(ex, "Undo stopped part-way for {Group}", item.Key);
+                stopped = ex.ToUserMessage();
+                break;
+            }
+
+            if (results[^1].RefusedScope is not null)
             {
                 break;
             }
         }
 
-        return last ?? await Actions.UnacknowledgeGroupAsync(item.Key, "Unacknowledged from DashyNMS").ConfigureAwait(true);
+        return Combine(results, stopped);
+    }
+
+    /// <summary>One result for a group whose faults were acted on one at a time.</summary>
+    private static AlertActionResult Combine(IReadOnlyList<AlertActionResult> results, string? error)
+    {
+        var changed = Faults(r => r.Changed);
+        var done = changed.Select(f => f.Identity).ToHashSet();
+        return new AlertActionResult(
+            results[0].Kind,
+            results[0].Source,
+            changed,
+            Faults(r => r.AlreadyDone).Where(f => !done.Contains(f.Identity)).ToList(),
+            Faults(r => r.Unchanged).Where(f => !done.Contains(f.Identity)).ToList(),
+            Faults(r => r.Gone),
+            error ?? results.Select(r => r.Error).LastOrDefault(e => e is not null),
+            results[^1].RefusedScope);
+
+        List<Alert> Faults(Func<AlertActionResult, IEnumerable<Alert>> of) => results.SelectMany(of).DistinctBy(f => f.Identity).ToList();
     }
 
     /// <summary>"core-sw-01 · Port down" for one alert, "3 alerts" for several.</summary>
@@ -1378,6 +1413,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(SelectionSummary));
         OnPropertyChanged(nameof(AcknowledgeButtonLabel));
         OnPropertyChanged(nameof(UnacknowledgeButtonLabel));
+        RaiseSelectionActionsChanged();
+
+        foreach (var group in AlertRuleGroups)
+        {
+            group.RefreshState();
+        }
+    }
+
+    /// <summary>What can be done with the selected alerts, which changes with their state as well as with the selection.</summary>
+    private void RaiseSelectionActionsChanged()
+    {
         OnPropertyChanged(nameof(CanAcknowledge));
         OnPropertyChanged(nameof(CanUnacknowledge));
         OnPropertyChanged(nameof(ShowAcknowledgeNoteInput));
@@ -1385,11 +1431,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(ShowUnacknowledgeAction));
         OnPropertyChanged(nameof(IsUnacknowledgePrimary));
         RaiseCommandStates();
-
-        foreach (var group in AlertRuleGroups)
-        {
-            group.RefreshState();
-        }
     }
 
     public bool CanAcknowledge =>
@@ -2084,6 +2125,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             RebuildRuleGroups();
         });
         LoadState.UpdateVisibleCount(VisibleCount);
+        RaiseSelectionActionsChanged();
     }
 
     /// <summary>A poll that was already on its way when an action was accepted mustn't show the alerts going back and forth.</summary>
@@ -2874,9 +2916,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _bulkKind = null;
         OnPropertyChanged(nameof(AcknowledgeButtonLabel));
         OnPropertyChanged(nameof(UnacknowledgeButtonLabel));
-        OnPropertyChanged(nameof(CanAcknowledge));
-        OnPropertyChanged(nameof(CanUnacknowledge));
-        RaiseCommandStates();
+        RaiseSelectionActionsChanged();
 
         var verb = kind == AlertChangeKind.Acknowledged ? "Acknowledged" : "Returned to active";
         var undo = kind == AlertChangeKind.Acknowledged

@@ -117,6 +117,26 @@ public sealed class StateMotionTests : IDisposable
     }
 
     [AvaloniaFact]
+    public async Task Scrolled_away_part_way_a_count_and_a_ring_finish_at_once()
+    {
+        var count = new CountText { Text = "100" };
+        var ring = new RingArc { Fraction = 0.2, Width = 40, Height = 40 };
+        var scroller = Show(new ScrollViewer { Content = new StackPanel { Children = { count, ring, new Border { Height = 2000 } } } });
+        count.Text = "900";
+        ring.Fraction = 0.8;
+        await Frames(2);
+        Assert.NotEqual("900", count.ShownText);
+        Assert.NotEqual(0.8, ring.ShownFraction);
+
+        scroller.Offset = new Vector(0, 1000);
+        _window.UpdateLayout();
+        await Frames(1);
+
+        Assert.Equal("900", count.ShownText);
+        Assert.Equal(0.8, ring.ShownFraction);
+    }
+
+    [AvaloniaFact]
     public async Task A_ring_sweeps_from_where_it_was()
     {
         var ring = Show(new RingArc { Width = 50, Height = 50 });

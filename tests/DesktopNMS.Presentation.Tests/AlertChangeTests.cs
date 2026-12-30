@@ -152,6 +152,61 @@ public sealed class AlertChangeTests
         Assert.Equal("Acknowledged", host.Row(1).StateChange!.FromText);
     }
 
+    [Theory]
+    [InlineData(null, 1, "Returned to active 2 faults")]
+    [InlineData(2, 2, "1 fault")]
+    public async Task Undo_of_several_faults_shows_every_one_that_went_back(int? readsBeforeFailing, int acknowledgedAfter, string said)
+    {
+        // Fault 1 was acknowledged already, so undo goes fault by fault through the other two.
+        using var host = Loaded(AlertListTestHost.Fault(1, state: 2), AlertListTestHost.Fault(2), AlertListTestHost.Fault(3));
+        var row = Assert.Single(host.Main.Alerts);
+        host.Main.UpdateSelectedAlerts([row]);
+        await AlertListTestHost.Run(host.Main.AcknowledgeCommand);
+        Assert.Equal(3, row.Group.AcknowledgedCount);
+
+        host.ReadsLeft = readsBeforeFailing;
+        await AlertListTestHost.Run(host.Main.UndoAcknowledgeCommand);
+
+        Assert.Equal(acknowledgedAfter, row.Group.AcknowledgedCount);
+        Assert.Contains(said, host.Main.ActionToastText);
+        Assert.Equal(readsBeforeFailing is not null, host.Main.ActionToastIsError);
+    }
+
+    [Fact]
+    public async Task The_buttons_for_the_selected_alert_follow_its_state_without_waiting_for_a_poll()
+    {
+        using var host = Loaded(AlertListTestHost.Alert(1));
+        host.Main.UpdateSelectedAlerts([host.Row(1)]);
+        var shown = new Dictionary<string, bool>();
+        host.Main.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(MainViewModel.ShowAcknowledgeAction) or nameof(MainViewModel.ShowUnacknowledgeAction)
+                or nameof(MainViewModel.ShowAcknowledgeNoteInput) or nameof(MainViewModel.IsUnacknowledgePrimary))
+            {
+                shown[e.PropertyName] = (bool)typeof(MainViewModel).GetProperty(e.PropertyName)!.GetValue(host.Main)!;
+            }
+        };
+
+        await AlertListTestHost.Run(host.Main.AcknowledgeCommand);
+        AssertShown(acknowledged: true);
+
+        await AlertListTestHost.Run(host.Main.UnacknowledgeCommand);
+        AssertShown(acknowledged: false);
+
+        // The desktop notification's own button, which doesn't go through the selection.
+        await host.Main.AcknowledgeAsync(host.Row(1).Identity);
+        AssertShown(acknowledged: true);
+
+        void AssertShown(bool acknowledged)
+        {
+            Assert.Equal(!acknowledged, shown[nameof(MainViewModel.ShowAcknowledgeAction)]);
+            Assert.Equal(!acknowledged, shown[nameof(MainViewModel.ShowAcknowledgeNoteInput)]);
+            Assert.Equal(acknowledged, shown[nameof(MainViewModel.ShowUnacknowledgeAction)]);
+            Assert.Equal(acknowledged, shown[nameof(MainViewModel.IsUnacknowledgePrimary)]);
+            shown.Clear();
+        }
+    }
+
     [Fact]
     public async Task A_refused_acknowledgement_never_looks_accepted()
     {

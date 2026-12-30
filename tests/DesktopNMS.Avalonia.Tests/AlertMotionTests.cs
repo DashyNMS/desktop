@@ -475,23 +475,43 @@ public sealed class AlertMotionTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void Sorting_by_a_column_stops_the_movement_and_the_tint()
+    {
+        Load(10, 5);
+        Arrive(1);
+        Assert.True(Layer.IsMoving);
+        Assert.NotEmpty(Layer.Tinted);
+
+        Grid.Columns.Single(c => c.SortMemberPath == "DeviceName").Sort();
+        Dispatcher.UIThread.RunJobs();
+
+        Assert.False(Layer.IsMoving);
+        Assert.Empty(Layer.Tinted);
+        Assert.All(Rows(), r => Assert.True(r.RenderTransform is null && r.Clip is null));
+    }
+
+    [AvaloniaFact]
     public async Task A_burst_into_a_thousand_alerts_keeps_every_frame_short()
     {
         Load(1000, 1000);
         Arrive(Enumerable.Range(1, 50).ToArray());
 
         // Only the rows on screen are touched, however long the list is. A few milliseconds here; the limit allows for a busy build machine.
-        var clock = System.Diagnostics.Stopwatch.StartNew();
-        var frames = 0;
-        while (Layer.IsMoving && frames < 400)
+        var frames = new List<double>();
+        while (Layer.IsMoving && frames.Count < 2000)
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             Dispatcher.UIThread.RunJobs();
-            frames++;
+            frames.Add(clock.Elapsed.TotalMilliseconds);
             await Task.Delay(1);
         }
 
-        Assert.True(clock.Elapsed.TotalMilliseconds / frames < 50, $"{clock.Elapsed.TotalMilliseconds / frames:F1} ms a frame over {frames} frames");
+        Assert.False(Layer.IsMoving);
+        frames.Sort();
+        var slow = frames[(int)(frames.Count * 0.95)];
+        Assert.True(slow < 50, $"1 frame in 20 took {slow:F1} ms or more, of {frames.Count}");
+        Assert.True(frames[^1] < 500, $"The longest frame took {frames[^1]:F1} ms");
         Assert.InRange(Rows().Count, 5, 60);
     }
 }

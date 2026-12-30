@@ -1,9 +1,12 @@
 using System.Reflection;
+using DesktopNMS.Core.Api;
 using DesktopNMS.Core.Configuration;
 using DesktopNMS.Core.Models;
 using DesktopNMS.Core.Services;
 using DesktopNMS.Infrastructure;
+using DesktopNMS.Services;
 using DesktopNMS.ViewModels;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace DesktopNMS.Presentation.Tests;
@@ -29,6 +32,47 @@ public sealed class DeviceStatusChangeTests
         // The next poll says the same, so it's still the one change.
         Assert.False(item.Refresh(Device(false), DeviceNameStyle.Hostname, false));
         Assert.Same(down, item.StateChange);
+    }
+
+    [Fact]
+    public void Filtering_the_devices_stops_a_tint_but_a_background_refresh_of_the_groups_does_not()
+    {
+        EventHandler? groupsChanged = null;
+        var settings = new AppSettings();
+        var store = Proxy<ISettingsStore>((method, _) => method.Name == "get_Current" ? settings : null);
+        var session = Proxy<ISessionService>((_, _) => null);
+        var client = Proxy<ILibreNmsClient>((_, _) => null);
+        var cache = Proxy<IDeviceCache>((method, _) => method.Name == "get_All" ? Array.Empty<Device>() : null);
+        var groups = Proxy<IDeviceGroupMembershipService>((method, args) =>
+        {
+            if (method.Name == "add_Changed")
+            {
+                groupsChanged += (EventHandler)args![0]!;
+            }
+
+            return method.Name is "get_GroupNames" or nameof(IDeviceGroupMembershipService.GroupsFor) ? Array.Empty<string>() : null;
+        });
+        var alerts = new AlertMonitor(client, session, store, Proxy<INotificationStateStore>((_, _) => null), cache, NullLogger<AlertMonitor>.Instance);
+        var monitor = new DeviceMonitor(client, session, store, cache, alerts, Proxy<IAppActivity>((_, _) => null), NullLogger<DeviceMonitor>.Instance);
+        using var devices = new DeviceListViewModel(monitor, groups, session, store, Proxy<IWindowService>((_, _) => null), client, NullLogger<DeviceListViewModel>.Instance);
+        var interruptions = 0;
+        devices.Motion.Interrupted += () => interruptions++;
+
+        Assert.NotNull(groupsChanged);
+        groupsChanged(this, EventArgs.Empty);
+        Assert.Equal(0, interruptions);
+
+        devices.SearchText = "switch";
+        Assert.Equal(1, interruptions);
+        devices.ShowUp = false;
+        Assert.Equal(2, interruptions);
+    }
+
+    private static T Proxy<T>(Func<MethodInfo, object?[]?, object?> handler) where T : class
+    {
+        var proxy = DispatchProxy.Create<T, GeoMapTestHost.Stub>();
+        ((GeoMapTestHost.Stub)(object)proxy).Handler = handler;
+        return proxy;
     }
 
     [Fact]

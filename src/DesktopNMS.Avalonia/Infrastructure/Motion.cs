@@ -89,6 +89,9 @@ public static class Motion
         return true;
     }
 
+    /// <summary>Whether something already moving may go on. One without a size yet has only just been added, so it isn't scrolled away.</summary>
+    internal static bool CanCarryOn(Control control) => CanMove(control) && (control.Bounds.Size == default || IsOnScreen(control));
+
     /// <summary>How far something has got, eased, from 0 to 1.</summary>
     internal static double Progress(TimeSpan elapsed, TimeSpan duration) => Easing.Ease(Math.Clamp(elapsed / duration, 0, 1));
 
@@ -141,7 +144,7 @@ public static class Motion
 /// Steps an animation frame by frame rather than by the clock, as
 /// <see cref="Views.SlidingPanel"/> does: a refresh can hold up the first
 /// frame for longer than the whole movement lasts. It ends at once when its
-/// control can no longer be seen, or motion is turned off.
+/// control can no longer be seen, is scrolled away, or motion is turned off.
 /// </summary>
 /// <param name="step">Given the time to move on by and the frame's own time; returns whether there's more to come.</param>
 /// <param name="finished">Puts everything where it was going, however it ended.</param>
@@ -202,7 +205,7 @@ internal sealed class FrameLoop(Control owner, Func<TimeSpan, TimeSpan, bool> st
 
         var gap = _lastFrame is { } last ? now - last : TimeSpan.Zero;
         _lastFrame = now;
-        if (gap > LongestGap || Stopwatch.GetElapsedTime(_requested) > LongestGap || !Motion.CanMove(owner) || !step(gap < LongestStep ? gap : LongestStep, now))
+        if (gap > LongestGap || Stopwatch.GetElapsedTime(_requested) > LongestGap || !Motion.CanCarryOn(owner) || !step(gap < LongestStep ? gap : LongestStep, now))
         {
             Stop();
             return;

@@ -66,7 +66,7 @@ public static class StateMotion
             // A row built for this refresh gets its bindings before it's on the page, and has no size yet once it is.
             control.AttachedToVisualTree += PlayOnceAttached;
         }
-        else if (Motion.CanMove(control) && (control.Bounds.Size == default || Motion.IsOnScreen(control)))
+        else if (Motion.CanCarryOn(control))
         {
             var player = new Player(control, change);
             control.SetValue(PlayerProperty, player);
