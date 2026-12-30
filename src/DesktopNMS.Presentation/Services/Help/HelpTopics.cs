@@ -32,6 +32,8 @@ public static class HelpTopics
         MainTab.LogsGraylog => new("Search-and-export-logs", "search-graylog-messages"),
         MainTab.LogsEvents or MainTab.LogsAlerts => new("Search-and-export-logs"),
         MainTab.Intelligence => new("Ask-about-your-network-with-Intelligence"),
+        MainTab.ServerPollerStatus => new("Check-that-polling-is-keeping-up"),
+        MainTab.ServerPollerPerformance => new("Check-that-polling-is-keeping-up", "find-overdue-and-slow-devices"),
         MainTab.NetworkSearch => new("Find-anything-with-Network-Search"),
         _ => Home,
     };

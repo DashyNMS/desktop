@@ -54,7 +54,7 @@ If you've set `XDG_CONFIG_HOME` or `XDG_DATA_HOME`, DashyNMS uses those folders 
 
 ## Starting again from scratch
 
-**Sign out** is usually all you need. It's at the bottom of the bar down the left of the main window, and on the DashyNMS icon in the notification area or menu bar. It removes your settings, saved passwords and chats, keeps your logs, downloaded updates and sensor definitions source choice, and restarts DashyNMS ready to sign in again.
+**Sign out** is usually all you need. It's in **Settings → Server**, and on the DashyNMS icon in the notification area or menu bar. It removes your settings, saved passwords and chats, keeps your logs, downloaded updates and sensor definitions source choice, and restarts DashyNMS ready to sign in again.
 
 To remove everything, for example after uninstalling:
 

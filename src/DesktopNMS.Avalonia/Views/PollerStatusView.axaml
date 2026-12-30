@@ -1,0 +1,201 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="using:DesktopNMS.Infrastructure"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:views="using:DesktopNMS.Views"
+             xmlns:fi="using:FluentIcons.Avalonia"
+             x:Class="DesktopNMS.Views.PollerStatusView"
+             x:DataType="vm:PollerStatusViewModel">
+
+    <!-- Server → Poller Status (#49): each of LibreNMS's pollers, the silent ones first,
+         and beside them what the selected one is doing. Refresh is the status bar's. -->
+    <UserControl.Styles>
+        <!-- Headers fill their column, so the number headers can sit right, over their numbers. -->
+        <Style Selector="DataGrid DataGridColumnHeader">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+    </UserControl.Styles>
+
+    <UserControl.Resources>
+        <DataTemplate x:Key="RightHeader">
+            <TextBlock Text="{Binding}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid RowDefinitions="Auto,Auto,*">
+
+        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,14,20,12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Poller Status" Classes="pageTitle" />
+                    <TextBlock Name="SummaryText" Text="{Binding SummaryText}" Classes="subtle" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                </StackPanel>
+                <views:CsvExportButton Grid.Column="1" ShowLabel="True" Export="{Binding Csv}" ScopeHint="Export every poller" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <!-- Rows from an earlier refresh stay, with the reason they aren't current. -->
+        <Border Grid.Row="1" Background="{DynamicResource CriticalSoftBrush}" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="20,10" IsVisible="{Binding ShowStaleBanner}">
+            <TextBlock Text="{Binding ErrorMessage, StringFormat='Not refreshed: these are the last figures DashyNMS could read. {0}'}" TextWrapping="Wrap" />
+        </Border>
+
+        <Panel Grid.Row="2">
+            <Grid IsVisible="{Binding LoadState.HasVisibleItems}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="420" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="300" MinWidth="300" MaxWidth="560" />
+                </Grid.ColumnDefinitions>
+
+                <DataGrid Name="PollersGrid" AutomationProperties.Name="Pollers" RowHeight="44" infra:GridLayoutMemory.Key="Pollers"
+                          ItemsSource="{Binding Pollers}" SelectedItem="{Binding Selected}" SelectionMode="Single" IsReadOnly="True">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="Status" Width="128" MinWidth="128" SortMemberPath="IsReporting">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:PollerListItemViewModel">
+                                <Panel Margin="10,0">
+                                    <Border Classes="stateTag up" IsVisible="{Binding IsReporting}">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <fi:SymbolIcon Symbol="CheckmarkCircle" />
+                                            <TextBlock Text="Reporting" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Classes="stateTag down" IsVisible="{Binding !IsReporting}">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <fi:SymbolIcon Symbol="ErrorCircle" />
+                                            <TextBlock Text="Not reporting" />
+                                        </StackPanel>
+                                    </Border>
+                                </Panel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Poller" Width="*" MinWidth="150" SortMemberPath="Name">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:PollerListItemViewModel">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" ToolTip.Tip="{Binding Name}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Groups" Width="96" MinWidth="96" SortMemberPath="GroupsText">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:PollerListItemViewModel">
+                                <TextBlock Text="{Binding GroupsText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" ToolTip.Tip="{Binding GroupsText}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Last contact" Width="120" MinWidth="120" SortMemberPath="LastContact" HeaderTemplate="{StaticResource RightHeader}">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:PollerListItemViewModel">
+                                <TextBlock Text="{Binding LastContactText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,42,0" ToolTip.Tip="{Binding LastContactToolTip}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Devices" Width="96" MinWidth="96" SortMemberPath="Devices" HeaderTemplate="{StaticResource RightHeader}">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:PollerListItemViewModel">
+                                <TextBlock Text="{Binding DevicesText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,42,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Pending" Width="98" MinWidth="98" SortMemberPath="Pending" HeaderTemplate="{StaticResource RightHeader}">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:PollerListItemViewModel">
+                                <TextBlock Text="{Binding PendingText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,42,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Load" Width="78" MinWidth="78" SortMemberPath="Load" HeaderTemplate="{StaticResource RightHeader}">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:PollerListItemViewModel">
+                                <TextBlock Text="{Binding LoadText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,42,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+                </DataGrid>
+
+                <GridSplitter Grid.Column="1" Width="4" Background="Transparent" ResizeDirection="Columns" AutomationProperties.Name="Resize the details pane" />
+
+                <Border Name="DetailPane" Grid.Column="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
+                    <Panel>
+                        <TextBlock Text="Select a poller to see its details." Classes="subtle" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasSelection}" />
+                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" IsVisible="{Binding HasSelection}">
+                            <StackPanel Margin="18,16" Spacing="16" DataContext="{Binding Selected}">
+                                <WrapPanel>
+                                    <TextBlock Text="{Binding Name}" Classes="heading" TextWrapping="Wrap" VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <Border Classes="stateTag plain" IsVisible="{Binding IsPrimary}" ToolTip.Tip="Hands out the cluster's maintenance work">
+                                        <TextBlock Text="Primary" AutomationProperties.HelpText="Hands out the cluster's maintenance work" />
+                                    </Border>
+                                </WrapPanel>
+
+                                <Border Name="PollerNotice" Classes="warnNotice" IsVisible="{Binding HasNotice}">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                        <fi:SymbolIcon Symbol="Warning" FontSize="14" Foreground="{DynamicResource WarningTagForegroundBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Notice}" TextWrapping="Wrap" />
+                                    </Grid>
+                                </Border>
+
+                                <Button Name="ShowOverdueButton" Classes="link" HorizontalAlignment="Left" MinHeight="24" IsVisible="{Binding ShowOverdue}"
+                                        Command="{Binding $parent[UserControl].((vm:PollerStatusViewModel)DataContext).ShowOverdueCommand}"
+                                        ToolTip.Tip="Open Poller Performance on this poller's overdue devices">
+                                    <TextBlock Text="{Binding OverdueText}" />
+                                </Button>
+
+                                <Grid ColumnDefinitions="110,*" RowDefinitions="Auto,Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="8">
+                                    <TextBlock Text="Last contact" Classes="subtle" />
+                                    <SelectableTextBlock Grid.Column="1" Text="{Binding LastContactText}" ToolTip.Tip="{Binding LastContactToolTip}" />
+                                    <TextBlock Grid.Row="1" Text="Groups" Classes="subtle" IsVisible="{Binding IsClusterNode}" />
+                                    <SelectableTextBlock Grid.Row="1" Grid.Column="1" Text="{Binding GroupsText}" TextWrapping="Wrap" IsVisible="{Binding IsClusterNode}" />
+                                    <TextBlock Grid.Row="2" Text="Version" Classes="subtle" IsVisible="{Binding IsClusterNode}" />
+                                    <SelectableTextBlock Grid.Row="2" Grid.Column="1" Text="{Binding VersionText}" TextWrapping="Wrap" IsVisible="{Binding IsClusterNode}" />
+                                    <TextBlock Grid.Row="3" Text="Last run took" Classes="subtle" IsVisible="{Binding IsPlainPoller}" />
+                                    <SelectableTextBlock Grid.Row="3" Grid.Column="1" Text="{Binding TimeTakenText}" IsVisible="{Binding IsPlainPoller}" />
+                                </Grid>
+
+                                <StackPanel Name="JobsSection" Spacing="8" IsVisible="{Binding HasJobs}">
+                                    <TextBlock Text="Jobs in its last interval" Classes="section" Margin="0" />
+                                    <Grid ColumnDefinitions="*,48,52,52,42">
+                                        <TextBlock Text="Job" Classes="subtle" FontSize="12" />
+                                        <TextBlock Grid.Column="1" Text="Devices" Classes="subtle" FontSize="12" HorizontalAlignment="Right" />
+                                        <TextBlock Grid.Column="2" Text="Pending" Classes="subtle" FontSize="12" HorizontalAlignment="Right" />
+                                        <TextBlock Grid.Column="3" Text="Workers" Classes="subtle" FontSize="12" HorizontalAlignment="Right" />
+                                        <TextBlock Grid.Column="4" Text="Load" Classes="subtle" FontSize="12" HorizontalAlignment="Right" />
+                                    </Grid>
+                                    <ItemsControl ItemsSource="{Binding Jobs}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:PollerJobItemViewModel">
+                                                <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,8">
+                                                    <Grid ColumnDefinitions="*,48,52,52,42">
+                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding DevicesText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="2" Text="{Binding PendingText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="3" Text="{Binding WorkersText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                        <TextBlock Grid.Column="4" Text="{Binding LoadText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" />
+                                                    </Grid>
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                    <TextBlock Text="Load is how much of its workers' time a job used. Pending is devices still waiting when the poller reported." Classes="subtle" FontSize="12" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <TextBlock Text="LibreNMS has no figures for this poller alone: it takes work from queues the whole cluster shares." Classes="subtle" TextWrapping="Wrap" IsVisible="{Binding HasNoFigures}" />
+                            </StackPanel>
+                        </ScrollViewer>
+                    </Panel>
+                </Border>
+            </Grid>
+
+            <views:LoadingOverlay Text="Loading pollers…" IsVisible="{Binding LoadState.IsLoading}" />
+            <views:EmptyState Icon="LockClosed" Title="Your API token can't read pollers"
+                              Hint="Ask a LibreNMS admin to let its user view pollers."
+                              IsVisible="{Binding ShowNotAllowed}" />
+            <views:EmptyState Icon="ArrowUp" Title="This page needs LibreNMS 26.4 or later"
+                              Hint="Older versions don't report their pollers to other apps. The LibreNMS website still shows them, under Pollers."
+                              IsVisible="{Binding ShowServerTooOld}" />
+            <views:EmptyState Icon="CloudOff" Title="Couldn't load pollers" Hint="{Binding ErrorMessage}" ActionText="Try again" ActionCommand="{Binding RefreshCommand}"
+                              IsVisible="{Binding ShowFailed}" />
+            <views:EmptyState Icon="HardDrive" Title="No pollers have reported yet" Hint="A poller appears here once it has polled for the first time." IsVisible="{Binding ShowEmpty}" />
+        </Panel>
+    </Grid>
+</UserControl>

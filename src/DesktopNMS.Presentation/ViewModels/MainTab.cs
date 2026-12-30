@@ -42,6 +42,12 @@ public enum MainTab
     /// <summary>Network Search: find an endpoint by address, network, MAC or name and see where it's connected (#57).</summary>
     NetworkSearch,
 
+    /// <summary>Server → Poller Status: whether LibreNMS's pollers are being heard from and keeping up (#49).</summary>
+    ServerPollerStatus,
+
+    /// <summary>Server → Poller Performance: when each device was last polled, and how long it took (#49).</summary>
+    ServerPollerPerformance,
+
     /// <summary>Help: the user guide for this version, read inside the app (#604).</summary>
     Help,
 }

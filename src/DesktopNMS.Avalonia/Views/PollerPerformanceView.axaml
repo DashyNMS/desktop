@@ -1,0 +1,169 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="using:DesktopNMS.Infrastructure"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:views="using:DesktopNMS.Views"
+             xmlns:fi="using:FluentIcons.Avalonia"
+             x:Class="DesktopNMS.Views.PollerPerformanceView"
+             x:DataType="vm:PollerPerformanceViewModel">
+
+    <!-- Server → Poller Performance (#49): when each device was last polled and how long
+         it took, the overdue ones first and then the slowest. Refresh is the status bar's. -->
+    <UserControl.Styles>
+        <!-- Headers fill their column, so the number headers can sit right, over their numbers. -->
+        <Style Selector="DataGrid DataGridColumnHeader">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+    </UserControl.Styles>
+
+    <UserControl.Resources>
+        <DataTemplate x:Key="RightHeader">
+            <TextBlock Text="{Binding}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid RowDefinitions="Auto,Auto,Auto,*">
+
+        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Poller Performance" Classes="pageTitle" />
+                    <TextBlock Name="SummaryText" Text="{Binding SummaryText}" Classes="subtle" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                </StackPanel>
+                <views:CsvExportButton Grid.Column="1" ShowLabel="True" Export="{Binding Csv}" ScopeHint="Export the devices shown" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,0,20,8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <WrapPanel VerticalAlignment="Center">
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding ShowsAll, Mode=OneWay}" Tag="{x:Static vm:DevicePollFilter.All}" Click="OnFilterChipClick" Margin="0,0,6,4"
+                                  AutomationProperties.Name="{Binding AllCount, StringFormat='All, {0}'}" ToolTip.Tip="Show every device LibreNMS polls">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding AllCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="All" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding ShowsOverdue, Mode=OneWay}" Tag="{x:Static vm:DevicePollFilter.Overdue}" Click="OnFilterChipClick" Margin="0,0,6,4"
+                                  AutomationProperties.Name="{Binding OverdueCount, StringFormat='Overdue, {0}'}" ToolTip.Tip="Show devices LibreNMS expected to have polled by now">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding OverdueCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Overdue" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding ShowsNeverPolled, Mode=OneWay}" Tag="{x:Static vm:DevicePollFilter.NeverPolled}" Click="OnFilterChipClick" Margin="0,0,6,4" IsVisible="{Binding HasNeverPolled}"
+                                  AutomationProperties.Name="{Binding NeverPolledCount, StringFormat='Never polled, {0}'}" ToolTip.Tip="Show devices LibreNMS has not polled once">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding NeverPolledCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Never polled" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding ShowsOnTime, Mode=OneWay}" Tag="{x:Static vm:DevicePollFilter.OnTime}" Click="OnFilterChipClick" Margin="0,0,6,4"
+                                  AutomationProperties.Name="{Binding OnTimeCount, StringFormat='On time, {0}'}" ToolTip.Tip="Show devices polled when they should have been">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding OnTimeCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="On time" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+
+                    <!-- From a poller's link on Poller Status: the groups the list is narrowed to, and the way back. -->
+                    <Button Name="GroupsChip" Command="{Binding ClearGroupsCommand}" Padding="10,4" Margin="0,0,6,4" IsVisible="{Binding HasGroups}"
+                            AutomationProperties.Name="{Binding GroupsText, StringFormat='Only poller groups {0}. Show every group'}" ToolTip.Tip="Show every poller group">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding GroupsText, StringFormat='In {0}'}" MaxWidth="260" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                            <fi:SymbolIcon Symbol="Dismiss" FontSize="12" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <Button Classes="icon" Width="28" Height="28" Margin="0,0,0,4" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and filters"
+                            AutomationProperties.Name="Clear search and filters" IsVisible="{Binding HasAnyFilterApplied}">
+                        <fi:SymbolIcon Symbol="Dismiss" FontSize="13" />
+                    </Button>
+                </WrapPanel>
+                <TextBox Grid.Column="1" Name="SearchBox" Width="240" Classes="search" PlaceholderText="Search device or poller group" VerticalAlignment="Center" Margin="0,0,0,4"
+                         AutomationProperties.Name="Search devices and poller groups" Text="{Binding SearchText, Delay=200}" />
+            </Grid>
+        </Border>
+
+        <!-- Rows from an earlier refresh stay, with the reason they aren't current. -->
+        <Border Grid.Row="2" Background="{DynamicResource CriticalSoftBrush}" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="20,10" IsVisible="{Binding ShowStaleBanner}">
+            <TextBlock Text="{Binding ErrorMessage, StringFormat='Not refreshed: these are the last figures DashyNMS could read. {0}'}" TextWrapping="Wrap" />
+        </Border>
+
+        <Panel Grid.Row="3">
+            <DataGrid Name="DevicesGrid" AutomationProperties.Name="Device polling" RowHeight="40" infra:GridLayoutMemory.Key="PollerPerformance"
+                      ItemsSource="{Binding DevicesView}" IsReadOnly="True" IsVisible="{Binding LoadState.HasVisibleItems}">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="Polling" Width="136" MinWidth="136" SortMemberPath="SortOrder">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:DevicePollItemViewModel">
+                                <Panel Margin="10,0">
+                                    <Border Classes="stateTag up" IsVisible="{Binding IsOnTime}">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <fi:SymbolIcon Symbol="CheckmarkCircle" />
+                                            <TextBlock Text="On time" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Classes="stateTag down" IsVisible="{Binding IsOverdue}">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <fi:SymbolIcon Symbol="Clock" />
+                                            <TextBlock Text="Overdue" />
+                                        </StackPanel>
+                                    </Border>
+                                    <Border Classes="stateTag warn" IsVisible="{Binding IsNeverPolled}">
+                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                            <fi:SymbolIcon Symbol="Question" />
+                                            <TextBlock Text="Never polled" />
+                                        </StackPanel>
+                                    </Border>
+                                </Panel>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Device" Width="*" MinWidth="180" SortMemberPath="Name">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:DevicePollItemViewModel">
+                                <Button Classes="link" Margin="10,0" MinHeight="24" VerticalAlignment="Center" VerticalContentAlignment="Center" Command="{Binding OpenCommand}"
+                                        ToolTip.Tip="{Binding Hostname}" AutomationProperties.Name="{Binding OpenName}">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                </Button>
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Poller group" Width="170" MinWidth="120" SortMemberPath="PollerGroup">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:DevicePollItemViewModel">
+                                <TextBlock Text="{Binding PollerGroup}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" ToolTip.Tip="{Binding PollerGroup}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Last polled" Width="140" MinWidth="130" SortMemberPath="LastPolled" HeaderTemplate="{StaticResource RightHeader}">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:DevicePollItemViewModel">
+                                <TextBlock Text="{Binding LastPolledText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,42,0" ToolTip.Tip="{Binding LastPolledToolTip}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Time taken" Width="140" MinWidth="130" SortMemberPath="TimeTakenSeconds" HeaderTemplate="{StaticResource RightHeader}">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:DevicePollItemViewModel">
+                                <TextBlock Text="{Binding TimeTakenText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,42,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <views:LoadingOverlay Text="Loading device polling…" IsVisible="{Binding LoadState.IsLoading}" />
+            <views:EmptyState Icon="LockClosed" Title="Your API token can't read device polling"
+                              Hint="Ask a LibreNMS admin to let its user view all devices."
+                              IsVisible="{Binding ShowNotAllowed}" />
+            <views:EmptyState Icon="ArrowUp" Title="This page needs LibreNMS 26.4 or later"
+                              Hint="Older versions don't report when each device was polled to other apps. The LibreNMS website still shows it, under Pollers."
+                              IsVisible="{Binding ShowServerTooOld}" />
+            <views:EmptyState Icon="CloudOff" Title="Couldn't load device polling" Hint="{Binding ErrorMessage}" ActionText="Try again" ActionCommand="{Binding RefreshCommand}"
+                              IsVisible="{Binding ShowFailed}" />
+            <views:EmptyState Icon="Server" Title="LibreNMS isn't polling any devices" Hint="Devices that are disabled or ignored aren't listed here." IsVisible="{Binding ShowEmpty}" />
+            <views:EmptyState Icon="Search" Title="No devices match" Hint="Clear the search or choose All to see every device." ActionText="Clear filters" ActionCommand="{Binding ClearFiltersCommand}" IsVisible="{Binding LoadState.IsNoMatches}" />
+        </Panel>
+    </Grid>
+</UserControl>

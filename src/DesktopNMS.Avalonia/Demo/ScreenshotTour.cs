@@ -53,6 +53,9 @@ internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowS
         await TabAsync(mainWindow, MainTab.LogsEvents, "logs", 4).ConfigureAwait(true);
         await TabAsync(mainWindow, MainTab.MapsNetwork, "network-map", 8).ConfigureAwait(true);
 
+        await TabAsync(mainWindow, MainTab.ServerPollerStatus, "poller-status", 3).ConfigureAwait(true);
+        await TabAsync(mainWindow, MainTab.ServerPollerPerformance, "poller-performance", 3).ConfigureAwait(true);
+
         await CustomMapsAsync(mainWindow).ConfigureAwait(true);
 
         // Network Search (#57): one endpoint in full, a conflict, and a network's list.

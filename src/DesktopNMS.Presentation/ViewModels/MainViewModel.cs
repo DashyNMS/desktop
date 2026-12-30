@@ -129,7 +129,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         NotificationRuleService notificationRules,
         ILogger<MainViewModel> logger, IAppMetrics? metrics = null, NetworkSearchViewModel? networkSearch = null, HelpViewModel? help = null,
         Func<bool?>? loadNavPreference = null, Action<bool>? saveNavPreference = null,
-        VulnerabilitiesViewModel? vulnerabilities = null)
+        VulnerabilitiesViewModel? vulnerabilities = null,
+        PollerStatusViewModel? pollerStatus = null, PollerPerformanceViewModel? pollerPerformance = null)
     {
         _loadNavPreference = loadNavPreference ?? (() => NavRailPreference.Load());
         _saveNavPreference = saveNavPreference ?? (expanded => NavRailPreference.Save(expanded));
@@ -150,6 +151,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         NetworkSearch = networkSearch;
         Help = help;
         Vulnerabilities = vulnerabilities;
+        PollerStatus = pollerStatus;
+        PollerPerformance = pollerPerformance;
         _dashboard = dashboard;
         _groups = groups;
         _locations = locations;
@@ -230,6 +233,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         SelectGroupsTabCommand = new RelayCommand(() => SelectedTab = MainTab.Groups);
         SelectLocationsTabCommand = new RelayCommand(() => SelectedTab = MainTab.Locations);
         SelectVulnerabilitiesTabCommand = new RelayCommand(() => SelectedTab = MainTab.Vulnerabilities, () => Vulnerabilities is not null);
+        SelectPollerStatusTabCommand = new RelayCommand(() => SelectedTab = MainTab.ServerPollerStatus, () => PollerStatus is not null);
+        SelectPollerPerformanceTabCommand = new RelayCommand(() => SelectedTab = MainTab.ServerPollerPerformance, () => PollerPerformance is not null);
         // The tab itself opens on the table of every view.
         SelectNeighboursTabCommand = new RelayCommand(() =>
         {
@@ -269,6 +274,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _monitor.PollStarted += OnPollStarted;
         _session.StateChanged += OnSessionStateChanged;
         _rulesTab.ShowAlertsRequested += (_, rule) => ShowAlertsForRule(rule);
+
+        if (PollerStatus is not null)
+        {
+            PollerStatus.PropertyChanged += OnChildStatusPropertyChanged;
+            PollerStatus.ShowOverdueRequested += OnShowOverdueRequested;
+        }
+
+        if (PollerPerformance is not null)
+        {
+            PollerPerformance.PropertyChanged += OnChildStatusPropertyChanged;
+        }
 
         // Ages are relative, so they have to be nudged even when nothing polls.
         _ageTimer = UiThread.CreateTimer(TimeSpan.FromSeconds(30), UiPriority.Background);
@@ -379,6 +395,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RelayCommand SelectVulnerabilitiesTabCommand { get; }
 
     public VulnerabilitiesViewModel? Vulnerabilities { get; }
+
+    /// <summary>The rail's Server section opens on Poller Status, the first of its pages (#49).</summary>
+    public RelayCommand SelectPollerStatusTabCommand { get; }
+
+    public RelayCommand SelectPollerPerformanceTabCommand { get; }
+
+    public PollerStatusViewModel? PollerStatus { get; }
+
+    public PollerPerformanceViewModel? PollerPerformance { get; }
 
     public RelayCommand SelectNeighboursTabCommand { get; }
 
@@ -741,6 +766,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsGroupsTabSelected));
                 OnPropertyChanged(nameof(IsLocationsTabSelected));
                 OnPropertyChanged(nameof(IsVulnerabilitiesTabSelected));
+                OnPropertyChanged(nameof(IsServerFamilyTabSelected));
+                OnPropertyChanged(nameof(IsPollerStatusTabSelected));
+                OnPropertyChanged(nameof(IsPollerPerformanceTabSelected));
                 OnPropertyChanged(nameof(IsNeighboursTabSelected));
                 OnPropertyChanged(nameof(IsRulesTabSelected));
                 OnPropertyChanged(nameof(IsTemplatesTabSelected));
@@ -804,8 +832,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     _customMaps.OnShown();
                 }
 
-                // Unlike the others, Neighbours and Logs also need telling
-                // when they're left - they only refresh while on screen.
+                UpdatePollerPages(isWindowVisible: true);
+
+                // Unlike the others, Neighbours, Logs and the poller pages also
+                // need telling when they're left - they only refresh while on screen.
                 if (value != MainTab.Neighbours)
                 {
                     _neighbours.OnHidden();
@@ -850,10 +880,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>
     /// The main window was shown or hidden (to the tray, or minimised) -
     /// pauses or resumes anything that only runs while it's on screen (the
-    /// Neighbours and Logs tabs' auto-update).
+    /// Neighbours, Logs and poller tabs' auto-update).
     /// </summary>
     public void OnWindowVisibilityChanged(bool isVisible)
     {
+        UpdatePollerPages(isVisible);
+
         if (isVisible && SelectedTab == MainTab.Neighbours)
         {
             _neighbours.OnShown();
@@ -870,6 +902,35 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         else
         {
             _logs.OnHidden();
+        }
+    }
+
+    /// <summary>Tells each of the Server pages whether it's on screen, as they refresh themselves only then (#49).</summary>
+    private void UpdatePollerPages(bool isWindowVisible)
+    {
+        Update(PollerStatus, IsPollerStatusTabSelected);
+        Update(PollerPerformance, IsPollerPerformanceTabSelected);
+
+        void Update(PollerPageViewModel? page, bool isSelected)
+        {
+            if (isWindowVisible && isSelected)
+            {
+                page?.OnShown();
+            }
+            else
+            {
+                page?.OnHidden();
+            }
+        }
+    }
+
+    /// <summary>A poller's "Show its overdue devices" link: Poller Performance, narrowed to the groups it serves.</summary>
+    private void OnShowOverdueRequested(object? sender, PollerListItemViewModel poller)
+    {
+        if (PollerPerformance is { } performance)
+        {
+            performance.ShowOverdueIn(poller.GroupIds, poller.GroupsText);
+            SelectedTab = MainTab.ServerPollerPerformance;
         }
     }
 
@@ -898,6 +959,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public bool IsLocationsTabSelected => SelectedTab == MainTab.Locations;
 
     public bool IsVulnerabilitiesTabSelected => SelectedTab == MainTab.Vulnerabilities;
+
+    /// <summary>True for any Server page - keeps the Server nav button highlighted, same "family" pattern as Devices.</summary>
+    public bool IsServerFamilyTabSelected => SelectedTab is MainTab.ServerPollerStatus or MainTab.ServerPollerPerformance;
+
+    public bool IsPollerStatusTabSelected => SelectedTab == MainTab.ServerPollerStatus;
+
+    public bool IsPollerPerformanceTabSelected => SelectedTab == MainTab.ServerPollerPerformance;
 
     public bool IsNeighboursTabSelected => SelectedTab == MainTab.Neighbours;
 
@@ -1548,6 +1616,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         MainTab.Devices => _deviceList.IsBusy,
         MainTab.Health => _health.IsBusy,
         MainTab.Alerts => _isBusy,
+        MainTab.ServerPollerStatus => PollerStatus?.IsBusy == true,
+        MainTab.ServerPollerPerformance => PollerPerformance?.IsBusy == true,
         _ => false,
     };
 
@@ -1601,6 +1671,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         MainTab.Devices => FormatFreshness(_deviceList.LastUpdatedText, _deviceList.NextRefreshText),
         MainTab.Health => FormatFreshness(_health.LastUpdatedText, _health.NextRefreshText),
         MainTab.Alerts => FormatFreshness(LastUpdatedText, NextRefreshText),
+        MainTab.ServerPollerStatus when PollerStatus is { } page => FormatFreshness(page.LastUpdatedText, page.NextRefreshText),
+        MainTab.ServerPollerPerformance when PollerPerformance is { } page => FormatFreshness(page.LastUpdatedText, page.NextRefreshText),
         _ => string.Empty,
     };
 
@@ -1779,6 +1851,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         else if (SelectedTab == MainTab.Vulnerabilities)
         {
             Vulnerabilities?.EnsureLoaded();
+        }
+        else if (IsServerFamilyTabSelected)
+        {
+            UpdatePollerPages(isWindowVisible: true);
         }
         else if (SelectedTab == MainTab.Neighbours)
         {
@@ -3080,6 +3156,22 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
                 break;
 
+            case MainTab.ServerPollerStatus:
+                if (PollerStatus?.RefreshCommand.CanExecute(null) == true)
+                {
+                    PollerStatus.RefreshCommand.Execute(null);
+                }
+
+                break;
+
+            case MainTab.ServerPollerPerformance:
+                if (PollerPerformance?.RefreshCommand.CanExecute(null) == true)
+                {
+                    PollerPerformance.RefreshCommand.Execute(null);
+                }
+
+                break;
+
             case MainTab.Neighbours:
                 if (_neighbours.RefreshCommand.CanExecute(null))
                 {
@@ -3169,6 +3261,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
             case MainTab.Vulnerabilities:
                 Vulnerabilities?.ClearFiltersCommand.Execute(null);
+                break;
+
+            case MainTab.ServerPollerPerformance:
+                PollerPerformance?.ClearFiltersCommand.Execute(null);
                 break;
 
             case MainTab.Neighbours:
@@ -3560,6 +3656,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _deviceList.PropertyChanged -= OnChildStatusPropertyChanged;
         _health.PropertyChanged -= OnChildStatusPropertyChanged;
         _networkMap.PropertyChanged -= OnChildStatusPropertyChanged;
+        if (PollerStatus is not null)
+        {
+            PollerStatus.PropertyChanged -= OnChildStatusPropertyChanged;
+            PollerStatus.ShowOverdueRequested -= OnShowOverdueRequested;
+        }
+
+        if (PollerPerformance is not null)
+        {
+            PollerPerformance.PropertyChanged -= OnChildStatusPropertyChanged;
+        }
 
         _detailCts?.Cancel();
         _detailCts?.Dispose();

@@ -260,6 +260,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
             ServerTokenInput = string.Empty;
             IsReplacingServerToken = false;
         });
+        SignOutCommand = new RelayCommand(() => SignOutRequested?.Invoke(this, EventArgs.Empty));
         ClearSearchCommand = new RelayCommand(() => SearchQuery = string.Empty);
         JumpToSearchResultCommand = new RelayCommand(p =>
         {
@@ -484,7 +485,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     private static readonly IReadOnlyList<SettingsSearchEntry> SettingsSearchIndex = new SettingsSearchEntry[]
     {
         new(SettingsSection.Polling, "Polling", "Connection", "refresh interval timeout recovered alerts utc certificate self-signed"),
-        new(SettingsSection.Server, "Server", "Connection", "server address url backup failover api token replace qr code mobile sign in"),
+        new(SettingsSection.Server, "Server", "Connection", "server address url backup failover api token replace qr code mobile sign in sign out log out leave demo"),
         new(SettingsSection.AlertDisplay, "Alert display", "Alerts & health", "alert count badge acknowledged device name hostname sysname faults bulk confirm"),
         new(SettingsSection.HealthThresholds, "Health thresholds", "Alerts & health", "sensor limits dbm optical signal temperature voltage warning critical"),
         new(SettingsSection.Notifications, "Notifications", "Alerts & health", "toast desktop sound critical warning recovery rules persistent advisory advisories cve vulnerability kev privacy lock screen"),
@@ -836,6 +837,18 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
     public bool IsWindowSectionSelected => SelectedSection == SettingsSection.Window;
 
     public bool IsAppearanceSectionSelected => SelectedSection == SettingsSection.Appearance;
+
+    /// <summary>Settings → Server's Sign out, which left the sidebar in #49. The window's owner carries it out, asking first.</summary>
+    public RelayCommand SignOutCommand { get; }
+
+    public event EventHandler? SignOutRequested;
+
+    /// <summary>In the demo there's no sign-in to remove, so it's named for what it does there.</summary>
+    public string SignOutLabel => _demoMode ? "Leave the demo" : "Sign out";
+
+    public string SignOutText => _demoMode
+        ? "DashyNMS restarts, ready for you to sign in to your own LibreNMS. Nothing from the demo is kept."
+        : "Removes everything DashyNMS has saved on this computer, including your settings and dashboards, then restarts ready for you to sign in again. You're asked to confirm first.";
 
     public bool IsServerSectionSelected => SelectedSection == SettingsSection.Server;
 
