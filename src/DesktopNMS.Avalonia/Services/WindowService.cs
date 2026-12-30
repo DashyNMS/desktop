@@ -224,6 +224,10 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
 
     // --------------------------------------------------------- settings, about
 
+    /// <summary>Settings → Server's Sign out: the main window's own, which asks first and then restarts the app.</summary>
+    private void OnSignOutRequested(object? sender, EventArgs e)
+        => services.GetRequiredService<MainViewModel>().SignOutCommand.Execute(null);
+
     public bool ShowSettingsDialog(SettingsSection? section = null)
     {
         if (_settingsWindow is { IsVisible: true } openWindow && _settingsViewModel is { } openViewModel)
@@ -252,9 +256,15 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
         _settingsWindow = window;
         _settingsViewModel = viewModel;
         viewModel.Applied += OnSettingsApplied;
+        viewModel.SignOutRequested += OnSignOutRequested;
+        var session = services.GetRequiredService<ISessionService>();
+        EventHandler sessionChanged = (_, _) => UiThread.Dispatcher.Post(viewModel.OnSessionStateChanged);
+        session.StateChanged += sessionChanged;
         window.Closed += (_, _) =>
         {
             viewModel.Applied -= OnSettingsApplied;
+            viewModel.SignOutRequested -= OnSignOutRequested;
+            session.StateChanged -= sessionChanged;
             if (ReferenceEquals(_settingsWindow, window))
             {
                 _settingsWindow = null;

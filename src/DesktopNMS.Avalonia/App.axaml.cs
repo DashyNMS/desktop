@@ -1049,6 +1049,8 @@ public partial class App : Application
         services.AddSingleton<TrayIconService>();
         services.AddSingleton<DeviceListViewModel>();
         services.AddSingleton<VulnerabilitiesViewModel>();
+        services.AddSingleton<PollerStatusViewModel>();
+        services.AddSingleton<PollerPerformanceViewModel>();
         services.AddSingleton<HealthViewModel>();
         // Saving a chat as Markdown or PDF (#315); the PDF is drawn with Avalonia's Skia.
         services.AddSingleton<IIntelligenceChatPdfWriter, IntelligenceChatPdfWriter>();

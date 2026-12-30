@@ -42,7 +42,7 @@ If you can't create tokens, ask your LibreNMS administrator. It takes them a cou
 
 ### Try the demo
 
-Not ready to connect to a real server? Choose **Try the demo** on the sign-in window. DashyNMS restarts against a built-in example network in its own temporary folder, so none of your real settings or sign-ins are touched, and nothing is sent to any external server. To return to the sign-in window, choose **Sign out** in the sidebar and confirm **Leave the demo**.
+Not ready to connect to a real server? Choose **Try the demo** on the sign-in window. DashyNMS restarts against a built-in example network in its own temporary folder, so none of your real settings or sign-ins are touched, and nothing is sent to any external server. To return to the sign-in window, open **Settings → Server** and choose **Leave the demo**.
 
 ## What happens next
 
@@ -56,6 +56,7 @@ DashyNMS opens on your dashboard. Use the sidebar on the left to move between pa
 - **Intelligence** (the sparkle icon) answers questions about your network using read-only tools.
 - **Network Search** (the compass icon, or **Ctrl+Shift+F** / **Cmd+Shift+F**) finds where an IP address, subnet, MAC address or device is connected.
 - **Help** (the question mark) is this guide, inside the app. Press **F1** on any page for help with it.
+- **Server** shows whether LibreNMS's own pollers are keeping up, and which devices are overdue a poll.
 - **Settings** (the gear icon) is where you choose which alerts notify you, the theme, and whether DashyNMS starts when you sign in to your computer.
 
 On Windows and macOS, closing the window leaves DashyNMS running in the notification area or the menu bar, so it can still tell you about new alerts. To quit completely, use the icon there and choose **Exit**, or **Quit DashyNMS** on a Mac. On Linux, closing the window quits DashyNMS. [Differences between Windows, macOS and Linux](reference/platform-differences.md) explains why.

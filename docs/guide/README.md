@@ -12,7 +12,7 @@ Find an alert, check a device, follow its traffic and keep the information you n
 
 You can read this guide in DashyNMS too: choose **Help** in the sidebar, or press **F1** for help with the page you're on.
 
-These pages cover DashyNMS 2.1 for Windows, macOS and Linux. Some controls depend on your LibreNMS permissions and the data your server collects.
+These pages cover DashyNMS 2.2 for Windows, macOS and Linux. Some controls depend on your LibreNMS permissions and the data your server collects.
 
 ## Start here
 
@@ -33,6 +33,7 @@ These pages cover DashyNMS 2.1 for Windows, macOS and Linux. Some controls depen
 - [Search and export logs](how-to/logs.md): trace events and save the entries you have loaded.
 - [Find anything with Network Search](how-to/network-search.md): see which switch port, VLAN and router an address or MAC address is on.
 - [Use maps and health readings](how-to/maps-and-health.md): find related devices and check sensor limits.
+- [Check that polling is keeping up](how-to/polling.md): spot a silent poller, and devices LibreNMS is missing.
 - [Ask about your network with Intelligence](how-to/intelligence.md): set up ChatGPT, Codex, Claude Code, GitHub Copilot or Gemini, choose who answers, and give Dashy a personality.
 
 ## Set up your tools
