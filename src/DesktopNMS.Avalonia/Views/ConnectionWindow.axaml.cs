@@ -2,6 +2,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using DesktopNMS.Core.Api;
+using DesktopNMS.Infrastructure;
 using DesktopNMS.ViewModels;
 
 namespace DesktopNMS.Views;
@@ -24,6 +25,12 @@ public partial class ConnectionWindow : Window
         _viewModel = viewModel;
         InitializeComponent();
         DataContext = viewModel;
+        if (OperatingSystem.IsMacOS())
+        {
+            NativeMenu.SetMenu(this, MacAppMenu.CreateHelpMenu(
+                viewModel.OpenHelpHomeCommand,
+                viewModel.HelpCommand));
+        }
         viewModel.RequestClose += OnRequestClose;
 
         // A pasted token with stray whitespace or a leading "Bearer " goes in as

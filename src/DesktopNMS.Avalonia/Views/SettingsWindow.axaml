@@ -279,7 +279,7 @@
 
                         <Border Classes="card">
                             <StackPanel>
-                                <CheckBox Content="Allow an untrusted or self-signed certificate" IsChecked="{Binding AllowUntrustedCertificate}" />
+                                <CheckBox Content="Allow an untrusted or self-signed certificate" IsChecked="{Binding AllowUntrustedCertificate}" IsEnabled="{Binding IsConnectedToServer}" />
                                 <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,6,0,0"
                                            Text="For a self-signed or internally-issued certificate. You are shown the certificate and asked before it is trusted; after that only that exact certificate is accepted. Takes effect the next time you sign in." />
                             </StackPanel>
@@ -798,7 +798,10 @@
                     <!-- ==================== Server ==================== -->
                     <StackPanel IsVisible="{Binding IsServerSectionSelected}">
                         <TextBlock Text="Server" Classes="heading" Margin="0,0,0,14" />
-                        <Border Classes="card" Margin="0,0,0,14">
+                        <TextBlock Text="Sign in from the sign-in window to change the server address or API token."
+                                   Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,14"
+                                   IsVisible="{Binding !IsConnectedToServer}" />
+                        <Border Classes="card" Margin="0,0,0,14" IsEnabled="{Binding IsConnectedToServer}">
                             <StackPanel>
                                 <TextBlock Text="Server address" Classes="section" Margin="0,0,0,6" />
                                 <TextBox Text="{Binding ServerAddress}" ToolTip.Tip="For example https://nms.example.com" AutomationProperties.Name="Server address" />

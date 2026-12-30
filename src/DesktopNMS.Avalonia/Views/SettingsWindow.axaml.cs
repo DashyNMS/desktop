@@ -31,6 +31,12 @@ public partial class SettingsWindow : Window
         _viewModel = viewModel;
         InitializeComponent();
         DataContext = viewModel;
+        if (OperatingSystem.IsMacOS())
+        {
+            NativeMenu.SetMenu(this, MacAppMenu.CreateHelpMenu(
+                viewModel.OpenHelpHomeCommand,
+                viewModel.HelpCommand));
+        }
         viewModel.RequestClose += OnRequestClose;
         viewModel.Applied += OnApplied;
         viewModel.PropertyChanged += OnSettingsSectionChanged;

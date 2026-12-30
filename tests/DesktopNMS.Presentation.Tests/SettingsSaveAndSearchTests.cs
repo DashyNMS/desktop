@@ -399,6 +399,58 @@ public sealed class SettingsSaveAndSearchTests
     }
 
     [Fact]
+    public void NavigateToSection_clears_active_search_and_switches_section()
+    {
+        var dialog = CreateDialog(new MemorySettingsStore(new AppSettings()), true);
+        dialog.SearchQuery = "polling";
+        Assert.True(dialog.IsSearching);
+
+        dialog.NavigateToSection(SettingsSection.About);
+
+        Assert.False(dialog.IsSearching);
+        Assert.Equal(string.Empty, dialog.SearchQuery);
+        Assert.Equal(SettingsSection.About, dialog.SelectedSection);
+        Assert.True(dialog.IsAboutSectionSelected);
+
+        dialog.NavigateToSection(SettingsSection.Updates, triggerUpdateCheck: true);
+
+        Assert.Equal(SettingsSection.Updates, dialog.SelectedSection);
+        Assert.True(dialog.IsUpdatesSectionSelected);
+    }
+
+    [Fact]
+    public async Task Saving_a_non_connection_setting_while_signed_out_saves_without_reconnecting()
+    {
+        var store = new MemorySettingsStore(new AppSettings
+        {
+            Theme = AppTheme.Dark,
+            ServerUrl = "https://nms.example.net",
+            BackupServerAddress = "https://backup.example.net",
+            AllowUntrustedCertificate = false,
+        });
+        var dialog = CreateDialog(store, connected: false);
+        Assert.False(dialog.IsConnectedToServer);
+
+        dialog.SelectedSection = SettingsSection.Updates;
+        dialog.DownloadUpdatesAutomatically = false;
+        dialog.ServerAddress = "https://untested.example.net";
+        dialog.BackupServerAddress = "https://untested-backup.example.net";
+        dialog.AllowUntrustedCertificate = true;
+
+        var applied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Applied += (_, _) => applied.TrySetResult();
+        dialog.SaveCommand.Execute(null);
+        await applied.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.False(store.Current.DownloadUpdatesAutomatically);
+        Assert.Equal("https://nms.example.net", store.Current.ServerUrl);
+        Assert.Equal("https://backup.example.net", store.Current.BackupServerAddress);
+        Assert.False(store.Current.AllowUntrustedCertificate);
+        Assert.Equal(SettingsSection.Updates, dialog.SelectedSection);
+        Assert.False(dialog.HasUnsavedChanges);
+    }
+
+    [Fact]
     public async Task Revert_restores_the_removed_selection_not_a_provider_already_added_back()
     {
         const string id = AppSettings.IntelligenceProviderClaudeCode;

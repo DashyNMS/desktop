@@ -69,6 +69,7 @@ public sealed class ConnectionViewModel : ObservableObject
         UseLibreNmsCommand = new RelayCommand(() => SetUsesToken(false));
         OpenTokensPageCommand = new RelayCommand(OpenTokensPage);
         HelpCommand = new RelayCommand(() => _windows.ShowHelp(Services.Help.HelpTopics.SignIn));
+        OpenHelpHomeCommand = new RelayCommand(() => _windows.ShowHelp(Services.Help.HelpTopics.Home));
     }
 
     /// <summary>"Open the API Tokens page" (#261): LibreNMS's page for making a token, in the browser.</summary>
@@ -76,6 +77,9 @@ public sealed class ConnectionViewModel : ObservableObject
 
     /// <summary>The guide's page about signing in (#604), in a window of its own.</summary>
     public RelayCommand HelpCommand { get; }
+
+    /// <summary>The guide's home page (#855), for the macOS Help menu on the sign-in window.</summary>
+    public RelayCommand OpenHelpHomeCommand { get; }
 
     private void OpenTokensPage()
     {

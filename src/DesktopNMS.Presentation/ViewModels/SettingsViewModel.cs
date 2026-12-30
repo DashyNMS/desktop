@@ -320,6 +320,7 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         ViewReleasesPageCommand = new RelayCommand(
             () => _windows.OpenUrl(new Uri("https://github.com/DashyNMS/desktop/releases")));
         HelpCommand = new RelayCommand(() => _windows.ShowHelp(Services.Help.HelpTopics.For(SelectedSection)));
+        OpenHelpHomeCommand = new RelayCommand(() => _windows.ShowHelp(Services.Help.HelpTopics.Home));
         ReportBugCommand = new RelayCommand(() => _windows.OpenUrl(ComponentBugReportLink()));
         InitialiseComponentVersions(versionTools);
 
@@ -411,6 +412,22 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
 
         JumpToSection(SearchResults[0].Section);
         return true;
+    }
+
+    /// <summary>Opens <paramref name="section"/>, clearing any active settings search and refreshing section data as needed.</summary>
+    public void NavigateToSection(SettingsSection section, bool triggerUpdateCheck = false)
+    {
+        if (IsSearching)
+        {
+            SearchQuery = string.Empty;
+        }
+
+        JumpToSection(section);
+
+        if (triggerUpdateCheck && section == SettingsSection.Updates && CheckForUpdatesCommand.CanExecute(null))
+        {
+            CheckForUpdatesCommand.Execute(null);
+        }
     }
 
     private void JumpToSection(SettingsSection section)
@@ -1142,12 +1159,14 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
 
     private bool _isTestingConnection;
 
+    /// <summary>Whether a LibreNMS session is active; server connection fields require an active session to validate before saving.</summary>
+    public bool IsConnectedToServer => _session.IsConnected;
+
     private bool ConnectionChanged =>
         !string.Equals(_draft.ServerUrl?.Trim(), _store.Current.ServerUrl?.Trim(), StringComparison.OrdinalIgnoreCase)
         || _draft.AllowUntrustedCertificate != _store.Current.AllowUntrustedCertificate
         || !string.Equals(_draft.BackupServerAddress, _store.Current.BackupServerAddress, StringComparison.OrdinalIgnoreCase)
-        || !string.IsNullOrWhiteSpace(ServerTokenInput)
-        || !_session.IsConnected;
+        || !string.IsNullOrWhiteSpace(ServerTokenInput);
 
     /// <summary>
     /// False only if the very first fetch (at sign-in) somehow never
@@ -1876,6 +1895,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
 
     /// <summary>The guide's page about the section that's showing (#604).</summary>
     public RelayCommand HelpCommand { get; }
+
+    /// <summary>The guide's home page (#855), for the macOS Help menu on Settings.</summary>
+    public RelayCommand OpenHelpHomeCommand { get; }
 
     /// <summary>Opens the log folder in File Explorer (#273).</summary>
     public RelayCommand OpenLogFolderCommand { get; }
@@ -3271,7 +3293,9 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         // New connection details are tried before anything's saved: the
         // server address, then the backup address if it doesn't answer. If
         // neither does, the dialog stays open on Server with the reason.
-        if (ConnectionChanged && !await TryReconnectAsync().ConfigureAwait(true))
+        // While signed out, non-connection settings (such as Theme or Updates)
+        // still save without triggering a LibreNMS sign-in behind the sign-in window.
+        if (_session.IsConnected && ConnectionChanged && !await TryReconnectAsync().ConfigureAwait(true))
         {
             SelectedSection = SettingsSection.Server;
             return;
@@ -3286,6 +3310,13 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         {
             _windows.ShowError("Start at sign-in", ex.Message);
             return;
+        }
+
+        if (!_session.IsConnected)
+        {
+            _draft.ServerUrl = _store.Current.ServerUrl;
+            _draft.BackupServerAddress = _store.Current.BackupServerAddress;
+            _draft.AllowUntrustedCertificate = _store.Current.AllowUntrustedCertificate;
         }
 
         // Keep the window placement, filter chips, dashboards (#93),

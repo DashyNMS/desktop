@@ -64,12 +64,32 @@ public partial class App : Application
     private MemoryMonitor? _memory;
     private IUiTimer? _sensorDefinitionsTimer;
     private DesktopInstance? _instance;
+    private NativeMenu? _macAppMenu;
     private (DiagnosticsSharingPreference Choice, int Version)? _configuredDiagnosticsSharing;
 
-    public override void Initialize() => AvaloniaXamlLoader.Load(this);
+    public override void Initialize()
+    {
+        AvaloniaXamlLoader.Load(this);
+
+        if (OperatingSystem.IsMacOS())
+        {
+            var appName = Name ?? "DashyNMS";
+            _macAppMenu = MacAppMenu.Create(
+                about: () => OpenSettingsFromMenu(SettingsSection.About),
+                checkForUpdates: () => OpenSettingsFromMenu(SettingsSection.Updates),
+                settings: () => OpenSettingsFromMenu(null));
+            _macAppMenu.NeedsUpdate += (_, _) => MacAppMenu.FixStandardItems(_macAppMenu, appName);
+            NativeMenu.SetMenu(this, _macAppMenu);
+        }
+    }
 
     public override void OnFrameworkInitializationCompleted()
     {
+        if (_macAppMenu is not null)
+        {
+            MacAppMenu.FixStandardItems(_macAppMenu, Name ?? "DashyNMS");
+        }
+
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             Start(desktop);
@@ -596,6 +616,33 @@ public partial class App : Application
         {
             Dispatcher.UIThread.Post(ShowMainOrSignIn);
         }
+    }
+
+    /// <summary>
+    /// Opens Settings from the macOS application menu (#855), posting off AppKit's
+    /// menu callback so a modal Settings window does not hold the menu bar highlighted.
+    /// Works signed in, signed out, and with the main window hidden or closed.
+    /// </summary>
+    private void OpenSettingsFromMenu(SettingsSection? section)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_services is null || _mainViewModel is null)
+            {
+                return;
+            }
+
+            if (_mainViewModel.IsConnected)
+            {
+                _mainViewModel.OpenSettingsAt(section);
+            }
+            else if (_services.GetRequiredService<IWindowService>().ShowSettingsDialog(section)
+                     && _mainViewModel.IsConnected)
+            {
+                // Session restoration may have finished while Settings was open.
+                _mainViewModel.RefreshAfterSettingsChange();
+            }
+        });
     }
 
     /// <summary>The tray's Open and Dock reopen: the main window when signed in, otherwise sign-in.</summary>
