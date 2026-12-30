@@ -33,6 +33,13 @@ If the connection test succeeds but a device has no backup, check that Unimus ha
 
 ## Keep or replace stored credentials
 
-To keep a stored credential, leave its field blank when saving. Use **Clear** to remove it. For an internally issued certificate, use the untrusted-certificate option only after checking the certificate shown by the connection test.
+When a Unimus token or Graylog password is stored, its settings page shows a banner with a **Saved** tag instead of an empty box.
+
+- To change it, choose **Replace**, enter the new one and choose **Save**. **Keep existing** goes back to the stored one.
+- To remove it from this computer, choose **Clear** and confirm.
+
+**Test connection** uses the stored credential unless you have entered a new one.
+
+For an internally issued certificate, use the untrusted-certificate option only after checking the certificate shown by the connection test.
 
 See [where your data is kept](../reference/your-data.md) for local credential storage, and [troubleshooting](../reference/troubleshooting.md) if a connection fails.
