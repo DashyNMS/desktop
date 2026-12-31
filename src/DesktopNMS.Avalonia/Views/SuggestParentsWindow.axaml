@@ -109,7 +109,7 @@
 
         <Border Grid.Row="2" Classes="dialogFooter">
             <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
-                <Button Name="SelectHighButton" Content="Select all high matches" Command="{Binding SelectHighCommand}" ToolTip.Tip="Tick every high match that doesn't replace a parent already set" />
+                <Button Name="SelectHighButton" Content="Select all high matches" Command="{Binding SelectHighCommand}" ToolTip.Tip="Tick every high match that doesn't replace a parent already set or move a root" />
                 <TextBlock Grid.Column="1" Text="Saving…" Classes="subtle" VerticalAlignment="Center" IsVisible="{Binding IsSaving}" />
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
                     <Button Content="Cancel" IsCancel="True" Click="OnCancel" />

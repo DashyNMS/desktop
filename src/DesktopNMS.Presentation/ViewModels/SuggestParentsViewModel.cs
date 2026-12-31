@@ -518,7 +518,7 @@ public sealed class SuggestParentsViewModel : ObservableObject
     private static bool IsHigh(ParentSuggestionItemViewModel item) =>
         item is { ReplacesExisting: false, MovesRoot: false, IsOwnChoice: false, Source.Confidence: SuggestionConfidence.High };
 
-    /// <summary>Ticks the sure ones that replace nothing, leaving the rest as they are.</summary>
+    /// <summary>Ticks the sure ones that rearrange nothing already set, leaving the rest as they are.</summary>
     private void SelectHigh()
     {
         foreach (var item in Suggestions.Where(s => IsHigh(s) && !s.IsSelected))
@@ -549,6 +549,12 @@ public sealed class SuggestParentsViewModel : ObservableObject
                 "Replace"))
         {
             return;
+        }
+
+        // One that isn't saved stays ticked to try again, even if what is saved now makes it look like a root.
+        foreach (var item in selected)
+        {
+            _touched[item.DeviceId] = (item.IsOwnChoice ? item.Choice : null, true);
         }
 
         IsSaving = true;

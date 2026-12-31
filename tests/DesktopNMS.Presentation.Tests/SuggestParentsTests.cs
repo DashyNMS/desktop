@@ -165,6 +165,41 @@ public sealed class SuggestParentsTests
     }
 
     [Fact]
+    public async Task What_was_not_saved_stays_ticked_to_try_again()
+    {
+        using var host = Linked(h =>
+        {
+            foreach (var id in new[] { Dist, AccessA, AccessB })
+            {
+                h.Parents.Remove(id);
+            }
+
+            h.Links.RemoveAll(l => l.LocalDeviceId == CoreB);
+            h.WriteErrors[Dist] = new LibreNmsApiException("timed out", HttpStatusCode.GatewayTimeout);
+        });
+        var dialog = host.Suggester();
+        await dialog.Work;
+        foreach (var root in dialog.Roots.ToList())
+        {
+            root.IsChecked = root.DeviceId == Edge;
+        }
+
+        await dialog.Work;
+        Assert.Equal(3, dialog.SelectedCount);
+
+        dialog.SaveCommand.Execute(null);
+        for (var wait = 0; dialog.SaveCommand.IsRunning && wait < 500; wait++)
+        {
+            await Task.Delay(10);
+        }
+
+        var left = Assert.Single(dialog.Suggestions, s => s.IsSelected);
+        Assert.Equal((Dist, true), (left.DeviceId, dialog.ShowError));
+        Assert.DoesNotContain(dialog.Suggestions, s => s.DeviceId is AccessA or AccessB);
+        Assert.True(dialog.SaveCommand.CanExecute(null));
+    }
+
+    [Fact]
     public async Task Links_that_cannot_be_read_are_reported_and_can_be_tried_again()
     {
         using var host = Linked(h => h.LinksError = new LibreNmsApiException("no", HttpStatusCode.InternalServerError));
