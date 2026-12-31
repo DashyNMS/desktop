@@ -62,6 +62,17 @@ internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowS
             await SectionAsync(mainWindow, () => wireless.Selected = wireless.DevicesView.OfItems<WirelessDeviceItemViewModel>().FirstOrDefault(), "wireless").ConfigureAwait(true);
         }
 
+        // Routing (#132), each page with its first row picked out.
+        foreach (var (tab, name) in new[] { (MainTab.RoutingBgp, "bgp"), (MainTab.RoutingOspf, "ospf"), (MainTab.RoutingVrfs, "vrfs") })
+        {
+            if (main.Routing?.For(tab) is { } page)
+            {
+                main.SelectedTab = tab;
+                await SettleAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(true);
+                await SectionAsync(mainWindow, () => page.Selected = page.RowsView.OfItems<RoutingItemViewModel>().FirstOrDefault(), name).ConfigureAwait(true);
+            }
+        }
+
         await TabAsync(mainWindow, MainTab.Alerts, "alerts", 3).ConfigureAwait(true);
         await TabAsync(mainWindow, MainTab.Rules, "alert-rules", 3).ConfigureAwait(true);
         main.Health.SelectedCategory = HealthCategory.Temperature;

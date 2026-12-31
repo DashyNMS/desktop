@@ -23,6 +23,7 @@ public static class HelpTopics
         MainTab.Dashboard => new("Build-your-dashboard"),
         MainTab.Devices or MainTab.Groups or MainTab.Locations => new("Investigate-a-device"),
         MainTab.Ports => new("Use-maps-and-health-readings", "find-a-busy-or-failing-port"),
+        MainTab.RoutingBgp or MainTab.RoutingOspf or MainTab.RoutingVrfs => new("Use-maps-and-health-readings", "check-routing-across-the-network"),
         MainTab.Wireless => new("Use-maps-and-health-readings", "check-wireless-across-the-network"),
         MainTab.Dependencies => new("Investigate-a-device", "say-what-each-device-depends-on"),
         MainTab.Backups => new("Check-and-compare-configuration-backups"),

@@ -63,7 +63,7 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnFindKeyDown, RoutingStrategies.Tunnel);
 
         // Narrow, a section's sub-pages open in a flyout to its right on hover (#118).
-        foreach (var section in new[] { AlertsSection, DevicesSection, PortsSection, HealthSection, MapsSection, LogsSection, ServerSection })
+        foreach (var section in new[] { AlertsSection, DevicesSection, PortsSection, RoutingSection, HealthSection, MapsSection, LogsSection, ServerSection })
         {
             if (FlyoutBase.GetAttachedFlyout(section) is not Flyout flyout)
             {
@@ -143,6 +143,9 @@ public partial class MainWindow : Window
             { IsGroupsTabSelected: true } => GroupsViewControl.FocusSearch,
             { IsLocationsTabSelected: true } => LocationsViewControl.FocusSearch,
             { IsPortsTabSelected: true } => PortsViewControl.FocusSearch,
+            { IsBgpTabSelected: true } => BgpViewControl.FocusSearch,
+            { IsOspfTabSelected: true } => OspfViewControl.FocusSearch,
+            { IsVrfsTabSelected: true } => VrfsViewControl.FocusSearch,
             { IsWirelessTabSelected: true } => WirelessViewControl.FocusSearch,
             { IsBackupsTabSelected: true } => BackupsViewControl.FocusSearch,
             { IsDependenciesTabSelected: true } => DependenciesViewControl.FocusSearch,

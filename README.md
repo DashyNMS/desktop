@@ -60,7 +60,7 @@ Type an IP address, subnet, MAC address or device name into Network Search (**Ct
 
 ## See how it connects
 
-Browse network and geographical maps, build maps of your own, and see each device's neighbours with the ports that link them. Ports lists every port on the network and what it's connected to, and Health brings sensor readings and wireless devices into one place.
+Browse network and geographical maps, build maps of your own, and see each device's neighbours with the ports that link them. Ports lists every port on the network and what it's connected to, Routing every BGP session, OSPF neighbour and VRF, and Health brings sensor readings and wireless devices into one place.
 
 ![A device's neighbours drawn as a map, with each neighbour's link, speed and traffic beside it](docs/screenshots/device-neighbours.png)
 

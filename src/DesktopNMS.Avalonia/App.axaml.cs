@@ -1052,6 +1052,12 @@ public partial class App : Application
         services.AddSingleton<PollerStatusViewModel>();
         services.AddSingleton<PollerPerformanceViewModel>();
         services.AddSingleton<FleetPortsViewModel>();
+        services.AddSingleton<RoutingPresence>();
+        services.AddSingleton<RoutingPageServices>();
+        services.AddSingleton<BgpPageViewModel>();
+        services.AddSingleton<OspfPageViewModel>();
+        services.AddSingleton<VrfsPageViewModel>();
+        services.AddSingleton<RoutingPages>();
         services.AddSingleton<FleetWirelessViewModel>();
         services.AddSingleton<BackupsViewModel>();
         services.AddSingleton<DependenciesViewModel>();
