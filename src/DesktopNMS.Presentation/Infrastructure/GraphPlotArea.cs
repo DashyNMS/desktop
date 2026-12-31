@@ -25,7 +25,9 @@ public sealed partial record GraphPlotArea(double Left, double Right)
     /// The axis of an rrdtool SVG as LibreNMS sends it: the longest horizontal
     /// line in rrdtool's axis colour (#1F1F1F). rrdtool draws it 4px past each
     /// end of the plot, which is exactly the width of the graph asked for.
-    /// Null when there's none - an error image.
+    /// Null when there's none - an error image. LibreNMS has a graph under
+    /// 350px wide drawn at three quarters of its size: its image is scaled, and
+    /// its lines keep their full-size coordinates with a transform beside them.
     /// </summary>
     public static GraphPlotArea? Find(string? svg)
     {
@@ -35,16 +37,16 @@ public sealed partial record GraphPlotArea(double Left, double Right)
         }
 
         var axis = AxisPath().Matches(svg)
-            .Select(m => (From: Number(m.Groups["x1"].Value), To: Number(m.Groups["x2"].Value), Y1: Number(m.Groups["y1"].Value), Y2: Number(m.Groups["y2"].Value)))
+            .Select(m => (Scale: m.Groups["scale"].Success ? Number(m.Groups["scale"].Value) : 1, From: Number(m.Groups["x1"].Value), To: Number(m.Groups["x2"].Value), Y1: Number(m.Groups["y1"].Value), Y2: Number(m.Groups["y2"].Value)))
             .Where(line => Math.Abs(line.Y1 - line.Y2) < 0.01 && line.To > line.From)
-            .OrderByDescending(line => line.To - line.From)
+            .OrderByDescending(line => (line.To - line.From) * line.Scale)
             .FirstOrDefault();
-        if (axis.To - axis.From < width / 4)
+        if ((axis.To - axis.From) * axis.Scale < width / 4)
         {
             return null;
         }
 
-        return new GraphPlotArea((axis.From + AxisOverhang) / width, (axis.To - AxisOverhang) / width);
+        return new GraphPlotArea((axis.From + AxisOverhang) * axis.Scale / width, (axis.To - AxisOverhang) * axis.Scale / width);
     }
 
     private const double AxisOverhang = 4;
@@ -60,6 +62,6 @@ public sealed partial record GraphPlotArea(double Left, double Right)
     [GeneratedRegex(@"<svg\b[^>]*\bviewBox=""\s*[-\d.]+[\s,]+[-\d.]+[\s,]+(?<w>[\d.]+)")]
     private static partial Regex RootViewBox();
 
-    [GeneratedRegex(@"<path\b[^>]*\bstroke=""rgb\(12%, 12%, 12%\)""[^>]*\bd=""M (?<x1>[\d.]+) (?<y1>[\d.]+) L (?<x2>[\d.]+) (?<y2>[\d.]+) """)]
+    [GeneratedRegex(@"<path\b[^>]*\bstroke=""rgb\(12(?:\.\d+)?%, 12(?:\.\d+)?%, 12(?:\.\d+)?%\)""[^>]*\bd=""M (?<x1>[\d.]+) (?<y1>[\d.]+) L (?<x2>[\d.]+) (?<y2>[\d.]+) ""(?: transform=""matrix\((?<scale>[\d.]+), 0, 0, [\d.]+, 0, 0\)"")?")]
     private static partial Regex AxisPath();
 }

@@ -199,6 +199,9 @@ public sealed class FleetPagesTests
         _refused.Add(2);
         Assert.True((await reader.ReadAsync(fleet)) is { Error: not null, IsUncertain: true });
 
+        // Only the one that failed is asked again, and it still says nothing about the rest.
+        Assert.True((await reader.ReadAsync(fleet)) is { Error: not null, IsUncertain: true });
+
         reader.Forget();
         _refused.Add(1);
         Assert.True((await reader.ReadAsync(fleet)) is { Error: not null, IsUncertain: false });

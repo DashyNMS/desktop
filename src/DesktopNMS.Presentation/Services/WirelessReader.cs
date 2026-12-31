@@ -95,7 +95,7 @@ public sealed class WirelessReader
 
         var found = readings.Where(r => r.Readings is { Count: > 0 }).Select(r => new DeviceWireless(r.Device, r.Readings!)).ToList();
         var unread = readings.Where(r => r.Readings is null).Select(r => r.Device).ToList();
-        return new(found, unread, found.Count == 0 ? rest.Error ?? probed.Error : null, IsUncertain: unread.Count == 0 && probed.Readings.Count > 0);
+        return new(found, unread, found.Count == 0 ? rest.Error ?? probed.Error : null, IsUncertain: unread.Count == 0 && probedOses.Count > 0);
     }
 
     /// <summary>Each device's readings, a few requests at a time; one that fails is left out rather than failing the lot.</summary>

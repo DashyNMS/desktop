@@ -46,6 +46,8 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
     private object? _state;
     private int _statisticsVersion;
     private IUiTimer? _canvasSettle;
+    private (int Width, int Height) _drawnFor;
+    private int _loads;
 
     public PortGraphsPanelViewModel(ILibreNmsClient client, ISettingsStore settings, ILogger logger)
     {
@@ -284,8 +286,17 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
             _canvasSettle = UiThread.CreateTimer(GraphTimeRangeViewModel.SettleDelay);
             _canvasSettle.Tick += (_, _) =>
             {
+                // PoE's tile makes room for itself or gives it back once its graph is answered, so wait for that.
+                if (_loads > 0)
+                {
+                    return;
+                }
+
                 _canvasSettle.Stop();
-                _ = LoadAsync();
+                if (_drawnFor != Canvas)
+                {
+                    _ = LoadAsync();
+                }
             };
         }
 
@@ -381,6 +392,7 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
             return;
         }
 
+        _drawnFor = Canvas;
         var deviceId = _deviceId;
         var range = TimeRange.ToFixedRange();
 
@@ -429,7 +441,15 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
             }
         }
 
-        await Task.WhenAll(Graphs.Select(LoadOne)).ConfigureAwait(true);
+        _loads++;
+        try
+        {
+            await Task.WhenAll(Graphs.Select(LoadOne)).ConfigureAwait(true);
+        }
+        finally
+        {
+            _loads--;
+        }
     }
 }
 
