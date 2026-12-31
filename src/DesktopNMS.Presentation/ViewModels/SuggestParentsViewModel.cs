@@ -65,10 +65,11 @@ public sealed class ParentSuggestionItemViewModel : ObservableObject
         _choices = choices;
         _changed = changed;
         _why = Why(source, dependencies);
-        NowText = source.ReplacesExisting ? "Replaces " + string.Join(", ", source.CurrentParentIds.Select(dependencies.NameOf)) : "None";
+        MovesRoot = !source.ReplacesExisting && dependencies.Tree.ChildrenOf(source.DeviceId).Count > 0;
+        NowText = source.ReplacesExisting ? "Replaces " + string.Join(", ", source.CurrentParentIds.Select(dependencies.NameOf)) : MovesRoot ? "Root" : "None";
 
-        // A guess, or one that would undo what someone set by hand, is only made when it's asked for.
-        _isSelected = source is { ReplacesExisting: false, Confidence: not SuggestionConfidence.Low };
+        // A guess, or one that would rearrange what someone set by hand, is only made when it's asked for.
+        _isSelected = source is { ReplacesExisting: false, Confidence: not SuggestionConfidence.Low } && !MovesRoot;
     }
 
     public ParentSuggestion Source { get; }
@@ -131,6 +132,9 @@ public sealed class ParentSuggestionItemViewModel : ObservableObject
     public string NowText { get; }
 
     public bool ReplacesExisting => Source.ReplacesExisting;
+
+    /// <summary>It's where a tree already set up starts, and would take the whole of it along behind the new parent.</summary>
+    public bool MovesRoot { get; }
 
     public string SelectAccessibleName => $"Set {Choice.Name} as the parent of {Name}";
 
@@ -512,7 +516,7 @@ public sealed class SuggestParentsViewModel : ObservableObject
     }
 
     private static bool IsHigh(ParentSuggestionItemViewModel item) =>
-        item is { ReplacesExisting: false, IsOwnChoice: false, Source.Confidence: SuggestionConfidence.High };
+        item is { ReplacesExisting: false, MovesRoot: false, IsOwnChoice: false, Source.Confidence: SuggestionConfidence.High };
 
     /// <summary>Ticks the sure ones that replace nothing, leaving the rest as they are.</summary>
     private void SelectHigh()

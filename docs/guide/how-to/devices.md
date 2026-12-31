@@ -185,7 +185,7 @@ If your account isn't allowed to edit devices, the buttons are off and say why.
 1. Choose **Suggest parents…**.
 2. Under **Roots**, tick the devices your network starts from, such as core switches, firewalls or routers. The best guesses are ticked already.
 3. Check each suggestion. **Why** says what it's based on, usually the port a device was seen on, and **Match** how sure it is.
-4. Pick another parent from the drop-down, or untick any you don't want. A suggestion that would replace a parent you've already set starts unticked.
+4. Pick another parent from the drop-down, or untick any you don't want. A suggestion that would replace a parent you've already set, or move a root that other devices depend on, starts unticked.
 5. Choose **Set parents**. You're asked before any are replaced.
 
 ![Suggest parents: roots on the left, and each device's suggested parent with the reason and how sure it is](../../screenshots/suggest-parents.png)

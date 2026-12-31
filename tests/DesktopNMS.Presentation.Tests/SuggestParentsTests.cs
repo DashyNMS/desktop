@@ -133,7 +133,13 @@ public sealed class SuggestParentsTests
         await dialog.Work;
 
         Assert.Equal(["core-a"], dialog.Roots.Where(r => r.IsChecked).Select(r => r.Name));
-        Assert.Equal("core-a", dialog.Suggestions.Single(s => s.DeviceId == Dist).Choice.Name);
+
+        // It has a device behind it already, so moving it is left to the user.
+        var dist = dialog.Suggestions.Single(s => s.DeviceId == Dist);
+        Assert.Equal(("core-a", "Root", false), (dist.Choice.Name, dist.NowText, dist.IsSelected));
+        dialog.SelectHighCommand.Execute(null);
+        Assert.False(dist.IsSelected);
+        Assert.True(dialog.Suggestions.Single(s => s.DeviceId == 20).IsSelected);
         Assert.DoesNotContain(dialog.Suggestions, s => s.DeviceId == CoreA);
     }
 
