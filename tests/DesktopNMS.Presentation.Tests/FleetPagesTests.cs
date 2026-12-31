@@ -24,6 +24,7 @@ public sealed class FleetPagesTests
     private IReadOnlyList<Port> _ports = [];
     private LibreNmsApiException? _error;
     private int _statisticsReads;
+    private Task<IReadOnlyList<Device>>? _listing;
     private LibreNmsConnection _connection = new(new Uri("https://librenms.example.net/"), "token");
     private EventHandler? _stateChanged;
 
@@ -175,7 +176,7 @@ public sealed class FleetPagesTests
     }
 
     [Fact]
-    public void Values_under_the_graphs_are_read_again_when_the_port_changes_state()
+    public void Values_under_the_graphs_are_read_again_with_each_refresh()
     {
         LoadPorts();
         var vm = Ports();
@@ -184,10 +185,11 @@ public sealed class FleetPagesTests
         Assert.Equal(1, _statisticsReads);
 
         vm.RefreshCommand.Execute(null);
-        Assert.Equal(1, _statisticsReads);
+        Assert.Equal(2, _statisticsReads);
 
-        _ports = _ports.Select(p => p.PortId == 5 ? Port(5, 2, "Gi1", oper: "down") : p).ToList();
-        vm.RefreshCommand.Execute(null);
+        // Nothing newer to read for a search, or another size of graph.
+        vm.SearchText = "sw-b";
+        vm.PortGraphs.SetCanvas(800, 150);
         Assert.Equal(2, _statisticsReads);
     }
 
@@ -247,6 +249,27 @@ public sealed class FleetPagesTests
 
             Assert.Equal((notAllowed, !notAllowed, false, false), (vm.ShowNotAllowed, vm.ShowFailed, vm.ShowServerTooOld, vm.ShowEmpty));
         }
+    }
+
+    [Fact]
+    public void What_the_last_server_had_does_not_hide_the_new_ones_wireless_devices()
+    {
+        // Leaves while the old server is still listing its devices, whose APs report nothing.
+        var listing = new TaskCompletionSource<IReadOnlyList<Device>>();
+        _listing = listing.Task;
+        var vm = Wireless();
+        vm.OnShown();
+        _connection = new LibreNmsConnection(new Uri("https://other.example.net/"), "token");
+        _stateChanged?.Invoke(this, EventArgs.Empty);
+        listing.SetResult([Device(1, "old-ap", os: "arubaos")]);
+        Assert.Empty(vm.Devices);
+
+        _listing = null;
+        LoadWireless();
+        _devices = _devices.Take(2).Select(d => Device(d.DeviceId, "ap", os: "arubaos")).ToList();
+        vm.RefreshCommand.Execute(null);
+
+        Assert.Equal(2, vm.Devices.Count);
     }
 
     [Fact]
@@ -359,6 +382,7 @@ public sealed class FleetPagesTests
         vm.RefreshCommand.Execute(null);
         Assert.Equal(5, vm.Devices.Count);
         Assert.True(vm.ShowStaleBanner);
+        Assert.All(vm.Devices, d => Assert.True(d.IsUnread || d.IsDown));
     }
 
     [Fact]
@@ -495,7 +519,7 @@ public sealed class FleetPagesTests
         {
             if (method.Name == nameof(IDevicesApi.ListAsync))
             {
-                return _error is { } failure ? Task.FromException<IReadOnlyList<Device>>(failure) : Task.FromResult<IReadOnlyList<Device>>(_devices);
+                return _listing is { } listing ? listing : _error is { } failure ? Task.FromException<IReadOnlyList<Device>>(failure) : Task.FromResult<IReadOnlyList<Device>>(_devices);
             }
 
             var id = (int)args![0]!;

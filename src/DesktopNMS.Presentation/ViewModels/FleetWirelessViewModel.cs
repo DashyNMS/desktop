@@ -34,7 +34,7 @@ public sealed class FleetWirelessViewModel : RefreshingPageViewModel
     private readonly IDeviceGroupMembershipService _membership;
     private readonly IWindowService _windows;
     private readonly ILogger _logger;
-    private readonly WirelessReader _reader;
+    private WirelessReader _reader;
 
     private string _searchText = string.Empty;
     private WirelessFilter _filter;
@@ -225,15 +225,21 @@ public sealed class FleetWirelessViewModel : RefreshingPageViewModel
 
     protected override async Task<Action> FetchAsync()
     {
+        var reader = _reader;
+
         // Read afresh: the app's own copy can be minutes old, and wouldn't say a device has just gone down.
         var fleet = await _client.Devices.ListAsync().ConfigureAwait(true);
-        var result = await _reader.ReadAsync(fleet).ConfigureAwait(true);
+        var result = await reader.ReadAsync(fleet).ConfigureAwait(true);
+        var style = Settings.Current.DeviceNameStyle;
         if (result.Error is { } error)
         {
+            // Leaving the server cleared its rows, so any here are this one's.
+            var unread = Unread(result.Unread, style).ToDictionary(d => d.DeviceId);
+            var kept = Devices.Select(d => unread.GetValueOrDefault(d.DeviceId, d)).ToList();
+            Selection.Keep(() => Devices.ReplaceAll(kept), Devices);
             throw error;
         }
 
-        var style = Settings.Current.DeviceNameStyle;
         var items = result.Devices.Select(d => new WirelessDeviceItemViewModel(d.Device, d.Readings, style)).ToList();
         return () =>
         {
@@ -241,17 +247,25 @@ public sealed class FleetWirelessViewModel : RefreshingPageViewModel
             _unread = result.Unread.Count;
 
             // One that didn't answer this time keeps its last readings, rather than vanish with its clients.
-            var shown = Devices.ToDictionary(d => d.DeviceId);
-            items.AddRange(result.Unread.Where(d => shown.ContainsKey(d.DeviceId))
-                .Select(d => new WirelessDeviceItemViewModel(d, shown[d.DeviceId].Readings, style, isUnread: true)));
+            items.AddRange(Unread(result.Unread, style));
             Scope.Sync(fleet);
             Selection.Keep(() => Devices.ReplaceAll(items), Devices);
         };
     }
 
+    /// <summary>The rows shown for devices that didn't answer this time, now marked as such.</summary>
+    private List<WirelessDeviceItemViewModel> Unread(IReadOnlyList<Device> devices, DeviceNameStyle style)
+    {
+        var shown = Devices.ToDictionary(d => d.DeviceId);
+        return devices.Where(d => shown.ContainsKey(d.DeviceId))
+            .Select(d => new WirelessDeviceItemViewModel(d, shown[d.DeviceId].Readings, style, isUnread: true))
+            .ToList();
+    }
+
     protected override void Clear()
     {
-        _reader.Forget();
+        // A new one rather than Forget: a refresh of the old server still running keeps the one it has.
+        _reader = new WirelessReader(_client, _logger);
         _unread = 0;
         Devices.Clear();
         Selected = null;

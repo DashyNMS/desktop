@@ -146,7 +146,7 @@ Open **Health → Ports** to see every port on every device in one table. Ports 
 4. Select a port to see its traffic, packets and errors underneath.
 5. Choose a port or device name to open it. Double-clicking a row opens the port too.
 
-**Device down** means LibreNMS can't reach the device, so its ports show **–** instead of their last figures. **Export** saves or copies the ports shown as CSV.
+**Device down** means LibreNMS can't reach the device, so its ports show **–** for traffic, use and errors. **Speed** is the last one LibreNMS read. **Export** saves or copies the ports shown as CSV.
 
 The figures are from LibreNMS's last poll. The page refreshes itself while it's open.
 
@@ -160,7 +160,7 @@ Open **Health → Wireless** to see every wireless controller, access point and 
 2. Select a device to see all its readings, their limits and the last 24 hours. The limits are the ones set in LibreNMS.
 3. Choose the graph to open it full size, or **Open wireless details** to see the device's own Wireless page.
 
-**Signal** is the weakest signal the device reports. A device that is down shows its last readings.
+**Signal** is the weakest signal the device reports: its RSSI if it has one, otherwise its RSRP, then its received power. A device that is down shows its last readings.
 
 The totals at the top add up what each device reports. If a controller and its access points are both in LibreNMS, their clients count twice.
 

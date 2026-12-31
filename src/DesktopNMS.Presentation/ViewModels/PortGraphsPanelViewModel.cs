@@ -236,11 +236,12 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
     /// </summary>
     /// <param name="portId">The port's LibreNMS ID, for the values under its graphs; null when it isn't known.</param>
     /// <param name="noStatistics">Why those values would mislead, shown instead of them; null to show them.</param>
-    /// <param name="state">How the port is, where the caller keeps it current: the values are read again when it changes.</param>
+    /// <param name="state">What the caller last read of the port, where it keeps that current: when it changes, so may the values, so they are read again.</param>
     public void Show(int deviceId, string? ifName, string title, string subtitle, string? problem = null, int? portId = null, string? noStatistics = null, object? state = null)
     {
         var name = string.IsNullOrWhiteSpace(ifName) ? null : ifName;
-        var samePort = HasPort && _deviceId == deviceId && _ifName == name && _portId == portId && _noStatistics == noStatistics && Equals(_state, state);
+        var samePort = HasPort && _deviceId == deviceId && _ifName == name && _portId == portId && _noStatistics == noStatistics;
+        var sameState = Equals(_state, state);
         _deviceId = deviceId;
         _portId = portId;
         _noStatistics = noStatistics;
@@ -254,6 +255,11 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
         if (!samePort)
         {
             _ = LoadStatisticsAsync();
+        }
+        else if (!sameState)
+        {
+            // The last ones stay up until the new ones come, rather than blink with every refresh.
+            _ = LoadStatisticsAsync(keepValues: true);
         }
     }
 
@@ -325,7 +331,7 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
     /// The values under every graph: one request for this one port when it's
     /// picked, not with each time window - LibreNMS keeps only its latest poll's.
     /// </summary>
-    private async Task LoadStatisticsAsync()
+    private async Task LoadStatisticsAsync(bool keepValues = false)
     {
         var version = ++_statisticsVersion;
         if (_portId is not { } portId)
@@ -340,7 +346,11 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
             return;
         }
 
-        ShowFacts(facts => facts.BeginLoad());
+        if (!keepValues)
+        {
+            ShowFacts(facts => facts.BeginLoad());
+        }
+
         try
         {
             var statistics = await _client.Ports.GetStatisticsAsync(portId).ConfigureAwait(true);

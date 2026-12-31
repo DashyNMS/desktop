@@ -223,7 +223,7 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
         if (Selected is { } port)
         {
             PortGraphs.Show(port.DeviceId, port.IfName, port.Name, $" on {port.DeviceName}" + (port.Description.Length > 0 ? $" · {port.Description}" : string.Empty),
-                "LibreNMS has no name for this port, so it can't draw its graphs.", port.PortId, port.NoCurrentValues, port.Condition);
+                "LibreNMS has no name for this port, so it can't draw its graphs.", port.PortId, port.NoCurrentValues, port);
         }
         else
         {
