@@ -1382,6 +1382,24 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
         }
     }
 
+    public decimal MaxBackupOverdueDays => AppSettings.MaxBackupOverdueDays;
+
+    /// <summary>How old a device's last backup can be before the Backups page calls it overdue (#870). A decimal, as the box's own value is; one left empty keeps the last number.</summary>
+    public decimal? BackupOverdueDays
+    {
+        get => _draft.BackupOverdueDays;
+        set
+        {
+            if (value is not { } days || _draft.BackupOverdueDays == (int)days)
+            {
+                return;
+            }
+
+            _draft.BackupOverdueDays = (int)days;
+            OnPropertyChanged();
+        }
+    }
+
     /// <summary>
     /// Fed by the token PasswordBox's code-behind (PasswordBox has no
     /// bindable Password, the same reason ConnectionWindow's own token field

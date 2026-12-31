@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using DesktopNMS.Core.Alerting;
+using DesktopNMS.Core.Backups;
 using DesktopNMS.Core.Models;
 
 namespace DesktopNMS.ViewModels;
@@ -61,7 +62,24 @@ public sealed class UnimusDiffLineViewModel
         Row = row;
     }
 
+    /// <summary>A row of the Backups page's comparisons (#870), which don't know which product they came from.</summary>
+    public UnimusDiffLineViewModel(ConfigDiffRow row)
+        : this(new UnimusDiffRow(
+            row.Kind switch
+            {
+                ConfigDiffRowKind.Removed => UnimusDiffRowKind.Removed,
+                ConfigDiffRowKind.Added => UnimusDiffRowKind.Added,
+                ConfigDiffRowKind.Hidden => UnimusDiffRowKind.Hidden,
+                _ => UnimusDiffRowKind.Common,
+            },
+            row.OldNumber, row.NewNumber, row.Text, row.HiddenCount, row.HiddenStart))
+    {
+    }
+
     public UnimusDiffRow Row { get; }
+
+    /// <summary>What a screen reader says for the line, as it can't show its colour or read a lone "+".</summary>
+    public string AccessibleName => IsRemoved ? $"Removed: {Row.Text}" : IsAdded ? $"Added: {Row.Text}" : Text;
 
     public string OldNumberText => Row.OldNumber?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
 

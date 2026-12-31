@@ -1,0 +1,318 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="using:DesktopNMS.Infrastructure"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:views="using:DesktopNMS.Views"
+             xmlns:fi="using:FluentIcons.Avalonia"
+             x:Class="DesktopNMS.Views.BackupsView"
+             x:DataType="vm:BackupsViewModel">
+
+    <!-- Devices → Backups (#870): every device's configuration backup with what needs looking at
+         first, what changed lately, and the comparison page both lead to. -->
+    <UserControl.Styles>
+        <Style Selector="TextBlock.mono">
+            <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+        <Style Selector="Button.rowLink">
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+            <Setter Property="Margin" Value="10,0" />
+        </Style>
+        <Style Selector="DataGrid#DevicesGrid DataGridColumnHeader /template/ ContentPresenter">
+            <Setter Property="ClipToBounds" Value="False" />
+        </Style>
+    </UserControl.Styles>
+
+    <Panel>
+        <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*" IsVisible="{Binding ShowsList}">
+
+            <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Backups" Classes="pageTitle" />
+                        <TextBlock Name="SummaryText" Text="{Binding SummaryText}" Classes="subtle" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SummaryText}" Margin="0,2,0,0" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                        <Border Classes="segmentedTrack" VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal" Spacing="2">
+                                <RadioButton Name="DevicesRadio" GroupName="BackupsShown" Classes="segmentedOption" Content="Devices" IsChecked="{Binding ShowsDevices}" AutomationProperties.Name="Devices" />
+                                <RadioButton Name="ChangesRadio" GroupName="BackupsShown" Classes="segmentedOption" IsChecked="{Binding ShowsChanges}" AutomationProperties.Name="{Binding ChangesAccessibleName}"
+                                             ToolTip.Tip="Configurations that changed in the last 7 days">
+                                    <TextBlock Text="{Binding ChangesCount, StringFormat='Recent changes {0}'}" />
+                                </RadioButton>
+                            </StackPanel>
+                        </Border>
+                        <Button Name="CompareButton" Classes="primary" Content="Compare devices…" Command="{Binding CompareCommand}" ToolTip.Tip="See how devices' configurations differ. Select devices first to compare those." />
+                        <views:CsvExportButton ShowLabel="True" Export="{Binding Csv}" ScopeHint="Export the rows shown" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Border Grid.Row="1" Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,0,20,8">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <StackPanel Orientation="Horizontal" IsVisible="{Binding ShowsChanges}" VerticalAlignment="Center">
+                        <TextBlock Text="Configurations that changed in the last 7 days" Classes="subtle" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <WrapPanel VerticalAlignment="Center" IsVisible="{Binding ShowsDevices}">
+                        <ToggleButton Classes="statusFilter" IsChecked="{Binding Filter, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:BackupFilter.All}, Mode=OneWay}" Tag="{x:Static vm:BackupFilter.All}" Click="OnFilterChipClick" Margin="0,0,6,4"
+                                      AutomationProperties.Name="{Binding AllCount, StringFormat='All, {0}'}" ToolTip.Tip="Show every device">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{Binding AllCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Text="All" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton Classes="statusFilter" IsChecked="{Binding Filter, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:BackupFilter.Failed}, Mode=OneWay}" Tag="{x:Static vm:BackupFilter.Failed}" Click="OnFilterChipClick" Margin="0,0,6,4"
+                                      AutomationProperties.Name="{Binding FailedCount, StringFormat='Failed, {0}'}" ToolTip.Tip="Show devices whose last backup job failed">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{Binding FailedCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Text="Failed" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton Classes="statusFilter" IsChecked="{Binding Filter, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:BackupFilter.Overdue}, Mode=OneWay}" Tag="{x:Static vm:BackupFilter.Overdue}" Click="OnFilterChipClick" Margin="0,0,6,4"
+                                      AutomationProperties.Name="{Binding OverdueCount, StringFormat='Overdue, {0}'}" ToolTip.Tip="Show devices whose last backup is older than the limit in Settings">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{Binding OverdueCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Text="Overdue" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton Classes="statusFilter" IsChecked="{Binding Filter, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:BackupFilter.NoBackup}, Mode=OneWay}" Tag="{x:Static vm:BackupFilter.NoBackup}" Click="OnFilterChipClick" Margin="0,0,6,4"
+                                      AutomationProperties.Name="{Binding NoBackupCount, StringFormat='No backup, {0}'}" ToolTip.Tip="Show devices that have never been backed up">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{Binding NoBackupCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Text="No backup" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton Classes="statusFilter" IsChecked="{Binding Filter, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:BackupFilter.Unmatched}, Mode=OneWay}" Tag="{x:Static vm:BackupFilter.Unmatched}" Click="OnFilterChipClick" Margin="0,0,6,4"
+                                      AutomationProperties.Name="{Binding UnmatchedCount, StringFormat='Unmatched, {0}'}" ToolTip.Tip="Show devices the backup server doesn't have, or has more than one match for">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{Binding UnmatchedCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Text="Unmatched" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+                        <ToggleButton Classes="statusFilter" IsChecked="{Binding Filter, Converter={x:Static ObjectConverters.Equal}, ConverterParameter={x:Static vm:BackupFilter.Ok}, Mode=OneWay}" Tag="{x:Static vm:BackupFilter.Ok}" Click="OnFilterChipClick" Margin="0,0,6,4"
+                                      AutomationProperties.Name="{Binding OkCount, StringFormat='OK, {0}'}" ToolTip.Tip="Show devices with a recent backup">
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <TextBlock Text="{Binding OkCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                <TextBlock Text="OK" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </ToggleButton>
+                    </WrapPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
+                        <Button Classes="icon" Width="28" Height="28" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and filters"
+                                AutomationProperties.Name="Clear search and filters" IsVisible="{Binding HasAnyFilterApplied}">
+                            <fi:SymbolIcon Symbol="Dismiss" FontSize="13" />
+                        </Button>
+                        <TextBox Name="SearchBox" Width="200" Classes="search" PlaceholderText="Search device" VerticalAlignment="Center"
+                                 AutomationProperties.Name="Search devices" Text="{Binding SearchText, Delay=200}" />
+                        <views:DeviceScopeButton DataContext="{Binding Scope}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <Border Grid.Row="2" Name="BulkBar" Classes="bulkBar" IsVisible="{Binding ShowBulkBar}">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <TextBlock Text="{Binding TickedText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Button Name="BackUpSelectedButton" Content="Back up now…" Padding="12,5" Command="{Binding BackUpSelectedCommand}" ToolTip.Tip="Start a backup of the selected devices" />
+                        <Button Content="Compare" Padding="12,5" Command="{Binding CompareCommand}" ToolTip.Tip="Compare the selected devices' latest configurations" />
+                        <TextBlock Text="Starting…" Classes="subtle" VerticalAlignment="Center" IsVisible="{Binding IsStarting}" />
+                    </StackPanel>
+                    <Button Grid.Column="1" Content="Clear selection" Classes="link" Command="{Binding ClearSelectionCommand}" VerticalAlignment="Center" />
+                </Grid>
+            </Border>
+
+            <!-- What came of the backups asked for. -->
+            <Border Grid.Row="3" Name="NoticeBar" Classes="backupNotice" Classes.problem="{Binding NoticeIsProblem}" BorderThickness="0,0,0,1" Padding="20,8" IsVisible="{Binding HasNotice}">
+                <Border.Styles>
+                    <Style Selector="Border.backupNotice">
+                        <Setter Property="Background" Value="{DynamicResource OkSoftBrush}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource OkBrush}" />
+                    </Style>
+                    <Style Selector="Border.backupNotice.problem">
+                        <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" />
+                    </Style>
+                </Border.Styles>
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                    <TextBlock Name="NoticeText" Text="{Binding Notice}" TextWrapping="Wrap" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                    <Button Grid.Column="1" Classes="icon" Width="28" Height="28" Command="{Binding DismissNoticeCommand}" AutomationProperties.Name="Dismiss" ToolTip.Tip="Dismiss">
+                        <fi:SymbolIcon Symbol="Dismiss" FontSize="13" />
+                    </Button>
+                </Grid>
+            </Border>
+
+            <!-- Rows from an earlier refresh stay, with the reason they aren't current. -->
+            <Border Grid.Row="4" Background="{DynamicResource CriticalSoftBrush}" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="20,10" IsVisible="{Binding ShowStaleBanner}">
+                <TextBlock Text="{Binding ErrorMessage, StringFormat='Not refreshed: this is what DashyNMS last read. {0}'}" TextWrapping="Wrap" />
+            </Border>
+
+            <Panel Grid.Row="5">
+                <Grid IsVisible="{Binding ShowDevicesTable}">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" MinWidth="420" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="262" MinWidth="240" />
+                    </Grid.ColumnDefinitions>
+
+                    <DataGrid Name="DevicesGrid" AutomationProperties.Name="Device backups" RowHeight="36" infra:GridLayoutMemory.Key="Backups"
+                              ItemsSource="{Binding DevicesView}" SelectedItem="{Binding Selection.Row}" SelectionMode="Single" IsReadOnly="True">
+                        <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="" Width="44" CanUserSort="False" CanUserReorder="False" CanUserResize="False">
+                            <DataGridTemplateColumn.HeaderTemplate>
+                                <DataTemplate>
+                                    <!-- The header keeps a slot for its sort arrow, which would leave this none of the
+                                         narrow column: the margin puts it over that slot, above the rows' own. -->
+                                    <CheckBox MinWidth="0" MinHeight="0" Padding="0" Margin="2,-8,-32,-8" IsThreeState="True"
+                                              IsChecked="{Binding $parent[views:BackupsView].((vm:BackupsViewModel)DataContext).SelectAllState, Mode=OneWay}"
+                                              Command="{Binding $parent[views:BackupsView].((vm:BackupsViewModel)DataContext).ToggleSelectAllCommand}"
+                                              AutomationProperties.Name="Select every device shown" ToolTip.Tip="Select or deselect every device shown"
+                                              HorizontalAlignment="Left" VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.HeaderTemplate>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:BackupItemViewModel">
+                                    <CheckBox MinWidth="0" Padding="0" IsChecked="{Binding IsSelected, Mode=OneWay}" Click="OnRowCheckBoxClick"
+                                              AutomationProperties.Name="{Binding SelectionAccessibleName}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="State" Width="150" MinWidth="140" SortMemberPath="StateOrder">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:BackupItemViewModel">
+                                    <views:BackupStateTag Margin="10,0" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Device" Width="*" MinWidth="130" SortMemberPath="Name">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:BackupItemViewModel">
+                                    <Button Classes="link rowLink" Command="{Binding $parent[views:BackupsView].((vm:BackupsViewModel)DataContext).OpenDeviceCommand}" CommandParameter="{Binding}"
+                                            ToolTip.Tip="Open device details" AutomationProperties.Name="{Binding OpenAccessibleName}">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    </Button>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Last backup" Width="1.6*" MinWidth="150" SortMemberPath="LastBackupUtc">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:BackupItemViewModel">
+                                    <StackPanel Orientation="Horizontal" Spacing="14" Margin="10,0" ToolTip.Tip="{Binding LastBackupFullText}">
+                                        <TextBlock Classes="mono" Text="{Binding LastBackupText}" VerticalAlignment="Center" IsVisible="{Binding HasBackup}" />
+                                        <TextBlock Classes="subtle" Text="{Binding LastBackupDetail}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Config changed" Width="150" MinWidth="140" SortMemberPath="ChangedUtc">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:BackupItemViewModel">
+                                    <TextBlock Classes="mono" Text="{Binding ChangedText}" VerticalAlignment="Center" Margin="10,0" TextTrimming="CharacterEllipsis" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <GridSplitter Grid.Column="1" Width="4" Background="Transparent" ResizeDirection="Columns" AutomationProperties.Name="Resize the details pane" />
+
+                    <Border Name="DetailPane" Grid.Column="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
+                        <Panel>
+                            <TextBlock Text="Select a device to see its backups." Classes="subtle" TextWrapping="Wrap" TextAlignment="Center" Margin="18" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasSelection}" />
+                            <Grid RowDefinitions="*,Auto" IsVisible="{Binding HasSelection}">
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel Margin="18,16" Spacing="14">
+                                        <StackPanel Spacing="6" DataContext="{Binding Selected}">
+                                            <TextBlock Text="{Binding Name}" Classes="heading" TextWrapping="Wrap" />
+                                            <SelectableTextBlock Text="{Binding Ip}" FontFamily="{DynamicResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <views:BackupStateTag Margin="0,2,0,0" />
+                                            <TextBlock Text="{Binding StateHint}" Classes="subtle" TextWrapping="Wrap" IsVisible="{Binding !IsOk}" />
+                                        </StackPanel>
+                                        <StackPanel Spacing="2" IsVisible="{Binding Selected.CanBackUp, FallbackValue=False}">
+                                            <TextBlock Text="Last backup" Classes="subtle" />
+                                            <TextBlock Text="{Binding Selected.LastBackupFullText, FallbackValue=''}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                        <StackPanel Spacing="2" IsVisible="{Binding Selected.HasBackup, FallbackValue=False}">
+                                            <TextBlock Text="Config last changed" Classes="subtle" />
+                                            <TextBlock Text="{Binding Selected.ChangedText, FallbackValue=''}" />
+                                            <Button Name="SeeChangeButton" Classes="link" Content="See what changed" Command="{Binding SeeChangeCommand}" CommandParameter="{Binding Selected}" HorizontalAlignment="Left" />
+                                        </StackPanel>
+                                        <StackPanel Spacing="2" IsVisible="{Binding Selected.HasBackup, FallbackValue=False}">
+                                            <TextBlock Text="Type" Classes="subtle" />
+                                            <TextBlock Text="{Binding Selected.TypeText, FallbackValue=''}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </ScrollViewer>
+                                <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,12" IsVisible="{Binding Selected.CanBackUp, FallbackValue=False}">
+                                    <StackPanel Spacing="8">
+                                        <Button Name="BackUpButton" Content="Back up now" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding BackUpDeviceCommand}" CommandParameter="{Binding Selected}" ToolTip.Tip="Start a backup of this device" />
+                                        <Button Content="Compare with…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding CompareWithCommand}" CommandParameter="{Binding Selected}" ToolTip.Tip="See how other devices' configurations differ from this one's" />
+                                        <Button Content="Backup history" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding OpenHistoryCommand}" CommandParameter="{Binding Selected}" ToolTip.Tip="Open every version in Device Details" />
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Panel>
+                    </Border>
+                </Grid>
+
+                <DataGrid Name="ChangesGrid" AutomationProperties.Name="Recent configuration changes" RowHeight="36" infra:GridLayoutMemory.Key="ConfigChanges"
+                          ItemsSource="{Binding ChangesView}" SelectionMode="Single" IsReadOnly="True" IsVisible="{Binding ShowChangesTable}">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="Changed" Width="1.4*" MinWidth="220" SortMemberPath="ChangedUtc">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:ConfigChangeItemViewModel">
+                                    <StackPanel Orientation="Horizontal" Spacing="14" Margin="10,0">
+                                        <TextBlock Classes="mono" Text="{Binding ChangedText}" VerticalAlignment="Center" />
+                                        <TextBlock Classes="subtle" Text="{Binding Age}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Device" Width="*" MinWidth="150" SortMemberPath="DeviceName">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:ConfigChangeItemViewModel">
+                                    <Button Classes="link rowLink" Command="{Binding $parent[views:BackupsView].((vm:BackupsViewModel)DataContext).OpenDeviceCommand}" CommandParameter="{Binding}" ToolTip.Tip="Open device details">
+                                        <TextBlock Text="{Binding DeviceName}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    </Button>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Location" Width="*" MinWidth="120" SortMemberPath="Location">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:ConfigChangeItemViewModel">
+                                    <TextBlock Classes="subtle" Text="{Binding Location}" VerticalAlignment="Center" Margin="10,0" TextTrimming="CharacterEllipsis" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Version before" Width="160" MinWidth="150" SortMemberPath="PreviousUtc">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:ConfigChangeItemViewModel">
+                                    <TextBlock Classes="mono" Text="{Binding PreviousText}" VerticalAlignment="Center" Margin="10,0" TextTrimming="CharacterEllipsis" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Differences" Width="170" MinWidth="150" CanUserSort="False">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:ConfigChangeItemViewModel">
+                                    <Button Classes="link rowLink" Content="See what changed" Command="{Binding $parent[views:BackupsView].((vm:BackupsViewModel)DataContext).SeeChangeCommand}" CommandParameter="{Binding}" AutomationProperties.Name="{Binding SeeAccessibleName}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <views:LoadingOverlay Text="Loading backups…" IsVisible="{Binding LoadState.IsLoading}" />
+                <views:EmptyState Icon="LockClosed" Title="Your API token can't read devices" Hint="Ask a LibreNMS admin to let its user view all devices." IsVisible="{Binding ShowNotAllowed}" />
+                <views:EmptyState Icon="CloudOff" Title="Couldn't load backups" Hint="{Binding ErrorMessage}" ActionText="Try again" ActionCommand="{Binding RefreshCommand}" IsVisible="{Binding ShowFailed}" />
+                <views:EmptyState Icon="Server" Title="LibreNMS has no devices yet" Hint="Add a device in LibreNMS, and its configuration backups show here." IsVisible="{Binding ShowNoDevices}" />
+                <views:EmptyState Icon="CloudOff" Title="Couldn't load recent changes" Hint="{Binding ChangesError}" ActionText="Try again" ActionCommand="{Binding RefreshCommand}" IsVisible="{Binding ShowChangesFailed}" />
+                <views:EmptyState Icon="Checkmark" Title="No configuration has changed" Hint="Nothing has changed on any device in the last 7 days." IsVisible="{Binding ShowNoChanges}" />
+                <views:EmptyState Icon="Search" Title="Nothing matches" Hint="Clear the search and filters to see everything." ActionText="Clear filters" ActionCommand="{Binding ClearFiltersCommand}" IsVisible="{Binding ShowNoMatches}" />
+            </Panel>
+        </Grid>
+
+        <views:BackupCompareView Name="CompareView" DataContext="{Binding Compare}" IsVisible="{Binding IsOpen}" />
+    </Panel>
+</UserControl>

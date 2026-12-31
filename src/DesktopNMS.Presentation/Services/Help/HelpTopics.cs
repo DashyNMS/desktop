@@ -25,6 +25,7 @@ public static class HelpTopics
         MainTab.Ports => new("Use-maps-and-health-readings", "find-a-busy-or-failing-port"),
         MainTab.Wireless => new("Use-maps-and-health-readings", "check-wireless-across-the-network"),
         MainTab.Dependencies => new("Investigate-a-device", "say-what-each-device-depends-on"),
+        MainTab.Backups => new("Check-and-compare-configuration-backups"),
         MainTab.Vulnerabilities => new("Investigate-a-device", "review-potential-cves"),
         MainTab.Neighbours => new("Investigate-a-device", "follow-the-connection-to-another-device"),
         MainTab.Health => new("Use-maps-and-health-readings", "check-readings-across-the-network"),

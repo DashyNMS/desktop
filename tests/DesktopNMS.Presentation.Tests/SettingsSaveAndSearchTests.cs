@@ -70,6 +70,29 @@ public sealed class SettingsSaveAndSearchTests
         Assert.Equal("All changes saved", dialog.UnsavedChangesText);
     }
 
+    /// <summary>#870: how old a backup can be before the Backups page calls it overdue.</summary>
+    [Fact]
+    public async Task Backup_overdue_starts_at_a_week_and_is_saved()
+    {
+        var store = new MemorySettingsStore(new AppSettings());
+        var dialog = CreateDialog(store, connected: true);
+        Assert.Equal(7, dialog.BackupOverdueDays);
+
+        // An emptied box keeps the last number.
+        dialog.BackupOverdueDays = null;
+        Assert.Equal(7, dialog.BackupOverdueDays);
+        Assert.False(dialog.HasUnsavedChanges);
+
+        var applied = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        dialog.Applied += (_, _) => applied.TrySetResult();
+        dialog.BackupOverdueDays = 14;
+        Assert.Equal(1, dialog.UnsavedChangeCount);
+        dialog.SaveCommand.Execute(null);
+        await applied.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(14, store.Current.BackupOverdueDays);
+    }
+
     [Fact]
     public void Settings_search_filters_pages_and_jumps_to_result()
     {

@@ -21,6 +21,9 @@ public enum MainTab
     /// <summary>Devices → Dependencies: which devices each one relies on, and where that hasn't been set (#306).</summary>
     Dependencies,
 
+    /// <summary>Devices → Backups: every device's configuration backups, and comparing them (#870).</summary>
+    Backups,
+
     /// <summary>Devices → Vulnerabilities: opt-in firmware CVE matching (#748).</summary>
     Vulnerabilities,
 

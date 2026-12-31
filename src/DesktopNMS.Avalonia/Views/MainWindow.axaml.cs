@@ -144,6 +144,7 @@ public partial class MainWindow : Window
             { IsLocationsTabSelected: true } => LocationsViewControl.FocusSearch,
             { IsPortsTabSelected: true } => PortsViewControl.FocusSearch,
             { IsWirelessTabSelected: true } => WirelessViewControl.FocusSearch,
+            { IsBackupsTabSelected: true } => BackupsViewControl.FocusSearch,
             { IsDependenciesTabSelected: true } => DependenciesViewControl.FocusSearch,
             { IsPollerPerformanceTabSelected: true } => PollerPerformanceViewControl.FocusSearch,
             { IsNeighboursTabSelected: true } => NeighboursViewControl.FocusSearch,

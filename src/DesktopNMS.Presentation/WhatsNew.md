@@ -6,6 +6,7 @@
 - **Polling health.** The new Server section shows pollers that have gone silent and devices overdue a poll. {clock}
 - **Device dependencies.** Set what each device depends on, get suggestions, and see it all on a map. {map}
 - **Ports and wireless.** Health now lists every port and every wireless device on the network. {ports}
+- **Configuration backups.** With Unimus connected, see which devices lack a recent backup and compare their configurations. {copy}
 
 ## Improved
 - **Settings.** Saved Unimus and Graylog credentials now show as saved, and Sign out is under Server. {settings}

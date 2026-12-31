@@ -43,6 +43,34 @@ public sealed class SavedSecretBannerUiTests
         => (ResourceDictionary)AvaloniaXamlLoader.Load(
             new Uri("avares://DesktopNMS.Avalonia.Tests/Themes/Palette.axaml"));
 
+    [AvaloniaFact]
+    public void How_old_a_backup_can_be_is_set_beside_Unimus()
+    {
+        var vm = CreateSettingsViewModel(new InMemorySettings());
+        vm.SelectedSection = SettingsSection.Integrations;
+        var window = new SettingsWindow(vm);
+        window.Resources.MergedDictionaries.Add(LoadPalette());
+        window.Resources["MonoFont"] = FontFamily.Default;
+        window.Show();
+        try
+        {
+            var box = window.FindControl<NumericUpDown>("BackupOverdueDaysBox")!;
+            Assert.True(box.IsEffectivelyVisible);
+            Assert.Equal((7, 1, 365), (box.Value, box.Minimum, box.Maximum));
+
+            box.Value = 30;
+            Assert.Equal(30, vm.BackupOverdueDays);
+
+            // Closing with a change to save would ask about it.
+            box.Value = 7;
+            Assert.False(vm.HasUnsavedChanges);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     [AvaloniaTheory]
     [InlineData(SettingsSection.Integrations, "Unimus API token")]
     [InlineData(SettingsSection.Graylog, "Graylog password")]

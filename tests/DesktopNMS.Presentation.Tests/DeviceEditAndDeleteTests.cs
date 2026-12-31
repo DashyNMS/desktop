@@ -187,7 +187,9 @@ public sealed class DeviceEditAndDeleteTests
         Action? onDelete = null,
         Action<int>? onCloseDeviceDetail = null,
         bool answersPolls = true,
-        IDependencies? dependencies = null)
+        IDependencies? dependencies = null,
+        IUnimusApi? unimus = null,
+        IUnimusDeviceResolver? unimusDevices = null)
     {
         var devicesApi = Proxy<IDevicesApi>((method, _) => method.Name switch
         {
@@ -254,8 +256,8 @@ public sealed class DeviceEditAndDeleteTests
             session,
             settings,
             windows,
-            Proxy<IUnimusApi>(),
-            Proxy<IUnimusDeviceResolver>(),
+            unimus ?? Proxy<IUnimusApi>(),
+            unimusDevices ?? Proxy<IUnimusDeviceResolver>(),
             Proxy<IGraylogApi>(),
             Proxy<IFleetLinks>(),
             NullLogger<DeviceDetailViewModel>.Instance,

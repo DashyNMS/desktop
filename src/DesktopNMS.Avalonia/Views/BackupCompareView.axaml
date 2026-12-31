@@ -1,0 +1,179 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:views="using:DesktopNMS.Views"
+             xmlns:fi="using:FluentIcons.Avalonia"
+             x:Class="DesktopNMS.Views.BackupCompareView"
+             x:Name="Root"
+             x:DataType="vm:BackupCompareViewModel">
+
+    <!-- Comparing configurations (#870): the reference and what's compared with it on the left,
+         each with its version to choose, and the chosen one's differences on the right. -->
+    <UserControl.Styles>
+        <Style Selector="Button.version">
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="Padding" Value="0,2" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+        <Style Selector="ListBox#OthersList ListBoxItem">
+            <Setter Property="Padding" Value="14,10" />
+            <Setter Property="CornerRadius" Value="0" />
+        </Style>
+        <Style Selector="ListBox#OthersList ListBoxItem /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+        </Style>
+        <Style Selector="ListBox#OthersList ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+        </Style>
+        <Style Selector="ListBox#OthersList ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSubtleBrush}" />
+        </Style>
+    </UserControl.Styles>
+
+    <UserControl.Resources>
+        <!-- Which version of a device's configuration to compare; older ones are read when asked for. -->
+        <DataTemplate x:Key="VersionButton" x:DataType="vm:BackupSideViewModel">
+            <Button Classes="link version" AutomationProperties.Name="{Binding VersionAccessibleName}" ToolTip.Tip="{Binding VersionHint}">
+                <StackPanel Orientation="Horizontal" Spacing="4">
+                    <TextBlock Text="{Binding VersionText}" VerticalAlignment="Center" />
+                    <fi:SymbolIcon Symbol="ChevronDown" FontSize="11" VerticalAlignment="Center" />
+                </StackPanel>
+                <Button.Flyout>
+                    <Flyout Placement="BottomEdgeAlignedLeft" Opened="OnVersionsOpened">
+                        <StackPanel Width="250" Margin="4" Spacing="8">
+                            <TextBlock Text="Version from" Classes="fieldLabel" />
+                            <ListBox MaxHeight="260" ItemsSource="{Binding Versions}" SelectedItem="{Binding SelectedVersion}" AutomationProperties.Name="Versions">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate x:DataType="vm:BackupVersionViewModel">
+                                        <TextBlock Text="{Binding Text}" />
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                            <TextBlock Text="Loading older versions…" Classes="subtle" IsVisible="{Binding IsLoadingVersions}" />
+                            <TextBlock Text="{Binding VersionsError}" Classes="subtle" TextWrapping="Wrap" IsVisible="{Binding VersionsError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                            <Button Content="Load older versions" Command="{Binding LoadVersionsCommand}" IsVisible="{Binding HasMoreVersions}" />
+                        </StackPanel>
+                    </Flyout>
+                </Button.Flyout>
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid RowDefinitions="Auto,Auto,*" Background="{DynamicResource BackgroundBrush}">
+
+        <Border Grid.Row="0" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,14,20,10">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                <Button Name="BackButton" Command="{Binding CloseCommand}" VerticalAlignment="Center" AutomationProperties.Name="Back to Backups" ToolTip.Tip="Back to Backups (Esc)">
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <fi:SymbolIcon Symbol="ArrowLeft" FontSize="14" VerticalAlignment="Center" />
+                        <TextBlock Text="Backups" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Name="TitleText" Text="{Binding Title}" Classes="pageTitle" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Subtitle}" Classes="subtle" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                </StackPanel>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Name="AddButton" Content="Add device…" IsEnabled="{Binding CanAdd}" ToolTip.Tip="{Binding AddHint}" ToolTip.ShowOnDisabled="True">
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedRight">
+                                <views:BackupDevicePicker DataContext="{Binding AddPicker}" Chosen="OnPickerChosen" />
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                    <Button Name="ExportButton" Content="Export…" Command="{Binding ExportCommand}" ToolTip.Tip="Save this comparison as a .diff file" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Background="{DynamicResource WarningSoftBrush}" BorderBrush="{DynamicResource WarningBrush}" BorderThickness="0,0,0,1" Padding="20,8" IsVisible="{Binding Notice, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+            <TextBlock Name="NoticeText" Text="{Binding Notice}" TextWrapping="Wrap" />
+        </Border>
+
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="238" MinWidth="200" MaxWidth="420" />
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="*" MinWidth="320" />
+            </Grid.ColumnDefinitions>
+
+            <!-- ==================== Who ==================== -->
+            <Border Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
+                <DockPanel>
+                    <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="14,12">
+                        <StackPanel Spacing="3">
+                            <TextBlock Text="Reference" Classes="section" Margin="0,0,0,2" />
+                            <TextBlock Text="{Binding Reference.Name, FallbackValue=''}" FontWeight="SemiBold" TextWrapping="Wrap" IsVisible="{Binding HasReference}" />
+                            <ContentControl Content="{Binding Reference}" ContentTemplate="{StaticResource VersionButton}" IsVisible="{Binding HasReference}" />
+                            <Button Name="ReferenceButton" Classes="link" IsEnabled="{Binding CanChangeReference}" AutomationProperties.Name="{Binding ReferenceButtonText}" HorizontalAlignment="Left">
+                                <TextBlock Text="{Binding ReferenceButtonText}" />
+                                <Button.Flyout>
+                                    <Flyout Placement="BottomEdgeAlignedLeft">
+                                        <views:BackupDevicePicker DataContext="{Binding ReferencePicker}" Chosen="OnPickerChosen" />
+                                    </Flyout>
+                                </Button.Flyout>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                    <TextBlock DockPanel.Dock="Top" Text="Compared with it" Classes="section" Margin="14,12,14,6" IsVisible="{Binding HasOthers}" />
+                    <ListBox Name="OthersList" ItemsSource="{Binding Others}" SelectedItem="{Binding Selected}" Background="Transparent" AutomationProperties.Name="Devices compared with the reference" IsVisible="{Binding HasOthers}">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:BackupSideViewModel">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource VersionButton}" />
+                                        <TextBlock Text="{Binding SummaryText}" TextWrapping="Wrap" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1" Classes="icon" Width="26" Height="26" VerticalAlignment="Top" Click="OnRemoveClick" AutomationProperties.Name="{Binding RemoveAccessibleName}" ToolTip.Tip="{Binding RemoveAccessibleName}"
+                                            Command="{Binding $parent[views:BackupCompareView].((vm:BackupCompareViewModel)DataContext).RemoveCommand}" CommandParameter="{Binding}">
+                                        <fi:SymbolIcon Symbol="Dismiss" FontSize="12" />
+                                    </Button>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </DockPanel>
+            </Border>
+
+            <GridSplitter Grid.Column="1" Width="4" Background="Transparent" ResizeDirection="Columns" AutomationProperties.Name="Resize the list of devices" />
+
+            <!-- ==================== What differs ==================== -->
+            <Grid Grid.Column="2" RowDefinitions="Auto,*">
+                <Border Name="SidesHeader" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="14,10" IsVisible="{Binding HasOthers}">
+                    <WrapPanel ItemSpacing="16" LineSpacing="8">
+                        <Grid ColumnDefinitions="Auto,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="2">
+                            <TextBlock Text="−" Foreground="{DynamicResource CriticalBrush}" FontWeight="Bold" AutomationProperties.Name="Removed lines are only on" />
+                            <TextBlock Grid.Column="1" Name="OriginalName" Text="{Binding Reference.Name, FallbackValue=''}" FontWeight="SemiBold" />
+                            <TextBlock Grid.Column="2" Name="OriginalVersion" Text="{Binding Reference.VersionText, FallbackValue=''}" Classes="subtle" ToolTip.Tip="{Binding Reference.VersionHint, FallbackValue={x:Null}}" />
+                            <TextBlock Grid.Row="1" Text="+" Foreground="{DynamicResource OkBrush}" FontWeight="Bold" AutomationProperties.Name="Added lines are only on" />
+                            <TextBlock Grid.Row="1" Grid.Column="1" Name="RevisedName" Text="{Binding Selected.Name, FallbackValue=''}" FontWeight="SemiBold" />
+                            <TextBlock Grid.Row="1" Grid.Column="2" Name="RevisedVersion" Text="{Binding Selected.VersionText, FallbackValue=''}" Classes="subtle" ToolTip.Tip="{Binding Selected.VersionHint, FallbackValue={x:Null}}" />
+                        </Grid>
+                        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center" IsVisible="{Binding ShowOptions}">
+                            <CheckBox Content="Only changed lines" IsChecked="{Binding OnlyChanged}" ToolTip.Tip="Collapse unchanged lines away from any change - click a collapsed row to show it" />
+                            <CheckBox Content="Ignore empty lines" IsChecked="{Binding IgnoreEmptyLines}" ToolTip.Tip="Leave out blank lines, including changes that only add or remove them" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" Spacing="4" VerticalAlignment="Center" IsVisible="{Binding HasLines}">
+                            <Button Command="{Binding PreviousChangeCommand}" ToolTip.Tip="Previous change" AutomationProperties.Name="Previous change" Padding="10,4"><fi:SymbolIcon Symbol="ArrowUp" FontSize="13" /></Button>
+                            <Button Command="{Binding NextChangeCommand}" ToolTip.Tip="Next change" AutomationProperties.Name="Next change" Padding="10,4"><fi:SymbolIcon Symbol="ArrowDown" FontSize="13" /></Button>
+                            <TextBlock Text="{Binding ChangePositionText}" Classes="subtle" VerticalAlignment="Center" MinWidth="48" Margin="4,0" />
+                            <Button Content="Copy" Command="{Binding CopyCommand}" ToolTip.Tip="Copy the lines shown here" Padding="10,4" />
+                        </StackPanel>
+                    </WrapPanel>
+                </Border>
+
+                <Panel Grid.Row="1">
+                    <views:ConfigLinesView Name="LinesView" Margin="0,0,6,0" Lines="{Binding Lines}" IsComparison="True" LinesName="Differences" ExpandCommand="{Binding ExpandCommand}" IsVisible="{Binding HasLines}" />
+                    <views:LoadingOverlay Text="Comparing…" IsVisible="{Binding ShowComparing}" />
+                    <views:EmptyState Icon="BranchCompare" Title="Choose a reference" Hint="Pick the device to compare others with, on the left." IsVisible="{Binding ShowChooseReference}" />
+                    <views:EmptyState Icon="BranchCompare" Title="Add a device to compare" Hint="Choose Add device to see how its configuration differs from the reference." IsVisible="{Binding ShowChooseOther}" />
+                    <views:EmptyState Icon="Checkmark" Title="Identical" Hint="{Binding IdenticalHint}" IsVisible="{Binding ShowIdentical}" />
+                    <views:EmptyState Icon="Document" Title="Can't be compared" Hint="{Binding NotTextHint}" IsVisible="{Binding ShowNotText}" />
+                    <views:EmptyState Icon="CloudOff" Title="Couldn't compare" Hint="{Binding Selected.Problem, FallbackValue={x:Null}}" ActionText="Try again" ActionCommand="{Binding RetryCommand}" IsVisible="{Binding ShowFailed}" />
+                    <views:EmptyState Icon="Info" Title="Nothing to compare" Hint="{Binding Problem}" IsVisible="{Binding Problem, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                </Panel>
+            </Grid>
+        </Grid>
+    </Grid>
+</UserControl>

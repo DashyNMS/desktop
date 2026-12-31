@@ -29,7 +29,11 @@ Set **Display time zone**, for example `Europe/London`, if you want Graylog's UT
 4. Choose **Test connection** and check that **Connected** appears beside the button.
 5. Choose **Save**, then open a device's **Unimus** section in Device Details to view its configuration backups, compare two revisions, or trigger a backup on demand.
 
-If the connection test succeeds but a device has no backup, check that Unimus has a backup for that device and that its identity matches the LibreNMS entry.
+**Backups** also appears under **Devices**, with every device's last backup in one list. See [Check and compare configuration backups](backups.md).
+
+**Backup overdue after** sets how many days old a device's last backup can be before that page marks it. It starts at 7. If Unimus backs up your devices less often, raise it to match.
+
+If the connection test succeeds but a device has no backup, check that Unimus has a backup for that device and that its identity matches the LibreNMS entry. Devices Unimus doesn't have, or has more than once, are listed under **Unmatched** in **Devices → Backups**.
 
 ## Keep or replace stored credentials
 
