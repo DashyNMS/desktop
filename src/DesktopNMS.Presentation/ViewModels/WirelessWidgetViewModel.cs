@@ -168,7 +168,7 @@ public sealed class WirelessWidgetViewModel : DashboardWidgetViewModel, IDisposa
                 return;
             }
 
-            ErrorMessage = result.Error is not null ? "Couldn't reach LibreNMS for wireless data." : null;
+            ErrorMessage = result is { Error: not null, IsUncertain: false } ? "Couldn't reach LibreNMS for wireless data." : null;
 
             Apply(result.Devices
                 .Select(d => (d.Device, Summary: WirelessFleet.Summarise(d.Device.DeviceId, d.Readings)))

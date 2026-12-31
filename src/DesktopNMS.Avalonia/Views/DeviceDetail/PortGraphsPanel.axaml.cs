@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using DesktopNMS.ViewModels;
 
 namespace DesktopNMS.Views.DeviceDetail;
 
@@ -9,4 +10,7 @@ public partial class PortGraphsPanel : UserControl
     {
         InitializeComponent();
     }
+
+    private void OnCanvasSizeChanged(object? sender, SizeChangedEventArgs e) =>
+        (DataContext as PortGraphsPanelViewModel)?.SetCanvas(e.NewSize.Width, e.NewSize.Height);
 }

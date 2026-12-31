@@ -23,6 +23,7 @@ public sealed class FleetPagesTests
     private List<Device> _devices = [];
     private IReadOnlyList<Port> _ports = [];
     private LibreNmsApiException? _error;
+    private int _statisticsReads;
     private LibreNmsConnection _connection = new(new Uri("https://librenms.example.net/"), "token");
     private EventHandler? _stateChanged;
 
@@ -174,6 +175,36 @@ public sealed class FleetPagesTests
     }
 
     [Fact]
+    public void Values_under_the_graphs_are_read_again_when_the_port_changes_state()
+    {
+        LoadPorts();
+        var vm = Ports();
+        vm.OnShown();
+        vm.Selected = Row(vm, "sw-b", "Gi1");
+        Assert.Equal(1, _statisticsReads);
+
+        vm.RefreshCommand.Execute(null);
+        Assert.Equal(1, _statisticsReads);
+
+        _ports = _ports.Select(p => p.PortId == 5 ? Port(5, 2, "Gi1", oper: "down") : p).ToList();
+        vm.RefreshCommand.Execute(null);
+        Assert.Equal(2, _statisticsReads);
+    }
+
+    [Fact]
+    public async Task A_failure_by_a_device_nobody_knows_to_be_wireless_is_told_apart()
+    {
+        List<Device> fleet = [Device(1, "sw-a", os: "ios"), Device(2, "sw-b", os: "eos")];
+        var reader = new WirelessReader(Client(), NullLogger.Instance);
+        _refused.Add(2);
+        Assert.True((await reader.ReadAsync(fleet)) is { Error: not null, IsUncertain: true });
+
+        reader.Forget();
+        _refused.Add(1);
+        Assert.True((await reader.ReadAsync(fleet)) is { Error: not null, IsUncertain: false });
+    }
+
+    [Fact]
     public void A_row_opens_its_port_or_its_device()
     {
         LoadPorts();
@@ -316,6 +347,7 @@ public sealed class FleetPagesTests
         Assert.Equal(5, vm.Devices.Count);
         Assert.NotSame(before, vm.Selected);
         Assert.Equal((2, before.Clients, true), (vm.Selected!.DeviceId, vm.Selected.Clients, vm.Selected.IsUnread));
+        Assert.Equal(("Not read", false), (vm.Selected.StateText, vm.Selected.IsUp));
         Assert.EndsWith("1 couldn't be read", vm.SummaryText);
         Assert.Equal(PageProblem.None, vm.Problem);
 
@@ -445,9 +477,17 @@ public sealed class FleetPagesTests
 
     private ILibreNmsClient Client()
     {
-        var ports = Proxy<IPortsApi>((method, _) => method.Name != nameof(IPortsApi.ListAllStatusAsync)
+        var ports = Proxy<IPortsApi>((method, _) =>
+        {
+            if (method.Name == nameof(IPortsApi.GetStatisticsAsync))
+            {
+                _statisticsReads++;
+            }
+
+            return method.Name != nameof(IPortsApi.ListAllStatusAsync)
             ? Task.FromException<Port?>(new LibreNmsApiException("Not in this test", HttpStatusCode.NotFound))
-            : _error is { } error ? Task.FromException<IReadOnlyList<Port>>(error) : Task.FromResult(_ports));
+            : _error is { } error ? Task.FromException<IReadOnlyList<Port>>(error) : Task.FromResult(_ports);
+        });
         var devices = Proxy<IDevicesApi>((method, args) =>
         {
             if (method.Name == nameof(IDevicesApi.ListAsync))

@@ -196,7 +196,7 @@
                                         <TextBlock Text="{Binding Selected.GraphTitle, FallbackValue=''}" Classes="section" Margin="0,0,0,4" />
                                         <Button Name="GraphButton" Classes="cardButton" Margin="0" Padding="8" Command="{Binding OpenGraphCommand}" ToolTip.Tip="Open this graph full size"
                                                 AutomationProperties.Name="{Binding Selected.GraphTitle, StringFormat='{}{0}. Open full size', FallbackValue=''}" IsVisible="{Binding !Graph.HasError, FallbackValue=False}">
-                                            <Image Source="{Binding Graph.Svg, FallbackValue={x:Null}, Converter={x:Static views:Converters.SvgToImage}}" Stretch="Uniform" MinHeight="96" IsHitTestVisible="False" />
+                                            <Image Source="{Binding Graph.Svg, FallbackValue={x:Null}, Converter={x:Static views:Converters.SvgToImage}}" Stretch="Fill" Height="140" IsHitTestVisible="False" />
                                         </Button>
                                         <TextBlock Text="{Binding Graph.ErrorMessage, FallbackValue=''}" Classes="subtle" TextWrapping="Wrap" IsVisible="{Binding Graph.HasError, FallbackValue=False}" />
                                     </StackPanel>

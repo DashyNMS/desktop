@@ -11,8 +11,9 @@ public sealed record DeviceWireless(Device Device, IReadOnlyList<WirelessSensor>
 /// <summary>What a read of the network's wireless devices came back with.</summary>
 /// <param name="Devices">Every device with a reading.</param>
 /// <param name="Unread">Devices that should have readings but couldn't be asked.</param>
-/// <param name="Error">Why there are no readings at all, when a failure is the reason.</param>
-public sealed record WirelessFleetResult(IReadOnlyList<DeviceWireless> Devices, IReadOnlyList<Device> Unread, LibreNmsApiException? Error);
+/// <param name="Error">Why there are no readings at all, when a failure may be the reason.</param>
+/// <param name="IsUncertain">The error is only from some devices nobody knows to be wireless: there may be nothing to read.</param>
+public sealed record WirelessFleetResult(IReadOnlyList<DeviceWireless> Devices, IReadOnlyList<Device> Unread, LibreNmsApiException? Error, bool IsUncertain);
 
 /// <summary>
 /// Reads the whole network's wireless readings, for the dashboard widget (#55)
@@ -93,7 +94,8 @@ public sealed class WirelessReader
         }
 
         var found = readings.Where(r => r.Readings is { Count: > 0 }).Select(r => new DeviceWireless(r.Device, r.Readings!)).ToList();
-        return new(found, readings.Where(r => r.Readings is null).Select(r => r.Device).ToList(), found.Count == 0 ? rest.Error ?? probed.Error : null);
+        var unread = readings.Where(r => r.Readings is null).Select(r => r.Device).ToList();
+        return new(found, unread, found.Count == 0 ? rest.Error ?? probed.Error : null, IsUncertain: unread.Count == 0 && probed.Readings.Count > 0);
     }
 
     /// <summary>Each device's readings, a few requests at a time; one that fails is left out rather than failing the lot.</summary>

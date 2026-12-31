@@ -79,6 +79,12 @@ public sealed class FleetPagesViewTests
             Assert.True(graphs.Bounds.Height > 200);
             Assert.Equal(graphs.Extent.Height, graphs.Viewport.Height, 1);
 
+            // Only the view knows how big a tile is; LibreNMS draws to fit it.
+            var tile = view.GetVisualDescendants().OfType<GraphGestureSurface>().First();
+            Assert.Equal(Stretch.Fill, tile.Children.OfType<Image>().Single().Stretch);
+            Assert.InRange(vm.PortGraphs.Canvas.Width, tile.Bounds.Width - 20, tile.Bounds.Width + 20);
+            Assert.Equal(150, vm.PortGraphs.Canvas.Height);
+
             window.Height = 405;
             Settle(window);
             Assert.True(graphs.Extent.Height > graphs.Viewport.Height);

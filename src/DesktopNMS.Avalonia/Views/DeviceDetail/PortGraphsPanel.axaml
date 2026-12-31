@@ -96,13 +96,14 @@
                                     <TextBlock Text="{Binding Title}" Classes="section" Margin="0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
                                 </DockPanel>
                                 <Panel Grid.Row="1">
-                                    <!-- A click opens it in Graphs; a drag zooms all four (#749). -->
-                                    <views:GraphGestureSurface TimeRange="{Binding $parent[UserControl].((vm:PortGraphsPanelViewModel)DataContext).TimeRange}"
+                                    <!-- A click opens it in Graphs; a drag zooms all four (#749). The picture is asked for at
+                                         this size, so filling it only takes up the axes' few pixels of difference. -->
+                                    <views:GraphGestureSurface SizeChanged="OnCanvasSizeChanged" TimeRange="{Binding $parent[UserControl].((vm:PortGraphsPanelViewModel)DataContext).TimeRange}"
                                                                PlotArea="{Binding PlotArea}" ClickCommand="{Binding OpenCommand}"
                                                                ToolTip.Tip="Click to open in Graphs. Drag to zoom them all, Shift-drag to pan. Right-click to add it to the dashboard"
                                                                AutomationProperties.Name="{Binding Title}"
                                                                AutomationProperties.HelpText="Enter opens it in Graphs. Arrow keys pan, Shift and an arrow steps an interval, plus and minus zoom, Home resets.">
-                                        <Image Source="{Binding Svg, Converter={x:Static views:Converters.SvgToImage}}" Stretch="Uniform" HorizontalAlignment="Left" VerticalAlignment="Top" />
+                                        <Image Source="{Binding Svg, Converter={x:Static views:Converters.SvgToImage}}" Stretch="Fill" />
                                     </views:GraphGestureSurface>
                                     <TextBlock Text="Loading graph…" Classes="widgetState" IsVisible="{Binding IsLoading}" IsHitTestVisible="False" />
                                     <TextBlock Text="{Binding ErrorMessage}" Classes="widgetState" IsVisible="{Binding HasError}" />

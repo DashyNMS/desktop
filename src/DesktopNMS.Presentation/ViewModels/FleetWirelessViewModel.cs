@@ -300,7 +300,7 @@ public sealed class FleetWirelessViewModel : RefreshingPageViewModel
         if (_graph is null || _graphed != (device.DeviceId, device.GraphName))
         {
             _graphed = (device.DeviceId, device.GraphName);
-            Graph = new SingleGraphViewModel(device.DeviceId, device.GraphName, GraphTimeRange.LastDay, width: 420, height: 160, _client, _logger);
+            Graph = new SingleGraphViewModel(device.DeviceId, device.GraphName, GraphTimeRange.LastDay, width: 246, height: 140, _client, _logger);
         }
 
         _graphCts = new CancellationTokenSource();
@@ -366,13 +366,14 @@ public sealed class WirelessDeviceItemViewModel
         Name = style.Resolve(device, device.Hostname);
         Classes = WirelessClassViewModel.Group(readings);
         State = !device.Status ? WirelessFilter.Down
+            : IsUnread ? WirelessFilter.All
             : _summary.Severity is AlertSeverity.Critical or AlertSeverity.Warning ? WirelessFilter.OutsideLimits
             : WirelessFilter.All;
         StateText = State switch
         {
             WirelessFilter.Down => "Down",
             WirelessFilter.OutsideLimits => LimitText(readings.Where(r => WirelessFleet.Evaluate(r) == _summary.Severity)),
-            _ => "Up",
+            _ => IsUnread ? "Not read" : "Up",
         };
     }
 
@@ -395,12 +396,12 @@ public sealed class WirelessDeviceItemViewModel
     /// <summary>Which chip lists it besides All; <see cref="WirelessFilter.All"/> when nothing is wrong.</summary>
     public WirelessFilter State { get; }
 
-    /// <summary>"Down", "Below limit", "Up".</summary>
+    /// <summary>"Down", "Below limit", "Up", or "Not read" when its readings are from an earlier refresh.</summary>
     public string StateText { get; }
 
     public bool IsDown => State == WirelessFilter.Down;
 
-    public bool IsUp => State == WirelessFilter.All;
+    public bool IsUp => State == WirelessFilter.All && !IsUnread;
 
     public bool IsOutsideLimits => State == WirelessFilter.OutsideLimits;
 
@@ -409,7 +410,7 @@ public sealed class WirelessDeviceItemViewModel
 
     public bool IsWarning => IsOutsideLimits && !IsCritical;
 
-    public int StateOrder => IsDown ? 0 : IsCritical ? 1 : IsWarning ? 2 : 3;
+    public int StateOrder => IsDown ? 0 : IsCritical ? 1 : IsWarning || IsUnread ? 2 : 3;
 
     public double? Aps => _summary.ApCount;
 
