@@ -196,6 +196,21 @@ public sealed class SuggestParentsTests
         var left = Assert.Single(dialog.Suggestions, s => s.IsSelected);
         Assert.Equal((Dist, true), (left.DeviceId, dialog.ShowError));
         Assert.DoesNotContain(dialog.Suggestions, s => s.DeviceId is AccessA or AccessB);
+
+        // Other roots can bring back one that was saved, but not ticked: it would replace what was just set.
+        foreach (var root in dialog.Roots.ToList())
+        {
+            root.IsChecked = root.DeviceId == AccessA;
+        }
+
+        await dialog.Work;
+        Assert.All(dialog.Suggestions.Where(s => s.ReplacesExisting), s => Assert.False(s.IsSelected));
+        foreach (var root in dialog.Roots.ToList())
+        {
+            root.IsChecked = root.DeviceId == Edge;
+        }
+
+        await dialog.Work;
         Assert.True(dialog.SaveCommand.CanExecute(null));
     }
 

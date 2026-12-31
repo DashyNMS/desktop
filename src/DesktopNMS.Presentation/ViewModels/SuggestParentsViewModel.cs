@@ -569,6 +569,12 @@ public sealed class SuggestParentsViewModel : ObservableObject
             }
 
             // What was saved drops off the list; what wasn't stays to look at.
+            // Should other roots bring a saved one back, replacing it is a new question.
+            foreach (var id in result.Saved)
+            {
+                _touched.Remove(id);
+            }
+
             await SuggestAsync().ConfigureAwait(true);
             ErrorMessage = DependencyText.Failures(_dependencies, result);
         }
