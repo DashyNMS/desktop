@@ -182,6 +182,7 @@ public sealed class Dependencies : IDependencies, IDisposable
         var source = ((Uri? Server, string? Token))server;
         var saved = new List<int>();
         var failures = new List<(int DeviceId, string Message)>();
+        var isOutOfDate = false;
         using var gate = new SemaphoreSlim(MaxConcurrentWrites);
 
         async Task RunAsync(ParentChange change)
@@ -221,6 +222,7 @@ public sealed class Dependencies : IDependencies, IDisposable
             catch (ParentsChangedException)
             {
                 failures.Add((change.DeviceId, "Not saved: its parents were changed somewhere else since this was opened."));
+                isOutOfDate = true;
             }
             catch (ParentsUnknownException)
             {
@@ -238,6 +240,11 @@ public sealed class Dependencies : IDependencies, IDisposable
         {
             Rebuild();
             Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        // A refusal means what's on screen is old, and trying again would be refused for the same reason.
+        if ((saved.Count > 0 || isOutOfDate) && source == CurrentSource)
+        {
             _monitor.RequestRefresh();
         }
 
@@ -263,6 +270,13 @@ public sealed class Dependencies : IDependencies, IDisposable
         {
             var current = await _client.Devices.GetParentIdsAsync(change.DeviceId).ConfigureAwait(true)
                 ?? throw new ParentsUnknownException();
+
+            // Already what was asked for, as when a save went through but its answer didn't arrive.
+            if (change.Kind == ParentChangeKind.Set && current.ToHashSet().SetEquals(parents))
+            {
+                return current;
+            }
+
             if (change.ExpectedParentIds is { } expected && !current.ToHashSet().SetEquals(expected))
             {
                 throw new ParentsChangedException();

@@ -113,6 +113,20 @@ public sealed class DependenciesTests
         Assert.Equal(2, result.Failures.Count);
     }
 
+    /// <summary>The first try was saved, but LibreNMS's answer to it was lost.</summary>
+    [Fact]
+    public async Task A_change_LibreNMS_already_has_counts_as_saved()
+    {
+        using var host = new DependencyTestHost().Load();
+        host.Parents[AccessA] = [CoreA];
+
+        var result = await host.Dependencies.ApplyAsync([new(AccessA, ParentChangeKind.Set, [CoreA], ExpectedParentIds: [Dist])], host.Dependencies.Server);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(0, host.WriteAttempts);
+        Assert.Equal([CoreA], host.Dependencies.Tree.ParentsOf(AccessA));
+    }
+
     /// <summary>Settings can be opened, and another server signed in to, while a dialog is up on macOS.</summary>
     [Fact]
     public void A_dialog_opened_for_one_server_saves_nothing_to_another()
