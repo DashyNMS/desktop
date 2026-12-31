@@ -10,6 +10,9 @@ public enum MainTab
     Groups,
     Locations,
 
+    /// <summary>Devices → Dependencies: which devices each one relies on, and where that hasn't been set (#306).</summary>
+    Dependencies,
+
     /// <summary>Devices → Vulnerabilities: opt-in firmware CVE matching (#748).</summary>
     Vulnerabilities,
 
@@ -23,6 +26,9 @@ public enum MainTab
 
     /// <summary>Maps → Geographical: locations as pins on a real map.</summary>
     MapsGeographical,
+
+    /// <summary>Maps → Dependencies: every device below the ones it depends on (#308).</summary>
+    MapsDependencies,
 
     /// <summary>Maps → Custom Maps - empty for now.</summary>
     MapsCustom,

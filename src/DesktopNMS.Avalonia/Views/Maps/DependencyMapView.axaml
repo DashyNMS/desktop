@@ -1,0 +1,282 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="using:DesktopNMS.Infrastructure"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:views="using:DesktopNMS.Views"
+             xmlns:maps="using:DesktopNMS.Views.Maps"
+             xmlns:fi="using:FluentIcons.Avalonia"
+             x:Class="DesktopNMS.Views.Maps.DependencyMapView"
+             x:DataType="vm:DependencyMapViewModel">
+
+    <!-- Maps › Dependencies (#308): what each device depends on, from the top down, as dots or
+         cards, with the devices nothing is set up for to one side and the same devices as a list. -->
+    <UserControl.Styles>
+        <Style Selector="Button.mapRow">
+            <Setter Property="Background" Value="Transparent" />
+            <Setter Property="BorderThickness" Value="0" />
+            <Setter Property="CornerRadius" Value="4" />
+            <Setter Property="Padding" Value="8,6" />
+            <Setter Property="HorizontalAlignment" Value="Stretch" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Button.mapRow:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+        </Style>
+        <Style Selector="DataGrid DataGridColumnHeader">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+    </UserControl.Styles>
+
+    <UserControl.Resources>
+        <DataTemplate x:Key="RightHeader">
+            <TextBlock Text="{Binding}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid RowDefinitions="Auto,Auto,Auto,*">
+
+        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Dependency map" Classes="pageTitle" />
+                    <TextBlock Name="SummaryText" Text="{Binding SummaryText}" Classes="subtle" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Border Classes="segmentedTrack" IsVisible="{Binding IsMapView}">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <RadioButton Name="DotsRadio" GroupName="DependencyMapStyle" Classes="segmentedOption" Content="Dots" IsChecked="{Binding ShowsDots}" AutomationProperties.Name="Show devices as dots" />
+                            <RadioButton Name="CardsRadio" GroupName="DependencyMapStyle" Classes="segmentedOption" Content="Cards" IsChecked="{Binding ShowsCards}" AutomationProperties.Name="Show devices as cards" />
+                        </StackPanel>
+                    </Border>
+                    <Border Classes="segmentedTrack">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <RadioButton Name="MapViewRadio" GroupName="DependencyMapViewMode" Classes="segmentedOption" Content="Map" IsChecked="{Binding IsMapView}" AutomationProperties.Name="Map view" />
+                            <RadioButton Name="ListViewRadio" GroupName="DependencyMapViewMode" Classes="segmentedOption" Content="List" IsChecked="{Binding IsListView}" AutomationProperties.Name="List view" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,0,20,12">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <WrapPanel VerticalAlignment="Center">
+                    <ComboBox Name="GroupComboBox" ItemsSource="{Binding Scope.Groups}" SelectedItem="{Binding Scope.SelectedGroup}" Width="180" Margin="0,0,8,4" VerticalAlignment="Center"
+                              AutomationProperties.Name="Device group" ToolTip.Tip="Every device, or one device group and what it depends on" />
+                    <ComboBox Name="LocationComboBox" ItemsSource="{Binding Scope.Locations}" SelectedItem="{Binding Scope.SelectedLocation}" Width="180" Margin="0,0,8,4" VerticalAlignment="Center"
+                              AutomationProperties.Name="Location" ToolTip.Tip="Every location, or one and what it depends on" />
+                    <ToggleButton Name="NoParentToggle" Classes="statusFilter" IsChecked="{Binding ShowNoParent}" Margin="0,0,6,4" VerticalAlignment="Center" IsVisible="{Binding IsMapView}"
+                                  AutomationProperties.Name="{Binding NoParentCount, StringFormat='List devices with no parent, {0}'}" ToolTip.Tip="List the devices nothing is set up for beside the map">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding NoParentCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="No parent" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+                </WrapPanel>
+                <TextBox Grid.Column="1" Name="SearchBox" Width="220" Classes="search" PlaceholderText="Find device" Text="{Binding SearchText, Delay=250}"
+                         AutomationProperties.Name="Find device on map" ToolTip.Tip="Find a device by its name, IP address or parent" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="2" Background="{DynamicResource CriticalSoftBrush}" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="20,10" IsVisible="{Binding HasError}">
+            <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+        </Border>
+
+        <Panel Grid.Row="3">
+            <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding IsMapView}">
+                <Panel Name="MapStage" Background="{DynamicResource BackgroundBrush}" ClipToBounds="True">
+                    <maps:DependencyMapCanvas Name="MapCanvas"
+                                              Nodes="{Binding Nodes}" Edges="{Binding Edges}" SelectedNode="{Binding SelectedNode}"
+                                              Dependents="{Binding SelectedDependents}" DependsOn="{Binding SelectedDependsOn}"
+                                              ShowsCards="{Binding ShowsCards}" RenderVersion="{Binding RenderVersion}"
+                                              AutomationProperties.Name="Dependency map"
+                                              AutomationProperties.HelpText="Use the arrow keys to select devices, Space to fold away what's behind one and Enter to open it, or switch to List view for full keyboard and screen-reader access." />
+
+                    <!-- The selected device: what it would take with it, and what it depends on. -->
+                    <Border Name="SelectionCard" Classes="floatingCard" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16" Padding="14,12" Width="280" IsVisible="{Binding ShowSelectionCard}">
+                        <StackPanel Spacing="8">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                <TextBlock Text="{Binding Selected.Name, FallbackValue=''}" Classes="heading" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                <Button Grid.Column="1" Classes="icon" Width="28" Height="28" VerticalAlignment="Top" Command="{Binding ClearSelectionCommand}" AutomationProperties.Name="Clear the selection" ToolTip.Tip="Clear the selection (Esc)">
+                                    <fi:SymbolIcon Symbol="Dismiss" FontSize="14" />
+                                </Button>
+                            </Grid>
+                            <views:DependencyStateTag DataContext="{Binding Selected}" />
+                            <TextBlock Name="BehindText" Text="{Binding SelectedBehindText}" TextWrapping="Wrap" />
+                            <StackPanel IsVisible="{Binding Selected.HasParents, FallbackValue=False}">
+                                <TextBlock Text="Depends on" Classes="subtle" FontSize="12" />
+                                <ItemsControl ItemsSource="{Binding Selected.Parents, FallbackValue={x:Null}}">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate x:DataType="vm:DependencyLink">
+                                            <Button Classes="link" MinHeight="24" Margin="0,0,6,0" IsEnabled="{Binding !IsMissing}" AutomationProperties.Name="{Binding AccessibleName}"
+                                                    Command="{Binding $parent[maps:DependencyMapView].((vm:DependencyMapViewModel)DataContext).ShowDeviceCommand}" CommandParameter="{Binding}">
+                                                <TextBlock Text="{Binding TextInList}" />
+                                            </Button>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                            <TextBlock Text="{Binding Selected.ProblemHint, FallbackValue=''}" Classes="subtle" FontSize="12" TextWrapping="Wrap" IsVisible="{Binding Selected.HasProblem, FallbackValue=False}" />
+                            <WrapPanel>
+                                <Button Name="OpenButton" Content="Open details" Margin="0,0,8,0" Command="{Binding OpenSelectedCommand}" />
+                                <Button Name="FoldButton" Content="{Binding CollapseText}" Command="{Binding ToggleSelectedCommand}" IsVisible="{Binding CanCollapseSelected}" Margin="0,8,0,0" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Name="MapControls" Classes="floatingCard" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="16" Padding="4">
+                        <StackPanel Spacing="2">
+                            <Button Classes="mapControl" Command="{Binding ZoomInCommand}" AutomationProperties.Name="Zoom in" ToolTip.Tip="Zoom in (+)">
+                                <fi:SymbolIcon Symbol="Add" />
+                            </Button>
+                            <Button Classes="mapControl" Command="{Binding ZoomOutCommand}" AutomationProperties.Name="Zoom out" ToolTip.Tip="Zoom out (-)">
+                                <fi:SymbolIcon Symbol="Subtract" />
+                            </Button>
+                            <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="6,2" />
+                            <Button Classes="mapControl" Command="{Binding FitToViewCommand}" AutomationProperties.Name="Fit map in view" ToolTip.Tip="Fit the whole map in view (0)">
+                                <fi:SymbolIcon Symbol="ArrowMaximize" />
+                            </Button>
+                            <Button Name="CollapseAllButton" Classes="mapControl" Command="{Binding CollapseAllCommand}" AutomationProperties.Name="Fold away every branch" ToolTip.Tip="Fold away every branch">
+                                <fi:SymbolIcon Symbol="ArrowCollapseAll" />
+                            </Button>
+                            <Button Name="ExpandAllButton" Classes="mapControl" Command="{Binding ExpandAllCommand}" AutomationProperties.Name="Show every branch" ToolTip.Tip="Show every branch">
+                                <fi:SymbolIcon Symbol="ArrowExpandAll" />
+                            </Button>
+                            <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="6,2" />
+                            <TextBlock Text="{Binding ZoomText}" Classes="subtle" HorizontalAlignment="Center" Padding="2,3" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Name="LegendCard" Classes="floatingCard" HorizontalAlignment="Left" VerticalAlignment="Bottom" Margin="16" Padding="12,8" IsHitTestVisible="False">
+                        <WrapPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,12,2">
+                                <Ellipse Width="10" Height="10" Fill="{DynamicResource OkBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="Up" Classes="legendLabel" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,12,2">
+                                <Grid Width="10" Height="10" VerticalAlignment="Center">
+                                    <Ellipse Width="10" Height="10" Fill="{DynamicResource CriticalBrush}" />
+                                    <Path Data="M 3,3 L 7,7 M 7,3 L 3,7" Stroke="White" StrokeThickness="1.3" StrokeLineCap="Round" />
+                                </Grid>
+                                <TextBlock Text="Down" Classes="legendLabel" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,12,2">
+                                <Ellipse Width="11" Height="11" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.6" StrokeDashArray="1.6,1.4" VerticalAlignment="Center" />
+                                <TextBlock Text="Unreachable: everything it depends on is down" Classes="legendLabel" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,12,2">
+                                <Ellipse Width="10" Height="10" Fill="{DynamicResource MaintenanceBrush}" VerticalAlignment="Center" />
+                                <TextBlock Text="Maintenance" Classes="legendLabel" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,2,0,2">
+                                <Ellipse Width="10" Height="10" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="2" VerticalAlignment="Center" />
+                                <TextBlock Text="Disabled" Classes="legendLabel" />
+                            </StackPanel>
+                        </WrapPanel>
+                    </Border>
+
+                    <Border HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,16,0,0" Classes="floatingCard" Padding="14,8" IsHitTestVisible="False" IsVisible="{Binding ShowNotFound}">
+                        <TextBlock Text="No device here matches your search" Classes="subtle" />
+                    </Border>
+                </Panel>
+
+                <!-- Devices nothing is set up for (#308), kept off the tree. -->
+                <Border Grid.Column="1" Name="NoParentPane" Width="260" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0" IsVisible="{Binding ShowNoParentPane}">
+                    <Grid RowDefinitions="Auto,*,Auto">
+                        <StackPanel Orientation="Horizontal" Spacing="6" Margin="18,16,18,6">
+                            <TextBlock Text="No parent" Classes="section" Margin="0" />
+                            <TextBlock Text="{Binding NoParentCount}" Classes="subtle" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <ListBox Grid.Row="1" Name="NoParentList" ItemsSource="{Binding NoParentDevices}" Background="Transparent" Margin="10,0,4,0" AutomationProperties.Name="Devices with no parent">
+                            <ListBox.Styles>
+                                <Style Selector="ListBoxItem">
+                                    <Setter Property="Padding" Value="0" />
+                                    <Setter Property="Focusable" Value="False" />
+                                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                                </Style>
+                            </ListBox.Styles>
+                            <ListBox.ItemTemplate>
+                                <DataTemplate x:DataType="vm:DependencyItemViewModel">
+                                    <Button Classes="mapRow" Command="{Binding $parent[maps:DependencyMapView].((vm:DependencyMapViewModel)DataContext).OpenDeviceCommand}" CommandParameter="{Binding}"
+                                            AutomationProperties.Name="{Binding OpenAccessibleName}" ToolTip.Tip="Open device details">
+                                        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+                                            <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                            <views:DependencyStateTag Grid.Column="1" />
+                                        </Grid>
+                                    </Button>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <Border Grid.Row="2" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,12">
+                            <Button Content="Suggest parents…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding SuggestParentsCommand}" views:PermissionGate.Requires="EditDevices" />
+                        </Border>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <DataGrid Name="DeviceListGrid" IsVisible="{Binding IsListView}" ItemsSource="{Binding ListView}" SelectedItem="{Binding Selected}" SelectionMode="Single" IsReadOnly="True" RowHeight="40"
+                      infra:GridLayoutMemory.Key="DependencyMapList" AutomationProperties.Name="Dependency map devices">
+                <DataGrid.Columns>
+                    <DataGridTemplateColumn Header="State" Width="136" MinWidth="130" SortMemberPath="StateOrder">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:DependencyItemViewModel">
+                                <views:DependencyStateTag Margin="10,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Device" Width="*" MinWidth="150" SortMemberPath="Name">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:DependencyItemViewModel">
+                                <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Depends on" Width="1.4*" MinWidth="160" SortMemberPath="ParentsText">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:DependencyItemViewModel">
+                                <TextBlock Text="{Binding ParentsText}" Classes="subtle" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" ToolTip.Tip="{Binding ParentsText}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Location" Width="*" MinWidth="120" SortMemberPath="Location">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:DependencyItemViewModel">
+                                <TextBlock Text="{Binding Location}" Classes="subtle" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Behind it" Width="120" MinWidth="110" SortMemberPath="BehindCount" HeaderTemplate="{StaticResource RightHeader}">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:DependencyItemViewModel">
+                                <TextBlock Text="{Binding BehindText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,42,0" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                    <DataGridTemplateColumn Header="Action" Width="92" CanUserSort="False">
+                        <DataGridTemplateColumn.CellTemplate>
+                            <DataTemplate x:DataType="vm:DependencyItemViewModel">
+                                <Button Content="Open" Padding="10,4" FontSize="12" Margin="8,0" VerticalAlignment="Center" AutomationProperties.Name="{Binding OpenAccessibleName}"
+                                        Command="{Binding $parent[maps:DependencyMapView].((vm:DependencyMapViewModel)DataContext).OpenDeviceCommand}" CommandParameter="{Binding}" />
+                            </DataTemplate>
+                        </DataGridTemplateColumn.CellTemplate>
+                    </DataGridTemplateColumn>
+                </DataGrid.Columns>
+            </DataGrid>
+
+            <views:LoadingOverlay Text="{Binding LoadingText}" IsVisible="{Binding ShowLoading}" />
+            <views:EmptyState Icon="CloudOff" Title="Couldn't load devices" Hint="{Binding LoadError}" ActionText="Try again" ActionCommand="{Binding RefreshCommand}" IsVisible="{Binding ShowFailed}" />
+            <views:EmptyState Icon="LinkDismiss" Title="LibreNMS doesn't say what these devices depend on"
+                              Hint="This version of LibreNMS sent the device list without any dependencies." IsVisible="{Binding ShowNotReported}" />
+            <views:EmptyState Icon="Organization" Title="No dependencies to draw yet" Hint="Set what these devices depend on, or let DashyNMS suggest it from the links LibreNMS has found."
+                              ActionText="Suggest parents…" ActionCommand="{Binding SuggestParentsCommand}" IsVisible="{Binding ShowNothingSet}" />
+            <views:EmptyState Icon="Search" Title="No devices here" Hint="{Binding NoDevicesHint}" ActionText="{Binding NoDevicesAction}" ActionCommand="{Binding ClearFiltersCommand}" IsVisible="{Binding ShowNoDevices}" />
+            <views:EmptyState Icon="Search" Title="No devices match" Hint="Clear the search to see every device." ActionText="Clear filters" ActionCommand="{Binding ClearFiltersCommand}" IsVisible="{Binding ShowNoMatches}" />
+        </Panel>
+    </Grid>
+</UserControl>

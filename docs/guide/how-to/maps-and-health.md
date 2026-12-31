@@ -35,6 +35,23 @@ In **Settings → Maps**, you can change the map tile server. Leave it blank to 
 
 Use **Settings → Window and start-up → Default map** to choose which map opens when you click Maps. Custom maps, where present, are also available in that choice.
 
+## See what depends on what
+
+Open **Maps** and choose **Dependencies**. The map draws each device below the ones it depends on, starting with the roots, and lays itself out.
+
+![Dependencies map with a switch selected, and the devices it depends on and those behind it highlighted](../../screenshots/dependency-map.png)
+
+1. Choose a device to highlight what it depends on and everything behind it. The card says how many devices that is. Choose **Open details**, or double-click the device, to open it.
+2. Choose **Dots** or **Cards**. DashyNMS remembers which.
+3. To fold a branch away, choose **Hide what's behind it**. A number under the device says how many are hidden. The buttons on the right fold or unfold everything.
+4. Narrow the map to a device group or location. What those devices depend on stays, faded, so nothing is left hanging.
+
+A down device whose parents are all down too is **Unreachable**, with a dashed outline, rather than another fault in red. Dashed amber lines close a loop. Devices with no parent are listed at the side.
+
+With the keyboard, use the arrow keys to move between devices, **Space** to fold, **Enter** to open and **Esc** to clear the selection. **List** shows the same devices as a table.
+
+The map shows the parents set in LibreNMS, not discovered links. To fill in the gaps, see [Say what each device depends on](devices.md#say-what-each-device-depends-on).
+
 ## Build or import a custom map
 
 1. Open **Maps** and choose **Custom Maps**.

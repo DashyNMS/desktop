@@ -174,6 +174,12 @@ public interface IWindowService
     /// <summary>Shows the "Add to group" dialog for a Devices-grid multi-selection (issue #39). Returns true if the devices were added.</summary>
     bool ShowAddDevicesToGroupDialog(IReadOnlyList<int> deviceIds);
 
+    /// <summary>Shows the dialog that sets or adds to what these devices depend on (#306). Returns true if it was saved.</summary>
+    bool ShowEditParentsDialog(IReadOnlyList<int> deviceIds, ParentChangeKind kind) => false;
+
+    /// <summary>Shows Suggest parents (#307). Returns true if any were set.</summary>
+    bool ShowSuggestParentsDialog() => false;
+
     /// <summary>Shows the "Add location" dialog. Returns true if a location was created.</summary>
     bool ShowAddLocationDialog();
 

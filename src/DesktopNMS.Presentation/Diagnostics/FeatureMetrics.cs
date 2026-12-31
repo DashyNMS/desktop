@@ -11,7 +11,7 @@ public sealed class FeatureMetrics(IAppMetrics? metrics)
         if (previous == current) return;
         var area = current switch
         {
-            MainTab.MapsNetwork or MainTab.MapsGeographical or MainTab.MapsCustom => MetricArea.Maps,
+            MainTab.MapsNetwork or MainTab.MapsGeographical or MainTab.MapsDependencies or MainTab.MapsCustom => MetricArea.Maps,
             MainTab.Intelligence => MetricArea.Intelligence,
             _ => (MetricArea?)null,
         };

@@ -182,6 +182,26 @@
                     </Border>
                 </Grid>
 
+                <!-- What it depends on (#306): saved from its own dialog, not with this form. -->
+                <Border Classes="editCard" IsVisible="{Binding CanShowDependencies}">
+                    <StackPanel>
+                        <Border Classes="editCardHeader">
+                            <TextBlock Text="Parents" Classes="editCardTitle" />
+                        </Border>
+                        <Border Classes="editCardBody">
+                            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                                <StackPanel VerticalAlignment="Center" Spacing="4">
+                                    <TextBlock Text="{Binding DependencyParentsText}" TextWrapping="Wrap" />
+                                    <TextBlock Text="LibreNMS holds back this device's alerts while every parent is down. Saved separately from the rest of this page."
+                                               Classes="subtle" TextWrapping="Wrap" />
+                                </StackPanel>
+                                <Button Name="EditParentsButton" Grid.Column="1" Content="Edit parents…" Command="{Binding EditParentsCommand}"
+                                        views:PermissionGate.Requires="EditDevices" Padding="12,7" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
                 <!-- Notes -->
                 <Border Classes="editCard">
                     <StackPanel>

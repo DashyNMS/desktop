@@ -209,6 +209,7 @@
                                             <Button Content="All devices" Classes="flyoutItem" Classes.selected="{Binding IsDevicesTabSelected}" Command="{Binding SelectDevicesTabCommand}" />
                                             <Button Content="Groups" Classes="flyoutItem" Classes.selected="{Binding IsGroupsTabSelected}" Command="{Binding SelectGroupsTabCommand}" />
                                             <Button Content="Locations" Classes="flyoutItem" Classes.selected="{Binding IsLocationsTabSelected}" Command="{Binding SelectLocationsTabCommand}" />
+                                            <Button Content="Dependencies" Classes="flyoutItem" Classes.selected="{Binding IsDependenciesTabSelected}" Command="{Binding SelectDependenciesTabCommand}" />
                                             <Button Content="Vulnerabilities" Classes="flyoutItem" Classes.selected="{Binding IsVulnerabilitiesTabSelected}" Command="{Binding SelectVulnerabilitiesTabCommand}" />
                                         </StackPanel>
                                     </Flyout>
@@ -219,6 +220,7 @@
                                     <Button Content="All devices" Classes="railSub" Classes.selected="{Binding IsDevicesTabSelected}" Command="{Binding SelectDevicesTabCommand}" />
                                     <Button Content="Groups" Classes="railSub" Classes.selected="{Binding IsGroupsTabSelected}" Command="{Binding SelectGroupsTabCommand}" />
                                     <Button Content="Locations" Classes="railSub" Classes.selected="{Binding IsLocationsTabSelected}" Command="{Binding SelectLocationsTabCommand}" />
+                                    <Button Content="Dependencies" Classes="railSub" Classes.selected="{Binding IsDependenciesTabSelected}" Command="{Binding SelectDependenciesTabCommand}" />
                                     <Button Content="Vulnerabilities" Classes="railSub" Classes.selected="{Binding IsVulnerabilitiesTabSelected}" Command="{Binding SelectVulnerabilitiesTabCommand}" />
                                 </StackPanel>
                             </views:SlidingPanel>
@@ -277,6 +279,7 @@
                                             <TextBlock Text="MAPS" Classes="flyoutHeader" />
                                             <Button Content="Network" Classes="flyoutItem" Classes.selected="{Binding IsNetworkMapTabSelected}" Command="{Binding SelectNetworkMapTabCommand}" />
                                             <Button Content="Geographical" Classes="flyoutItem" Classes.selected="{Binding IsGeoMapTabSelected}" Command="{Binding SelectGeoMapTabCommand}" />
+                                            <Button Content="Dependencies" Classes="flyoutItem" Classes.selected="{Binding IsDependencyMapTabSelected}" Command="{Binding SelectDependencyMapTabCommand}" />
                                             <Button Content="Custom Maps" Classes="flyoutItem" Classes.selected="{Binding IsCustomMapsTabSelected}" Command="{Binding SelectCustomMapsTabCommand}" />
                                         </StackPanel>
                                     </Flyout>
@@ -286,6 +289,7 @@
                                 <StackPanel Margin="0,0,0,4">
                                     <Button Content="Network" Classes="railSub" Classes.selected="{Binding IsNetworkMapTabSelected}" Command="{Binding SelectNetworkMapTabCommand}" />
                                     <Button Content="Geographical" Classes="railSub" Classes.selected="{Binding IsGeoMapTabSelected}" Command="{Binding SelectGeoMapTabCommand}" />
+                                    <Button Content="Dependencies" Classes="railSub" Classes.selected="{Binding IsDependencyMapTabSelected}" Command="{Binding SelectDependencyMapTabCommand}" />
                                     <Button Content="Custom Maps" Classes="railSub" Classes.selected="{Binding IsCustomMapsTabSelected}" Command="{Binding SelectCustomMapsTabCommand}" />
                                 </StackPanel>
                             </views:SlidingPanel>
@@ -409,6 +413,7 @@
                     <views:TemplatesView DataContext="{Binding Templates}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsTemplatesTabSelected}" />
                     <views:GroupsView Name="GroupsViewControl" DataContext="{Binding Groups}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsGroupsTabSelected}" />
                     <views:LocationsView Name="LocationsViewControl" DataContext="{Binding Locations}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsLocationsTabSelected}" />
+                    <views:DependenciesView Name="DependenciesViewControl" DataContext="{Binding Dependencies}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsDependenciesTabSelected}" />
                     <views:VulnerabilitiesView Name="VulnerabilitiesViewControl" DataContext="{Binding Vulnerabilities}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsVulnerabilitiesTabSelected}" />
                     <views:PollerStatusView Name="PollerStatusViewControl" DataContext="{Binding PollerStatus}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPollerStatusTabSelected}" />
                     <views:PollerPerformanceView Name="PollerPerformanceViewControl" DataContext="{Binding PollerPerformance}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPollerPerformanceTabSelected}" />
@@ -420,6 +425,7 @@
                     <help:HelpView Name="HelpViewControl" DataContext="{Binding Help}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsHelpTabSelected}" />
                     <maps:NetworkMapView Name="NetworkMapViewControl" DataContext="{Binding NetworkMap}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsNetworkMapTabSelected}" />
                     <maps:GeoMapView Name="GeoMapViewControl" DataContext="{Binding GeoMap}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsGeoMapTabSelected}" />
+                    <maps:DependencyMapView Name="DependencyMapViewControl" DataContext="{Binding DependencyMap}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsDependencyMapTabSelected}" />
                     <maps:CustomMapsView DataContext="{Binding CustomMaps}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsCustomMapsTabSelected}" />
                 </Panel>
 

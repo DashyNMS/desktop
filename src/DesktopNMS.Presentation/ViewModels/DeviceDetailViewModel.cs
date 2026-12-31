@@ -200,7 +200,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         IFleetLinks fleetLinks,
         ILogger<DeviceDetailViewModel> logger, IAppMetrics? metrics = null,
         DesktopNMS.Core.Services.IDeviceLogoCache? logos = null,
-        IAdvisoryService? advisories = null)
+        IAdvisoryService? advisories = null, IDependencies? dependencies = null)
     {
         _screenLoad = new ScreenLoadTiming(metrics, MetricArea.DeviceDetails);
         _screenLoad.Begin(false);
@@ -219,6 +219,15 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         _fleetLinks = fleetLinks;
         _logger = logger;
         _dispatcher = UiThread.Dispatcher;
+        _dependencies = dependencies;
+        EditParentsCommand = new RelayCommand(() => _windows.ShowEditParentsDialog([_deviceId], ParentChangeKind.Set), () => CanShowDependencies);
+        if (dependencies is not null)
+        {
+            DependencyCard = new DeviceDependenciesViewModel(deviceId, dependencies, OpenRelatedDevice);
+            dependencies.Changed += OnDependenciesChanged;
+            RefreshDependencies();
+        }
+
         HeaderLogo = new DeviceLogoViewModel(logos, settings, _dispatcher);
 
         Sensors = new ObservableCollection<SensorItemViewModel>();
@@ -2584,10 +2593,34 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     public bool HasSysObjectId => SysObjectId is not null;
 
-    /// <summary>Comma-separated hostnames, as LibreNMS itself stores them - most devices have none.</summary>
-    public string? DependencyParentText => string.IsNullOrWhiteSpace(_device?.DependencyParentHostname) ? null : _device.DependencyParentHostname;
+    private readonly IDependencies? _dependencies;
 
-    public bool HasDependencyParent => DependencyParentText is not null;
+    /// <summary>The Overview's piece of the Dependencies map (#306, #308); null when nothing supplies dependencies.</summary>
+    public DeviceDependenciesViewModel? DependencyCard { get; }
+
+    /// <summary>What it depends on, for the Edit form to name (#306).</summary>
+    public string DependencyParentsText { get; private set; } = string.Empty;
+
+    /// <summary>Its parents save on their own, from the same dialog as the Dependencies page.</summary>
+    public RelayCommand EditParentsCommand { get; }
+
+    /// <summary>Whether the Edit form can say what it depends on: not until the device list is here, nor when LibreNMS doesn't report it.</summary>
+    public bool CanShowDependencies => _dependencies is { HasLoaded: true, IsReported: true };
+
+    private void OnDependenciesChanged(object? sender, EventArgs e) => RefreshDependencies();
+
+    private void RefreshDependencies()
+    {
+        if (_dependencies is { } dependencies)
+        {
+            var parents = DependencyItemViewModel.Links(dependencies, dependencies.Tree.ParentsOf(_deviceId));
+            DependencyParentsText = parents.Count == 0 ? "None" : string.Join(", ", parents.Select(p => p.Name));
+        }
+
+        OnPropertyChanged(nameof(DependencyParentsText));
+        OnPropertyChanged(nameof(CanShowDependencies));
+        EditParentsCommand.RaiseCanExecuteChanged();
+    }
 
     /// <summary>
     /// Elapsed time since LibreNMS added this device, e.g. "36d 4h ago" -
@@ -2614,8 +2647,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     public bool HasLastPolled => LastPolledText is not null;
 
-    /// <summary>Whether the Overview's "Technical" card has anything to show at all - it should not appear as an empty card for a device with none of Object ID/Serial/Depends-on. Location/Contact and Uptime/Device-added/Last-discovered have their own cards, but never hide entirely, since Location and Uptime always show something (even just "-").</summary>
-    public bool HasTechnicalDetails => HasSysObjectId || HasSerial || HasDependencyParent;
+    /// <summary>Whether the Overview's "Technical" card has anything to show at all - it should not appear as an empty card for a device with none of Object ID/Serial. Location/Contact and Uptime/Device-added/Last-discovered have their own cards, but never hide entirely, since Location and Uptime always show something (even just "-").</summary>
+    public bool HasTechnicalDetails => HasSysObjectId || HasSerial;
 
     /// <summary>
     /// Closes this window and jumps to the Devices tab isolated down to this
@@ -5169,8 +5202,6 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(HasContact));
         OnPropertyChanged(nameof(SysObjectId));
         OnPropertyChanged(nameof(HasSysObjectId));
-        OnPropertyChanged(nameof(DependencyParentText));
-        OnPropertyChanged(nameof(HasDependencyParent));
         OnPropertyChanged(nameof(InsertedText));
         OnPropertyChanged(nameof(HasInserted));
         OnPropertyChanged(nameof(LastDiscoveredText));
@@ -5236,6 +5267,11 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         _deviceMonitor.Polled -= OnDevicePolled;
         _sensorMonitor.Polled -= OnSensorPolled;
         _alertMonitor.Polled -= OnAlertsPolled;
+        if (_dependencies is not null)
+        {
+            _dependencies.Changed -= OnDependenciesChanged;
+            DependencyCard?.Dispose();
+        }
     }
 
     /// <summary>

@@ -1,0 +1,91 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:views="using:DesktopNMS.Views"
+             xmlns:dd="using:DesktopNMS.Views.DeviceDetail"
+             xmlns:fi="using:FluentIcons.Avalonia"
+             x:Class="DesktopNMS.Views.DeviceDetail.DependencyCard"
+             x:DataType="vm:DeviceDependenciesViewModel">
+
+    <!-- Overview's piece of the Dependencies map (#306, #308): parents above, what's behind it
+         below. Clicking one moves the card there, a level at a time. -->
+    <UserControl.Styles>
+        <Style Selector="Border.connector">
+            <Setter Property="Width" Value="1.5" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="HorizontalAlignment" Value="Center" />
+            <Setter Property="Background" Value="{DynamicResource TextControlBorderBrushPointerOver}" />
+        </Style>
+        <Style Selector="fi|SymbolIcon.state">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        </Style>
+        <Style Selector="fi|SymbolIcon.state.up"><Setter Property="Foreground" Value="{DynamicResource OkTagForegroundBrush}" /></Style>
+        <Style Selector="fi|SymbolIcon.state.down"><Setter Property="Foreground" Value="{DynamicResource CriticalTagForegroundBrush}" /></Style>
+        <Style Selector="fi|SymbolIcon.state.maintenance"><Setter Property="Foreground" Value="{DynamicResource MaintenanceTagForegroundBrush}" /></Style>
+        <Style Selector="Button.dependencyNode">
+            <Setter Property="Padding" Value="10,6" />
+            <Setter Property="MaxWidth" Value="210" />
+        </Style>
+    </UserControl.Styles>
+
+    <UserControl.Resources>
+        <DataTemplate x:Key="NodeContent" x:DataType="vm:DependencyItemViewModel">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                <Panel VerticalAlignment="Center">
+                    <fi:SymbolIcon Classes="state" Classes.up="{Binding IsUp}" Classes.down="{Binding IsDown}" Classes.maintenance="{Binding IsMaintenance}"
+                                   Symbol="{Binding State, Converter={x:Static views:Converters.DeviceStateToIcon}}" IsVisible="{Binding !IsUnreachable}" />
+                    <fi:SymbolIcon Classes="state" Symbol="PlugDisconnected" IsVisible="{Binding IsUnreachable}" />
+                </Panel>
+                <StackPanel Grid.Column="1">
+                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding CardText}" Classes="subtle" FontSize="12" />
+                </StackPanel>
+            </Grid>
+        </DataTemplate>
+        <DataTemplate x:Key="Node" x:DataType="vm:DependencyItemViewModel">
+            <Button Classes="dependencyNode" Content="{Binding}" ContentTemplate="{StaticResource NodeContent}"
+                    Command="{Binding $parent[dd:DependencyCard].((vm:DeviceDependenciesViewModel)DataContext).MoveCommand}" CommandParameter="{Binding}"
+                    AutomationProperties.Name="{Binding CardAccessibleName}" ToolTip.Tip="{Binding Name}" />
+        </DataTemplate>
+        <ItemsPanelTemplate x:Key="Row">
+            <WrapPanel ItemsAlignment="Center" ItemSpacing="8" LineSpacing="8" />
+        </ItemsPanelTemplate>
+    </UserControl.Resources>
+
+    <Border Classes="card" Margin="0">
+        <StackPanel>
+            <Panel>
+                <TextBlock Text="DEPENDENCIES" Classes="cardTitle" />
+                <Button Name="BackButton" Classes="link" HorizontalAlignment="Right" VerticalAlignment="Top" Command="{Binding BackCommand}" IsVisible="{Binding IsElsewhere}">
+                    <TextBlock Text="{Binding BackText}" FontSize="12" />
+                </Button>
+            </Panel>
+
+            <StackPanel IsVisible="{Binding HasParents}">
+                <TextBlock Text="Depends on" Classes="subtle" FontSize="12" HorizontalAlignment="Center" Margin="0,0,0,6" />
+                <ItemsControl Name="ParentsList" ItemsSource="{Binding Parents}" ItemTemplate="{StaticResource Node}" ItemsPanel="{StaticResource Row}" />
+                <Border Classes="connector" />
+            </StackPanel>
+
+            <Border Name="CurrentNode" HorizontalAlignment="Center" MaxWidth="260" Padding="12,7" CornerRadius="8" Focusable="True"
+                    Background="{DynamicResource AccentSubtleBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="1.5"
+                    AutomationProperties.Name="{Binding Current.CardAccessibleName}">
+                <ContentControl Content="{Binding Current}" ContentTemplate="{StaticResource NodeContent}" Focusable="False" />
+            </Border>
+            <Button Name="OpenButton" Classes="link" HorizontalAlignment="Center" Margin="0,6,0,0" Command="{Binding OpenCommand}" IsVisible="{Binding IsElsewhere}">
+                <TextBlock Text="Open this device" FontSize="12" />
+            </Button>
+
+            <StackPanel IsVisible="{Binding HasChildren}">
+                <Border Classes="connector" />
+                <ItemsControl Name="ChildrenList" ItemsSource="{Binding Children}" ItemTemplate="{StaticResource Node}" ItemsPanel="{StaticResource Row}" />
+                <TextBlock Text="Depend on it" Classes="subtle" FontSize="12" HorizontalAlignment="Center" Margin="0,6,0,0" />
+                <Button Classes="link" HorizontalAlignment="Center" Margin="0,4,0,0" Command="{Binding ShowAllChildrenCommand}" IsVisible="{Binding HasMoreChildren}">
+                    <TextBlock Text="{Binding MoreChildrenText}" FontSize="12" />
+                </Button>
+            </StackPanel>
+        </StackPanel>
+    </Border>
+</UserControl>

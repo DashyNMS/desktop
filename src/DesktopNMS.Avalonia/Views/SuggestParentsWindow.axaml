@@ -1,0 +1,121 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DesktopNMS.ViewModels"
+        xmlns:views="using:DesktopNMS.Views"
+        x:Class="DesktopNMS.Views.SuggestParentsWindow"
+        x:DataType="vm:SuggestParentsViewModel"
+        Title="Suggest parents"
+        Classes="dialog xl resizable"
+        Height="640" MinWidth="860" MinHeight="460"
+        Icon="/Assets/app.ico">
+
+    <!-- Parents worked out from the links LibreNMS found (#307), to accept, change or skip. -->
+    <Grid RowDefinitions="Auto,*,Auto">
+        <Border Grid.Row="0" Classes="dialogHeader">
+            <TextBlock Text="Suggest parents" Classes="heading" />
+        </Border>
+
+        <Grid Grid.Row="1" ColumnDefinitions="250,*">
+            <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,1,0">
+                <Grid RowDefinitions="Auto,Auto,*" Margin="18,16,8,0">
+                    <StackPanel Spacing="4" Margin="0,0,10,10">
+                        <TextBlock Text="Roots" Classes="section" Margin="0" />
+                        <TextBlock Text="Where your network starts: core switches, firewalls or routers." Classes="subtle" FontSize="12" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <TextBox Grid.Row="1" Name="RootSearchBox" Classes="search" PlaceholderText="Find a device" AutomationProperties.Name="Find a root" Text="{Binding RootSearch, Delay=150}" Margin="0,0,10,8" />
+                    <ListBox Grid.Row="2" Name="RootsList" ItemsSource="{Binding RootsView}" Background="Transparent" AutomationProperties.Name="Roots">
+                        <ListBox.Styles>
+                            <Style Selector="ListBoxItem">
+                                <Setter Property="Padding" Value="0" />
+                                <Setter Property="Focusable" Value="False" />
+                                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                            </Style>
+                        </ListBox.Styles>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate x:DataType="vm:RootOptionViewModel">
+                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" Margin="0,0,14,0">
+                                    <CheckBox IsChecked="{Binding IsChecked}" AutomationProperties.Name="{Binding AccessibleName}">
+                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+                                    </CheckBox>
+                                    <TextBlock Grid.Column="1" Text="{Binding LinksText}" Classes="subtle" FontSize="12" VerticalAlignment="Center" />
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+
+            <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*">
+                <TextBlock Name="SummaryText" Text="{Binding SummaryText}" Classes="subtle" TextWrapping="Wrap" Margin="18,14,18,12" IsVisible="{Binding HasSuggestions}" />
+                <Border Grid.Row="1" Classes="errorNotice" Margin="18,0,18,12" IsVisible="{Binding ShowError}">
+                    <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+                </Border>
+                <Panel Grid.Row="2">
+                    <DataGrid Name="SuggestionsGrid" AutomationProperties.Name="Suggested parents" RowHeight="44" ItemsSource="{Binding Suggestions}" IsReadOnly="True" SelectionMode="Single" IsVisible="{Binding HasSuggestions}">
+                        <DataGrid.Columns>
+                            <DataGridTemplateColumn Header="" Width="44" CanUserSort="False" CanUserReorder="False" CanUserResize="False">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ParentSuggestionItemViewModel">
+                                        <CheckBox MinWidth="0" Padding="0" IsChecked="{Binding IsSelected}" AutomationProperties.Name="{Binding SelectAccessibleName}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Device" Width="*" MinWidth="110" SortMemberPath="Name">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ParentSuggestionItemViewModel">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" ToolTip.Tip="{Binding Name}" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Suggested parent" Width="180" MinWidth="150" CanUserSort="False">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ParentSuggestionItemViewModel">
+                                        <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Choice}" HorizontalAlignment="Stretch" VerticalAlignment="Center" Margin="10,0" MinHeight="30" Padding="10,4"
+                                                  AutomationProperties.Name="{Binding ChoiceAccessibleName}" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Why" Width="2.2*" MinWidth="170" SortMemberPath="WhyText">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ParentSuggestionItemViewModel">
+                                        <TextBlock Text="{Binding WhyText}" Classes="subtle" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" ToolTip.Tip="{Binding WhyText}" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Match" Width="90" MinWidth="84" SortMemberPath="MatchOrder">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ParentSuggestionItemViewModel">
+                                        <Border Classes="stateTag" Margin="10,0" ToolTip.Tip="{Binding MatchToolTip}">
+                                            <TextBlock Text="{Binding MatchText}" />
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                            <DataGridTemplateColumn Header="Now" Width="130" MinWidth="100" SortMemberPath="NowText">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate x:DataType="vm:ParentSuggestionItemViewModel">
+                                        <TextBlock Text="{Binding NowText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" ToolTip.Tip="{Binding NowText}" Classes.subtle="{Binding !ReplacesExisting}" />
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <views:LoadingOverlay Text="Loading links…" IsVisible="{Binding IsLoading}" />
+                    <views:EmptyState Icon="CloudOff" Title="Couldn't load the links between devices" Hint="{Binding ErrorMessage}" ActionText="Try again" ActionCommand="{Binding RetryCommand}" IsVisible="{Binding ShowFailed}" />
+                    <views:EmptyState Icon="Link" Title="{Binding NoneTitle}" Hint="{Binding NoneHint}" IsVisible="{Binding ShowNone}" />
+                </Panel>
+            </Grid>
+        </Grid>
+
+        <Border Grid.Row="2" Classes="dialogFooter">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+                <Button Name="SelectHighButton" Content="Select all high matches" Command="{Binding SelectHighCommand}" ToolTip.Tip="Tick every high match that doesn't replace a parent already set" />
+                <TextBlock Grid.Column="1" Text="Saving…" Classes="subtle" VerticalAlignment="Center" IsVisible="{Binding IsSaving}" />
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
+                    <Button Name="SaveButton" Content="{Binding SaveText}" Command="{Binding SaveCommand}" Classes="primary" views:PermissionGate.Requires="EditDevices" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

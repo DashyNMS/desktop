@@ -521,7 +521,8 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
             services.GetRequiredService<ILogger<DeviceDetailViewModel>>(),
             services.GetRequiredService<DesktopNMS.Diagnostics.IAppMetrics>(),
             services.GetService<DesktopNMS.Core.Services.IDeviceLogoCache>(),
-            services.GetService<IAdvisoryService>())
+            services.GetService<IAdvisoryService>(),
+            services.GetService<IDependencies>())
         {
             History = history,
         };
@@ -728,6 +729,24 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
         var viewModel = services.GetRequiredService<AddDevicesToGroupViewModel>();
         viewModel.Initialize(deviceIds);
         var window = new AddDevicesToGroupWindow(viewModel);
+        Modal.Show(window, Owner());
+        return window.Saved;
+    }
+
+    public bool ShowEditParentsDialog(IReadOnlyList<int> deviceIds, ParentChangeKind kind)
+    {
+        var viewModel = services.GetRequiredService<EditParentsViewModel>();
+        viewModel.Initialize(deviceIds, kind);
+        var window = new EditParentsWindow(viewModel);
+        Modal.Show(window, Owner());
+        return window.Saved;
+    }
+
+    public bool ShowSuggestParentsDialog()
+    {
+        var viewModel = services.GetRequiredService<SuggestParentsViewModel>();
+        viewModel.Initialize();
+        var window = new SuggestParentsWindow(viewModel);
         Modal.Show(window, Owner());
         return window.Saved;
     }

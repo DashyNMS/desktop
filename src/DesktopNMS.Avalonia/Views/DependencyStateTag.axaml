@@ -1,0 +1,30 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:views="using:DesktopNMS.Views"
+             xmlns:fi="using:FluentIcons.Avalonia"
+             x:Class="DesktopNMS.Views.DependencyStateTag"
+             x:DataType="vm:DependencyItemViewModel"
+             HorizontalAlignment="Left" VerticalAlignment="Center">
+
+    <!-- A device's state where its dependencies matter (#306, #308): up, down and the rest as
+         everywhere else, and a dashed grey tag for one that's only down because its parents are. -->
+    <Panel>
+        <Border Classes="stateTag" IsVisible="{Binding !IsUnreachable}"
+                Classes.up="{Binding IsUp}" Classes.down="{Binding IsDown}" Classes.maintenance="{Binding IsMaintenance}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+                <fi:SymbolIcon Symbol="{Binding State, Converter={x:Static views:Converters.DeviceStateToIcon}}" />
+                <TextBlock Text="{Binding StateText}" />
+            </StackPanel>
+        </Border>
+        <Panel IsVisible="{Binding IsUnreachable}" ToolTip.Tip="{Binding StateToolTip}">
+            <Border Classes="stateTag" Background="Transparent">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                    <fi:SymbolIcon Symbol="PlugDisconnected" />
+                    <TextBlock Text="Unreachable" />
+                </StackPanel>
+            </Border>
+            <Rectangle Height="22" RadiusX="11" RadiusY="11" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1" StrokeDashArray="3,2" IsHitTestVisible="False" />
+        </Panel>
+    </Panel>
+</UserControl>

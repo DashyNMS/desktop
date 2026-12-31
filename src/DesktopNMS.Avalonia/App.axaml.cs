@@ -1017,6 +1017,7 @@ public partial class App : Application
         services.AddSingleton<NotificationRuleService>();
         services.AddSingleton<IDashboardLayoutService, DashboardLayoutService>();
         services.AddSingleton<IFleetLinks, FleetLinks>();
+        services.AddSingleton<IDependencies, Dependencies>();
         services.AddSingleton<IFleetPorts, FleetPorts>();
         services.AddSingleton<INeighbourDirectory, NeighbourDirectory>();
         services.AddSingleton<McpToolHost>();
@@ -1051,6 +1052,8 @@ public partial class App : Application
         services.AddSingleton<VulnerabilitiesViewModel>();
         services.AddSingleton<PollerStatusViewModel>();
         services.AddSingleton<PollerPerformanceViewModel>();
+        services.AddSingleton<DependenciesViewModel>();
+        services.AddSingleton<DependencyMapViewModel>();
         services.AddSingleton<HealthViewModel>();
         // Saving a chat as Markdown or PDF (#315); the PDF is drawn with Avalonia's Skia.
         services.AddSingleton<IIntelligenceChatPdfWriter, IntelligenceChatPdfWriter>();
@@ -1080,6 +1083,8 @@ public partial class App : Application
         services.AddTransient<BulkAddDevicesViewModel>();
         services.AddTransient<DeviceGroupEditorViewModel>();
         services.AddTransient<AddDevicesToGroupViewModel>();
+        services.AddTransient<EditParentsViewModel>();
+        services.AddTransient<SuggestParentsViewModel>();
         services.AddTransient<LocationEditorViewModel>();
         services.AddTransient<NeighbourViewEditorViewModel>();
         services.AddTransient<MaintenanceScheduleViewModel>();

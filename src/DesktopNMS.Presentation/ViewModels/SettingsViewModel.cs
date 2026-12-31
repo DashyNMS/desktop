@@ -3013,11 +3013,12 @@ public sealed partial class SettingsViewModel : ObservableObject, IUnsavedChange
 
     private IReadOnlyList<DefaultMapOption>? _defaultMapOptions;
 
-    /// <summary>What the Maps tab opens on: Network, Geographical, or any saved custom map (as "custom:{id}").</summary>
+    /// <summary>What the Maps tab opens on: Network, Geographical, Dependencies, or any saved custom map (as "custom:{id}").</summary>
     public IReadOnlyList<DefaultMapOption> DefaultMapOptions => _defaultMapOptions ??= new[]
         {
             new DefaultMapOption(AppSettings.DefaultMapNetwork, "Network"),
             new DefaultMapOption(AppSettings.DefaultMapGeographical, "Geographical"),
+            new DefaultMapOption(AppSettings.DefaultMapDependencies, "Dependencies"),
         }
         .Concat(_customMaps.List().Select(m => new DefaultMapOption(AppSettings.DefaultMapCustomPrefix + m.Id, "Custom: " + m.Name)))
         .ToList();

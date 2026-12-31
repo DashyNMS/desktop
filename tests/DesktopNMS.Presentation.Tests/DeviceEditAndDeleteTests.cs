@@ -186,7 +186,8 @@ public sealed class DeviceEditAndDeleteTests
         Func<string, string, string, string, string, bool>? onConfirmTyped = null,
         Action? onDelete = null,
         Action<int>? onCloseDeviceDetail = null,
-        bool answersPolls = true)
+        bool answersPolls = true,
+        IDependencies? dependencies = null)
     {
         var devicesApi = Proxy<IDevicesApi>((method, _) => method.Name switch
         {
@@ -258,7 +259,8 @@ public sealed class DeviceEditAndDeleteTests
             Proxy<IGraylogApi>(),
             Proxy<IFleetLinks>(),
             NullLogger<DeviceDetailViewModel>.Instance,
-            Proxy<IAppMetrics>());
+            Proxy<IAppMetrics>(),
+            dependencies: dependencies);
 
         return (vm, windows, client);
     }

@@ -130,7 +130,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         ILogger<MainViewModel> logger, IAppMetrics? metrics = null, NetworkSearchViewModel? networkSearch = null, HelpViewModel? help = null,
         Func<bool?>? loadNavPreference = null, Action<bool>? saveNavPreference = null,
         VulnerabilitiesViewModel? vulnerabilities = null,
-        PollerStatusViewModel? pollerStatus = null, PollerPerformanceViewModel? pollerPerformance = null)
+        PollerStatusViewModel? pollerStatus = null, PollerPerformanceViewModel? pollerPerformance = null,
+        DependenciesViewModel? dependencies = null, DependencyMapViewModel? dependencyMap = null)
     {
         _loadNavPreference = loadNavPreference ?? (() => NavRailPreference.Load());
         _saveNavPreference = saveNavPreference ?? (expanded => NavRailPreference.Save(expanded));
@@ -153,6 +154,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Vulnerabilities = vulnerabilities;
         PollerStatus = pollerStatus;
         PollerPerformance = pollerPerformance;
+        Dependencies = dependencies;
+        DependencyMap = dependencyMap;
         _dashboard = dashboard;
         _groups = groups;
         _locations = locations;
@@ -232,6 +235,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         SelectAlertsTabCommand = new RelayCommand(() => SelectedTab = MainTab.Alerts);
         SelectGroupsTabCommand = new RelayCommand(() => SelectedTab = MainTab.Groups);
         SelectLocationsTabCommand = new RelayCommand(() => SelectedTab = MainTab.Locations);
+        SelectDependenciesTabCommand = new RelayCommand(() => SelectedTab = MainTab.Dependencies, () => Dependencies is not null);
         SelectVulnerabilitiesTabCommand = new RelayCommand(() => SelectedTab = MainTab.Vulnerabilities, () => Vulnerabilities is not null);
         SelectPollerStatusTabCommand = new RelayCommand(() => SelectedTab = MainTab.ServerPollerStatus, () => PollerStatus is not null);
         SelectPollerPerformanceTabCommand = new RelayCommand(() => SelectedTab = MainTab.ServerPollerPerformance, () => PollerPerformance is not null);
@@ -251,6 +255,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         SelectMapsTabCommand = new RelayCommand(SelectDefaultMap);
         SelectNetworkMapTabCommand = new RelayCommand(() => SelectedTab = MainTab.MapsNetwork);
         SelectGeoMapTabCommand = new RelayCommand(() => SelectedTab = MainTab.MapsGeographical);
+        SelectDependencyMapTabCommand = new RelayCommand(() => SelectedTab = MainTab.MapsDependencies, () => DependencyMap is not null);
         SelectCustomMapsTabCommand = new RelayCommand(() => SelectedTab = MainTab.MapsCustom);
         SelectLogsTabCommand = new RelayCommand(SelectDefaultLog);
         SelectEventLogTabCommand = new RelayCommand(() => SelectedTab = MainTab.LogsEvents);
@@ -284,6 +289,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (PollerPerformance is not null)
         {
             PollerPerformance.PropertyChanged += OnChildStatusPropertyChanged;
+        }
+
+        if (Dependencies is not null)
+        {
+            Dependencies.PropertyChanged += OnChildStatusPropertyChanged;
+            Dependencies.ShowOnMapRequested += OnShowOnDependencyMapRequested;
+        }
+
+        if (DependencyMap is not null)
+        {
+            DependencyMap.PropertyChanged += OnChildStatusPropertyChanged;
         }
 
         // Ages are relative, so they have to be nudged even when nothing polls.
@@ -392,6 +408,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public RelayCommand SelectLocationsTabCommand { get; }
 
+    public RelayCommand SelectDependenciesTabCommand { get; }
+
     public RelayCommand SelectVulnerabilitiesTabCommand { get; }
 
     public VulnerabilitiesViewModel? Vulnerabilities { get; }
@@ -404,6 +422,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public PollerStatusViewModel? PollerStatus { get; }
 
     public PollerPerformanceViewModel? PollerPerformance { get; }
+
+    /// <summary>Devices → Dependencies (#306).</summary>
+    public DependenciesViewModel? Dependencies { get; }
+
+    /// <summary>Maps → Dependencies (#308).</summary>
+    public DependencyMapViewModel? DependencyMap { get; }
 
     public RelayCommand SelectNeighboursTabCommand { get; }
 
@@ -421,6 +445,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RelayCommand SelectNetworkMapTabCommand { get; }
 
     public RelayCommand SelectGeoMapTabCommand { get; }
+
+    public RelayCommand SelectDependencyMapTabCommand { get; }
 
     public RelayCommand SelectCustomMapsTabCommand { get; }
 
@@ -765,6 +791,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsAlertsFamilyTabSelected));
                 OnPropertyChanged(nameof(IsGroupsTabSelected));
                 OnPropertyChanged(nameof(IsLocationsTabSelected));
+                OnPropertyChanged(nameof(IsDependenciesTabSelected));
                 OnPropertyChanged(nameof(IsVulnerabilitiesTabSelected));
                 OnPropertyChanged(nameof(IsServerFamilyTabSelected));
                 OnPropertyChanged(nameof(IsPollerStatusTabSelected));
@@ -775,6 +802,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsMapsFamilyTabSelected));
                 OnPropertyChanged(nameof(IsNetworkMapTabSelected));
                 OnPropertyChanged(nameof(IsGeoMapTabSelected));
+                OnPropertyChanged(nameof(IsDependencyMapTabSelected));
                 OnPropertyChanged(nameof(IsCustomMapsTabSelected));
                 OnPropertyChanged(nameof(IsLogsFamilyTabSelected));
                 OnPropertyChanged(nameof(IsGraylogLogsTabSelected));
@@ -803,6 +831,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 {
                     _locations.OnShown();
                 }
+                else if (value == MainTab.Dependencies)
+                {
+                    Dependencies?.OnShown();
+                }
                 else if (value == MainTab.Vulnerabilities)
                 {
                     Vulnerabilities?.EnsureLoaded();
@@ -826,6 +858,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 else if (value == MainTab.MapsGeographical)
                 {
                     _geoMap.OnShown();
+                }
+                else if (value == MainTab.MapsDependencies)
+                {
+                    DependencyMap?.OnShown();
                 }
                 else if (value == MainTab.MapsCustom)
                 {
@@ -941,12 +977,22 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>The Dependencies page's "Show on map": the map, with that device picked out.</summary>
+    private void OnShowOnDependencyMapRequested(object? sender, int deviceId)
+    {
+        if (DependencyMap is { } map)
+        {
+            SelectedTab = MainTab.MapsDependencies;
+            map.Show(deviceId);
+        }
+    }
+
     public bool IsDashboardTabSelected => SelectedTab == MainTab.Dashboard;
 
     public bool IsDevicesTabSelected => SelectedTab == MainTab.Devices;
 
-    /// <summary>True for Devices itself or any of its hover-flyout sub-tabs (Groups, Locations, Vulnerabilities) - keeps the Devices nav button highlighted while browsing them.</summary>
-    public bool IsDevicesFamilyTabSelected => SelectedTab is MainTab.Devices or MainTab.Groups or MainTab.Locations or MainTab.Vulnerabilities;
+    /// <summary>True for Devices itself or any of its hover-flyout sub-tabs (Groups, Locations, Dependencies, Vulnerabilities) - keeps the Devices nav button highlighted while browsing them.</summary>
+    public bool IsDevicesFamilyTabSelected => SelectedTab is MainTab.Devices or MainTab.Groups or MainTab.Locations or MainTab.Dependencies or MainTab.Vulnerabilities;
 
     public bool IsHealthTabSelected => SelectedTab == MainTab.Health;
 
@@ -965,6 +1011,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public bool IsLocationsTabSelected => SelectedTab == MainTab.Locations;
 
+    public bool IsDependenciesTabSelected => SelectedTab == MainTab.Dependencies;
+
     public bool IsVulnerabilitiesTabSelected => SelectedTab == MainTab.Vulnerabilities;
 
     /// <summary>True for any Server page - keeps the Server nav button highlighted, same "family" pattern as Devices.</summary>
@@ -980,12 +1028,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public bool IsTemplatesTabSelected => SelectedTab == MainTab.Templates;
 
-    /// <summary>True for any of the three maps - keeps the Maps nav button highlighted, same "family" pattern as Devices and Alerts.</summary>
-    public bool IsMapsFamilyTabSelected => SelectedTab is MainTab.MapsNetwork or MainTab.MapsGeographical or MainTab.MapsCustom;
+    /// <summary>True for any of the maps - keeps the Maps nav button highlighted, same "family" pattern as Devices and Alerts.</summary>
+    public bool IsMapsFamilyTabSelected => SelectedTab is MainTab.MapsNetwork or MainTab.MapsGeographical or MainTab.MapsDependencies or MainTab.MapsCustom;
 
     public bool IsNetworkMapTabSelected => SelectedTab == MainTab.MapsNetwork;
 
     public bool IsGeoMapTabSelected => SelectedTab == MainTab.MapsGeographical;
+
+    public bool IsDependencyMapTabSelected => SelectedTab == MainTab.MapsDependencies;
 
     public bool IsCustomMapsTabSelected => SelectedTab == MainTab.MapsCustom;
 
@@ -1620,7 +1670,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public bool StatusBarIsBusy => SelectedTab switch
     {
         MainTab.Dashboard => _dashboard.IsBusy,
-        MainTab.Devices => _deviceList.IsBusy,
+        // Dependencies come with the device poll, so they refresh when it does.
+        MainTab.Devices or MainTab.Dependencies or MainTab.MapsDependencies => _deviceList.IsBusy,
         MainTab.Health => _health.IsBusy,
         MainTab.Alerts => _isBusy,
         MainTab.ServerPollerStatus => PollerStatus?.IsBusy == true,
@@ -1645,7 +1696,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _health.StatusMessage,
         VisibleCount,
         TotalCount,
-        _networkMap.StatusBarText);
+        SelectedTab switch
+        {
+            MainTab.Dependencies => Dependencies?.StatusBarText,
+            MainTab.MapsDependencies => DependencyMap?.StatusBarText,
+            _ => _networkMap.StatusBarText,
+        } ?? string.Empty);
 
     internal static string FormatStatusBarSummary(
         MainTab tab,
@@ -1655,7 +1711,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         string healthStatus,
         int alertsVisibleCount,
         int alertsTotalCount,
-        string networkMapStatus = "")
+        string pageStatus = "")
     {
         return tab switch
         {
@@ -1665,7 +1721,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             MainTab.Alerts => alertsVisibleCount == alertsTotalCount
                 ? $"{alertsVisibleCount} shown"
                 : $"{alertsVisibleCount} of {alertsTotalCount} shown",
-            MainTab.MapsNetwork => TrimTrailingPeriod(networkMapStatus),
+            MainTab.MapsNetwork or MainTab.Dependencies or MainTab.MapsDependencies => TrimTrailingPeriod(pageStatus),
             MainTab.MapsGeographical => GeoMapViewModel.StatusBarHint,
             _ => string.Empty,
         };
@@ -1676,6 +1732,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         MainTab.Dashboard => FormatFreshness(_dashboard.LastUpdatedText, _dashboard.NextRefreshText),
         MainTab.Devices => FormatFreshness(_deviceList.LastUpdatedText, _deviceList.NextRefreshText),
+        MainTab.Dependencies when Dependencies is { } page => FormatFreshness(page.LastUpdatedText, _deviceList.NextRefreshText),
+        MainTab.MapsDependencies when DependencyMap is { } page => FormatFreshness(page.LastUpdatedText, _deviceList.NextRefreshText),
         MainTab.Health => FormatFreshness(_health.LastUpdatedText, _health.NextRefreshText),
         MainTab.Alerts => FormatFreshness(LastUpdatedText, NextRefreshText),
         MainTab.ServerPollerStatus when PollerStatus is { } page => FormatFreshness(page.LastUpdatedText, page.NextRefreshText),
@@ -1855,6 +1913,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             _locations.OnShown();
         }
+        else if (SelectedTab == MainTab.Dependencies)
+        {
+            Dependencies?.OnShown();
+        }
         else if (SelectedTab == MainTab.Vulnerabilities)
         {
             Vulnerabilities?.EnsureLoaded();
@@ -1882,6 +1944,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         else if (SelectedTab == MainTab.MapsGeographical)
         {
             _geoMap.OnShown();
+        }
+        else if (SelectedTab == MainTab.MapsDependencies)
+        {
+            DependencyMap?.OnShown();
         }
         else if (SelectedTab == MainTab.MapsCustom)
         {
@@ -3103,6 +3169,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         SelectedTab = setting switch
         {
             AppSettings.DefaultMapGeographical => MainTab.MapsGeographical,
+            AppSettings.DefaultMapDependencies when DependencyMap is not null => MainTab.MapsDependencies,
             _ => MainTab.MapsNetwork,
         };
     }
@@ -3151,6 +3218,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 if (_locations.RefreshCommand.CanExecute(null))
                 {
                     _locations.RefreshCommand.Execute(null);
+                }
+
+                break;
+
+            case MainTab.Dependencies:
+                if (Dependencies?.RefreshCommand.CanExecute(null) == true)
+                {
+                    Dependencies.RefreshCommand.Execute(null);
                 }
 
                 break;
@@ -3219,6 +3294,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
                 break;
 
+            case MainTab.MapsDependencies:
+                if (DependencyMap?.RefreshCommand.CanExecute(null) == true)
+                {
+                    DependencyMap.RefreshCommand.Execute(null);
+                }
+
+                break;
+
             case MainTab.MapsCustom:
                 _ = _customMaps.RefreshAsync();
                 break;
@@ -3266,6 +3349,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 _locations.ClearFiltersCommand.Execute(null);
                 break;
 
+            case MainTab.Dependencies:
+                Dependencies?.ClearFiltersCommand.Execute(null);
+                break;
+
             case MainTab.Vulnerabilities:
                 Vulnerabilities?.ClearFiltersCommand.Execute(null);
                 break;
@@ -3288,6 +3375,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
             case MainTab.MapsNetwork:
                 _networkMap.ClearFiltersCommand.Execute(null);
+                break;
+
+            case MainTab.MapsDependencies:
+                DependencyMap?.ClearFiltersCommand.Execute(null);
                 break;
 
             case MainTab.MapsGeographical:
@@ -3672,6 +3763,17 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (PollerPerformance is not null)
         {
             PollerPerformance.PropertyChanged -= OnChildStatusPropertyChanged;
+        }
+
+        if (Dependencies is not null)
+        {
+            Dependencies.PropertyChanged -= OnChildStatusPropertyChanged;
+            Dependencies.ShowOnMapRequested -= OnShowOnDependencyMapRequested;
+        }
+
+        if (DependencyMap is not null)
+        {
+            DependencyMap.PropertyChanged -= OnChildStatusPropertyChanged;
         }
 
         _detailCts?.Cancel();

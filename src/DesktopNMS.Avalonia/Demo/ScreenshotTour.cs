@@ -54,6 +54,26 @@ internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowS
         await TabAsync(mainWindow, MainTab.LogsEvents, "logs", 4).ConfigureAwait(true);
         await TabAsync(mainWindow, MainTab.MapsNetwork, "network-map", 8).ConfigureAwait(true);
 
+        // Dependencies (#306-#308): the page with a device picked out, its two dialogs, and the map in both styles.
+        if (main is { Dependencies: { } dependencies, DependencyMap: { } dependencyMap })
+        {
+            var picked = dependencies.Devices.FirstOrDefault(d => d.Name == "dist-sw-01")?.DeviceId ?? responder.FeaturedDeviceId;
+            await SectionAsync(mainWindow, () =>
+            {
+                main.SelectedTab = MainTab.Dependencies;
+                dependencies.Show(picked);
+            }, "dependencies").ConfigureAwait(true);
+            await DialogAsync<EditParentsWindow>(() => dependencies.EditSelectedCommand.Execute(null), "edit-parents").ConfigureAwait(true);
+            await DialogAsync<SuggestParentsWindow>(() => windows.ShowSuggestParentsDialog(), "suggest-parents").ConfigureAwait(true);
+            await SectionAsync(mainWindow, () =>
+            {
+                main.SelectedTab = MainTab.MapsDependencies;
+                dependencyMap.Show(picked);
+            }, "dependency-map").ConfigureAwait(true);
+            await SectionAsync(mainWindow, () => dependencyMap.ShowsCards = true, "dependency-map-cards").ConfigureAwait(true);
+            dependencyMap.ShowsDots = true;
+        }
+
         await TabAsync(mainWindow, MainTab.ServerPollerStatus, "poller-status", 3).ConfigureAwait(true);
         await TabAsync(mainWindow, MainTab.ServerPollerPerformance, "poller-performance", 3).ConfigureAwait(true);
 
@@ -211,6 +231,23 @@ internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowS
         await SettleAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(true);
         Save(settings, "vulnerability-definitions");
         settings.Close();
+    }
+
+    /// <summary>A dialog at the size it opens at.</summary>
+    private async Task DialogAsync<TWindow>(Action open, string name) where TWindow : Window
+    {
+        // Posted, as opening one waits for it to close.
+        Dispatcher.UIThread.Post(open);
+        await SettleAsync(TimeSpan.FromSeconds(3)).ConfigureAwait(true);
+        if ((Application.Current?.ApplicationLifetime as IClassicDesktopStyleApplicationLifetime)?.Windows.OfType<TWindow>().FirstOrDefault() is not { } dialog)
+        {
+            logger.LogWarning("Screenshots: {Name} didn't open", name);
+            return;
+        }
+
+        Save(dialog, name);
+        dialog.Close();
+        await SettleAsync(TimeSpan.FromSeconds(0.5)).ConfigureAwait(true);
     }
 
     private async Task TabAsync(Window window, MainTab tab, string name, double seconds)
