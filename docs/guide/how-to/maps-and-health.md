@@ -164,6 +164,12 @@ Open **Routing** to see the BGP sessions, OSPF neighbours and VRFs on every devi
 3. Select a row to see its details, such as a session's last error or the interfaces in a VRF.
 4. Choose a device name, or double-click a row, to open that device.
 
+To see what belongs together, switch from **Flat list** to **Group by AS** on **BGP**, **Group by neighbour** on **OSPF** or **Group by VRF** on **VRFs**. There is a card for each AS, neighbouring router or VRF, with how many devices it's on. **BGP** and **OSPF** cards also give their worst state, and those that need attention come first; VRFs are in order of name. Choose a card to open it, then a row in it to see its details. The states, search and **Filters** still apply.
+
+![BGP sessions grouped by AS, with two groups open](../../screenshots/bgp-grouped.png)
+
+Each page starts as a flat list when you open DashyNMS.
+
 **Reset recently** means a BGP session came up within the last hour. **Shut down** means someone turned the session off on purpose, so it isn't counted as down.
 
 **OSPF** lists OSPFv3 as well. A neighbour that stays at **Two way** is healthy: it's how two routers that aren't the designated or backup router normally settle on a shared segment.

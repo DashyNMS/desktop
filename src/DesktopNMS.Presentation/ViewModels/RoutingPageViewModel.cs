@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Globalization;
 using DesktopNMS.Core.Api;
 using DesktopNMS.Core.Configuration;
@@ -29,6 +30,8 @@ public abstract class RoutingPageViewModel : RefreshingPageViewModel
 
     private string _searchText = string.Empty;
     private string? _partialProblem;
+    private readonly HashSet<string> _expandedGroups = new(StringComparer.Ordinal);
+    private bool _isGrouped;
 
     private protected RoutingPageViewModel(MainTab page, RoutingPageServices services, ILogger logger,
         params (string Label, string ToolTip, RoutingCondition[] Conditions)[] states)
@@ -92,6 +95,40 @@ public abstract class RoutingPageViewModel : RefreshingPageViewModel
     /// <summary>In the order the page loads them, worst first, until a column is sorted by.</summary>
     public FilteredView RowsView { get; }
 
+    /// <summary>The rows shown, under what each belongs to (#876), those that need attention first. Kept up only while grouped.</summary>
+    public ObservableCollection<RoutingGroupViewModel> Groups { get; } = [];
+
+    /// <summary>The cards or their rows may be about to move, and have: a view builds a moved one afresh, which loses the keyboard focus.</summary>
+    public event Action? GroupsChanging;
+
+    /// <inheritdoc cref="GroupsChanging"/>
+    public event Action? GroupsChanged;
+
+    /// <summary>"Group by AS": the other choice beside Flat list.</summary>
+    public abstract string GroupByLabel { get; }
+
+    public string GroupByAccessibleName => $"{GroupByLabel} view";
+
+    /// <summary>Cards instead of the table, until the app closes: as in Alerts, each page starts as a flat list.</summary>
+    public bool IsGrouped
+    {
+        get => _isGrouped;
+        set
+        {
+            if (SetProperty(ref _isGrouped, value))
+            {
+                OnPropertyChanged(nameof(IsFlat));
+                RebuildGroups();
+            }
+        }
+    }
+
+    public bool IsFlat
+    {
+        get => !_isGrouped;
+        set => IsGrouped = !value;
+    }
+
     public DeviceScope Scope { get; }
 
     public RoutingStateFilter States { get; }
@@ -146,7 +183,7 @@ public abstract class RoutingPageViewModel : RefreshingPageViewModel
 
     /// <summary>"10 sessions on 4 devices · 2 down": the whole network, whatever the filters.</summary>
     public string SummaryText => Rows.Count == 0 ? EmptySummary
-        : string.Join(" · ", new[] { $"{Count(Rows.Count, Noun, Nouns)} on {Count(Rows.Select(r => r.DeviceId).Distinct().Count(), "device", "devices")}" }.Concat(SummaryParts()));
+        : string.Join(" · ", new[] { $"{Count(Rows.Count, Noun, Nouns)} on {DeviceCount(Rows)}" }.Concat(SummaryParts(Rows)));
 
     /// <summary>Left-hand text of the main window's status bar.</summary>
     public string StatusBarText => LoadState.IsLoading || Rows.Count == 0 ? string.Empty
@@ -167,7 +204,20 @@ public abstract class RoutingPageViewModel : RefreshingPageViewModel
 
     protected abstract IEnumerable<string?> CsvCells(RoutingItemViewModel row);
 
-    protected abstract IEnumerable<string> SummaryParts();
+    /// <summary>How many of <paramref name="rows"/> need attention, such as "2 down".</summary>
+    protected abstract IEnumerable<string> SummaryParts(IReadOnlyCollection<RoutingItemViewModel> rows);
+
+    /// <summary>What a row goes under when grouped.</summary>
+    protected abstract RoutingGroupKey GroupOf(RoutingItemViewModel row);
+
+    /// <summary>What a row in a group says besides its state and device.</summary>
+    protected abstract RoutingGroupedText GroupedText(RoutingItemViewModel row);
+
+    /// <summary>"2 sessions on 1 device".</summary>
+    protected virtual string GroupSummary(IReadOnlyCollection<RoutingItemViewModel> rows) => $"{Count(rows.Count, Noun, Nouns)} on {DeviceCount(rows)}";
+
+    /// <summary>What a row with nothing wrong is: "established". Null when the page's rows have no state.</summary>
+    protected abstract string? HealthyWord { get; }
 
     /// <summary>Reads the page's rows, worst first, and says what's missing from them. Throws what the API throws.</summary>
     protected abstract Task<(IReadOnlyList<RoutingItemViewModel> Rows, string? Problem)> ReadAsync(Func<int, Device?> device);
@@ -183,7 +233,9 @@ public abstract class RoutingPageViewModel : RefreshingPageViewModel
 
     protected static string Count(int count, string one, string many) => $"{count.ToString("N0", CultureInfo.CurrentCulture)} {(count == 1 ? one : many)}";
 
-    protected int CountOf(params RoutingCondition[] conditions) => Rows.Count(r => conditions.Contains(r.Condition));
+    protected static string DeviceCount(IEnumerable<RoutingItemViewModel> rows) => Count(rows.Select(r => r.DeviceId).Distinct().Count(), "device", "devices");
+
+    protected static int CountOf(IEnumerable<RoutingItemViewModel> rows, params RoutingCondition[] conditions) => rows.Count(r => conditions.Contains(r.Condition));
 
     /// <summary>How the page names a device: as the rest of the app does, or by number if LibreNMS didn't list it.</summary>
     protected string NameOf(int deviceId, Device? device) =>
@@ -243,6 +295,7 @@ public abstract class RoutingPageViewModel : RefreshingPageViewModel
         Rows.Clear();
         PartialProblem = null;
         Selected = null;
+        _expandedGroups.Clear();
         ClearFilters();
     }
 
@@ -250,6 +303,8 @@ public abstract class RoutingPageViewModel : RefreshingPageViewModel
 
     protected override void RaiseCounts()
     {
+        RebuildGroups();
+
         // Counted within the group and location, so each chip says how many rows it would show.
         States.Count(Rows.Where(r => Scope.Includes(r.DeviceId, r.Location)).Select(r => r.Condition).ToList());
         OnPropertyChanged(nameof(SummaryText));
@@ -274,8 +329,67 @@ public abstract class RoutingPageViewModel : RefreshingPageViewModel
 
     private void OnSelectedChanged()
     {
+        MarkSelected();
         OnPropertyChanged(nameof(Selected));
         OnPropertyChanged(nameof(HasSelection));
+    }
+
+    private void RebuildGroups()
+    {
+        if (!_isGrouped)
+        {
+            Groups.Clear();
+            return;
+        }
+
+        GroupsChanging?.Invoke();
+        var known = Groups.ToDictionary(g => g.Id, StringComparer.Ordinal);
+        var groups = RowsView.OfItems<RoutingItemViewModel>().Select(row => (Row: row, Key: GroupOf(row))).GroupBy(r => r.Key.Id, StringComparer.Ordinal).Select(g =>
+        {
+            var rows = g.Select(r => r.Row).ToList();
+            var group = known.GetValueOrDefault(g.Key) ?? new RoutingGroupViewModel(g.Key, _expandedGroups.Contains(g.Key), OnGroupExpandedChanged);
+
+            // Not every device names the AS, so the fullest title heads them all.
+            group.Update(g.Select(r => r.Key.Title).MaxBy(t => t.Length)!, GroupSummary(rows), GroupState(rows), rows, GroupedText);
+            return group;
+        });
+        Groups.SyncTo(groups.OrderBy(g => g.Condition).ThenBy(g => g.Title, NaturalOrder).ToList());
+        MarkSelected();
+        GroupsChanged?.Invoke();
+    }
+
+    /// <summary>"1 down", as the page's summary would say it, or that all is well with them.</summary>
+    private string GroupState(IReadOnlyCollection<RoutingItemViewModel> rows)
+    {
+        if (HealthyWord is not { } healthy)
+        {
+            return string.Empty;
+        }
+
+        var worst = rows.Min(r => r.Condition);
+        return worst == RoutingCondition.Healthy
+            ? CountOf(rows, RoutingCondition.Healthy) is var up && up == rows.Count ? $"All {healthy}" : $"{up:N0} {healthy}"
+            : DeviceStateOf(worst) ?? string.Join(" · ", SummaryParts(rows));
+    }
+
+    private void OnGroupExpandedChanged(RoutingGroupViewModel group)
+    {
+        if (group.IsExpanded)
+        {
+            _expandedGroups.Add(group.Id);
+        }
+        else
+        {
+            _expandedGroups.Remove(group.Id);
+        }
+    }
+
+    private void MarkSelected()
+    {
+        foreach (var row in Groups.SelectMany(g => g.Rows))
+        {
+            row.IsSelected = row.Item.Id == Selected?.Id;
+        }
     }
 
     private void ApplyFilter()

@@ -23,6 +23,8 @@ public sealed class BgpPageViewModel : RoutingPageViewModel
 
     public override string SearchPlaceholder => "Search peer, AS or device";
 
+    public override string GroupByLabel => "Group by AS";
+
     public override string LoadingText => "Loading BGP sessions…";
 
     public override string SelectHint => "Select a session to see its details.";
@@ -43,6 +45,12 @@ public sealed class BgpPageViewModel : RoutingPageViewModel
 
     protected override string Nouns => "sessions";
 
+    protected override string? HealthyWord => "established";
+
+    protected override RoutingGroupKey GroupOf(RoutingItemViewModel row) => new(row.RemoteAs.ToString(CultureInfo.InvariantCulture), row.RemoteAsText.Length > 0 ? row.RemoteAsText : "AS not reported");
+
+    protected override RoutingGroupedText GroupedText(RoutingItemViewModel row) => new(row.Name, row.Description, row.UpForText);
+
     protected override string[] CsvHeaders => ["State", "Device", "Peer", "Description", "Remote AS", "AS name", "Up for (s)", "Local address", "VRF", "Last error", "Location"];
 
     protected override IEnumerable<string?> CsvCells(RoutingItemViewModel row) =>
@@ -51,14 +59,14 @@ public sealed class BgpPageViewModel : RoutingPageViewModel
         row.UpFor > 0 ? row.UpFor.ToString(CultureInfo.InvariantCulture) : null, row.LocalAddress, row.VrfName, row.LastError, row.Location,
     ];
 
-    protected override IEnumerable<string> SummaryParts()
+    protected override IEnumerable<string> SummaryParts(IReadOnlyCollection<RoutingItemViewModel> rows)
     {
-        if (CountOf(RoutingCondition.Down, RoutingCondition.DeviceDown) is > 0 and var down)
+        if (CountOf(rows, RoutingCondition.Down, RoutingCondition.DeviceDown) is > 0 and var down)
         {
             yield return $"{down:N0} down";
         }
 
-        if (CountOf(RoutingCondition.Attention) is > 0 and var reset)
+        if (CountOf(rows, RoutingCondition.Attention) is > 0 and var reset)
         {
             yield return $"{reset:N0} reset recently";
         }
@@ -125,6 +133,8 @@ public sealed class OspfPageViewModel : RoutingPageViewModel
 
     public override string SearchPlaceholder => "Search neighbour, router or device";
 
+    public override string GroupByLabel => "Group by neighbour";
+
     public override string LoadingText => "Loading OSPF neighbours…";
 
     public override string SelectHint => "Select a neighbour to see its details.";
@@ -145,14 +155,25 @@ public sealed class OspfPageViewModel : RoutingPageViewModel
 
     protected override string Nouns => "neighbours";
 
+    protected override string? HealthyWord => "healthy";
+
+    /// <summary>The router rather than its address: it has one on each segment, and it's the same one over OSPFv3.</summary>
+    protected override RoutingGroupKey GroupOf(RoutingItemViewModel row) => new(row.RouterId, row.RouterId.Length > 0 ? row.RouterId : "Router not reported");
+
+    /// <summary>Many routers use an address of their own as their ID, which the group's heading has already said.</summary>
+    protected override RoutingGroupedText GroupedText(RoutingItemViewModel row) => new(row.InterfaceName, row.Name == row.RouterId ? string.Empty : row.Name, row.Version);
+
+    /// <summary>A group is one neighbour, so its rows are the adjacencies with it.</summary>
+    protected override string GroupSummary(IReadOnlyCollection<RoutingItemViewModel> rows) => $"{Count(rows.Count, "adjacency", "adjacencies")} on {DeviceCount(rows)}";
+
     protected override string[] CsvHeaders => ["State", "Device", "Neighbour", "Router ID", "Interface", "Version", "Location"];
 
     protected override IEnumerable<string?> CsvCells(RoutingItemViewModel row) =>
         [row.StateText, row.DeviceName, row.Name, row.RouterId, row.InterfaceName, row.Version, row.Location];
 
-    protected override IEnumerable<string> SummaryParts()
+    protected override IEnumerable<string> SummaryParts(IReadOnlyCollection<RoutingItemViewModel> rows)
     {
-        if (CountOf(RoutingCondition.Down, RoutingCondition.Attention, RoutingCondition.DeviceDown) is > 0 and var notFull)
+        if (CountOf(rows, RoutingCondition.Down, RoutingCondition.Attention, RoutingCondition.DeviceDown) is > 0 and var notFull)
         {
             yield return $"{notFull:N0} not full";
         }
@@ -228,6 +249,8 @@ public sealed class VrfsPageViewModel : RoutingPageViewModel
 
     public override string SearchPlaceholder => "Search VRF, interface or device";
 
+    public override string GroupByLabel => "Group by VRF";
+
     public override string LoadingText => "Loading VRFs…";
 
     public override string SelectHint => "Select a VRF to see its interfaces.";
@@ -248,12 +271,25 @@ public sealed class VrfsPageViewModel : RoutingPageViewModel
 
     protected override string Nouns => "VRFs";
 
+    protected override string? HealthyWord => null;
+
+    /// <summary>By its exact name: a router tells "Guest" and "GUEST" apart.</summary>
+    protected override RoutingGroupKey GroupOf(RoutingItemViewModel row) => new(row.Name, row.Name.Length > 0 ? row.Name : "Name not reported");
+
+    protected override RoutingGroupedText GroupedText(RoutingItemViewModel row) =>
+        new(row.RouteDistinguisher, row.LocalAsText, row.Interfaces is { Count: var count } ? InterfaceCount(count) : string.Empty);
+
+    protected override string GroupSummary(IReadOnlyCollection<RoutingItemViewModel> rows) =>
+        rows.All(r => r.ShowInterfaces) ? $"{DeviceCount(rows)} · {InterfaceCount(rows.Sum(r => r.InterfaceCount))}" : DeviceCount(rows);
+
+    private static string InterfaceCount(int count) => Count(count, "interface", "interfaces");
+
     protected override string[] CsvHeaders => ["Name", "Device", "Route distinguisher", "Local AS", "Interfaces", "Description", "Location"];
 
     protected override IEnumerable<string?> CsvCells(RoutingItemViewModel row) =>
         [row.Name, row.DeviceName, row.RouteDistinguisher, row.LocalAsText, string.Join(", ", row.Interfaces ?? []), row.Description, row.Location];
 
-    protected override IEnumerable<string> SummaryParts() => [];
+    protected override IEnumerable<string> SummaryParts(IReadOnlyCollection<RoutingItemViewModel> rows) => [];
 
     protected override async Task<(IReadOnlyList<RoutingItemViewModel> Rows, string? Problem)> ReadAsync(Func<int, Device?> device)
     {

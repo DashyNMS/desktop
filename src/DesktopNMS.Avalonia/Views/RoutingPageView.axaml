@@ -14,6 +14,10 @@
         <Style Selector="DataGrid DataGridColumnHeader">
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         </Style>
+        <!-- A card's whole heading opens and closes it, so all of it answers to the pointer. -->
+        <Style Selector="Button.bare.groupHeader:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
         <Style Selector="DataGrid TextBlock.number">
             <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
             <Setter Property="FontSize" Value="12" />
@@ -62,6 +66,13 @@
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <!-- As in Alerts (#671). No GroupName: these pair up by their panel, and one shared by the three pages would tie their choices together. -->
+                    <Border Classes="segmentedTrack" Margin="0,0,8,4">
+                        <StackPanel Orientation="Horizontal" Spacing="2">
+                            <RadioButton Name="FlatRadio" Classes="segmentedOption" Content="Flat list" IsChecked="{Binding IsFlat}" AutomationProperties.Name="Flat list view" />
+                            <RadioButton Name="GroupedRadio" Classes="segmentedOption" Content="{Binding GroupByLabel}" IsChecked="{Binding IsGrouped}" AutomationProperties.Name="{Binding GroupByAccessibleName}" />
+                        </StackPanel>
+                    </Border>
                     <Button Classes="icon" Width="28" Height="28" Margin="0,0,0,4" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and filters"
                             AutomationProperties.Name="Clear search and filters" IsVisible="{Binding HasAnyFilterApplied}">
                         <fi:SymbolIcon Symbol="Dismiss" FontSize="13" />
@@ -94,7 +105,7 @@
                 </Grid.ColumnDefinitions>
 
                 <DataGrid Name="RoutingGrid" AutomationProperties.Name="{Binding TableName}" RowHeight="36"
-                          ItemsSource="{Binding RowsView}" SelectedItem="{Binding Selection.Row}" SelectionMode="Single" IsReadOnly="True">
+                          ItemsSource="{Binding RowsView}" SelectedItem="{Binding Selection.Row}" SelectionMode="Single" IsReadOnly="True" IsVisible="{Binding IsFlat}">
                     <DataGrid.Columns>
                         <DataGridTemplateColumn Header="State" Width="136" MinWidth="130" SortMemberPath="StateOrder">
                             <DataGridTemplateColumn.CellTemplate>
@@ -198,6 +209,66 @@
                         </DataGridTemplateColumn>
                     </DataGrid.Columns>
                 </DataGrid>
+
+                <!-- Grouped (#876): a card for each AS, router or VRF, like Alerts' Group by rule. -->
+                <ScrollViewer Name="GroupsScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Padding="16,12" IsVisible="{Binding IsGrouped}">
+                    <ItemsControl Name="GroupsList" ItemsSource="{Binding Groups}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:RoutingGroupViewModel">
+                                <Border Classes="ruleGroupCard">
+                                    <StackPanel>
+                                        <Button Classes="bare groupHeader" HorizontalAlignment="Stretch" Command="{Binding ToggleExpandedCommand}" AutomationProperties.Name="{Binding ExpandAccessibleName}">
+                                            <Grid ColumnDefinitions="Auto,Auto,*" Margin="12,10">
+                                                <Panel Width="28" VerticalAlignment="Center">
+                                                    <fi:SymbolIcon Symbol="ChevronRight" FontSize="13" IsVisible="{Binding !IsExpanded}" />
+                                                    <fi:SymbolIcon Symbol="ChevronDown" FontSize="13" IsVisible="{Binding IsExpanded}" />
+                                                </Panel>
+                                                <Border Grid.Column="1" Classes="stateTag" Margin="8,0,2,0" Classes.up="{Binding IsUp}" Classes.down="{Binding IsCritical}" Classes.warn="{Binding IsWarning}" IsVisible="{Binding HasState}">
+                                                    <TextBlock Text="{Binding StateText}" />
+                                                </Border>
+                                                <StackPanel Grid.Column="2" Margin="8,0,0,0" Spacing="2" VerticalAlignment="Center">
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+                                                    <TextBlock Text="{Binding SummaryText}" Classes="subtle" TextTrimming="CharacterEllipsis" />
+                                                </StackPanel>
+                                            </Grid>
+                                        </Button>
+
+                                        <ItemsControl ItemsSource="{Binding Rows}" IsVisible="{Binding IsExpanded}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:RoutingGroupRowViewModel">
+                                                    <Border Classes="ruleAlertRow" Classes.selected="{Binding IsSelected}" Padding="0">
+                                                        <Panel MinHeight="36">
+                                                            <!-- Under the rest of the row, so a click anywhere but on the device's link chooses it. -->
+                                                            <Button Classes="bare" HorizontalAlignment="Stretch" VerticalAlignment="Stretch" Click="OnGroupedRowClick" DoubleTapped="OnGroupedRowDoubleTapped"
+                                                                    AutomationProperties.Name="{Binding AccessibleName}" ToolTip.Tip="{Binding FullText}" />
+                                                            <Grid ColumnDefinitions="Auto,150,*,Auto" Margin="48,6,16,6">
+                                                                <Panel Width="136" IsHitTestVisible="False" IsVisible="{Binding Item.HasState}">
+                                                                    <Border Classes="stateTag" HorizontalAlignment="Left" Classes.up="{Binding Item.IsUp}" Classes.down="{Binding Item.IsCritical}" Classes.warn="{Binding Item.IsWarning}">
+                                                                        <TextBlock Text="{Binding Item.StateText}" />
+                                                                    </Border>
+                                                                </Panel>
+                                                                <Button Grid.Column="1" Classes="link" Margin="0,0,10,0" MinHeight="24" HorizontalAlignment="Left" VerticalAlignment="Center" VerticalContentAlignment="Center"
+                                                                        Command="{Binding $parent[views:RoutingPageView].((vm:RoutingPageViewModel)DataContext).OpenDeviceCommand}" CommandParameter="{Binding Item}"
+                                                                        ToolTip.Tip="{Binding Item.Hostname}" AutomationProperties.Name="{Binding Item.OpenName}">
+                                                                    <TextBlock Text="{Binding Item.DeviceName}" TextTrimming="CharacterEllipsis" />
+                                                                </Button>
+                                                                <Grid Grid.Column="2" ColumnDefinitions="Auto,*" IsHitTestVisible="False" VerticalAlignment="Center">
+                                                                    <TextBlock Text="{Binding Text.Main}" FontWeight="SemiBold" VerticalAlignment="Center" Margin="0,0,8,0" IsVisible="{Binding Text.Main, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                                                    <TextBlock Grid.Column="1" Text="{Binding Text.Detail}" Classes="subtle" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                                                </Grid>
+                                                                <TextBlock Grid.Column="3" Text="{Binding Text.End}" Classes="subtle" IsHitTestVisible="False" Margin="12,0,0,0" VerticalAlignment="Center" />
+                                                            </Grid>
+                                                        </Panel>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
 
                 <GridSplitter Grid.Column="1" Width="4" Background="Transparent" ResizeDirection="Columns" AutomationProperties.Name="Resize the details pane" />
 

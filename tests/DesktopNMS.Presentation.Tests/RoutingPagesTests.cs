@@ -272,6 +272,124 @@ public sealed class RoutingPagesTests
         static Port Member(int id, string name) => new() { PortId = id, DeviceId = 1, IfName = name, IfVrf = 7 };
     }
 
+    // ------------------------------------------------------------ grouped (#876)
+
+    [Fact]
+    public void Sessions_group_by_remote_as_with_the_worst_first()
+    {
+        _bgp =
+        [
+            Session(1, 1, "192.0.2.10", remoteAs: 64510, asName: ""), Session(2, 2, "192.0.2.10", remoteAs: 64510, asName: "EXAMPLE-TRANSIT"),
+            Session(3, 1, "192.0.2.20", remoteAs: 64520, state: "idle", asName: ""), Session(4, 1, "192.0.2.21", remoteAs: 64520, upFor: 720, asName: ""),
+            Session(5, 3, "192.0.2.30", remoteAs: 64530, asName: ""),
+            Session(6, 1, "192.0.2.40", remoteAs: 64540, state: "idle", admin: "stop", asName: ""),
+            Session(7, 1, "192.0.2.9", remoteAs: 64509, asName: ""), Session(8, 1, "192.0.2.8", remoteAs: 64509, state: "idle", admin: "stop", asName: ""),
+        ];
+        var vm = Bgp();
+        vm.OnShown();
+        Assert.True(vm.IsFlat);
+        Assert.Empty(vm.Groups);
+
+        vm.IsGrouped = true;
+
+        Assert.Equal(
+        [
+            ("AS64520", "1 down · 1 reset recently", "2 sessions on 1 device"),
+            ("AS64530", "Device down", "1 session on 1 device"),
+            ("AS64509", "1 established", "2 sessions on 1 device"),
+            ("AS64510 EXAMPLE-TRANSIT", "All established", "2 sessions on 2 devices"),
+            ("AS64540", "Shut down", "1 session on 1 device"),
+        ], vm.Groups.Select(g => (g.Title, g.StateText, g.SummaryText)));
+        Assert.Equal([(true, false, false), (false, true, false), (false, false, true), (false, false, true), (false, false, false)], vm.Groups.Select(g => (g.IsCritical, g.IsWarning, g.IsUp)));
+        Assert.All(vm.Groups, g => Assert.False(g.IsExpanded));
+        Assert.Equal("Idle, edge-a, 192.0.2.20", vm.Groups[0].Rows[0].AccessibleName);
+
+        vm.IsFlat = true;
+        Assert.Empty(vm.Groups);
+    }
+
+    [Fact]
+    public void Neighbours_group_by_router_over_both_versions()
+    {
+        LoadOspf();
+        _ospfv3 = [new Ospfv3Neighbour { Id = 1, DeviceId = 2, PortId = 11, Address = "2001:db8::1", RouterId = "203.0.113.1", State = "full" }];
+        _ospf = [.. _ospf, new OspfNeighbour { Id = 9, DeviceId = 1, PortId = 11, IpAddress = "198.51.100.9", State = "full" }];
+        var vm = Ospf();
+        vm.IsGrouped = true;
+        vm.OnShown();
+
+        Assert.Equal([("203.0.113.1", "1 not full", "4 adjacencies on 2 devices"), ("Router not reported", "All healthy", "1 adjacency on 1 device")],
+            vm.Groups.Select(g => (g.Title, g.StateText, g.SummaryText)));
+        Assert.Equal(new RoutingGroupedText("Vlan20", "198.51.100.3", "OSPF"), vm.Groups[0].Rows[0].Text);
+    }
+
+    [Fact]
+    public void Vrfs_group_by_name_with_every_device_each_is_on()
+    {
+        _vrfs =
+        [
+            new Vrf { Id = 7, DeviceId = 1, Name = "guest", RouteDistinguisher = "64500:20", LocalAs = 64500 },
+            new Vrf { Id = 8, DeviceId = 2, Name = "guest", RouteDistinguisher = "64501:20" }, new Vrf { Id = 9, DeviceId = 2, Name = "dmz" },
+        ];
+        _ports = [new Port { PortId = 1, DeviceId = 1, IfName = "Vlan20", IfVrf = 7 }];
+        var vm = Vrfs();
+        vm.OnShown();
+        vm.IsGrouped = true;
+
+        Assert.Equal([("dmz", "1 device · 0 interfaces"), ("guest", "2 devices · 1 interface")], vm.Groups.Select(g => (g.Title, g.SummaryText)));
+        Assert.All(vm.Groups, g => Assert.False(g.HasState));
+        Assert.Equal([("edge-a", new RoutingGroupedText("64500:20", "AS64500", "1 interface")), ("edge-b", new RoutingGroupedText("64501:20", "", "0 interfaces"))],
+            vm.Groups[1].Rows.Select(r => (r.Item.DeviceName, r.Text)));
+
+        _fails["ports"] = HttpStatusCode.InternalServerError;
+        vm.RefreshCommand.Execute(null);
+        Assert.Equal(["1 device", "2 devices"], vm.Groups.Select(g => g.SummaryText));
+    }
+
+    [Fact]
+    public void Filters_narrow_the_groups_and_an_open_one_is_still_open_after()
+    {
+        LoadBgp();
+        _bgp = [.. _bgp, Session(7, 1, "192.0.2.50", remoteAs: 64599)];
+        var vm = Bgp();
+        vm.OnShown();
+        vm.IsGrouped = true;
+        vm.Groups[0].ToggleExpandedCommand.Execute(null);
+
+        vm.States.Options[1].IsSelected = true;
+        Assert.Equal("2 sessions on 2 devices", Assert.Single(vm.Groups).SummaryText);
+        vm.SearchText = "nothing like it";
+        Assert.Empty(vm.Groups);
+
+        vm.ClearFiltersCommand.Execute(null);
+        Assert.Equal([true, false], vm.Groups.Select(g => g.IsExpanded));
+    }
+
+    [Fact]
+    public void A_refresh_keeps_the_cards_their_rows_and_the_one_chosen()
+    {
+        LoadBgp();
+        var vm = Bgp();
+        vm.OnShown();
+        vm.IsGrouped = true;
+        var group = vm.Groups[0];
+        group.IsExpanded = true;
+        var row = group.Rows.Single(r => r.Item.Id == 3);
+        vm.Selected = row.Item;
+        Assert.Same(row, Assert.Single(group.Rows, r => r.IsSelected));
+
+        _bgp = [Session(3, 2, "192.0.2.1", state: "idle"), Session(1, 1, "192.0.2.10")];
+        vm.RefreshCommand.Execute(null);
+
+        Assert.Same(group, Assert.Single(vm.Groups));
+        Assert.True(group.IsExpanded);
+        Assert.Same(row, group.Rows[0]);
+        Assert.Same(vm.Selected, row.Item);
+        Assert.True(row.IsSelected);
+        Assert.Equal("Idle, edge-b, 192.0.2.1, selected", row.AccessibleName);
+        Assert.Equal("1 down", group.StateText);
+    }
+
     // ------------------------------------------------------------ which pages there are
 
     [Fact]
@@ -440,9 +558,9 @@ public sealed class RoutingPagesTests
     private static Device Device(int id, string name, bool up = true) => new() { DeviceId = id, Hostname = $"{name}.example.net", SysName = name, Status = up, Location = "Leeds" };
 
     private static BgpSession Session(int id, int device, string peer, string state = "established", string admin = "start", long upFor = 864_000,
-        string? description = null, string? error = null, int? vrf = null) => new()
+        string? description = null, string? error = null, int? vrf = null, long remoteAs = 64501, string asName = "EXAMPLE-NET") => new()
     {
-        Id = id, DeviceId = device, PeerIdentifier = peer, RemoteAs = 64501, AsText = "EXAMPLE-NET", State = state, AdminStatus = admin,
+        Id = id, DeviceId = device, PeerIdentifier = peer, RemoteAs = remoteAs, AsText = asName, State = state, AdminStatus = admin,
         EstablishedSeconds = upFor, Description = description, LastErrorText = error, LocalAddress = "198.51.100.1", VrfId = vrf,
     };
 
