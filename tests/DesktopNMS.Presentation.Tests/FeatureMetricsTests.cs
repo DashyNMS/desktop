@@ -10,6 +10,7 @@ public sealed class FeatureMetricsTests
     [Theory]
     [InlineData(MainTab.MapsNetwork, MetricArea.Maps)]
     [InlineData(MainTab.MapsGeographical, MetricArea.Maps)]
+    [InlineData(MainTab.MapsDependencies, MetricArea.Maps)]
     [InlineData(MainTab.MapsCustom, MetricArea.Maps)]
     [InlineData(MainTab.Intelligence, MetricArea.Intelligence)]
     public void Only_a_changed_feature_tab_counts(MainTab tab, MetricArea area)

@@ -206,10 +206,6 @@
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
                         </DockPanel>
-                        <DockPanel Classes="keyRow" IsVisible="{Binding HasDependencyParent}">
-                            <TextBlock Text="Depends on" Classes="key" />
-                            <TextBlock Text="{Binding DependencyParentText}" TextWrapping="Wrap" />
-                        </DockPanel>
                         <DockPanel Classes="keyRow" IsVisible="{Binding HasInserted}">
                             <TextBlock Text="Added" Classes="key" />
                             <TextBlock Text="{Binding InsertedText}" TextWrapping="Wrap" />
@@ -296,6 +292,7 @@
                                 </Button>
                             </StackPanel>
                         </Border>
+                <dd:DependencyCard DataContext="{Binding DependencyCard}" IsVisible="{Binding IsShown, FallbackValue=False}" />
                 <Border Classes="card" Margin="0" IsVisible="{Binding HasAvailability}">
                             <StackPanel>
                                 <TextBlock Text="AVAILABILITY" Classes="cardTitle" />

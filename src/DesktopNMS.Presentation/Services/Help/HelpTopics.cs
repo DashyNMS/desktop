@@ -22,11 +22,13 @@ public static class HelpTopics
     {
         MainTab.Dashboard => new("Build-your-dashboard"),
         MainTab.Devices or MainTab.Groups or MainTab.Locations => new("Investigate-a-device"),
+        MainTab.Dependencies => new("Investigate-a-device", "say-what-each-device-depends-on"),
         MainTab.Vulnerabilities => new("Investigate-a-device", "review-potential-cves"),
         MainTab.Neighbours => new("Investigate-a-device", "follow-the-connection-to-another-device"),
         MainTab.Health => new("Use-maps-and-health-readings", "check-readings-across-the-network"),
         MainTab.MapsNetwork or MainTab.MapsCustom => new("Use-maps-and-health-readings"),
         MainTab.MapsGeographical => new("Use-maps-and-health-readings", "use-the-geographical-map"),
+        MainTab.MapsDependencies => new("Use-maps-and-health-readings", "see-what-depends-on-what"),
         MainTab.Alerts => new("Investigate-and-acknowledge-alerts"),
         MainTab.Rules or MainTab.Templates => new("Manage-alert-rules"),
         MainTab.LogsGraylog => new("Search-and-export-logs", "search-graylog-messages"),

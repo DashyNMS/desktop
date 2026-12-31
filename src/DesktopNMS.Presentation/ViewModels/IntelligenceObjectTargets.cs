@@ -90,6 +90,8 @@ public static class IntelligenceObjectTargets
         GeoPin { Location.LocationId: { } id } pin => Create(new("location", id), pin.Name),
         MapNode { IsNeighbour: true } node => node.Neighbour!.RemoteDeviceId is > 0 and { } id ? Create(new("device", id), node.Name) : null,
         MapNode device => Create(new("device", device.DeviceId), device.Name),
+        DependencyItemViewModel device => Create(new("device", device.DeviceId), device.Name),
+        DependencyMapNode node => From(node.Item),
         GraylogMessageItemViewModel row when row.DeviceId is { } device => Create(new("device", device), row.SourceText),
         MentionedDeviceViewModel device => Create(new("device", device.DeviceId), device.Name),
         DeviceNeighbourItemViewModel neighbour when neighbour.IsKnownDevice => Create(new("device", neighbour.Model.RemoteDeviceId!.Value), neighbour.Name),

@@ -43,7 +43,7 @@ if (-not $process.WaitForExit(300000)) {
 }
 if ($process.ExitCode -ne 0) { throw "The screenshot tour failed with exit code $($process.ExitCode)." }
 
-foreach ($name in @('dashboard', 'devices', 'alerts', 'alert-rules', 'health', 'neighbours', 'logs', 'network-map', 'poller-status', 'poller-performance',
+foreach ($name in @('dashboard', 'devices', 'alerts', 'alert-rules', 'health', 'neighbours', 'logs', 'network-map', 'dependencies', 'suggest-parents', 'dependency-map', 'poller-status', 'poller-performance',
     'device-overview', 'device-ports', 'device-sensors', 'device-graphs', 'device-graphs-temperature', 'device-graphs-legend', 'device-neighbours')) {
     if (-not (Test-Path (Join-Path $output "$name.png") -PathType Leaf)) { throw "Screenshot missing: $name.png" }
 }

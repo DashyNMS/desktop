@@ -53,7 +53,7 @@ try {
         foreach ($argument in @('--demo','--screenshots',$screenshots)) { $start.ArgumentList.Add($argument) }
         $demo = [Diagnostics.Process]::Start($start)
         try {
-            if (-not $demo.WaitForExit(180000)) { throw 'The packaged Mac app demo timed out.' }
+            if (-not $demo.WaitForExit(300000)) { throw 'The packaged Mac app demo timed out.' }
             if ($demo.ExitCode -ne 0) { throw "The packaged Mac app failed with exit code $($demo.ExitCode)." }
             foreach ($screen in @('dashboard','devices','alerts','health','device-overview')) {
                 if (-not (Test-Path (Join-Path $screenshots "$screen.png") -PathType Leaf)) {

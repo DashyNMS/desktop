@@ -1,0 +1,286 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="using:DesktopNMS.Infrastructure"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:views="using:DesktopNMS.Views"
+             xmlns:fi="using:FluentIcons.Avalonia"
+             x:Class="DesktopNMS.Views.DependenciesView"
+             x:DataType="vm:DependenciesViewModel">
+
+    <!-- Devices → Dependencies (#306): what each device depends on, how many depend on it,
+         and the gaps, with the parents editable for one device or a selection. -->
+    <UserControl.Styles>
+        <Style Selector="DataGrid DataGridColumnHeader">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="Button.dependencyLink">
+            <Setter Property="MinHeight" Value="24" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="VerticalContentAlignment" Value="Center" />
+            <Setter Property="HorizontalAlignment" Value="Left" />
+        </Style>
+    </UserControl.Styles>
+
+    <UserControl.Resources>
+        <DataTemplate x:Key="RightHeader">
+            <TextBlock Text="{Binding}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </DataTemplate>
+        <DataTemplate x:Key="DeviceLink" x:DataType="vm:DependencyLink">
+            <Button Classes="link dependencyLink" IsEnabled="{Binding !IsMissing}"
+                    Command="{Binding $parent[views:DependenciesView].((vm:DependenciesViewModel)DataContext).ShowDeviceCommand}" CommandParameter="{Binding}"
+                    AutomationProperties.Name="{Binding AccessibleName}">
+                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+            </Button>
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
+
+        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="Dependencies" Classes="pageTitle" />
+                    <TextBlock Name="SummaryText" Text="{Binding SummaryText}" Classes="subtle" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                </StackPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Name="SuggestButton" Classes="primary" Content="Suggest parents…" Command="{Binding SuggestParentsCommand}"
+                            views:PermissionGate.Requires="EditDevices" ToolTip.Tip="Work out what depends on what from the links LibreNMS has found" />
+                    <views:CsvExportButton ShowLabel="True" Export="{Binding Csv}" ScopeHint="Export the devices shown" VerticalAlignment="Center" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,0,20,8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <WrapPanel VerticalAlignment="Center">
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding ShowsAll, Mode=OneWay}" Tag="{x:Static vm:DependencyFilter.All}" Click="OnFilterChipClick" Margin="0,0,6,4"
+                                  AutomationProperties.Name="{Binding AllCount, StringFormat='All, {0}'}" ToolTip.Tip="Show every device">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding AllCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="All" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Name="NoParentChip" Classes="statusFilter" IsChecked="{Binding ShowsNoParent, Mode=OneWay}" Tag="{x:Static vm:DependencyFilter.NoParent}" Click="OnFilterChipClick" Margin="0,0,6,4"
+                                  AutomationProperties.Name="{Binding NoParentCount, StringFormat='No parent, {0}'}" ToolTip.Tip="Show devices that depend on nothing and that nothing depends on">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding NoParentCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="No parent" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding ShowsLoops, Mode=OneWay}" Tag="{x:Static vm:DependencyFilter.InLoop}" Click="OnFilterChipClick" Margin="0,0,6,4"
+                                  AutomationProperties.Name="{Binding LoopCount, StringFormat='In a loop, {0}'}" ToolTip.Tip="Show devices that depend on themselves through others">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding LoopCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="In a loop" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <ToggleButton Classes="statusFilter" IsChecked="{Binding ShowsBroken, Mode=OneWay}" Tag="{x:Static vm:DependencyFilter.BrokenParent}" Click="OnFilterChipClick" Margin="0,0,6,4"
+                                  AutomationProperties.Name="{Binding BrokenCount, StringFormat='Parent disabled or missing, {0}'}" ToolTip.Tip="Show devices whose parent isn't polled, or is no longer in LibreNMS">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <TextBlock Text="{Binding BrokenCount}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                            <TextBlock Text="Parent disabled or missing" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+                    <Button Classes="icon" Width="28" Height="28" Margin="0,0,0,4" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and filters"
+                            AutomationProperties.Name="Clear search and filters" IsVisible="{Binding HasAnyFilterApplied}">
+                        <fi:SymbolIcon Symbol="Dismiss" FontSize="13" />
+                    </Button>
+                </WrapPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
+                    <TextBox Name="SearchBox" Width="220" Classes="search" PlaceholderText="Search device or parent" VerticalAlignment="Center"
+                             AutomationProperties.Name="Search devices and parents" Text="{Binding SearchText, Delay=200}" />
+                    <Button Name="FiltersButton" Padding="10,6" AutomationProperties.Name="{Binding Scope.FiltersButtonName}" ToolTip.Tip="Filter by device group or location">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <fi:SymbolIcon Symbol="Filter" FontSize="14" VerticalAlignment="Center" />
+                            <TextBlock Text="Filters" VerticalAlignment="Center" />
+                            <Border Classes="countPill" IsVisible="{Binding Scope.IsActive}">
+                                <TextBlock Text="{Binding Scope.ActiveCount}" />
+                            </Border>
+                        </StackPanel>
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedRight">
+                                <StackPanel Width="280" Margin="12" Spacing="12" DataContext="{Binding Scope}">
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Device group" Classes="fieldLabel" />
+                                        <ComboBox ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}" HorizontalAlignment="Stretch" AutomationProperties.Name="Device group" />
+                                    </StackPanel>
+                                    <StackPanel Spacing="4">
+                                        <TextBlock Text="Location" Classes="fieldLabel" />
+                                        <ComboBox ItemsSource="{Binding Locations}" SelectedItem="{Binding SelectedLocation}" HorizontalAlignment="Stretch" AutomationProperties.Name="Location" />
+                                    </StackPanel>
+                                    <Button Content="Reset" Command="{Binding ResetCommand}" HorizontalAlignment="Left" />
+                                </StackPanel>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="2" Name="BulkBar" Classes="bulkBar" IsVisible="{Binding ShowBulkBar}">
+            <Grid ColumnDefinitions="*,Auto">
+                <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Text="{Binding SelectedCountText}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    <Button Content="Set parents…" Padding="12,5" Command="{Binding SetParentsCommand}" views:PermissionGate.Requires="EditDevices"
+                            ToolTip.Tip="Replace the parents of the selected devices" />
+                    <Button Content="Add parent…" Padding="12,5" Command="{Binding AddParentCommand}" views:PermissionGate.Requires="EditDevices"
+                            ToolTip.Tip="Add to the parents the selected devices have" />
+                    <Button Content="Clear parents" Padding="12,5" Command="{Binding ClearParentsCommand}" views:PermissionGate.Requires="EditDevices"
+                            ToolTip.Tip="Remove every parent of the selected devices" />
+                    <TextBlock Text="Saving…" Classes="subtle" VerticalAlignment="Center" IsVisible="{Binding IsSaving}" />
+                </StackPanel>
+                <Button Grid.Column="1" Content="Clear selection" Classes="link" Command="{Binding ClearSelectionCommand}" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="3" Name="ErrorBanner" Background="{DynamicResource CriticalSoftBrush}" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="20,10" IsVisible="{Binding HasError}">
+            <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+        </Border>
+
+        <Panel Grid.Row="4">
+            <Grid IsVisible="{Binding ShowTable}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="420" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="280" MinWidth="240" />
+                </Grid.ColumnDefinitions>
+
+                <DataGrid Name="DevicesGrid" AutomationProperties.Name="Device dependencies" RowHeight="40" infra:GridLayoutMemory.Key="Dependencies"
+                          ItemsSource="{Binding DevicesView}" SelectedItem="{Binding Selected}" SelectionMode="Single" IsReadOnly="True">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="" Width="44" CanUserSort="False" CanUserReorder="False" CanUserResize="False">
+                            <DataGridTemplateColumn.HeaderTemplate>
+                                <DataTemplate>
+                                    <CheckBox MinWidth="0" MinHeight="0" Padding="0" IsThreeState="True"
+                                              IsChecked="{Binding $parent[views:DependenciesView].((vm:DependenciesViewModel)DataContext).SelectAllState, Mode=OneWay}"
+                                              Command="{Binding $parent[views:DependenciesView].((vm:DependenciesViewModel)DataContext).ToggleSelectAllCommand}"
+                                              AutomationProperties.Name="Select every device shown" ToolTip.Tip="Select or deselect every device shown"
+                                              HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.HeaderTemplate>
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:DependencyItemViewModel">
+                                    <CheckBox MinWidth="0" Padding="0" IsChecked="{Binding IsSelected, Mode=OneWay}" Click="OnRowCheckBoxClick"
+                                              AutomationProperties.Name="{Binding SelectionAccessibleName}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="State" Width="136" MinWidth="130" SortMemberPath="StateOrder">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:DependencyItemViewModel">
+                                    <views:DependencyStateTag Margin="10,0" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Device" Width="*" MinWidth="150" SortMemberPath="Name">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:DependencyItemViewModel">
+                                    <Button Classes="link dependencyLink" Margin="10,0"
+                                            Command="{Binding $parent[views:DependenciesView].((vm:DependenciesViewModel)DataContext).OpenDeviceCommand}" CommandParameter="{Binding}"
+                                            ToolTip.Tip="Open device details" AutomationProperties.Name="{Binding OpenAccessibleName}">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis" />
+                                    </Button>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Parents" Width="1.5*" MinWidth="170" SortMemberPath="ParentsText">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:DependencyItemViewModel">
+                                    <DockPanel Margin="10,0">
+                                        <Border DockPanel.Dock="Left" Classes="stateTag warn" Margin="0,0,8,0" IsVisible="{Binding HasProblem}" ToolTip.Tip="{Binding ProblemHint}">
+                                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                                <fi:SymbolIcon Symbol="Warning" />
+                                                <TextBlock Text="{Binding ProblemText}" />
+                                            </StackPanel>
+                                        </Border>
+                                        <Panel>
+                                            <Border Classes="stateTag warn" IsVisible="{Binding HasNoParent}" ToolTip.Tip="Nothing is set up for this device: no parent, and nothing behind it">
+                                                <TextBlock Text="No parent" />
+                                            </Border>
+                                            <TextBlock Text="Root" Classes="subtle" VerticalAlignment="Center" IsVisible="{Binding IsRoot}" ToolTip.Tip="Other devices depend on it, and it depends on nothing" />
+                                            <ItemsControl ItemsSource="{Binding Parents}" IsVisible="{Binding HasParents}" VerticalAlignment="Center" ToolTip.Tip="{Binding ParentsText}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <StackPanel Orientation="Horizontal" Spacing="4" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:DependencyLink">
+                                                        <Button Classes="link dependencyLink" IsEnabled="{Binding !IsMissing}"
+                                                                Command="{Binding $parent[views:DependenciesView].((vm:DependenciesViewModel)DataContext).ShowDeviceCommand}" CommandParameter="{Binding}"
+                                                                AutomationProperties.Name="{Binding AccessibleName}">
+                                                            <TextBlock Text="{Binding TextInList}" />
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </Panel>
+                                    </DockPanel>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Behind it" Width="120" MinWidth="110" SortMemberPath="BehindCount" HeaderTemplate="{StaticResource RightHeader}">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:DependencyItemViewModel">
+                                    <TextBlock Text="{Binding BehindText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="10,0,42,0"
+                                               ToolTip.Tip="Devices that depend on it, directly or through others" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <GridSplitter Grid.Column="1" Width="4" Background="Transparent" ResizeDirection="Columns" AutomationProperties.Name="Resize the details pane" />
+
+                <Border Name="DetailPane" Grid.Column="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
+                    <Panel>
+                        <TextBlock Text="Select a device to see what depends on it." Classes="subtle" TextWrapping="Wrap" TextAlignment="Center" Margin="18" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasSelection}" />
+                        <Grid RowDefinitions="*,Auto" IsVisible="{Binding HasSelection}">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Margin="18,16" Spacing="16">
+                                    <StackPanel Spacing="6" DataContext="{Binding Selected}">
+                                        <TextBlock Text="{Binding Name}" Classes="heading" TextWrapping="Wrap" />
+                                        <SelectableTextBlock Text="{Binding Ip}" FontFamily="{DynamicResource MonoFont}" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <views:DependencyStateTag Margin="0,2,0,0" />
+                                    </StackPanel>
+
+                                    <Border Classes="warnNotice" IsVisible="{Binding Selected.HasProblem, FallbackValue=False}">
+                                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                                            <fi:SymbolIcon Symbol="Warning" FontSize="14" Foreground="{DynamicResource WarningTagForegroundBrush}" VerticalAlignment="Top" Margin="0,2,0,0" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Selected.ProblemHint, FallbackValue=''}" TextWrapping="Wrap" />
+                                        </Grid>
+                                    </Border>
+
+                                    <StackPanel>
+                                        <TextBlock Text="Depends on" Classes="section" Margin="0,0,0,4" />
+                                        <ItemsControl ItemsSource="{Binding Selected.Parents, FallbackValue={x:Null}}" ItemTemplate="{StaticResource DeviceLink}" />
+                                        <TextBlock Text="Nothing" Classes="subtle" IsVisible="{Binding !Selected.HasParents, FallbackValue=False}" />
+                                    </StackPanel>
+
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding BehindText}" Classes="section" Margin="0,0,0,4" TextWrapping="Wrap" />
+                                        <ItemsControl Name="BehindList" ItemsSource="{Binding Behind}" ItemTemplate="{StaticResource DeviceLink}" />
+                                        <TextBlock Text="{Binding MoreBehindText}" Classes="subtle" IsVisible="{Binding MoreBehindText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </ScrollViewer>
+                            <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,12">
+                                <StackPanel Spacing="8">
+                                    <Button Name="EditParentsButton" Content="Edit parents…" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding EditSelectedCommand}" views:PermissionGate.Requires="EditDevices" />
+                                    <Button Content="Show on map" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding ShowOnMapCommand}" />
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Panel>
+                </Border>
+            </Grid>
+
+            <views:LoadingOverlay Text="Loading devices…" IsVisible="{Binding LoadState.IsLoading}" />
+            <views:EmptyState Icon="CloudOff" Title="Couldn't load devices" Hint="{Binding LoadError}" ActionText="Try again" ActionCommand="{Binding RefreshCommand}" IsVisible="{Binding ShowFailed}" />
+            <views:EmptyState Icon="LinkDismiss" Title="LibreNMS doesn't say what these devices depend on"
+                              Hint="This version of LibreNMS sent the device list without any dependencies. Its website still shows them, under Devices, then Device Dependencies."
+                              IsVisible="{Binding ShowNotReported}" />
+            <views:EmptyState Icon="Search" Title="No devices match" Hint="Clear the search or choose All to see every device." ActionText="Clear filters" ActionCommand="{Binding ClearFiltersCommand}" IsVisible="{Binding ShowNoMatches}" />
+        </Panel>
+    </Grid>
+</UserControl>

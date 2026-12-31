@@ -166,6 +166,20 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/TemplatesView.axaml" Link="Views/TemplatesView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/GroupsView.axaml.cs" Link="Views/GroupsView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/GroupsView.axaml" Link="Views/GroupsView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DependencyStateTag.axaml.cs" Link="Views/DependencyStateTag.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DependencyStateTag.axaml" Link="Views/DependencyStateTag.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DependenciesView.axaml.cs" Link="Views/DependenciesView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DependenciesView.axaml" Link="Views/DependenciesView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/EditParentsWindow.axaml.cs" Link="Views/EditParentsWindow.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/EditParentsWindow.axaml" Link="Views/EditParentsWindow.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/SuggestParentsWindow.axaml.cs" Link="Views/SuggestParentsWindow.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/SuggestParentsWindow.axaml" Link="Views/SuggestParentsWindow.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/DependencyMapView.axaml.cs" Link="Views/Maps/DependencyMapView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/Maps/DependencyMapView.axaml" Link="Views/Maps/DependencyMapView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/DependencyCard.axaml.cs" Link="Views/DeviceDetail/DependencyCard.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/DependencyCard.axaml" Link="Views/DeviceDetail/DependencyCard.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/DependencyMapCanvas.cs" Link="Views/Maps/DependencyMapCanvas.cs" />
+    <Compile Include="../DesktopNMS.Presentation.Tests/DependencyTestHost.cs" Link="DependencyTestHost.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/PollerStatusView.axaml.cs" Link="Views/PollerStatusView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/PollerStatusView.axaml" Link="Views/PollerStatusView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/PollerPerformanceView.axaml.cs" Link="Views/PollerPerformanceView.axaml.cs" />

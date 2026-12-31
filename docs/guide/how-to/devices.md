@@ -164,6 +164,40 @@ Open **Locations** under **Devices** in the sidebar. The header counts your loca
 - Choose **Missing or shared coordinates** to list only the locations that need attention, then use the pencil (**Edit location**) to fix them. Choose **New location** to add one.
 - Choose a location's name to see its devices. Deleting a location says how many devices use it first. The devices stay in LibreNMS without a location.
 
+## Say what each device depends on
+
+When a switch goes down, everything behind it goes quiet too. If LibreNMS knows which devices depend on which, it holds back a device's alerts while every one of its parents is down, so one fault doesn't fill the alert list.
+
+Open **Dependencies** under **Devices** in the sidebar. The table shows each device's parents and how many devices are **Behind it**, directly or through others. Choose a row to see them listed at the side.
+
+![Dependencies: every device with its parents and how many devices are behind it, and one device's details beside the list](../../screenshots/dependencies.png)
+
+- **No parent**, **In a loop** and **Parent disabled or missing** find the gaps. A device that others depend on and that needs no parent itself is a **Root**, and isn't counted as a gap.
+- **Unreachable** marks a device LibreNMS can't reach while everything it depends on is down, so you can tell it from the fault itself.
+- To change one device, choose it and then **Edit parents…**. A device that would make a loop can't be ticked.
+- To change several, tick them and choose **Set parents…** to replace what they have, **Add parent…** to keep it, or **Clear parents**.
+- **Export** saves the rows showing as a CSV file.
+
+If your account isn't allowed to edit devices, the buttons are off and say why.
+
+### Let DashyNMS suggest parents
+
+1. Choose **Suggest parents…**.
+2. Under **Roots**, tick the devices your network starts from, such as core switches, firewalls or routers. The best guesses are ticked already.
+3. Check each suggestion. **Why** says what it's based on, usually the port a device was seen on, and **Match** how sure it is.
+4. Pick another parent from the drop-down, or untick any you don't want. A suggestion that would replace a parent you've already set, or move a root that other devices depend on, starts unticked.
+5. Choose **Set parents**. You're asked before any are replaced.
+
+![Suggest parents: roots on the left, and each device's suggested parent with the reason and how sure it is](../../screenshots/suggest-parents.png)
+
+Suggestions come from the links LibreNMS discovered over LLDP and CDP, then from shared locations and subnets. Run it again whenever the network changes: it lists only what differs from what's set.
+
+### Follow dependencies from a device
+
+A device's **Overview** has a **Dependencies** card with its parents above it and the devices that depend on it below. Choose one to move the card up or down a level, **Open this device** to open the one it's on, or **Back to** the device you started from. To change the parents, choose **Edit**, then **Edit parents…**.
+
+To see the whole network this way, use the [Dependencies map](maps-and-health.md#see-what-depends-on-what).
+
 ## Edit or delete a device
 
 Open the device and choose **Edit** in its header to update its hostname, display name, type, description, location, contact, poller group, polling status, notes or SNMP settings. A sticky footer at the bottom of the form tracks unsaved changes and provides **Discard** and **Save changes** at any scroll position.
