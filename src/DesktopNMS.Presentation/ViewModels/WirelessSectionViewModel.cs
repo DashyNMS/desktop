@@ -126,13 +126,9 @@ public sealed class WirelessSectionViewModel : ObservableObject
             using (Classes.BeginBatch())
             {
                 Classes.Clear();
-                foreach (var group in sensors
-                    .Where(s => !s.Deleted && !string.IsNullOrWhiteSpace(s.SensorClass))
-                    .GroupBy(s => s.SensorClass!.Trim().ToLowerInvariant())
-                    .OrderBy(g => WirelessSensorClasses.SortRank(g.Key))
-                    .ThenBy(g => g.Key, StringComparer.Ordinal))
+                foreach (var item in WirelessClassViewModel.Group(sensors))
                 {
-                    Classes.Add(new WirelessClassViewModel(group.Key, group.OrderBy(s => s.Description, StringComparer.OrdinalIgnoreCase).ToList()));
+                    Classes.Add(item);
                 }
             }
         }
@@ -178,6 +174,15 @@ public sealed class WirelessClassViewModel
         Total = isCount && values.Count > 0 ? values.Sum() : null;
     }
 
+    /// <summary>A device's readings as cards: counts first, then in LibreNMS's own order.</summary>
+    public static IReadOnlyList<WirelessClassViewModel> Group(IEnumerable<WirelessSensor> sensors) => sensors
+        .Where(s => !s.Deleted && !string.IsNullOrWhiteSpace(s.SensorClass))
+        .GroupBy(s => s.SensorClass!.Trim().ToLowerInvariant())
+        .OrderBy(g => WirelessSensorClasses.SortRank(g.Key))
+        .ThenBy(g => g.Key, StringComparer.Ordinal)
+        .Select(g => new WirelessClassViewModel(g.Key, g.OrderBy(s => s.Description, StringComparer.OrdinalIgnoreCase).ToList()))
+        .ToList();
+
     public string SensorClass { get; }
 
     public string Name => WirelessSensorClasses.NameOf(SensorClass);
@@ -210,6 +215,8 @@ public sealed class WirelessReadingViewModel
     public string ValueText => WirelessSensorClasses.Format(Sensor.SensorClass, Sensor.Current);
 
     public AlertSeverity Severity { get; }
+
+    public bool IsOutsideLimits => Severity is AlertSeverity.Critical or AlertSeverity.Warning;
 
     /// <summary>"Alerts below 22", "Alerts outside 10 - 40", or empty with no limits set.</summary>
     public string LimitsText

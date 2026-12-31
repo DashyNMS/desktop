@@ -5,7 +5,15 @@ public enum MainTab
 {
     Dashboard,
     Devices,
+    /// <summary>Health → Sensors: readings against their limits.</summary>
     Health,
+
+    /// <summary>Health → Ports: every device's ports in one table (#129).</summary>
+    Ports,
+
+    /// <summary>Health → Wireless: every wireless device's APs, clients and signal (#130).</summary>
+    Wireless,
+
     Alerts,
     Groups,
     Locations,

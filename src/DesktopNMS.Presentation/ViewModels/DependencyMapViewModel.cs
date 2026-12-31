@@ -76,7 +76,7 @@ public sealed class DependencyMapViewModel : ObservableObject, IDisposable
         _membership = membership;
         _settings = settings;
         _windows = windows;
-        Scope = new DependencyScope(membership, () => Rebuild(fit: true));
+        Scope = new DeviceScope(membership, () => Rebuild(fit: true));
         ListView = new FilteredView(Listed)
         {
             Filter = item => item is DependencyItemViewModel device && (string.IsNullOrWhiteSpace(_searchText) || device.Matches(_searchText.Trim())),
@@ -125,7 +125,7 @@ public sealed class DependencyMapViewModel : ObservableObject, IDisposable
 
     public event EventHandler<DependencyMapNode>? CenterOnRequested;
 
-    public DependencyScope Scope { get; }
+    public DeviceScope Scope { get; }
 
     public RelayCommand RefreshCommand { get; }
 

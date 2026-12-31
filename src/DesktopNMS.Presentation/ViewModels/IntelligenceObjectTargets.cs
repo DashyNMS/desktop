@@ -70,6 +70,8 @@ public static class IntelligenceObjectTargets
         Port port => Create(new("port", port.PortId, port.DeviceId), port.DisplayName),
         PinnedDeviceItemViewModel device => Create(new("device", device.DeviceId), device.DisplayName),
         RecentlyViewedDeviceItemViewModel device => Create(new("device", device.DeviceId), device.DisplayName),
+        FleetPortItemViewModel port => Create(new("port", port.PortId, port.DeviceId), port.Name),
+        WirelessDeviceItemViewModel device => Create(new("device", device.DeviceId), device.Name),
         WirelessControllerItemViewModel device => Create(new("device", device.DeviceId), device.Name),
         LogFeedRowViewModel row when row.DeviceId is { } device => Create(new("device", device), row.Title),
         FleetEventRow row => Create(new("device", row.Entry.DeviceId), row.DeviceName),

@@ -1052,6 +1052,8 @@ public partial class App : Application
         services.AddSingleton<VulnerabilitiesViewModel>();
         services.AddSingleton<PollerStatusViewModel>();
         services.AddSingleton<PollerPerformanceViewModel>();
+        services.AddSingleton<FleetPortsViewModel>();
+        services.AddSingleton<FleetWirelessViewModel>();
         services.AddSingleton<DependenciesViewModel>();
         services.AddSingleton<DependencyMapViewModel>();
         services.AddSingleton<HealthViewModel>();

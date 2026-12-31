@@ -89,30 +89,7 @@
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
                     <TextBox Name="SearchBox" Width="220" Classes="search" PlaceholderText="Search device or parent" VerticalAlignment="Center"
                              AutomationProperties.Name="Search devices and parents" Text="{Binding SearchText, Delay=200}" />
-                    <Button Name="FiltersButton" Padding="10,6" AutomationProperties.Name="{Binding Scope.FiltersButtonName}" ToolTip.Tip="Filter by device group or location">
-                        <StackPanel Orientation="Horizontal" Spacing="6">
-                            <fi:SymbolIcon Symbol="Filter" FontSize="14" VerticalAlignment="Center" />
-                            <TextBlock Text="Filters" VerticalAlignment="Center" />
-                            <Border Classes="countPill" IsVisible="{Binding Scope.IsActive}">
-                                <TextBlock Text="{Binding Scope.ActiveCount}" />
-                            </Border>
-                        </StackPanel>
-                        <Button.Flyout>
-                            <Flyout Placement="BottomEdgeAlignedRight">
-                                <StackPanel Width="280" Margin="12" Spacing="12" DataContext="{Binding Scope}">
-                                    <StackPanel Spacing="4">
-                                        <TextBlock Text="Device group" Classes="fieldLabel" />
-                                        <ComboBox ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}" HorizontalAlignment="Stretch" AutomationProperties.Name="Device group" />
-                                    </StackPanel>
-                                    <StackPanel Spacing="4">
-                                        <TextBlock Text="Location" Classes="fieldLabel" />
-                                        <ComboBox ItemsSource="{Binding Locations}" SelectedItem="{Binding SelectedLocation}" HorizontalAlignment="Stretch" AutomationProperties.Name="Location" />
-                                    </StackPanel>
-                                    <Button Content="Reset" Command="{Binding ResetCommand}" HorizontalAlignment="Left" />
-                                </StackPanel>
-                            </Flyout>
-                        </Button.Flyout>
-                    </Button>
+                    <views:DeviceScopeButton DataContext="{Binding Scope}" />
                 </StackPanel>
             </Grid>
         </Border>

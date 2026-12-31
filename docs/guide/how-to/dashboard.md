@@ -107,7 +107,7 @@ If a map is deleted, its widget or dashboard says so instead of going blank. Cho
 
 ## Keep a sensor in view
 
-1. Open **Health** so DashyNMS has loaded the available sensors.
+1. Open **Health → Sensors** so DashyNMS has loaded the available sensors.
 2. Return to the dashboard and add a Sensors widget, or open an existing Sensors widget's **⋯** menu and choose **Set up…**.
 3. Choose **Add sensor** and search by device or sensor description.
 4. Add the readings you want and choose **Done**.

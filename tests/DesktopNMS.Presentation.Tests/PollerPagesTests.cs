@@ -83,7 +83,7 @@ public sealed class PollerPagesTests
 
         vm.OnShown();
 
-        Assert.Equal(PollerPageProblem.None, vm.Problem);
+        Assert.Equal(PageProblem.None, vm.Problem);
         Assert.Equal("1 poller · all reporting", vm.SummaryText);
     }
 
@@ -103,14 +103,14 @@ public sealed class PollerPagesTests
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.Forbidden, PollerPageProblem.NotAllowed)]
-    [InlineData(HttpStatusCode.NotFound, PollerPageProblem.ServerTooOld)]
-    [InlineData(HttpStatusCode.InternalServerError, PollerPageProblem.Failed)]
-    public void A_failed_first_load_says_why_and_never_that_there_are_none(HttpStatusCode code, PollerPageProblem expected)
+    [InlineData(HttpStatusCode.Forbidden, PageProblem.NotAllowed)]
+    [InlineData(HttpStatusCode.NotFound, PageProblem.ServerTooOld)]
+    [InlineData(HttpStatusCode.InternalServerError, PageProblem.Failed)]
+    public void A_failed_first_load_says_why_and_never_that_there_are_none(HttpStatusCode code, PageProblem expected)
     {
         _api.PollersError = _api.LogError = new LibreNmsApiException("no", code);
 
-        foreach (var vm in new PollerPageViewModel[] { Status(), Performance() })
+        foreach (var vm in new RefreshingPageViewModel[] { Status(), Performance() })
         {
             vm.OnShown();
 
@@ -118,7 +118,7 @@ public sealed class PollerPagesTests
             Assert.False(vm.ShowEmpty);
             Assert.False(vm.ShowStaleBanner);
             Assert.False(vm.IsBusy);
-            Assert.Equal((expected == PollerPageProblem.NotAllowed, expected == PollerPageProblem.ServerTooOld, expected == PollerPageProblem.Failed),
+            Assert.Equal((expected == PageProblem.NotAllowed, expected == PageProblem.ServerTooOld, expected == PageProblem.Failed),
                 (vm.ShowNotAllowed, vm.ShowServerTooOld, vm.ShowFailed));
         }
     }
@@ -316,7 +316,7 @@ public sealed class PollerPagesTests
     }
 
     /// <summary>A held answer resumes the page through the test's own context, so not always before SetResult returns.</summary>
-    private static async Task Idle(PollerPageViewModel page)
+    private static async Task Idle(RefreshingPageViewModel page)
     {
         for (var i = 0; i < 2000 && page.IsBusy; i++)
         {

@@ -5,8 +5,8 @@ using DesktopNMS.Services;
 
 namespace DesktopNMS.ViewModels;
 
-/// <summary>The device group and location the Dependencies page and map can each be narrowed to.</summary>
-public sealed class DependencyScope : ObservableObject
+/// <summary>The device group and location a page about devices can be narrowed to: Dependencies and its map, Ports and Wireless.</summary>
+public sealed class DeviceScope : ObservableObject
 {
     private static readonly MapScopeOption AllLocations = new("all", "All locations", null);
 
@@ -15,7 +15,7 @@ public sealed class DependencyScope : ObservableObject
     private MapScopeOption _group = MapScopes.AllDevices;
     private MapScopeOption _location = AllLocations;
 
-    public DependencyScope(IDeviceGroupMembershipService membership, Action changed)
+    public DeviceScope(IDeviceGroupMembershipService membership, Action changed)
     {
         _membership = membership;
         _changed = changed;
@@ -64,9 +64,11 @@ public sealed class DependencyScope : ObservableObject
     /// <summary>A group looks empty until who belongs to it has loaded.</summary>
     public bool IsWaitingForGroups => _group.GroupName is not null && !_membership.HasLoaded;
 
-    public bool Includes(DependencyItemViewModel item) =>
-        (_group.GroupName is not { } group || _membership.GroupsFor(item.DeviceId).Contains(group))
-        && (_location.GroupName is not { } location || string.Equals(item.Location, location, StringComparison.OrdinalIgnoreCase));
+    public bool Includes(DependencyItemViewModel item) => Includes(item.DeviceId, item.Location);
+
+    public bool Includes(int deviceId, string? location) =>
+        (_group.GroupName is not { } group || _membership.GroupsFor(deviceId).Contains(group))
+        && (_location.GroupName is not { } wanted || string.Equals(location?.Trim(), wanted, StringComparison.OrdinalIgnoreCase));
 
     public void Reset()
     {
@@ -75,7 +77,7 @@ public sealed class DependencyScope : ObservableObject
     }
 
     /// <summary>Lists the groups and locations there are now. One that has gone stops narrowing anything.</summary>
-    internal void Sync(IReadOnlyList<Device> devices)
+    internal void Sync(IReadOnlyCollection<Device> devices)
     {
         Sync(Groups, _membership.GroupNames, ref _group, nameof(SelectedGroup), keepWhenMissing: !_membership.HasLoaded);
         var locations = devices.Select(d => d.Location?.Trim()).OfType<string>().Where(l => l.Length > 0)

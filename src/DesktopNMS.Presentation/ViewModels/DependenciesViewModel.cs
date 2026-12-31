@@ -44,7 +44,7 @@ public sealed class DependenciesViewModel : ObservableObject, IDisposable
         _dependencies = dependencies;
         _membership = membership;
         _windows = windows;
-        Scope = new DependencyScope(membership, ApplyFilter);
+        Scope = new DeviceScope(membership, ApplyFilter);
 
         DevicesView = new FilteredView(Devices)
         {
@@ -95,7 +95,7 @@ public sealed class DependenciesViewModel : ObservableObject, IDisposable
 
     public FilteredView DevicesView { get; }
 
-    public DependencyScope Scope { get; }
+    public DeviceScope Scope { get; }
 
     public ListLoadState LoadState { get; } = new();
 

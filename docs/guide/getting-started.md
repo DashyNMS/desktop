@@ -50,7 +50,7 @@ DashyNMS opens on your dashboard. Use the sidebar on the left to move between pa
 
 - **Dashboard** shows your chosen widgets, or a welcome card with a starter layout on your first run.
 - **Devices** lists every device on your network, with **Groups** and **Locations** under it. Open a device to see its ports, sensors, graphs and event log.
-- **Neighbours**, **Maps** and **Health** show links between devices, network and geographical maps, and sensor readings across the network.
+- **Neighbours**, **Maps** and **Health** show links between devices, network and geographical maps, and sensors, ports and wireless across the network.
 - **Logs** brings the event log, the alert log and Graylog together.
 - **Alerts** lists everything that's open right now, with **Rules** and **Templates** under it. A notification appears when an alert fires or clears.
 - **Intelligence** (the sparkle icon) answers questions about your network using read-only tools.

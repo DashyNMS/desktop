@@ -131,7 +131,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Func<bool?>? loadNavPreference = null, Action<bool>? saveNavPreference = null,
         VulnerabilitiesViewModel? vulnerabilities = null,
         PollerStatusViewModel? pollerStatus = null, PollerPerformanceViewModel? pollerPerformance = null,
-        DependenciesViewModel? dependencies = null, DependencyMapViewModel? dependencyMap = null)
+        DependenciesViewModel? dependencies = null, DependencyMapViewModel? dependencyMap = null,
+        FleetPortsViewModel? ports = null, FleetWirelessViewModel? wireless = null)
     {
         _loadNavPreference = loadNavPreference ?? (() => NavRailPreference.Load());
         _saveNavPreference = saveNavPreference ?? (expanded => NavRailPreference.Save(expanded));
@@ -156,6 +157,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         PollerPerformance = pollerPerformance;
         Dependencies = dependencies;
         DependencyMap = dependencyMap;
+        Ports = ports;
+        Wireless = wireless;
         _dashboard = dashboard;
         _groups = groups;
         _locations = locations;
@@ -235,6 +238,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         SelectAlertsTabCommand = new RelayCommand(() => SelectedTab = MainTab.Alerts);
         SelectGroupsTabCommand = new RelayCommand(() => SelectedTab = MainTab.Groups);
         SelectLocationsTabCommand = new RelayCommand(() => SelectedTab = MainTab.Locations);
+        SelectPortsTabCommand = new RelayCommand(() => SelectedTab = MainTab.Ports, () => Ports is not null);
+        SelectWirelessTabCommand = new RelayCommand(() => SelectedTab = MainTab.Wireless, () => Wireless is not null);
         SelectDependenciesTabCommand = new RelayCommand(() => SelectedTab = MainTab.Dependencies, () => Dependencies is not null);
         SelectVulnerabilitiesTabCommand = new RelayCommand(() => SelectedTab = MainTab.Vulnerabilities, () => Vulnerabilities is not null);
         SelectPollerStatusTabCommand = new RelayCommand(() => SelectedTab = MainTab.ServerPollerStatus, () => PollerStatus is not null);
@@ -289,6 +294,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (PollerPerformance is not null)
         {
             PollerPerformance.PropertyChanged += OnChildStatusPropertyChanged;
+        }
+
+        if (Ports is not null)
+        {
+            Ports.PropertyChanged += OnChildStatusPropertyChanged;
+        }
+
+        if (Wireless is not null)
+        {
+            Wireless.PropertyChanged += OnChildStatusPropertyChanged;
         }
 
         if (Dependencies is not null)
@@ -408,6 +423,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public RelayCommand SelectLocationsTabCommand { get; }
 
+    public RelayCommand SelectPortsTabCommand { get; }
+
+    public RelayCommand SelectWirelessTabCommand { get; }
+
     public RelayCommand SelectDependenciesTabCommand { get; }
 
     public RelayCommand SelectVulnerabilitiesTabCommand { get; }
@@ -422,6 +441,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public PollerStatusViewModel? PollerStatus { get; }
 
     public PollerPerformanceViewModel? PollerPerformance { get; }
+
+    /// <summary>Health → Ports (#129).</summary>
+    public FleetPortsViewModel? Ports { get; }
+
+    /// <summary>Health → Wireless (#130).</summary>
+    public FleetWirelessViewModel? Wireless { get; }
 
     /// <summary>Devices → Dependencies (#306).</summary>
     public DependenciesViewModel? Dependencies { get; }
@@ -784,6 +809,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsDevicesTabSelected));
                 OnPropertyChanged(nameof(IsDevicesFamilyTabSelected));
                 OnPropertyChanged(nameof(IsHealthTabSelected));
+                OnPropertyChanged(nameof(IsHealthFamilyTabSelected));
                 OnPropertyChanged(nameof(IsIntelligenceTabSelected));
                 OnPropertyChanged(nameof(IsNetworkSearchTabSelected));
                 OnPropertyChanged(nameof(IsHelpTabSelected));
@@ -791,6 +817,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsAlertsFamilyTabSelected));
                 OnPropertyChanged(nameof(IsGroupsTabSelected));
                 OnPropertyChanged(nameof(IsLocationsTabSelected));
+                OnPropertyChanged(nameof(IsPortsTabSelected));
+                OnPropertyChanged(nameof(IsWirelessTabSelected));
                 OnPropertyChanged(nameof(IsDependenciesTabSelected));
                 OnPropertyChanged(nameof(IsVulnerabilitiesTabSelected));
                 OnPropertyChanged(nameof(IsServerFamilyTabSelected));
@@ -868,9 +896,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                     _customMaps.OnShown();
                 }
 
-                UpdatePollerPages();
+                UpdateRefreshingPages();
 
-                // Unlike the others, Neighbours, Logs and the poller pages also
+                // Unlike the others, Neighbours, Logs and the refreshing pages also
                 // need telling when they're left - they only refresh while on screen.
                 if (value != MainTab.Neighbours)
                 {
@@ -919,12 +947,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>
     /// The main window was shown or hidden (to the tray, or minimised) -
     /// pauses or resumes anything that only runs while it's on screen (the
-    /// Neighbours, Logs and poller tabs' auto-update).
+    /// Neighbours, Logs, poller, Ports and Wireless tabs' auto-update).
     /// </summary>
     public void OnWindowVisibilityChanged(bool isVisible)
     {
         _isWindowVisible = isVisible;
-        UpdatePollerPages();
+        UpdateRefreshingPages();
 
         if (isVisible && SelectedTab == MainTab.Neighbours)
         {
@@ -948,13 +976,15 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>A tab opened, or a session connected, behind a hidden window waits for <see cref="OnWindowVisibilityChanged"/>.</summary>
     private bool _isWindowVisible = true;
 
-    /// <summary>Tells each of the Server pages whether it's on screen, as they refresh themselves only then (#49).</summary>
-    private void UpdatePollerPages()
+    /// <summary>Tells each page with a refresh of its own whether it's on screen, as it refreshes only then (#49).</summary>
+    private void UpdateRefreshingPages()
     {
         Update(PollerStatus, IsPollerStatusTabSelected);
         Update(PollerPerformance, IsPollerPerformanceTabSelected);
+        Update(Ports, IsPortsTabSelected);
+        Update(Wireless, IsWirelessTabSelected);
 
-        void Update(PollerPageViewModel? page, bool isSelected)
+        void Update(RefreshingPageViewModel? page, bool isSelected)
         {
             if (_isWindowVisible && isSelected)
             {
@@ -994,6 +1024,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>True for Devices itself or any of its hover-flyout sub-tabs (Groups, Locations, Dependencies, Vulnerabilities) - keeps the Devices nav button highlighted while browsing them.</summary>
     public bool IsDevicesFamilyTabSelected => SelectedTab is MainTab.Devices or MainTab.Groups or MainTab.Locations or MainTab.Dependencies or MainTab.Vulnerabilities;
 
+    /// <summary>True for any Health page: its sensors, Ports or Wireless - same "family" pattern as Devices.</summary>
+    public bool IsHealthFamilyTabSelected => SelectedTab is MainTab.Health or MainTab.Ports or MainTab.Wireless;
+
     public bool IsHealthTabSelected => SelectedTab == MainTab.Health;
 
     public bool IsIntelligenceTabSelected => SelectedTab == MainTab.Intelligence;
@@ -1010,6 +1043,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public bool IsGroupsTabSelected => SelectedTab == MainTab.Groups;
 
     public bool IsLocationsTabSelected => SelectedTab == MainTab.Locations;
+
+    public bool IsPortsTabSelected => SelectedTab == MainTab.Ports;
+
+    public bool IsWirelessTabSelected => SelectedTab == MainTab.Wireless;
 
     public bool IsDependenciesTabSelected => SelectedTab == MainTab.Dependencies;
 
@@ -1674,6 +1711,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         MainTab.Devices or MainTab.Dependencies or MainTab.MapsDependencies => _deviceList.IsBusy,
         MainTab.Health => _health.IsBusy,
         MainTab.Alerts => _isBusy,
+        MainTab.Ports => Ports?.IsBusy == true,
+        MainTab.Wireless => Wireless?.IsBusy == true,
         MainTab.ServerPollerStatus => PollerStatus?.IsBusy == true,
         MainTab.ServerPollerPerformance => PollerPerformance?.IsBusy == true,
         _ => false,
@@ -1698,6 +1737,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         TotalCount,
         SelectedTab switch
         {
+            MainTab.Ports => Ports?.StatusBarText,
+            MainTab.Wireless => Wireless?.StatusBarText,
             MainTab.Dependencies => Dependencies?.StatusBarText,
             MainTab.MapsDependencies => DependencyMap?.StatusBarText,
             _ => _networkMap.StatusBarText,
@@ -1721,7 +1762,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             MainTab.Alerts => alertsVisibleCount == alertsTotalCount
                 ? $"{alertsVisibleCount} shown"
                 : $"{alertsVisibleCount} of {alertsTotalCount} shown",
-            MainTab.MapsNetwork or MainTab.Dependencies or MainTab.MapsDependencies => TrimTrailingPeriod(pageStatus),
+            MainTab.MapsNetwork or MainTab.Ports or MainTab.Wireless or MainTab.Dependencies or MainTab.MapsDependencies => TrimTrailingPeriod(pageStatus),
             MainTab.MapsGeographical => GeoMapViewModel.StatusBarHint,
             _ => string.Empty,
         };
@@ -1736,6 +1777,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         MainTab.MapsDependencies when DependencyMap is { } page => FormatFreshness(page.LastUpdatedText, _deviceList.NextRefreshText),
         MainTab.Health => FormatFreshness(_health.LastUpdatedText, _health.NextRefreshText),
         MainTab.Alerts => FormatFreshness(LastUpdatedText, NextRefreshText),
+        MainTab.Ports when Ports is { } page => FormatFreshness(page.LastUpdatedText, page.NextRefreshText),
+        MainTab.Wireless when Wireless is { } page => FormatFreshness(page.LastUpdatedText, page.NextRefreshText),
         MainTab.ServerPollerStatus when PollerStatus is { } page => FormatFreshness(page.LastUpdatedText, page.NextRefreshText),
         MainTab.ServerPollerPerformance when PollerPerformance is { } page => FormatFreshness(page.LastUpdatedText, page.NextRefreshText),
         _ => string.Empty,
@@ -1921,9 +1964,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             Vulnerabilities?.EnsureLoaded();
         }
-        else if (IsServerFamilyTabSelected)
+        else if (IsServerFamilyTabSelected || IsPortsTabSelected || IsWirelessTabSelected)
         {
-            UpdatePollerPages();
+            UpdateRefreshingPages();
         }
         else if (SelectedTab == MainTab.Neighbours && _isWindowVisible)
         {
@@ -3222,6 +3265,22 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
                 break;
 
+            case MainTab.Ports:
+                if (Ports?.RefreshCommand.CanExecute(null) == true)
+                {
+                    Ports.RefreshCommand.Execute(null);
+                }
+
+                break;
+
+            case MainTab.Wireless:
+                if (Wireless?.RefreshCommand.CanExecute(null) == true)
+                {
+                    Wireless.RefreshCommand.Execute(null);
+                }
+
+                break;
+
             case MainTab.Dependencies:
                 if (Dependencies?.RefreshCommand.CanExecute(null) == true)
                 {
@@ -3347,6 +3406,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
             case MainTab.Locations:
                 _locations.ClearFiltersCommand.Execute(null);
+                break;
+
+            case MainTab.Ports:
+                Ports?.ClearFiltersCommand.Execute(null);
+                break;
+
+            case MainTab.Wireless:
+                Wireless?.ClearFiltersCommand.Execute(null);
                 break;
 
             case MainTab.Dependencies:
@@ -3763,6 +3830,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (PollerPerformance is not null)
         {
             PollerPerformance.PropertyChanged -= OnChildStatusPropertyChanged;
+        }
+
+        if (Ports is not null)
+        {
+            Ports.PropertyChanged -= OnChildStatusPropertyChanged;
+        }
+
+        if (Wireless is not null)
+        {
+            Wireless.PropertyChanged -= OnChildStatusPropertyChanged;
         }
 
         if (Dependencies is not null)
