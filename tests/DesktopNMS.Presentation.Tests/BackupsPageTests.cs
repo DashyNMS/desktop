@@ -4,6 +4,7 @@ using DesktopNMS.Core.Api;
 using DesktopNMS.Core.Backups;
 using DesktopNMS.Core.Configuration;
 using DesktopNMS.Core.Models;
+using DesktopNMS.Services;
 using DesktopNMS.ViewModels;
 using Xunit;
 
@@ -121,6 +122,128 @@ public sealed class BackupsPageTests : BackupTestHost
         Assert.True(vm.NoticeIsProblem);
         Assert.False(vm.ShowBulkBar);
         Assert.Equal("1:00", vm.NextRefreshText);
+    }
+
+    [Fact]
+    public void Devices_matched_to_the_same_one_are_counted_once()
+    {
+        LoadFleet();
+        _source.Statuses[7] = _source.Statuses[7] with { SourceDeviceId = "u6" };
+        var vm = Shown();
+        vm.ToggleSelection(Row(vm, "core-a"));
+        vm.ToggleSelection(Row(vm, "core-b"));
+        vm.ToggleSelection(Row(vm, "failed"));
+
+        vm.BackUpSelectedCommand.Execute(null);
+
+        Assert.StartsWith("Confirm Back up now Starts a backup of 2 devices now. Selected devices matched to the same one on the backup server are backed up once. Back up 2 devices", _windows.Single());
+        Assert.Equal(["u1", "u6"], _source.Started.Single().Order());
+        Assert.False(vm.ShowBulkBar);
+    }
+
+    [Fact]
+    public async Task Devices_ticked_while_backups_start_stay_ticked()
+    {
+        LoadFleet();
+        var answer = new TaskCompletionSource<ConfigBackupStart>();
+        _source.StartLater = _ => answer.Task;
+        var vm = Shown();
+        vm.ToggleSelection(Row(vm, "core-a"));
+        vm.ToggleSelection(Row(vm, "core-b"));
+        vm.BackUpSelectedCommand.Execute(null);
+        vm.ToggleSelection(Row(vm, "failed"));
+
+        answer.SetResult(new ConfigBackupStart(2, 0, 0, 0));
+        await Until(() => !vm.IsStarting);
+
+        Assert.Equal(["failed"], vm.Devices.Where(d => d.IsSelected).Select(d => d.Name));
+    }
+
+    [Fact]
+    public async Task Another_backup_server_stops_a_start_and_hears_nothing_of_it()
+    {
+        LoadFleet();
+        _settings.Current.Unimus.Url = "https://unimus.example.net";
+        var answer = new TaskCompletionSource<ConfigBackupStart>();
+        var token = CancellationToken.None;
+        _source.StartLater = t =>
+        {
+            token = t;
+            return answer.Task;
+        };
+        var vm = Shown();
+        vm.BackUpDeviceCommand.Execute(Row(vm, "core-a"));
+        Assert.False(token.IsCancellationRequested);
+
+        _source.RaiseConfigurationChanged();
+        Assert.True(token.IsCancellationRequested);
+        _settings.Current.Unimus.Url = "https://other.example.net";
+        _settings.RaiseChanged();
+        answer.SetException(new ConfigBackupException("The token was turned down."));
+        await Until(() => !vm.IsStarting);
+        Assert.Null(vm.Notice);
+    }
+
+    [Fact]
+    public async Task The_same_server_set_up_again_says_a_start_was_cut_short()
+    {
+        LoadFleet();
+        _source.StartLater = async t =>
+        {
+            await Task.Delay(Timeout.Infinite, t);
+            return new ConfigBackupStart(1, 0, 0, 0);
+        };
+        var vm = Shown();
+        vm.BackUpDeviceCommand.Execute(Row(vm, "core-a"));
+
+        _source.RaiseConfigurationChanged();
+        await Until(() => !vm.IsStarting);
+
+        Assert.Equal("The backup may not have started, because the backup server's settings changed.", vm.Notice);
+        Assert.True(vm.NoticeIsProblem);
+    }
+
+    [Fact]
+    public void An_open_comparison_ignores_versions_of_a_device_it_was_not_opened_on()
+    {
+        LoadFleet();
+        var vm = Shown();
+        vm.Compare.Open([Row(vm, "core-a"), Row(vm, "core-b")]);
+        var side = vm.Compare.Reference!;
+
+        _source.Statuses[6] = _source.Statuses[6] with { SourceDeviceId = "u9", Latest = Backup("9", 1, 0, "other") };
+        Refresh(vm);
+        Assert.Equal(["6"], side.Versions.Select(v => v.Backup.Id));
+
+        _source.Statuses[6] = _source.Statuses[6] with { SourceDeviceId = "u6", Latest = Backup("6-new", 1, 0, "newer") };
+        Refresh(vm);
+        Assert.Contains(side.Versions, v => v.Backup.Id == "6-new");
+    }
+
+    [Fact]
+    public void Backup_history_is_read_in_a_window_opened_before_the_backup_server_was_set_up()
+    {
+        var (configured, reads) = (false, 0);
+        var unimus = Proxy<IUnimusApi>((method, _) =>
+        {
+            if (method.Name == nameof(IUnimusApi.GetBackupsAsync))
+            {
+                reads++;
+                return Task.FromResult(new UnimusBackupPage { Backups = [new UnimusBackup { Id = 1 }] });
+            }
+
+            return method.Name == "get_IsConfigured" ? configured : null;
+        });
+        var vm = DeviceEditAndDeleteTests.CreateDeviceDetail(Device(6, "core-a"), unimus: unimus, unimusDevices: Proxy<IUnimusDeviceResolver>((_, _) => Task.FromResult<int?>(6))).ViewModel;
+        Assert.Empty(vm.ConfigBackups);
+
+        configured = true;
+        vm.ShowConfigHistory();
+        vm.ShowConfigHistory();
+
+        Assert.True(vm.IsConfigSelected);
+        Assert.Single(vm.ConfigBackups);
+        Assert.Equal(1, reads);
     }
 
     [Fact]

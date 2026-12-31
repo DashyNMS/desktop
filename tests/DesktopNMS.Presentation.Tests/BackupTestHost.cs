@@ -181,6 +181,9 @@ public abstract class BackupTestHost
 
         public Func<IReadOnlyCollection<string>, ConfigBackupStart> Start { get; set; } = ids => new ConfigBackupStart(ids.Count, 0, 0, 0);
 
+        /// <summary>Answers a start later, in place of <see cref="Start"/>.</summary>
+        public Func<CancellationToken, Task<ConfigBackupStart>>? StartLater { get; set; }
+
         public ConfigBackupException? ReadError { get; set; }
 
         public ConfigBackupException? ChangesError { get; set; }
@@ -213,6 +216,11 @@ public abstract class BackupTestHost
         public Task<ConfigBackupStart> StartAsync(IReadOnlyCollection<string> sourceDeviceIds, CancellationToken cancellationToken = default)
         {
             Started.Add(sourceDeviceIds);
+            if (StartLater is { } later)
+            {
+                return later(cancellationToken);
+            }
+
             try
             {
                 return Task.FromResult(Start(sourceDeviceIds));

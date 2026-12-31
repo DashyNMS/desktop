@@ -62,6 +62,7 @@ public sealed class BackupsViewModel : RefreshingPageViewModel
     private int _overdueDays;
     private DeviceNameStyle _nameStyle;
     private string? _sourceKey;
+    private CancellationTokenSource? _starting;
 
     public BackupsViewModel(ILibreNmsClient client, IConfigBackupSource source, ISessionService session, ISettingsStore settings, IDeviceCache devices,
         IDeviceGroupMembershipService membership, IWindowService windows, ILogger<BackupsViewModel> logger)
@@ -455,13 +456,19 @@ public sealed class BackupsViewModel : RefreshingPageViewModel
         }
     }
 
-    private void OnSourceChanged(object? sender, EventArgs e) => UiThread.Dispatcher.Post(() =>
+    private void OnSourceChanged(object? sender, EventArgs e)
     {
-        if (!ForgetAnotherServers())
+        // At once rather than when the UI thread gets round to it: many backups are asked for in batches, and the ids
+        // in the next one belong to the server that was set up when they started.
+        _starting?.Cancel();
+        UiThread.Dispatcher.Post(() =>
         {
-            Invalidate();
-        }
-    });
+            if (!ForgetAnotherServers())
+            {
+                Invalidate();
+            }
+        });
+    }
 
     /// <summary>Drops the rows when Settings has moved to another backup server, or turned it off.</summary>
     private bool ForgetAnotherServers()
@@ -619,7 +626,9 @@ public sealed class BackupsViewModel : RefreshingPageViewModel
 
     private async Task BackUpAsync(IReadOnlyList<BackupItemViewModel> chosen)
     {
-        var devices = chosen.Where(d => d.CanBackUp).ToList();
+        // Two devices can be matched to the same one on the backup server, which is backed up once.
+        var matched = chosen.Where(d => d.CanBackUp).ToList();
+        var devices = matched.DistinctBy(d => d.Status.SourceDeviceId).ToList();
         if (devices.Count == 0)
         {
             return;
@@ -627,8 +636,13 @@ public sealed class BackupsViewModel : RefreshingPageViewModel
 
         if (chosen.Count > 1)
         {
-            var left = chosen.Count - devices.Count;
+            var left = chosen.Count - matched.Count;
             var leftOut = left == 0 ? string.Empty : $" {BackupText.Count(left, "selected device")} can't be matched to one on the backup server, so {(left == 1 ? "it's" : "they're")} left out.";
+            if (matched.Count > devices.Count)
+            {
+                leftOut += " Selected devices matched to the same one on the backup server are backed up once.";
+            }
+
             if (!_windows.Confirm("Back up now", $"Starts a backup of {BackupText.Count(devices.Count, "device")} now.{leftOut}", $"Back up {BackupText.Count(devices.Count, "device")}"))
             {
                 return;
@@ -637,10 +651,12 @@ public sealed class BackupsViewModel : RefreshingPageViewModel
 
         SetNotice(null, isProblem: false);
         IsStarting = true;
+        var key = _sourceKey;
+        var starting = new CancellationTokenSource();
+        _starting = starting;
         try
         {
-            var key = _sourceKey;
-            var result = await _source.StartAsync(devices.Select(d => d.Status.SourceDeviceId!).ToList()).ConfigureAwait(true);
+            var result = await _source.StartAsync(devices.Select(d => d.Status.SourceDeviceId!).ToList(), starting.Token).ConfigureAwait(true);
             if (key != _sourceKey)
             {
                 return;
@@ -649,7 +665,9 @@ public sealed class BackupsViewModel : RefreshingPageViewModel
             SetNotice(Describe(result, devices), result.Accepted + result.Discovering == 0 || result.Refused + result.Unmanaged + result.Unconfirmed > 0);
             if (chosen.Count > 1)
             {
-                Untick(_ => true);
+                // Only these: others may have been ticked while they were starting.
+                var asked = chosen.Select(d => d.DeviceId).ToHashSet();
+                Untick(d => asked.Contains(d.DeviceId));
             }
 
             if (result.Accepted + result.Discovering + result.Unconfirmed > 0)
@@ -657,12 +675,23 @@ public sealed class BackupsViewModel : RefreshingPageViewModel
                 RefreshIn(RefreshAfterStarting);
             }
         }
+        catch (OperationCanceledException) when (starting.IsCancellationRequested)
+        {
+            if (key == _sourceKey)
+            {
+                SetNotice($"The {(devices.Count == 1 ? "backup" : "backups")} may not have started, because the backup server's settings changed.", isProblem: true);
+            }
+        }
         catch (ConfigBackupException ex)
         {
-            SetNotice($"The {(devices.Count == 1 ? "backup" : "backups")} couldn't be started. {ex.Message}", isProblem: true);
+            if (key == _sourceKey)
+            {
+                SetNotice($"The {(devices.Count == 1 ? "backup" : "backups")} couldn't be started. {ex.Message}", isProblem: true);
+            }
         }
         finally
         {
+            _starting = null;
             IsStarting = false;
         }
     }

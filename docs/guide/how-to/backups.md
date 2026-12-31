@@ -25,7 +25,7 @@ The page reads the backups again every 15 minutes while it's open. Choose **Refr
 - For one device, select it and choose **Back up now**.
 - For several, tick them and choose **Back up now…**. You're told how many will start and asked first.
 
-DashyNMS then says how many backups were started and how many were refused, and refreshes a minute later. A backup is usually refused because one is already running for that device.
+DashyNMS then says how many backups were started and how many were refused. If any may have started, the page refreshes a minute later. A backup is usually refused because one is already running for that device.
 
 ## See what changed
 

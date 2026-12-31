@@ -921,6 +921,16 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>Opens the Config tab, reading its backups first if this window opened before Unimus was set up.</summary>
+    public void ShowConfigHistory()
+    {
+        SelectedSection = DeviceDetailSection.Config;
+        if (_unimus.IsConfigured && !HasCheckedUnimusMatch && !IsLoadingConfig)
+        {
+            _ = LoadConfigAsync();
+        }
+    }
+
     /// <summary>Asks the Config tab's grid to select these backups - one to view it, two to compare them - as if clicked.</summary>
     public event Action<IReadOnlyList<UnimusBackupItemViewModel>>? SelectConfigBackupsRequested;
 

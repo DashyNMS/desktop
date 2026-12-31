@@ -335,7 +335,7 @@ public sealed class BackupCompareViewModel : ObservableObject
             if (devices.GetValueOrDefault(side.DeviceId) is { } device)
             {
                 side.SetName(device.Name);
-                side.SetLatest(device.Status.Latest);
+                side.Update(device.Status);
             }
         }
 
@@ -810,8 +810,20 @@ public sealed class BackupSideViewModel : ObservableObject
         }
     }
 
+    /// <summary>
+    /// The list read the device again. A match to another device on the backup server is left alone: its versions
+    /// can't be read as this one's.
+    /// </summary>
+    internal void Update(DeviceBackupStatus status)
+    {
+        if (status.SourceDeviceId == _device.Status.SourceDeviceId)
+        {
+            SetLatest(status.Latest);
+        }
+    }
+
     /// <summary>A newer version than the last one known takes over the "(latest)"; the one being compared stays.</summary>
-    internal void SetLatest(ConfigBackup? latest)
+    private void SetLatest(ConfigBackup? latest)
     {
         if (latest is null || latest.Id == _latest?.Id || latest.ChangedUtc < _latest?.ChangedUtc)
         {
