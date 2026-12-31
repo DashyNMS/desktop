@@ -1,6 +1,6 @@
 # Use maps and health readings
 
-Maps help you follow connections and locations. Health helps you compare sensors and wireless across the network, and Ports every port.
+Maps help you follow connections and locations. Health helps you compare sensors and wireless across the network, Ports every port, and Routing every BGP session, OSPF neighbour and VRF.
 
 ## Follow a fault on the network map
 
@@ -152,6 +152,25 @@ Open **Ports** to see every port on every device in one table. Ports with errors
 **Device down** means LibreNMS can't reach the device, so its ports show **–** for traffic, use and errors. **Speed** is the last one LibreNMS read. **Export** saves or copies the ports shown as CSV.
 
 The figures are from LibreNMS's last poll. The page refreshes itself while it's open.
+
+## Check routing across the network
+
+Open **Routing** to see the BGP sessions, OSPF neighbours and VRFs on every device. Each has its own page, and only the ones LibreNMS has found on your network are listed. If it has found none, **Routing** isn't in the sidebar.
+
+![BGP sessions across the network, with the details of the one selected beside the table](../../screenshots/bgp.png)
+
+1. Choose **BGP**, **OSPF** or **VRFs**. BGP and OSPF list what needs attention first.
+2. Choose a state such as **Down**, **Reset recently** or **Not full** to list only those, search, or choose **Filters** to narrow the table to a device group or location.
+3. Select a row to see its details, such as a session's last error or the interfaces in a VRF.
+4. Choose a device name, or double-click a row, to open that device.
+
+**Reset recently** means a BGP session came up within the last hour. **Shut down** means someone turned the session off on purpose, so it isn't counted as down.
+
+**OSPF** lists OSPFv3 as well. A neighbour that stays at **Two way** is healthy: it's how two routers that aren't the designated or backup router normally settle on a shared segment.
+
+**Device down** means LibreNMS can't reach the device, so its details are the last ones LibreNMS read.
+
+DashyNMS checks which kinds of routing the network has when you connect, and about every 10 minutes after that.
 
 ## Check wireless across the network
 

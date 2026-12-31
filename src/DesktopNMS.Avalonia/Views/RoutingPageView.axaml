@@ -1,0 +1,264 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:infra="using:DesktopNMS.Infrastructure"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:views="using:DesktopNMS.Views"
+             xmlns:fi="using:FluentIcons.Avalonia"
+             x:Class="DesktopNMS.Views.RoutingPageView"
+             x:DataType="vm:RoutingPageViewModel">
+
+    <!-- Routing's three pages (#132): every BGP session, OSPF neighbour or VRF on the network, and the chosen
+         one's details beside the table. The code-behind keeps the columns of the page it's showing. Refresh is the status bar's. -->
+    <UserControl.Styles>
+        <!-- Headers fill their column, so the number headers can sit right, over their numbers. -->
+        <Style Selector="DataGrid DataGridColumnHeader">
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style Selector="DataGrid TextBlock.number">
+            <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Margin" Value="10,0,42,0" />
+        </Style>
+    </UserControl.Styles>
+
+    <UserControl.Resources>
+        <DataTemplate x:Key="RightHeader">
+            <TextBlock Text="{Binding}" HorizontalAlignment="Right" VerticalAlignment="Center" />
+        </DataTemplate>
+    </UserControl.Resources>
+
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto,*">
+
+        <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" Padding="20,14,20,10">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Title}" Classes="pageTitle" />
+                    <TextBlock Name="SummaryText" Text="{Binding SummaryText}" Classes="subtle" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
+                </StackPanel>
+                <views:CsvExportButton Grid.Column="1" ShowLabel="True" Export="{Binding Csv}" ScopeHint="Export the rows shown" VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+
+        <Border Grid.Row="1" Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,0,20,8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <WrapPanel VerticalAlignment="Center">
+                    <ItemsControl Name="StateChips" ItemsSource="{Binding States.Options}" IsVisible="{Binding States.HasChoice}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:RoutingStateOption">
+                                <ToggleButton Classes="statusFilter" IsChecked="{Binding IsSelected, Mode=OneWay}" Click="OnStateChipClick" Margin="0,0,6,4"
+                                              ToolTip.Tip="{Binding ToolTip}" AutomationProperties.Name="{Binding AccessibleName}">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="{Binding Count, StringFormat=N0}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <TextBlock Text="{Binding Label}" VerticalAlignment="Center" />
+                                    </StackPanel>
+                                </ToggleButton>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button Classes="icon" Width="28" Height="28" Margin="0,0,0,4" Command="{Binding ClearFiltersCommand}" ToolTip.Tip="Clear search and filters"
+                            AutomationProperties.Name="Clear search and filters" IsVisible="{Binding HasAnyFilterApplied}">
+                        <fi:SymbolIcon Symbol="Dismiss" FontSize="13" />
+                    </Button>
+                </WrapPanel>
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="0,0,0,4">
+                    <TextBox Name="SearchBox" Width="240" Classes="search" PlaceholderText="{Binding SearchPlaceholder}" VerticalAlignment="Center"
+                             AutomationProperties.Name="{Binding SearchPlaceholder}" Text="{Binding SearchText, Delay=200}" />
+                    <views:DeviceScopeButton DataContext="{Binding Scope}" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Rows from an earlier refresh stay, with the reason they aren't current. -->
+        <Border Grid.Row="2" Background="{DynamicResource CriticalSoftBrush}" BorderBrush="{DynamicResource CriticalBrush}" BorderThickness="0,0,0,1" Padding="20,10" IsVisible="{Binding ShowStaleBanner}">
+            <TextBlock Text="{Binding ErrorMessage, StringFormat='Not refreshed: this is the last DashyNMS could get. {0}'}" TextWrapping="Wrap" />
+        </Border>
+
+        <!-- These rows are current, but something that belongs with them couldn't be read. -->
+        <Border Name="PartialBanner" Grid.Row="3" Background="{DynamicResource WarningSoftBrush}" BorderBrush="{DynamicResource WarningBrush}" BorderThickness="0,0,0,1" Padding="20,10" IsVisible="{Binding HasPartialProblem}">
+            <TextBlock Text="{Binding PartialProblem}" TextWrapping="Wrap" />
+        </Border>
+
+        <Panel Grid.Row="4">
+            <Grid IsVisible="{Binding LoadState.HasVisibleItems}">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" MinWidth="420" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="300" MinWidth="260" />
+                </Grid.ColumnDefinitions>
+
+                <DataGrid Name="RoutingGrid" AutomationProperties.Name="{Binding TableName}" RowHeight="36"
+                          ItemsSource="{Binding RowsView}" SelectedItem="{Binding Selection.Row}" SelectionMode="Single" IsReadOnly="True">
+                    <DataGrid.Columns>
+                        <DataGridTemplateColumn Header="State" Width="136" MinWidth="130" SortMemberPath="StateOrder">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:RoutingItemViewModel">
+                                    <Border Classes="stateTag" Margin="10,0" Classes.up="{Binding IsUp}" Classes.down="{Binding IsCritical}" Classes.warn="{Binding IsWarning}">
+                                        <TextBlock Text="{Binding StateText}" />
+                                    </Border>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Name" Width="*" MinWidth="130" SortMemberPath="Name">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:RoutingItemViewModel">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" ToolTip.Tip="{Binding Name}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Device" Width="140" MinWidth="120" SortMemberPath="DeviceName">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:RoutingItemViewModel">
+                                    <Button Classes="link" Margin="10,0" MinHeight="24" HorizontalAlignment="Left" VerticalAlignment="Center" VerticalContentAlignment="Center"
+                                            Command="{Binding $parent[views:RoutingPageView].((vm:RoutingPageViewModel)DataContext).OpenDeviceCommand}" CommandParameter="{Binding}"
+                                            ToolTip.Tip="{Binding Hostname}" AutomationProperties.Name="{Binding OpenName}">
+                                        <TextBlock Text="{Binding DeviceName}" TextTrimming="CharacterEllipsis" />
+                                    </Button>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Peer" Width="2*" MinWidth="170" SortMemberPath="Name">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:RoutingItemViewModel">
+                                    <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8" Margin="10,0" VerticalAlignment="Center" ToolTip.Tip="{Binding PeerToolTip}">
+                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="1" Text="{Binding Description}" Classes="subtle" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                                    </Grid>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Neighbour" Width="*" MinWidth="130" SortMemberPath="Name">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:RoutingItemViewModel">
+                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" ToolTip.Tip="{Binding Name}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Remote AS" Width="*" MinWidth="110" SortMemberPath="RemoteAs">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:RoutingItemViewModel">
+                                    <TextBlock Text="{Binding RemoteAsText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" ToolTip.Tip="{Binding RemoteAsText}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Up for" Width="96" MinWidth="84" SortMemberPath="UpFor">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:RoutingItemViewModel">
+                                    <TextBlock Text="{Binding UpForText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" ToolTip.Tip="{Binding UpForText}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Router ID" Width="124" MinWidth="110" SortMemberPath="RouterId">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:RoutingItemViewModel">
+                                    <TextBlock Text="{Binding RouterId}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" ToolTip.Tip="{Binding RouterId}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Interface" Width="130" MinWidth="100" SortMemberPath="InterfaceName">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:RoutingItemViewModel">
+                                    <TextBlock Text="{Binding InterfaceName}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" ToolTip.Tip="{Binding InterfaceName}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Version" Width="104" MinWidth="100" SortMemberPath="Version">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:RoutingItemViewModel">
+                                    <TextBlock Text="{Binding Version}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" ToolTip.Tip="{Binding Version}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Route distinguisher" Width="164" MinWidth="150" SortMemberPath="RouteDistinguisher">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:RoutingItemViewModel">
+                                    <TextBlock Text="{Binding RouteDistinguisher}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" ToolTip.Tip="{Binding RouteDistinguisher}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Local AS" Width="104" MinWidth="94" SortMemberPath="LocalAs">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:RoutingItemViewModel">
+                                    <TextBlock Text="{Binding LocalAsText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" ToolTip.Tip="{Binding LocalAsText}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                        <DataGridTemplateColumn Header="Interfaces" Width="116" MinWidth="112" SortMemberPath="InterfaceCount" HeaderTemplate="{StaticResource RightHeader}">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate x:DataType="vm:RoutingItemViewModel">
+                                    <TextBlock Classes="number" Text="{Binding InterfaceCountText}" />
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <GridSplitter Grid.Column="1" Width="4" Background="Transparent" ResizeDirection="Columns" AutomationProperties.Name="Resize the details pane" />
+
+                <Border Name="DetailPane" Grid.Column="2" Background="{DynamicResource SurfaceBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="1,0,0,0">
+                    <Panel>
+                        <TextBlock Text="{Binding SelectHint}" Classes="subtle" TextWrapping="Wrap" TextAlignment="Center" Margin="18" HorizontalAlignment="Center" VerticalAlignment="Center" IsVisible="{Binding !HasSelection}" />
+                        <Grid RowDefinitions="*,Auto" IsVisible="{Binding HasSelection}">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel Margin="18,16" Spacing="16" DataContext="{Binding Selected}">
+                                    <StackPanel Spacing="6">
+                                        <TextBlock Text="{Binding Name}" Classes="heading" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding DetailText}" Classes="subtle" TextWrapping="Wrap" />
+                                        <Border Classes="stateTag" Margin="0,2,0,0" Classes.up="{Binding IsUp}" Classes.down="{Binding IsCritical}" Classes.warn="{Binding IsWarning}" IsVisible="{Binding HasState}">
+                                            <TextBlock Text="{Binding StateText}" />
+                                        </Border>
+                                        <TextBlock Text="{Binding LastKnownText}" Classes="subtle" TextWrapping="Wrap" IsVisible="{Binding IsLastKnown}" />
+                                    </StackPanel>
+
+                                    <ItemsControl Name="FactsList" ItemsSource="{Binding Facts}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Spacing="10" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:RoutingFact">
+                                                <StackPanel Spacing="2">
+                                                    <TextBlock Text="{Binding Label}" Classes="subtle" FontSize="12" />
+                                                    <SelectableTextBlock Text="{Binding Value}" TextWrapping="Wrap" />
+                                                </StackPanel>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+
+                                    <StackPanel IsVisible="{Binding ShowInterfaces}">
+                                        <TextBlock Text="Interfaces" Classes="section" Margin="0,0,0,4" />
+                                        <TextBlock Text="None" Classes="subtle" IsVisible="{Binding !HasInterfaces}" />
+                                        <ItemsControl Name="InterfacesList" ItemsSource="{Binding Interfaces}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,2" />
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </StackPanel>
+                            </ScrollViewer>
+                            <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="18,12">
+                                <Button Name="OpenDeviceButton" Content="Open device" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Command="{Binding OpenDeviceCommand}" />
+                            </Border>
+                        </Grid>
+                    </Panel>
+                </Border>
+            </Grid>
+
+            <views:LoadingOverlay Text="{Binding LoadingText}" IsVisible="{Binding LoadState.IsLoading}" />
+            <views:EmptyState Icon="LockClosed" Title="{Binding NotAllowedTitle}" Hint="Ask a LibreNMS admin to let its user view all devices." IsVisible="{Binding ShowNotAllowed}" />
+            <views:EmptyState Icon="ArrowSync" Title="Your LibreNMS server can't list these yet" Hint="Update LibreNMS to see them here." IsVisible="{Binding ShowServerTooOld}" />
+            <views:EmptyState Icon="CloudOff" Title="{Binding FailedTitle}" Hint="{Binding ErrorMessage}" ActionText="Try again" ActionCommand="{Binding RefreshCommand}" IsVisible="{Binding ShowFailed}" />
+            <views:EmptyState Icon="Branch" Title="{Binding EmptyTitle}" Hint="{Binding EmptyHint}" IsVisible="{Binding ShowEmpty}" />
+            <views:EmptyState Icon="Search" Title="{Binding NoMatchesTitle}" Hint="Clear the search and filters to see them all." ActionText="Clear filters" ActionCommand="{Binding ClearFiltersCommand}" IsVisible="{Binding LoadState.IsNoMatches}" />
+        </Panel>
+    </Grid>
+</UserControl>

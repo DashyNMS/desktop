@@ -325,6 +325,7 @@ public static class Converters
         "networksearch" => Symbol.CompassNorthwest,
         "health" => Symbol.Pulse,
         "ports" => Symbol.PlugConnected,
+        "routing" => Symbol.Branch,
         "dashboard" => Symbol.Board,
         "refresh" => Symbol.ArrowSync,
         "help" => Symbol.BookOpen,

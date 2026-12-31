@@ -6,6 +6,7 @@
 - **Polling health.** The new Server section shows pollers that have gone silent and devices overdue a poll. {clock}
 - **Device dependencies.** Set what each device depends on, get suggestions, and see it all on a map. {map}
 - **Ports and wireless.** The new Ports section lists every port and what it's connected to. Health lists every wireless device. {ports}
+- **Routing.** See every BGP session, OSPF neighbour and VRF in one place, with problems first. {routing}
 - **Configuration backups.** With Unimus connected, see which devices lack a recent backup and compare their configurations. {copy}
 
 ## Improved

@@ -88,6 +88,9 @@ public sealed class NavRailAndStatusBarTests : IDisposable
     [Theory]
     [InlineData(MainTab.Ports, "Ports")]
     [InlineData(MainTab.Neighbours, "Ports")]
+    [InlineData(MainTab.RoutingBgp, "Routing")]
+    [InlineData(MainTab.RoutingOspf, "Routing")]
+    [InlineData(MainTab.RoutingVrfs, "Routing")]
     [InlineData(MainTab.Health, "Health")]
     [InlineData(MainTab.Wireless, "Health")]
     [InlineData(MainTab.Dependencies, "Devices")]
@@ -102,7 +105,7 @@ public sealed class NavRailAndStatusBarTests : IDisposable
         var open = new (string Name, bool IsOpen)[]
         {
             ("Alerts", host.Main.IsAlertsFamilyTabSelected), ("Devices", host.Main.IsDevicesFamilyTabSelected), ("Ports", host.Main.IsPortsFamilyTabSelected),
-            ("Health", host.Main.IsHealthFamilyTabSelected), ("Maps", host.Main.IsMapsFamilyTabSelected), ("Logs", host.Main.IsLogsFamilyTabSelected),
+            ("Routing", host.Main.IsRoutingFamilyTabSelected), ("Health", host.Main.IsHealthFamilyTabSelected), ("Maps", host.Main.IsMapsFamilyTabSelected), ("Logs", host.Main.IsLogsFamilyTabSelected),
         };
         Assert.Equal(section, Assert.Single(open, s => s.IsOpen).Name);
     }

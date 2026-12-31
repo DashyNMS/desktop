@@ -195,6 +195,7 @@ public sealed class WhatsNewItemViewModel : ObservableObject
         ["networksearch"] = "",
         ["health"] = "",
         ["ports"] = "",
+        ["routing"] = "",
         ["dashboard"] = "",
         ["refresh"] = "",
         ["help"] = "",

@@ -321,6 +321,32 @@
                                 </StackPanel>
                             </views:SlidingPanel>
 
+                            <!-- Routing (#132) is only here on a network with some, listing the kinds it has. Its own click opens the first of them. -->
+                            <Button x:Name="RoutingSection" Classes="rail" Classes.selected="{Binding IsRoutingFamilyTabSelected}" IsVisible="{Binding ShowRouting}"
+                                    Command="{Binding SelectRoutingTabCommand}" AutomationProperties.Name="Routing">
+                                <StackPanel Orientation="Horizontal">
+                                    <fi:SymbolIcon Symbol="Branch" />
+                                    <TextBlock Text="Routing" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding IsNavExpanded}" />
+                                </StackPanel>
+                                <FlyoutBase.AttachedFlyout>
+                                    <Flyout Placement="RightEdgeAlignedTop" ShowMode="TransientWithDismissOnPointerMoveAway">
+                                        <StackPanel MinWidth="150">
+                                            <TextBlock Text="ROUTING" Classes="flyoutHeader" />
+                                            <Button Content="BGP" Classes="flyoutItem" Classes.selected="{Binding IsBgpTabSelected}" Command="{Binding SelectBgpTabCommand}" IsVisible="{Binding ShowBgp}" />
+                                            <Button Content="OSPF" Classes="flyoutItem" Classes.selected="{Binding IsOspfTabSelected}" Command="{Binding SelectOspfTabCommand}" IsVisible="{Binding ShowOspf}" />
+                                            <Button Content="VRFs" Classes="flyoutItem" Classes.selected="{Binding IsVrfsTabSelected}" Command="{Binding SelectVrfsTabCommand}" IsVisible="{Binding ShowVrfs}" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </FlyoutBase.AttachedFlyout>
+                            </Button>
+                            <views:SlidingPanel IsVisible="{Binding IsNavExpanded}" IsOpen="{Binding IsRoutingFamilyTabSelected}">
+                                <StackPanel Margin="0,0,0,4">
+                                    <Button Content="BGP" Classes="railSub" Classes.selected="{Binding IsBgpTabSelected}" Command="{Binding SelectBgpTabCommand}" IsVisible="{Binding ShowBgp}" />
+                                    <Button Content="OSPF" Classes="railSub" Classes.selected="{Binding IsOspfTabSelected}" Command="{Binding SelectOspfTabCommand}" IsVisible="{Binding ShowOspf}" />
+                                    <Button Content="VRFs" Classes="railSub" Classes.selected="{Binding IsVrfsTabSelected}" Command="{Binding SelectVrfsTabCommand}" IsVisible="{Binding ShowVrfs}" />
+                                </StackPanel>
+                            </views:SlidingPanel>
+
                             <!-- How the network is doing right now. Health's own click opens its sensors; Wireless (#130) is beside them. -->
                             <Button x:Name="HealthSection" Classes="rail" Classes.selected="{Binding IsHealthFamilyTabSelected}"
                                     Command="{Binding SelectHealthTabCommand}" AutomationProperties.Name="Health">
@@ -420,6 +446,9 @@
                     <views:PollerPerformanceView Name="PollerPerformanceViewControl" DataContext="{Binding PollerPerformance}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPollerPerformanceTabSelected}" />
                     <views:HealthView Name="HealthViewControl" DataContext="{Binding Health}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsHealthTabSelected}" />
                     <views:FleetPortsView Name="PortsViewControl" DataContext="{Binding Ports}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPortsTabSelected}" />
+                    <views:RoutingPageView Name="BgpViewControl" DataContext="{Binding Routing.Bgp}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsBgpTabSelected}" />
+                    <views:RoutingPageView Name="OspfViewControl" DataContext="{Binding Routing.Ospf}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsOspfTabSelected}" />
+                    <views:RoutingPageView Name="VrfsViewControl" DataContext="{Binding Routing.Vrfs}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsVrfsTabSelected}" />
                     <views:FleetWirelessView Name="WirelessViewControl" DataContext="{Binding Wireless}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsWirelessTabSelected}" />
                     <views:NeighboursView Name="NeighboursViewControl" DataContext="{Binding Neighbours}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsNeighboursTabSelected}" />
                     <views:LogsView Name="LogsViewControl" DataContext="{Binding Logs}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsLogsFamilyTabSelected}" />

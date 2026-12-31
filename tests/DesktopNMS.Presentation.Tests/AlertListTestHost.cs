@@ -23,7 +23,7 @@ internal sealed class AlertListTestHost : IDisposable
     private readonly AlertMonitor _monitor;
     private readonly AppSettings _settings = new();
 
-    public AlertListTestHost(PollerPerformanceViewModel? pollerPerformance = null, BackupsViewModel? backups = null, DesktopNMS.Core.Backups.IConfigBackupSource? backupSource = null)
+    public AlertListTestHost(PollerPerformanceViewModel? pollerPerformance = null, BackupsViewModel? backups = null, DesktopNMS.Core.Backups.IConfigBackupSource? backupSource = null, RoutingPages? routing = null)
     {
         var store = Proxy<ISettingsStore>((method, _) => method.Name == "get_Current" ? _settings : null);
         var session = Proxy<ISessionService>((method, _) => method.Name == "get_IsConnected" ? true : null);
@@ -66,7 +66,7 @@ internal sealed class AlertListTestHost : IDisposable
             Proxy<IGraylogApi>((_, _) => null), Proxy<ISelfActionTracker>((_, _) => null), Proxy<IUpdateCheckService>((_, _) => null),
             Idle<DemoMode>(), Idle<NotificationRuleService>(), NullLogger<MainViewModel>.Instance,
             loadNavPreference: () => true, saveNavPreference: _ => { }, pollerPerformance: pollerPerformance,
-            backups: backups, backupSource: backupSource);
+            backups: backups, backupSource: backupSource, routing: routing);
         Main.ShowAcknowledged = true;
     }
 

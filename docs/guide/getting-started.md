@@ -52,6 +52,7 @@ DashyNMS opens on your dashboard. Use the sidebar on the left to move between pa
 - **Alerts** lists everything that's open right now, with **Rules** and **Templates** under it. A notification appears when an alert fires or clears.
 - **Devices** lists every device on your network, with **Groups** and **Locations** under it. Open a device to see its ports, sensors, graphs and event log.
 - **Ports** lists every port on the network, with **Neighbours**, what those ports are connected to, under it.
+- **Routing** has the network's BGP sessions, OSPF neighbours and VRFs. It appears once LibreNMS has found some.
 - **Health** has sensor readings and wireless across the network, and **Maps** has network, geographical, dependency and custom maps.
 - **Logs** brings the event log, the alert log and Graylog together.
 - **Intelligence** (the sparkle icon) answers questions about your network using read-only tools.

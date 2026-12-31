@@ -11,6 +11,15 @@ public enum MainTab
     /// <summary>Ports → All ports: every device's ports in one table (#129).</summary>
     Ports,
 
+    /// <summary>Routing → BGP: every BGP session on the network (#132).</summary>
+    RoutingBgp,
+
+    /// <summary>Routing → OSPF: every OSPF and OSPFv3 neighbour (#132).</summary>
+    RoutingOspf,
+
+    /// <summary>Routing → VRFs: every VRF and the interfaces in it (#132).</summary>
+    RoutingVrfs,
+
     /// <summary>Health → Wireless: every wireless device's APs, clients and signal (#130).</summary>
     Wireless,
 

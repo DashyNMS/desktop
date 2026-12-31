@@ -173,6 +173,8 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceScopeButton.axaml" Link="Views/DeviceScopeButton.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/FleetPortsView.axaml.cs" Link="Views/FleetPortsView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/FleetPortsView.axaml" Link="Views/FleetPortsView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/RoutingPageView.axaml.cs" Link="Views/RoutingPageView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/RoutingPageView.axaml" Link="Views/RoutingPageView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/FleetWirelessView.axaml.cs" Link="Views/FleetWirelessView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/FleetWirelessView.axaml" Link="Views/FleetWirelessView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DependenciesView.axaml.cs" Link="Views/DependenciesView.axaml.cs" />
