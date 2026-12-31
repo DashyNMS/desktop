@@ -209,7 +209,6 @@ public sealed class EditParentsViewModel : ObservableObject, IUnsavedChanges
         _deviceIds = deviceIds;
         _kind = kind;
         _server = _dependencies.Server;
-        _before = deviceIds.ToDictionary(id => id, id => _dependencies.Find(id)?.ParentIds);
         _ = LoadAsync();
     }
 
@@ -219,6 +218,14 @@ public sealed class EditParentsViewModel : ObservableObject, IUnsavedChanges
         IsLoading = true;
         try
         {
+            _before = _deviceIds.ToDictionary(id => id, id => _dependencies.Find(id)?.ParentIds);
+            if (!IsSingle && _kind == ParentChangeKind.Set && _before.Values.Contains(null))
+            {
+                // Replacing them would remove parents nobody was told about.
+                ErrorMessage = "LibreNMS didn't say which parents some of these devices have now, so they can't be replaced here.";
+                return;
+            }
+
             if (IsSingle && _kind == ParentChangeKind.Set)
             {
                 _current = await _client.Devices.GetParentIdsAsync(_deviceIds[0]).ConfigureAwait(true);

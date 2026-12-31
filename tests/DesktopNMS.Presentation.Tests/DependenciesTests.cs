@@ -170,6 +170,17 @@ public sealed class DependenciesTests
     }
 
     [Fact]
+    public void Parents_that_were_not_reported_are_not_replaced()
+    {
+        using var host = new DependencyTestHost().Load();
+        host.Dependencies.Find(AccessA)!.ParentIds = null;
+
+        var editor = host.Editor(ParentChangeKind.Set, AccessA, AccessB);
+
+        Assert.Equal((true, true, false), (editor.HasError, editor.ShowRetry, editor.SaveCommand.CanExecute(null)));
+    }
+
+    [Fact]
     public void A_failed_change_is_not_ticked_again_out_of_sight()
     {
         using var host = new DependencyTestHost().Load();
