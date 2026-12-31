@@ -29,7 +29,7 @@ public enum DevicePollFilter
 /// Server → Poller Performance (#49): when each device was last polled and how
 /// long it took, so a slow device or one that's being missed stands out.
 /// </summary>
-public sealed class PollerPerformanceViewModel : PollerPageViewModel
+public sealed class PollerPerformanceViewModel : RefreshingPageViewModel
 {
     private readonly ILibreNmsClient _client;
     private readonly IDeviceCache _devices;
@@ -160,6 +160,9 @@ public sealed class PollerPerformanceViewModel : PollerPageViewModel
     }
 
     protected override bool HasRows => Devices.Count > 0;
+
+    /// <summary>LibreNMS has only listed this for other apps since 26.4.</summary>
+    protected override PageProblem NotFoundProblem => PageProblem.ServerTooOld;
 
     private IEnumerable<DevicePollItemViewModel> InGroups => _groupIds is { } ids ? Devices.Where(d => ids.Contains(d.PollerGroupId)) : Devices;
 

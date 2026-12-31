@@ -60,7 +60,7 @@ Type an IP address, subnet, MAC address or device name into Network Search (**Ct
 
 ## See how it connects
 
-Browse network and geographical maps, build maps of your own, and see each device's neighbours with the ports that link them. Health brings temperature, fan, optical power and signal readings from across the network into one view.
+Browse network and geographical maps, build maps of your own, and see each device's neighbours with the ports that link them. Health brings sensor readings, every port and every wireless device on the network into one place.
 
 ![A device's neighbours drawn as a map, with each neighbour's link, speed and traffic beside it](docs/screenshots/device-neighbours.png)
 

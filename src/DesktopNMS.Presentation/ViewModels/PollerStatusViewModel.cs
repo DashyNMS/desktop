@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace DesktopNMS.ViewModels;
 
 /// <summary>Server → Poller Status (#49): whether each of LibreNMS's pollers is being heard from and keeping up.</summary>
-public sealed class PollerStatusViewModel : PollerPageViewModel
+public sealed class PollerStatusViewModel : RefreshingPageViewModel
 {
     private readonly ILibreNmsClient _client;
     private readonly ILogger<PollerStatusViewModel> _logger;
@@ -84,6 +84,9 @@ public sealed class PollerStatusViewModel : PollerPageViewModel
     }
 
     protected override bool HasRows => Pollers.Count > 0;
+
+    /// <summary>LibreNMS has only listed this for other apps since 26.4.</summary>
+    protected override PageProblem NotFoundProblem => PageProblem.ServerTooOld;
 
     protected override async Task<Action> FetchAsync()
     {

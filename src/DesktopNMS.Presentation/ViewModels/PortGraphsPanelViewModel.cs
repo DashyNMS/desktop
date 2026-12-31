@@ -42,7 +42,12 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
     private int _version;
     private (int DeviceId, string IfName)? _shown;
     private int? _portId;
+    private string? _noStatistics;
+    private object? _state;
     private int _statisticsVersion;
+    private IUiTimer? _canvasSettle;
+    private (int Width, int Height) _drawnFor;
+    private int _loads;
 
     public PortGraphsPanelViewModel(ILibreNmsClient client, ISettingsStore settings, ILogger logger)
     {
@@ -230,12 +235,17 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
     /// place of the graphs.
     /// </summary>
     /// <param name="portId">The port's LibreNMS ID, for the values under its graphs; null when it isn't known.</param>
-    public void Show(int deviceId, string? ifName, string title, string subtitle, string? problem = null, int? portId = null)
+    /// <param name="noStatistics">Why those values would mislead, shown instead of them; null to show them.</param>
+    /// <param name="state">What the caller last read of the port, where it keeps that current: when it changes, so may the values, so they are read again.</param>
+    public void Show(int deviceId, string? ifName, string title, string subtitle, string? problem = null, int? portId = null, string? noStatistics = null, object? state = null)
     {
         var name = string.IsNullOrWhiteSpace(ifName) ? null : ifName;
-        var samePort = HasPort && _deviceId == deviceId && _ifName == name && _portId == portId;
+        var samePort = HasPort && _deviceId == deviceId && _ifName == name && _portId == portId && _noStatistics == noStatistics;
+        var sameState = Equals(_state, state);
         _deviceId = deviceId;
         _portId = portId;
+        _noStatistics = noStatistics;
+        _state = state;
         _ifName = name;
         _problem = problem;
         Title = title;
@@ -246,6 +256,58 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
         {
             _ = LoadStatisticsAsync();
         }
+        else if (!sameState)
+        {
+            // The last ones stay up until the new ones come, rather than blink with every refresh.
+            _ = LoadStatisticsAsync(keepValues: true);
+        }
+    }
+
+    /// <summary>The size graphs are asked for at.</summary>
+    public (int Width, int Height) Canvas { get; private set; } = (400, 150);
+
+    /// <summary>
+    /// The room each graph has. LibreNMS draws them to fit it, so they fill
+    /// their tiles and their labels aren't shrunk with them. Rounded, and
+    /// loaded once a resize pauses, so dragging a window's edge doesn't ask
+    /// for a picture of every size on the way.
+    /// </summary>
+    public void SetCanvas(double width, double height)
+    {
+        const int step = 40;
+        if (width < step || height < 1)
+        {
+            return;
+        }
+
+        var canvas = ((int)Math.Round(width / step) * step, (int)Math.Round(height));
+        if (canvas == Canvas)
+        {
+            return;
+        }
+
+        Canvas = canvas;
+        if (_canvasSettle is null)
+        {
+            _canvasSettle = UiThread.CreateTimer(GraphTimeRangeViewModel.SettleDelay);
+            _canvasSettle.Tick += (_, _) =>
+            {
+                // PoE's tile makes room for itself or gives it back once its graph is answered, so wait for that.
+                if (_loads > 0)
+                {
+                    return;
+                }
+
+                _canvasSettle.Stop();
+                if (_drawnFor != Canvas)
+                {
+                    _ = LoadAsync();
+                }
+            };
+        }
+
+        _canvasSettle.Stop();
+        _canvasSettle.Start();
     }
 
     public void Clear()
@@ -269,7 +331,7 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
     /// The values under every graph: one request for this one port when it's
     /// picked, not with each time window - LibreNMS keeps only its latest poll's.
     /// </summary>
-    private async Task LoadStatisticsAsync()
+    private async Task LoadStatisticsAsync(bool keepValues = false)
     {
         var version = ++_statisticsVersion;
         if (_portId is not { } portId)
@@ -278,7 +340,17 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
             return;
         }
 
-        ShowFacts(facts => facts.BeginLoad());
+        if (_noStatistics is { } reason)
+        {
+            ShowFacts(facts => facts.ShowMessage(reason));
+            return;
+        }
+
+        if (!keepValues)
+        {
+            ShowFacts(facts => facts.BeginLoad());
+        }
+
         try
         {
             var statistics = await _client.Ports.GetStatisticsAsync(portId).ConfigureAwait(true);
@@ -330,6 +402,7 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
             return;
         }
 
+        _drawnFor = Canvas;
         var deviceId = _deviceId;
         var range = TimeRange.ToFixedRange();
 
@@ -348,7 +421,7 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
             graph.BeginLoad(keepImage: samePort);
             try
             {
-                var image = await _images.GetAsync(_client, new GraphImageRequest(GraphTarget.Port(deviceId, ifName, graph.GraphType), range, 560, 150, Legend: false)).ConfigureAwait(true);
+                var image = await _images.GetAsync(_client, new GraphImageRequest(GraphTarget.Port(deviceId, ifName, graph.GraphType), range, Canvas.Width, Canvas.Height, Legend: false)).ConfigureAwait(true);
 
                 // A newer port or window has been asked for since: this reply is stale.
                 if (version == _version)
@@ -378,7 +451,15 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
             }
         }
 
-        await Task.WhenAll(Graphs.Select(LoadOne)).ConfigureAwait(true);
+        _loads++;
+        try
+        {
+            await Task.WhenAll(Graphs.Select(LoadOne)).ConfigureAwait(true);
+        }
+        finally
+        {
+            _loads--;
+        }
     }
 }
 

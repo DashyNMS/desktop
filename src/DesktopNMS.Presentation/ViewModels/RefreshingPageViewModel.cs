@@ -7,15 +7,15 @@ using Microsoft.Extensions.Logging;
 
 namespace DesktopNMS.ViewModels;
 
-/// <summary>Why a poller page has nothing to show, where that isn't simply "there's nothing".</summary>
-public enum PollerPageProblem
+/// <summary>Why a page has nothing to show, where that isn't simply "there's nothing".</summary>
+public enum PageProblem
 {
     None,
 
     /// <summary>The token's user may not read this in LibreNMS (403).</summary>
     NotAllowed,
 
-    /// <summary>The server has no such route (404): it's older than LibreNMS 26.4.</summary>
+    /// <summary>The server has no such route (404): it's older than the page needs.</summary>
     ServerTooOld,
 
     /// <summary>Anything else, such as no answer.</summary>
@@ -23,13 +23,13 @@ public enum PollerPageProblem
 }
 
 /// <summary>
-/// What Server's Poller Status and Poller Performance share (#49): both show
-/// how things are now, so they load whenever they're opened and keep
-/// themselves current at the Settings refresh interval, but only while on
-/// screen - polling the server for a page nobody is looking at would add to
-/// the very load these pages are there to show.
+/// What pages with a refresh of their own share: Server's two (#49), and
+/// Health's Ports (#129) and Wireless (#130). Each shows how things are now,
+/// so it loads whenever it's opened and keeps itself current at the Settings
+/// refresh interval, but only while on screen: these ask LibreNMS for a lot,
+/// and asking for a page nobody is looking at would slow it down for nothing.
 /// </summary>
-public abstract class PollerPageViewModel : ObservableObject, IDisposable
+public abstract class RefreshingPageViewModel : ObservableObject, IDisposable
 {
     private readonly ISessionService _session;
     private readonly ILogger _logger;
@@ -39,13 +39,13 @@ public abstract class PollerPageViewModel : ObservableObject, IDisposable
     private bool _isBusy;
     private DateTimeOffset? _lastUpdated;
     private DateTimeOffset? _nextRefresh;
-    private PollerPageProblem _problem;
+    private PageProblem _problem;
     private string? _errorMessage;
     private (Uri? Server, string? Token) _source;
     private int _invalidations;
     private int _sourceChanges;
 
-    protected PollerPageViewModel(ISessionService session, ISettingsStore settings, ILogger logger)
+    protected RefreshingPageViewModel(ISessionService session, ISettingsStore settings, ILogger logger)
     {
         _session = session;
         Settings = settings;
@@ -76,21 +76,21 @@ public abstract class PollerPageViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>The last refresh's problem; the rows from the one before stay on screen under it.</summary>
-    public PollerPageProblem Problem => _problem;
+    public PageProblem Problem => _problem;
 
     public string? ErrorMessage => _errorMessage;
 
     /// <summary>A banner over rows from an earlier refresh, saying they're not current.</summary>
-    public bool ShowStaleBanner => _problem != PollerPageProblem.None && HasRows;
+    public bool ShowStaleBanner => _problem != PageProblem.None && HasRows;
 
-    public bool ShowNotAllowed => _problem == PollerPageProblem.NotAllowed && !HasRows;
+    public bool ShowNotAllowed => _problem == PageProblem.NotAllowed && !HasRows;
 
-    public bool ShowServerTooOld => _problem == PollerPageProblem.ServerTooOld && !HasRows;
+    public bool ShowServerTooOld => _problem == PageProblem.ServerTooOld && !HasRows;
 
-    public bool ShowFailed => _problem == PollerPageProblem.Failed && !HasRows;
+    public bool ShowFailed => _problem == PageProblem.Failed && !HasRows;
 
     /// <summary>LibreNMS answered and had none - never shown for a failed load.</summary>
-    public bool ShowEmpty => _problem == PollerPageProblem.None && LoadState.IsEmpty;
+    public bool ShowEmpty => _problem == PageProblem.None && LoadState.IsEmpty;
 
     public string LastUpdatedText => _lastUpdated is { } at ? at.LocalDateTime.ToString("HH:mm:ss") : "never";
 
@@ -118,6 +118,9 @@ public abstract class PollerPageViewModel : ObservableObject, IDisposable
     /// and throws what the API throws.
     /// </summary>
     protected abstract Task<Action> FetchAsync();
+
+    /// <summary>What a 404 means here: a plain failure, unless the page needs a newer LibreNMS.</summary>
+    protected virtual PageProblem NotFoundProblem => PageProblem.Failed;
 
     /// <summary>Forgets the rows and anything chosen among them: they were another server's.</summary>
     protected abstract void Clear();
@@ -148,7 +151,7 @@ public abstract class PollerPageViewModel : ObservableObject, IDisposable
         _timer.Stop();
     }
 
-    public void Dispose()
+    public virtual void Dispose()
     {
         _timer.Stop();
         _timer.Tick -= OnTick;
@@ -156,7 +159,7 @@ public abstract class PollerPageViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// Settings can move the app to another server or account, whose pollers
+    /// Settings can move the app to another server or account, whose rows
     /// these aren't, so they go at once rather than linger under that server's
     /// error. Signing in again to the same one only refreshes them.
     /// </summary>
@@ -173,7 +176,7 @@ public abstract class PollerPageViewModel : ObservableObject, IDisposable
         _lastUpdated = null;
         Clear();
         LoadState.BeginLoad();
-        SetProblem(PollerPageProblem.None, null);
+        SetProblem(PageProblem.None, null);
         RaiseCounts();
         OnPropertyChanged(nameof(LastUpdatedText));
     });
@@ -202,7 +205,7 @@ public abstract class PollerPageViewModel : ObservableObject, IDisposable
         if (!HasRows)
         {
             LoadState.BeginLoad();
-            SetProblem(PollerPageProblem.None, null);
+            SetProblem(PageProblem.None, null);
         }
 
         try
@@ -215,7 +218,7 @@ public abstract class PollerPageViewModel : ObservableObject, IDisposable
 
             show();
             _lastUpdated = DateTimeOffset.Now;
-            SetProblem(PollerPageProblem.None, null);
+            SetProblem(PageProblem.None, null);
         }
         catch (LibreNmsApiException ex)
         {
@@ -226,9 +229,9 @@ public abstract class PollerPageViewModel : ObservableObject, IDisposable
             }
 
             SetProblem(
-                ex.IsPermissionDenied ? PollerPageProblem.NotAllowed
-                    : ex.StatusCode == System.Net.HttpStatusCode.NotFound ? PollerPageProblem.ServerTooOld
-                    : PollerPageProblem.Failed,
+                ex.IsPermissionDenied ? PageProblem.NotAllowed
+                    : ex.StatusCode == System.Net.HttpStatusCode.NotFound ? NotFoundProblem
+                    : PageProblem.Failed,
                 ex.ToUserMessage());
         }
         finally
@@ -251,7 +254,7 @@ public abstract class PollerPageViewModel : ObservableObject, IDisposable
     /// <summary>Tells <see cref="LoadState"/> how many rows there are, and how many pass the filter.</summary>
     protected abstract void CompleteLoadState();
 
-    private void SetProblem(PollerPageProblem problem, string? message)
+    private void SetProblem(PageProblem problem, string? message)
     {
         _problem = problem;
         _errorMessage = message;

@@ -114,17 +114,21 @@ public sealed class PortStateFilter
 
     public PortStateChoice Selected { get; private set; }
 
-    public bool Matches(PortItemViewModel port) => Selected == PortStateChoice.All || ChoiceOf(port.Status.Condition) == Selected;
+    public bool Matches(PortItemViewModel port) => Matches(port.Status.Condition);
+
+    public bool Matches(PortCondition condition) => Selected == PortStateChoice.All || ChoiceOf(condition) == Selected;
 
     /// <summary>Lists every port again, for a port picked elsewhere that the filter would hide.</summary>
     public void ShowAll() => Select(Options[0]);
 
     /// <summary>Counts the whole device's ports: a search narrows the list, not what the device has.</summary>
-    public void Count(IReadOnlyCollection<PortItemViewModel> ports)
+    public void Count(IReadOnlyCollection<PortItemViewModel> ports) => Count(ports.Select(p => p.Status.Condition).ToList());
+
+    public void Count(IReadOnlyCollection<PortCondition> ports)
     {
         foreach (var option in Options)
         {
-            option.Count = option.Choice == PortStateChoice.All ? ports.Count : ports.Count(p => ChoiceOf(p.Status.Condition) == option.Choice);
+            option.Count = option.Choice == PortStateChoice.All ? ports.Count : ports.Count(p => ChoiceOf(p) == option.Choice);
         }
     }
 

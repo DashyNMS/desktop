@@ -273,6 +273,20 @@ public sealed class GraphExploringTests
     }
 
     [Fact]
+    public void The_axis_of_a_small_graph_is_scaled_with_its_image()
+    {
+        // As rrdtool draws a 240px graph with LibreNMS's "-m 0.75".
+        var area = GraphPlotArea.Find("""
+            <svg width="240.75" height="143.25" viewBox="0 0 240.75 143.25">
+            <path fill="none" stroke-width="0.6" stroke="rgb(12.156863%, 12.156863%, 12.156863%)" stroke-opacity="1" stroke-miterlimit="10" d="M 47 165 L 295 165 " transform="matrix(0.75, 0, 0, 0.75, 0, 0)"/>
+            </svg>
+            """)!;
+
+        Assert.Equal(51 * 0.75 / 240.75, area.Left, 6);
+        Assert.Equal(291 * 0.75 / 240.75, area.Right, 6);
+    }
+
+    [Fact]
     public void An_error_image_has_no_axis()
     {
         Assert.Null(GraphPlotArea.Find("""<svg viewBox="0 0 300 100"><foreignObject><div>No Authorization</div></foreignObject></svg>"""));

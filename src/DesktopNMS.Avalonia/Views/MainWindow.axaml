@@ -320,14 +320,31 @@
                                 </StackPanel>
                             </views:SlidingPanel>
 
-                            <Button Classes="rail" Classes.selected="{Binding IsHealthTabSelected}"
-                                    Command="{Binding SelectHealthTabCommand}"
-                                    ToolTip.Tip="Health" AutomationProperties.Name="Health">
+                            <!-- How the network is doing right now. Health's own click opens its sensors; Ports (#129) and Wireless (#130) are beside them. -->
+                            <Button x:Name="HealthSection" Classes="rail" Classes.selected="{Binding IsHealthFamilyTabSelected}"
+                                    Command="{Binding SelectHealthTabCommand}" AutomationProperties.Name="Health">
                                 <StackPanel Orientation="Horizontal">
                                     <fi:SymbolIcon Symbol="Pulse" />
                                     <TextBlock Text="Health" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding IsNavExpanded}" />
                                 </StackPanel>
+                                <FlyoutBase.AttachedFlyout>
+                                    <Flyout Placement="RightEdgeAlignedTop" ShowMode="TransientWithDismissOnPointerMoveAway">
+                                        <StackPanel MinWidth="150">
+                                            <TextBlock Text="HEALTH" Classes="flyoutHeader" />
+                                            <Button Content="Sensors" Classes="flyoutItem" Classes.selected="{Binding IsHealthTabSelected}" Command="{Binding SelectHealthTabCommand}" />
+                                            <Button Content="Ports" Classes="flyoutItem" Classes.selected="{Binding IsPortsTabSelected}" Command="{Binding SelectPortsTabCommand}" />
+                                            <Button Content="Wireless" Classes="flyoutItem" Classes.selected="{Binding IsWirelessTabSelected}" Command="{Binding SelectWirelessTabCommand}" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </FlyoutBase.AttachedFlyout>
                             </Button>
+                            <views:SlidingPanel IsVisible="{Binding IsNavExpanded}" IsOpen="{Binding IsHealthFamilyTabSelected}">
+                                <StackPanel Margin="0,0,0,4">
+                                    <Button Content="Sensors" Classes="railSub" Classes.selected="{Binding IsHealthTabSelected}" Command="{Binding SelectHealthTabCommand}" />
+                                    <Button Content="Ports" Classes="railSub" Classes.selected="{Binding IsPortsTabSelected}" Command="{Binding SelectPortsTabCommand}" />
+                                    <Button Content="Wireless" Classes="railSub" Classes.selected="{Binding IsWirelessTabSelected}" Command="{Binding SelectWirelessTabCommand}" />
+                                </StackPanel>
+                            </views:SlidingPanel>
 
                             <!-- Alerts' own click goes to Alerts; Rules and Templates are facets of it.
                                  The count badge right-aligns in expanded mode and sits in the corner when collapsed (#669). -->
@@ -418,6 +435,8 @@
                     <views:PollerStatusView Name="PollerStatusViewControl" DataContext="{Binding PollerStatus}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPollerStatusTabSelected}" />
                     <views:PollerPerformanceView Name="PollerPerformanceViewControl" DataContext="{Binding PollerPerformance}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPollerPerformanceTabSelected}" />
                     <views:HealthView Name="HealthViewControl" DataContext="{Binding Health}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsHealthTabSelected}" />
+                    <views:FleetPortsView Name="PortsViewControl" DataContext="{Binding Ports}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPortsTabSelected}" />
+                    <views:FleetWirelessView Name="WirelessViewControl" DataContext="{Binding Wireless}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsWirelessTabSelected}" />
                     <views:NeighboursView Name="NeighboursViewControl" DataContext="{Binding Neighbours}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsNeighboursTabSelected}" />
                     <views:LogsView Name="LogsViewControl" DataContext="{Binding Logs}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsLogsFamilyTabSelected}" />
                     <intel:IntelligenceView DataContext="{Binding Intelligence}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsIntelligenceTabSelected}" />

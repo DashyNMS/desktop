@@ -168,6 +168,12 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/GroupsView.axaml" Link="Views/GroupsView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DependencyStateTag.axaml.cs" Link="Views/DependencyStateTag.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DependencyStateTag.axaml" Link="Views/DependencyStateTag.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceScopeButton.axaml.cs" Link="Views/DeviceScopeButton.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceScopeButton.axaml" Link="Views/DeviceScopeButton.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/FleetPortsView.axaml.cs" Link="Views/FleetPortsView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/FleetPortsView.axaml" Link="Views/FleetPortsView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/FleetWirelessView.axaml.cs" Link="Views/FleetWirelessView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/FleetWirelessView.axaml" Link="Views/FleetWirelessView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DependenciesView.axaml.cs" Link="Views/DependenciesView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DependenciesView.axaml" Link="Views/DependenciesView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/EditParentsWindow.axaml.cs" Link="Views/EditParentsWindow.axaml.cs" />

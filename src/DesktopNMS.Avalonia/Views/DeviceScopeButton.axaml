@@ -1,0 +1,33 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:fi="using:FluentIcons.Avalonia"
+             x:Class="DesktopNMS.Views.DeviceScopeButton"
+             x:DataType="vm:DeviceScope">
+
+    <!-- The Filters button of a page about devices: its device group and location. -->
+    <Button Name="FiltersButton" Padding="10,6" AutomationProperties.Name="{Binding FiltersButtonName}" ToolTip.Tip="Filter by device group or location">
+        <StackPanel Orientation="Horizontal" Spacing="6">
+            <fi:SymbolIcon Symbol="Filter" FontSize="14" VerticalAlignment="Center" />
+            <TextBlock Text="Filters" VerticalAlignment="Center" />
+            <Border Classes="countPill" IsVisible="{Binding IsActive}">
+                <TextBlock Text="{Binding ActiveCount}" />
+            </Border>
+        </StackPanel>
+        <Button.Flyout>
+            <Flyout Placement="BottomEdgeAlignedRight">
+                <StackPanel Width="280" Margin="12" Spacing="12">
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Device group" Classes="fieldLabel" />
+                        <ComboBox ItemsSource="{Binding Groups}" SelectedItem="{Binding SelectedGroup}" HorizontalAlignment="Stretch" AutomationProperties.Name="Device group" />
+                    </StackPanel>
+                    <StackPanel Spacing="4">
+                        <TextBlock Text="Location" Classes="fieldLabel" />
+                        <ComboBox ItemsSource="{Binding Locations}" SelectedItem="{Binding SelectedLocation}" HorizontalAlignment="Stretch" AutomationProperties.Name="Location" />
+                    </StackPanel>
+                    <Button Content="Reset" Command="{Binding ResetCommand}" HorizontalAlignment="Left" />
+                </StackPanel>
+            </Flyout>
+        </Button.Flyout>
+    </Button>
+</UserControl>

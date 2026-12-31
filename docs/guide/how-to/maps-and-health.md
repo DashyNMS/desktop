@@ -1,6 +1,6 @@
 # Use maps and health readings
 
-Maps help you follow connections and locations. Health helps you compare sensor readings across the network.
+Maps help you follow connections and locations. Health helps you compare sensors, ports and wireless across the network.
 
 ## Follow a fault on the network map
 
@@ -118,7 +118,7 @@ To show a map on a dashboard, choose **Add to dashboards**. See [Show a custom m
 
 ## Check readings across the network
 
-1. Open **Health**. Each category opens filtered to **Critical** and **Warning** sensors first, sorted by severity, so faults appear at the top without scrolling past healthy readings.
+1. Open **Health**, which starts on **Sensors**. Each category opens filtered to **Critical** and **Warning** sensors first, sorted by severity, so faults appear at the top without scrolling past healthy readings.
 2. Choose the sensor category you need: **dBm**, **Signal**, **Temperature**, **Fan speed** or **State**.
 3. Choose **All** to view every sensor in that category, or toggle individual status chips (**Critical**, **Warning**, **OK**, **No data**). Shift-click a status chip to show only that status, or search by device or sensor description.
 4. Compare each **Value** against its **Healthy range** column (sensors classified as **No data** display `–` instead of a raw sentinel value; hover to inspect the raw reading or threshold bounds).
@@ -133,6 +133,36 @@ In **dBm**, readings within each status are ordered by **Margin**, the distance 
 State sensors show names and colours for numeric states using independently updated definitions. They are on by default and come from the official repository, checked at most once a day.
 
 In **Settings → Sensor definitions**, you can turn them off (applying that removes downloaded definitions), switch to a custom public GitHub repository you trust, or choose **Update definitions** to check straight away. Your choice stays with this installation after signing out.
+
+## Find a busy or failing port
+
+Open **Health → Ports** to see every port on every device in one table. Ports with errors come first, then ports that are down, then the busiest.
+
+![Ports across the network, with the graphs of the one selected underneath](../../screenshots/ports.png)
+
+1. Choose **Up**, **Down**, **Errors** or **Other** to list only those ports. **Other** covers ports that are disabled, not monitored or in an unknown state.
+2. Search by device, port or description, or choose **Filters** to narrow the table to a device group or location.
+3. Choose a column heading to sort by it. **Used** is the busier direction as a share of the port's speed, and **Errors** adds both directions together. Rest the pointer on a figure to see each one.
+4. Select a port to see its traffic, packets and errors underneath.
+5. Choose a port or device name to open it. Double-clicking a row opens the port too.
+
+**Device down** means LibreNMS can't reach the device, so its ports show **–** for traffic, use and errors. **Speed** is the last one LibreNMS read. **Export** saves or copies the ports shown as CSV.
+
+The figures are from LibreNMS's last poll. The page refreshes itself while it's open.
+
+## Check wireless across the network
+
+Open **Health → Wireless** to see every wireless controller, access point and radio link that LibreNMS has readings for, with its APs, clients and signal. Devices that are down come first, then any with a reading outside its limits.
+
+![Wireless devices across the network, with everything one access point reports beside the table](../../screenshots/wireless.png)
+
+1. Choose **Down** or **Outside limits** to list only those devices, search by device or location, or choose **Filters**.
+2. Select a device to see all its readings, their limits and the last 24 hours. The limits are the ones set in LibreNMS.
+3. Choose the graph to open it full size, or **Open wireless details** to see the device's own Wireless page.
+
+**Signal** is the weakest signal the device reports: its RSSI if it has one, otherwise its RSRP, then its received power. A device that is down shows its last readings.
+
+The totals at the top add up what each device reports. If a controller and its access points are both in LibreNMS, their clients count twice.
 
 ## Understand warning and critical colours
 

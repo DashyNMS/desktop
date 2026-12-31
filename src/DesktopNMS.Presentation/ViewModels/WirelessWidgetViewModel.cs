@@ -18,28 +18,19 @@ namespace DesktopNMS.ViewModels;
 /// The "Wireless" dashboard widget (#55): one line per wireless controller -
 /// its AP and client counts, coloured by its own LibreNMS limits (an AP
 /// count dropping below its low limit goes red), down ones included - and
-/// the fleet's client total. LibreNMS only lists wireless readings per
-/// device, so which devices to ask is worked out once per session (see
-/// <see cref="WirelessFleet"/>): one device of each OS is asked first, then
-/// only the devices of the OSes that answered are polled - a handful of
-/// calls per refresh rather than one per device. APs aren't totalled: a
-/// clustered pair of controllers both report the same APs.
+/// the fleet's client total, from the few devices that have any (see
+/// <see cref="WirelessReader"/>). APs aren't totalled: a clustered pair of
+/// controllers both report the same APs.
 /// Refreshes with each device poll, on showing the Dashboard and on its
 /// refresh button. A Spotlight (#762) keeps it to the controllers among the
 /// devices it covers; only those are asked for their readings.
 /// </summary>
 public sealed class WirelessWidgetViewModel : DashboardWidgetViewModel, IDisposable
 {
-    private const int MaxConcurrentRequests = 4;
-
     private readonly DeviceMonitor _deviceMonitor;
-    private readonly ILibreNmsClient _client;
-    private readonly ILogger _logger;
+    private readonly WirelessReader _reader;
     private readonly Action<int> _openDevice;
     private readonly IUiDispatcher _dispatcher;
-
-    private readonly HashSet<string> _probedOses = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _wirelessOses = new(StringComparer.OrdinalIgnoreCase);
 
     private IReadOnlyList<Device> _fleet = Array.Empty<Device>();
     private bool _isLoading;
@@ -61,8 +52,7 @@ public sealed class WirelessWidgetViewModel : DashboardWidgetViewModel, IDisposa
             Reload();
         });
         _deviceMonitor = deviceMonitor;
-        _client = client;
-        _logger = logger;
+        _reader = new WirelessReader(client, logger);
         _openDevice = openDevice;
         _dispatcher = UiThread.Dispatcher;
 
@@ -163,23 +153,6 @@ public sealed class WirelessWidgetViewModel : DashboardWidgetViewModel, IDisposa
 
         try
         {
-            // Learn about any OS not asked about yet - all of them the first
-            // time, then only ones that newly appear in the fleet.
-            var probes = WirelessFleet.ProbeCandidates(_fleet, _probedOses);
-            if (probes.Count > 0)
-            {
-                var answers = await FetchAsync(probes).ConfigureAwait(true);
-                // One that couldn't be asked is asked again next time.
-                foreach (var probe in probes.Where(p => answers.ContainsKey(p.DeviceId)))
-                {
-                    _probedOses.Add(probe.Os!);
-                    if (answers[probe.DeviceId].Any(s => !s.Deleted))
-                    {
-                        _wirelessOses.Add(probe.Os!);
-                    }
-                }
-            }
-
             var scope = Spotlight is { } spotlight ? await spotlight.TryResolveAsync().ConfigureAwait(true) : Core.Spotlights.SpotlightScope.WholeNetwork;
 
             // A Spotlight that couldn't be worked out keeps the last rows rather than asking every controller.
@@ -188,20 +161,17 @@ public sealed class WirelessWidgetViewModel : DashboardWidgetViewModel, IDisposa
                 return;
             }
 
-            var devices = WirelessFleet.DevicesToPoll(_fleet.Where(device => scope.Includes(device.DeviceId)).ToList(), _wirelessOses);
-            var readings = await FetchAsync(devices).ConfigureAwait(true);
+            var result = await _reader.ReadAsync(_fleet, device => scope.Includes(device.DeviceId)).ConfigureAwait(true);
 
             if (version != _loadVersion)
             {
                 return;
             }
 
-            var failed = devices.Count(d => !readings.ContainsKey(d.DeviceId));
-            ErrorMessage = failed > 0 && failed == devices.Count ? "Couldn't reach LibreNMS for wireless data." : null;
+            ErrorMessage = result is { Error: not null, IsUncertain: false } ? "Couldn't reach LibreNMS for wireless data." : null;
 
-            Apply(devices
-                .Where(d => readings.ContainsKey(d.DeviceId))
-                .Select(d => (Device: d, Summary: WirelessFleet.Summarise(d.DeviceId, readings[d.DeviceId])))
+            Apply(result.Devices
+                .Select(d => (d.Device, Summary: WirelessFleet.Summarise(d.Device.DeviceId, d.Readings)))
                 .Where(x => x.Summary.HasAny)
                 .ToList());
             _hasCounted = true;
@@ -214,37 +184,6 @@ public sealed class WirelessWidgetViewModel : DashboardWidgetViewModel, IDisposa
                 IsLoading = false;
             }
         }
-    }
-
-    /// <summary>Each device's wireless readings, a few requests at a time; a device that fails is left out rather than failing the lot.</summary>
-    private async Task<Dictionary<int, IReadOnlyList<WirelessSensor>>> FetchAsync(IReadOnlyList<Device> devices)
-    {
-        var results = new Dictionary<int, IReadOnlyList<WirelessSensor>>();
-        using var gate = new System.Threading.SemaphoreSlim(MaxConcurrentRequests);
-
-        async Task One(Device device)
-        {
-            await gate.WaitAsync().ConfigureAwait(false);
-            try
-            {
-                var sensors = await _client.Devices.GetWirelessSensorsAsync(device.DeviceId).ConfigureAwait(false);
-                lock (results)
-                {
-                    results[device.DeviceId] = sensors;
-                }
-            }
-            catch (LibreNmsApiException ex)
-            {
-                _logger.LogDebug(ex, "Could not load wireless sensors for device {DeviceId}", device.DeviceId);
-            }
-            finally
-            {
-                gate.Release();
-            }
-        }
-
-        await Task.WhenAll(devices.Select(One)).ConfigureAwait(true);
-        return results;
     }
 
     private void Apply(IReadOnlyList<(Device Device, WirelessControllerSummary Summary)> rows)
