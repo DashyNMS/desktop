@@ -70,6 +70,17 @@ internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowS
                 main.SelectedTab = tab;
                 await SettleAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(true);
                 await SectionAsync(mainWindow, () => page.Selected = page.RowsView.OfItems<RoutingItemViewModel>().FirstOrDefault(), name).ConfigureAwait(true);
+
+                // Grouped (#876), with the first two open.
+                await SectionAsync(mainWindow, () =>
+                {
+                    page.IsGrouped = true;
+                    foreach (var group in page.Groups.Take(2))
+                    {
+                        group.IsExpanded = true;
+                    }
+                }, name + "-grouped").ConfigureAwait(true);
+                page.IsGrouped = false;
             }
         }
 
