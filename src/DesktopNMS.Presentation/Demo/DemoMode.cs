@@ -43,11 +43,15 @@ public sealed class DemoMode
     public void RequestStart() => StartRequested?.Invoke(this, EventArgs.Empty);
 
     /// <summary>Points a fresh demo folder's settings at the demo server, with a dashboard worth looking at.</summary>
-    internal static void Seed(ISettingsStore store, ITokenProtector tokens, Uri server, DemoResponder responder, bool forScreenshots)
+    internal static void Seed(ISettingsStore store, ITokenProtector tokens, IUnimusTokenProtector backupTokens, Uri server, DemoResponder responder, bool forScreenshots)
     {
         var settings = store.Current;
         settings.ServerUrl = server.ToString();
         settings.RememberToken = true;
+
+        // The example network answers for its backup server at the same address (#870).
+        settings.Unimus.Enabled = true;
+        settings.Unimus.Url = server.ToString();
         // Screenshots are always of the dark theme; a demo follows Windows, like a fresh install.
         settings.Theme = forScreenshots ? AppTheme.Dark : AppTheme.System;
         settings.WelcomeDismissed = true;
@@ -82,6 +86,7 @@ public sealed class DemoMode
 
         store.Save();
         tokens.Save(DemoResponder.Token);
+        backupTokens.Save(DemoResponder.Token);
     }
 
     /// <summary>Empties the demo folder, so every demo starts from the same place.</summary>

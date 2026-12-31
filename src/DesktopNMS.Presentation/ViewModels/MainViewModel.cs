@@ -132,7 +132,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         VulnerabilitiesViewModel? vulnerabilities = null,
         PollerStatusViewModel? pollerStatus = null, PollerPerformanceViewModel? pollerPerformance = null,
         DependenciesViewModel? dependencies = null, DependencyMapViewModel? dependencyMap = null,
-        FleetPortsViewModel? ports = null, FleetWirelessViewModel? wireless = null)
+        FleetPortsViewModel? ports = null, FleetWirelessViewModel? wireless = null, BackupsViewModel? backups = null,
+        DesktopNMS.Core.Backups.IConfigBackupSource? backupSource = null)
     {
         _loadNavPreference = loadNavPreference ?? (() => NavRailPreference.Load());
         _saveNavPreference = saveNavPreference ?? (expanded => NavRailPreference.Save(expanded));
@@ -159,6 +160,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         DependencyMap = dependencyMap;
         Ports = ports;
         Wireless = wireless;
+        Backups = backups;
+        _backupSource = backupSource;
         _dashboard = dashboard;
         _groups = groups;
         _locations = locations;
@@ -241,6 +244,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         SelectPortsTabCommand = new RelayCommand(() => SelectedTab = MainTab.Ports, () => Ports is not null);
         SelectWirelessTabCommand = new RelayCommand(() => SelectedTab = MainTab.Wireless, () => Wireless is not null);
         SelectDependenciesTabCommand = new RelayCommand(() => SelectedTab = MainTab.Dependencies, () => Dependencies is not null);
+        SelectBackupsTabCommand = new RelayCommand(() => SelectedTab = MainTab.Backups, () => ShowBackups);
         SelectVulnerabilitiesTabCommand = new RelayCommand(() => SelectedTab = MainTab.Vulnerabilities, () => Vulnerabilities is not null);
         SelectPollerStatusTabCommand = new RelayCommand(() => SelectedTab = MainTab.ServerPollerStatus, () => PollerStatus is not null);
         SelectPollerPerformanceTabCommand = new RelayCommand(() => SelectedTab = MainTab.ServerPollerPerformance, () => PollerPerformance is not null);
@@ -304,6 +308,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (Wireless is not null)
         {
             Wireless.PropertyChanged += OnChildStatusPropertyChanged;
+        }
+
+        if (Backups is not null)
+        {
+            Backups.PropertyChanged += OnChildStatusPropertyChanged;
+        }
+
+        if (_backupSource is not null)
+        {
+            _backupSource.ConfigurationChanged += OnBackupSourceChanged;
         }
 
         if (Dependencies is not null)
@@ -428,6 +442,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public RelayCommand SelectWirelessTabCommand { get; }
 
     public RelayCommand SelectDependenciesTabCommand { get; }
+
+    public RelayCommand SelectBackupsTabCommand { get; }
+
+    /// <summary>Devices → Backups (#870).</summary>
+    public BackupsViewModel? Backups { get; }
+
+    private readonly DesktopNMS.Core.Backups.IConfigBackupSource? _backupSource;
+
+    /// <summary>Backups is under Devices once there is a server to read them from.</summary>
+    public bool ShowBackups => Backups is not null && _backupSource?.IsConfigured == true;
 
     public RelayCommand SelectVulnerabilitiesTabCommand { get; }
 
@@ -820,6 +844,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsPortsTabSelected));
                 OnPropertyChanged(nameof(IsWirelessTabSelected));
                 OnPropertyChanged(nameof(IsDependenciesTabSelected));
+                OnPropertyChanged(nameof(IsBackupsTabSelected));
                 OnPropertyChanged(nameof(IsVulnerabilitiesTabSelected));
                 OnPropertyChanged(nameof(IsServerFamilyTabSelected));
                 OnPropertyChanged(nameof(IsPollerStatusTabSelected));
@@ -944,10 +969,25 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         });
     }
 
+    /// <summary>The backup server set up or turned off in Settings: show or hide Backups, leaving it first if it's the one showing.</summary>
+    private void OnBackupSourceChanged(object? sender, EventArgs e)
+    {
+        _dispatcher.InvokeAsync(() =>
+        {
+            if (!ShowBackups && SelectedTab == MainTab.Backups)
+            {
+                SelectedTab = MainTab.Devices;
+            }
+
+            OnPropertyChanged(nameof(ShowBackups));
+            SelectBackupsTabCommand.RaiseCanExecuteChanged();
+        });
+    }
+
     /// <summary>
     /// The main window was shown or hidden (to the tray, or minimised) -
     /// pauses or resumes anything that only runs while it's on screen (the
-    /// Neighbours, Logs, poller, Ports and Wireless tabs' auto-update).
+    /// Neighbours, Logs, poller, Ports, Wireless and Backups tabs' auto-update).
     /// </summary>
     public void OnWindowVisibilityChanged(bool isVisible)
     {
@@ -983,6 +1023,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Update(PollerPerformance, IsPollerPerformanceTabSelected);
         Update(Ports, IsPortsTabSelected);
         Update(Wireless, IsWirelessTabSelected);
+        Update(Backups, IsBackupsTabSelected);
 
         void Update(RefreshingPageViewModel? page, bool isSelected)
         {
@@ -1021,8 +1062,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public bool IsDevicesTabSelected => SelectedTab == MainTab.Devices;
 
-    /// <summary>True for Devices itself or any of its hover-flyout sub-tabs (Groups, Locations, Dependencies, Vulnerabilities) - keeps the Devices nav button highlighted while browsing them.</summary>
-    public bool IsDevicesFamilyTabSelected => SelectedTab is MainTab.Devices or MainTab.Groups or MainTab.Locations or MainTab.Dependencies or MainTab.Vulnerabilities;
+    /// <summary>True for Devices itself or any of its hover-flyout sub-tabs (Groups, Locations, Dependencies, Backups, Vulnerabilities) - keeps the Devices nav button highlighted while browsing them.</summary>
+    public bool IsDevicesFamilyTabSelected => SelectedTab is MainTab.Devices or MainTab.Groups or MainTab.Locations or MainTab.Dependencies or MainTab.Backups or MainTab.Vulnerabilities;
 
     /// <summary>True for any Health page: its sensors, Ports or Wireless - same "family" pattern as Devices.</summary>
     public bool IsHealthFamilyTabSelected => SelectedTab is MainTab.Health or MainTab.Ports or MainTab.Wireless;
@@ -1049,6 +1090,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public bool IsWirelessTabSelected => SelectedTab == MainTab.Wireless;
 
     public bool IsDependenciesTabSelected => SelectedTab == MainTab.Dependencies;
+
+    public bool IsBackupsTabSelected => SelectedTab == MainTab.Backups;
 
     public bool IsVulnerabilitiesTabSelected => SelectedTab == MainTab.Vulnerabilities;
 
@@ -1713,6 +1756,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         MainTab.Alerts => _isBusy,
         MainTab.Ports => Ports?.IsBusy == true,
         MainTab.Wireless => Wireless?.IsBusy == true,
+        MainTab.Backups => Backups?.IsBusy == true,
         MainTab.ServerPollerStatus => PollerStatus?.IsBusy == true,
         MainTab.ServerPollerPerformance => PollerPerformance?.IsBusy == true,
         _ => false,
@@ -1739,6 +1783,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             MainTab.Ports => Ports?.StatusBarText,
             MainTab.Wireless => Wireless?.StatusBarText,
+            MainTab.Backups => Backups?.StatusBarText,
             MainTab.Dependencies => Dependencies?.StatusBarText,
             MainTab.MapsDependencies => DependencyMap?.StatusBarText,
             _ => _networkMap.StatusBarText,
@@ -1762,7 +1807,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             MainTab.Alerts => alertsVisibleCount == alertsTotalCount
                 ? $"{alertsVisibleCount} shown"
                 : $"{alertsVisibleCount} of {alertsTotalCount} shown",
-            MainTab.MapsNetwork or MainTab.Ports or MainTab.Wireless or MainTab.Dependencies or MainTab.MapsDependencies => TrimTrailingPeriod(pageStatus),
+            MainTab.MapsNetwork or MainTab.Ports or MainTab.Wireless or MainTab.Backups or MainTab.Dependencies or MainTab.MapsDependencies => TrimTrailingPeriod(pageStatus),
             MainTab.MapsGeographical => GeoMapViewModel.StatusBarHint,
             _ => string.Empty,
         };
@@ -1779,6 +1824,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         MainTab.Alerts => FormatFreshness(LastUpdatedText, NextRefreshText),
         MainTab.Ports when Ports is { } page => FormatFreshness(page.LastUpdatedText, page.NextRefreshText),
         MainTab.Wireless when Wireless is { } page => FormatFreshness(page.LastUpdatedText, page.NextRefreshText),
+        MainTab.Backups when Backups is { } page => FormatFreshness(page.LastUpdatedText, page.NextRefreshText),
         MainTab.ServerPollerStatus when PollerStatus is { } page => FormatFreshness(page.LastUpdatedText, page.NextRefreshText),
         MainTab.ServerPollerPerformance when PollerPerformance is { } page => FormatFreshness(page.LastUpdatedText, page.NextRefreshText),
         _ => string.Empty,
@@ -1964,7 +2010,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             Vulnerabilities?.EnsureLoaded();
         }
-        else if (IsServerFamilyTabSelected || IsPortsTabSelected || IsWirelessTabSelected)
+        else if (IsServerFamilyTabSelected || IsPortsTabSelected || IsWirelessTabSelected || IsBackupsTabSelected)
         {
             UpdateRefreshingPages();
         }
@@ -3281,6 +3327,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
                 break;
 
+            case MainTab.Backups:
+                if (Backups?.RefreshCommand.CanExecute(null) == true)
+                {
+                    Backups.RefreshCommand.Execute(null);
+                }
+
+                break;
+
             case MainTab.Dependencies:
                 if (Dependencies?.RefreshCommand.CanExecute(null) == true)
                 {
@@ -3414,6 +3468,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
             case MainTab.Wireless:
                 Wireless?.ClearFiltersCommand.Execute(null);
+                break;
+
+            case MainTab.Backups:
+                Backups?.ClearFiltersCommand.Execute(null);
                 break;
 
             case MainTab.Dependencies:
@@ -3840,6 +3898,16 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (Wireless is not null)
         {
             Wireless.PropertyChanged -= OnChildStatusPropertyChanged;
+        }
+
+        if (Backups is not null)
+        {
+            Backups.PropertyChanged -= OnChildStatusPropertyChanged;
+        }
+
+        if (_backupSource is not null)
+        {
+            _backupSource.ConfigurationChanged -= OnBackupSourceChanged;
         }
 
         if (Dependencies is not null)

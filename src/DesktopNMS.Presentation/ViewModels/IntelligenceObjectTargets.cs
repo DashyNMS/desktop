@@ -93,6 +93,8 @@ public static class IntelligenceObjectTargets
         MapNode { IsNeighbour: true } node => node.Neighbour!.RemoteDeviceId is > 0 and { } id ? Create(new("device", id), node.Name) : null,
         MapNode device => Create(new("device", device.DeviceId), device.Name),
         DependencyItemViewModel device => Create(new("device", device.DeviceId), device.Name),
+        BackupItemViewModel device => Create(new("device", device.DeviceId), device.Name),
+        ConfigChangeItemViewModel change => Create(new("device", change.DeviceId), change.DeviceName),
         DependencyMapNode node => From(node.Item),
         GraylogMessageItemViewModel row when row.DeviceId is { } device => Create(new("device", device), row.SourceText),
         MentionedDeviceViewModel device => Create(new("device", device.DeviceId), device.Name),

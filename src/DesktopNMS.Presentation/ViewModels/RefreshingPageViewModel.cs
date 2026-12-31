@@ -24,7 +24,7 @@ public enum PageProblem
 
 /// <summary>
 /// What pages with a refresh of their own share: Server's two (#49), and
-/// Health's Ports (#129) and Wireless (#130). Each shows how things are now,
+/// Health's Ports (#129) and Wireless (#130), and Backups (#870). Each shows how things are now,
 /// so it loads whenever it's opened and keeps itself current at the Settings
 /// refresh interval, but only while on screen: these ask LibreNMS for a lot,
 /// and asking for a page nobody is looking at would slow it down for nothing.
@@ -39,6 +39,7 @@ public abstract class RefreshingPageViewModel : ObservableObject, IDisposable
     private bool _isBusy;
     private DateTimeOffset? _lastUpdated;
     private DateTimeOffset? _nextRefresh;
+    private DateTimeOffset? _askedRefresh;
     private PageProblem _problem;
     private string? _errorMessage;
     private (Uri? Server, string? Token) _source;
@@ -98,7 +99,8 @@ public abstract class RefreshingPageViewModel : ObservableObject, IDisposable
         ? PollAlignment.FormatRemaining((int)Math.Ceiling((next - DateTimeOffset.UtcNow).TotalSeconds))
         : PollAlignment.FormatRemaining((int)Interval.TotalSeconds);
 
-    private TimeSpan Interval => TimeSpan.FromSeconds(Math.Max(15, Settings.Current.PollIntervalSeconds));
+    /// <summary>How long what's on screen counts as current.</summary>
+    protected virtual TimeSpan Interval => TimeSpan.FromSeconds(Math.Max(15, Settings.Current.PollIntervalSeconds));
 
     private bool IsDue => _nextRefresh is not { } next || DateTimeOffset.UtcNow >= next;
 
@@ -121,6 +123,17 @@ public abstract class RefreshingPageViewModel : ObservableObject, IDisposable
 
     /// <summary>What a 404 means here: a plain failure, unless the page needs a newer LibreNMS.</summary>
     protected virtual PageProblem NotFoundProblem => PageProblem.Failed;
+
+    /// <summary>What an error from somewhere other than LibreNMS means to the page, or null to let it through.</summary>
+    protected virtual (PageProblem Problem, string Message)? Explain(Exception error) => null;
+
+    /// <summary>Loads again after <paramref name="delay"/>, when something asked for should have happened by then.</summary>
+    protected void RefreshIn(TimeSpan delay)
+    {
+        // Kept apart too: a refresh under way, or before then, sets the next one when it ends.
+        _askedRefresh = _nextRefresh = DateTimeOffset.UtcNow + delay;
+        OnPropertyChanged(nameof(NextRefreshText));
+    }
 
     /// <summary>Forgets the rows and anything chosen among them: they were another server's.</summary>
     protected abstract void Clear();
@@ -172,14 +185,22 @@ public abstract class RefreshingPageViewModel : ObservableObject, IDisposable
         }
 
         _source = CurrentSource;
+        Forget();
+    });
+
+    /// <summary>What's on screen came from somewhere the app has since left: it goes, and so does any answer still on its way.</summary>
+    protected void Forget()
+    {
+        Invalidate();
         _sourceChanges++;
+        _askedRefresh = null;
         _lastUpdated = null;
         Clear();
         LoadState.BeginLoad();
         SetProblem(PageProblem.None, null);
         RaiseCounts();
         OnPropertyChanged(nameof(LastUpdatedText));
-    });
+    }
 
     private (Uri? Server, string? Token) CurrentSource => (_session.Connection?.WebRoot, _session.Connection?.ApiToken);
 
@@ -200,6 +221,13 @@ public abstract class RefreshingPageViewModel : ObservableObject, IDisposable
         }
 
         IsBusy = true;
+
+        // One asked for later still happens after a refresh in the meantime.
+        if (_askedRefresh <= DateTimeOffset.UtcNow)
+        {
+            _askedRefresh = null;
+        }
+
         _source = CurrentSource;
         var (invalidations, sourceChanges) = (_invalidations, _sourceChanges);
         if (!HasRows)
@@ -220,7 +248,7 @@ public abstract class RefreshingPageViewModel : ObservableObject, IDisposable
             _lastUpdated = DateTimeOffset.Now;
             SetProblem(PageProblem.None, null);
         }
-        catch (LibreNmsApiException ex)
+        catch (Exception ex) when (ProblemWith(ex) is not null)
         {
             _logger.LogWarning(ex, "Could not load {Page}", GetType().Name);
             if (sourceChanges != _sourceChanges)
@@ -228,16 +256,13 @@ public abstract class RefreshingPageViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            SetProblem(
-                ex.IsPermissionDenied ? PageProblem.NotAllowed
-                    : ex.StatusCode == System.Net.HttpStatusCode.NotFound ? NotFoundProblem
-                    : PageProblem.Failed,
-                ex.ToUserMessage());
+            var (problem, message) = ProblemWith(ex)!.Value;
+            SetProblem(problem, message);
         }
         finally
         {
             // Invalidated part-way, this answer may already be old: still due, so the next tick loads again.
-            _nextRefresh = invalidations == _invalidations ? DateTimeOffset.UtcNow + Interval : null;
+            _nextRefresh = invalidations == _invalidations ? _askedRefresh ?? DateTimeOffset.UtcNow + Interval : null;
             if (sourceChanges == _sourceChanges)
             {
                 CompleteLoadState();
@@ -250,6 +275,12 @@ public abstract class RefreshingPageViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(NextRefreshText));
         }
     }
+
+    private (PageProblem Problem, string Message)? ProblemWith(Exception error) => error is LibreNmsApiException ex
+        ? (ex.IsPermissionDenied ? PageProblem.NotAllowed
+            : ex.StatusCode == System.Net.HttpStatusCode.NotFound ? NotFoundProblem
+            : PageProblem.Failed, ex.ToUserMessage())
+        : Explain(error);
 
     /// <summary>Tells <see cref="LoadState"/> how many rows there are, and how many pass the filter.</summary>
     protected abstract void CompleteLoadState();

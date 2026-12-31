@@ -1,0 +1,22 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             x:Class="DesktopNMS.Views.BackupDevicePicker"
+             x:DataType="vm:BackupDevicePickerViewModel">
+
+    <!-- Choosing a device for a comparison (#870): type to narrow, then click or press Enter. -->
+    <StackPanel Width="280" Margin="4" Spacing="8">
+        <TextBox Name="SearchBox" Classes="search" PlaceholderText="Search device" AutomationProperties.Name="Search devices" Text="{Binding SearchText}" />
+        <ListBox Name="DevicesList" Height="280" ItemsSource="{Binding Devices}" AutomationProperties.Name="Devices" IsVisible="{Binding !IsEmpty}">
+            <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:BackupItemViewModel">
+                    <StackPanel Spacing="1">
+                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding ChangedText, StringFormat='Config from {0}'}" Classes="subtle" TextTrimming="CharacterEllipsis" />
+                    </StackPanel>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+        <TextBlock Text="No other device with a backup matches." Classes="subtle" TextWrapping="Wrap" Margin="4" IsVisible="{Binding IsEmpty}" />
+    </StackPanel>
+</UserControl>

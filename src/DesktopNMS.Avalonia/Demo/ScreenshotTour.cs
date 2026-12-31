@@ -86,6 +86,20 @@ internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowS
             dependencyMap.ShowsDots = true;
         }
 
+        // Backups (#870): the list with a device picked out, what changed lately, and three devices against a reference.
+        if (main.Backups is { } backups)
+        {
+            main.SelectedTab = MainTab.Backups;
+            await SettleAsync(TimeSpan.FromSeconds(2)).ConfigureAwait(true);
+            BackupItemViewModel? Backup(string name) => backups.Devices.FirstOrDefault(d => d.Name == name);
+            await SectionAsync(mainWindow, () => backups.Selected = Backup("dist-sw-01"), "backups").ConfigureAwait(true);
+            await SectionAsync(mainWindow, () => backups.ShowsChanges = true, "backup-changes").ConfigureAwait(true);
+            backups.ShowsDevices = true;
+            var compared = new[] { "dist-sw-01", "dist-sw-02", "core-sw-01", "nas-01" }.Select(Backup).OfType<BackupItemViewModel>().ToList();
+            await SectionAsync(mainWindow, () => backups.Compare.Open(compared), "backup-compare").ConfigureAwait(true);
+            backups.Compare.Close();
+        }
+
         await TabAsync(mainWindow, MainTab.ServerPollerStatus, "poller-status", 3).ConfigureAwait(true);
         await TabAsync(mainWindow, MainTab.ServerPollerPerformance, "poller-performance", 3).ConfigureAwait(true);
 

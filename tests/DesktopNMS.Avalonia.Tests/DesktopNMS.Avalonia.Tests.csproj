@@ -185,6 +185,18 @@
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/DependencyCard.axaml.cs" Link="Views/DeviceDetail/DependencyCard.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/DependencyCard.axaml" Link="Views/DeviceDetail/DependencyCard.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/Maps/DependencyMapCanvas.cs" Link="Views/Maps/DependencyMapCanvas.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/ConfigLinesView.axaml.cs" Link="Views/ConfigLinesView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/ConfigLinesView.axaml" Link="Views/ConfigLinesView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/BackupStateTag.axaml.cs" Link="Views/BackupStateTag.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/BackupStateTag.axaml" Link="Views/BackupStateTag.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/BackupDevicePicker.axaml.cs" Link="Views/BackupDevicePicker.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/BackupDevicePicker.axaml" Link="Views/BackupDevicePicker.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/BackupCompareView.axaml.cs" Link="Views/BackupCompareView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/BackupCompareView.axaml" Link="Views/BackupCompareView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/BackupsView.axaml.cs" Link="Views/BackupsView.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/BackupsView.axaml" Link="Views/BackupsView.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceDetail/DiffOverviewRuler.cs" Link="Views/DeviceDetail/DiffOverviewRuler.cs" />
+    <Compile Include="../DesktopNMS.Presentation.Tests/BackupTestHost.cs" Link="BackupTestHost.cs" />
     <Compile Include="../DesktopNMS.Presentation.Tests/DependencyTestHost.cs" Link="DependencyTestHost.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/PollerStatusView.axaml.cs" Link="Views/PollerStatusView.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/PollerStatusView.axaml" Link="Views/PollerStatusView.axaml" />

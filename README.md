@@ -82,7 +82,7 @@ Right-click a device, port, alert or log line to ask about it. You can also use 
 
 - **Your own dashboards.** Keep one for each job and switch between them. Build them from widgets for open alerts, device status, sensor readings, graphs, the event log, Graylog messages, and pinned and recent devices. Drag and resize them, start from a ready-made layout, or describe what you want and let Intelligence suggest one. Keep a widget to some devices, a group or a location.
 - **A full alert rule editor**, like the one on the LibreNMS website. Build conditions, import from another rule or an SQL query, and choose the devices, groups and locations a rule covers. Edit alert templates and see which rules use each one.
-- **Graylog and Unimus.** Search Graylog messages under Logs and on each device, and see each device's configuration backups from Unimus.
+- **Graylog and Unimus.** Search Graylog messages under Logs and on each device, and use your Unimus backups to find devices without a recent one, see what changed and [compare devices' configurations](docs/guide/how-to/backups.md).
 - **A backup server address.** If your main LibreNMS address stops answering, DashyNMS switches to the backup.
 - **Help built in.** The full [user guide](docs/guide/README.md) works offline inside the app. Open it from **Help** in the sidebar or press **F1**.
 - **Dark or light**, with your choice of accent colour. DashyNMS checks for new versions and offers the right update for your system.

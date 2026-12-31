@@ -635,6 +635,8 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
         }
     });
 
+    public void ShowDeviceBackups(int deviceId) => ShowDevice(deviceId, vm => vm.SelectConfigCommand.Execute(null));
+
     public void ShowDeviceVulnerabilities(int deviceId, string? cveId = null) => ShowDevice(deviceId, vm =>
     {
         vm.SelectVulnerabilitiesCommand.Execute(null);

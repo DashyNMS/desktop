@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:fi="using:FluentIcons.Avalonia"
+             x:Class="DesktopNMS.Views.BackupStateTag"
+             x:DataType="vm:BackupItemViewModel"
+             HorizontalAlignment="Left" VerticalAlignment="Center">
+
+    <!-- How a device's backups stand (#870), in an icon and a word: a device that couldn't be
+         matched is dashed, as nothing is known to be wrong with its backups. -->
+    <Panel ToolTip.Tip="{Binding StateHint}">
+        <Border Classes="stateTag" Classes.up="{Binding IsOk}" Classes.down="{Binding IsFailed}" Classes.warn="{Binding IsWarning}">
+            <StackPanel Orientation="Horizontal" Spacing="5">
+                <fi:SymbolIcon Symbol="Checkmark" IsVisible="{Binding IsOk}" />
+                <fi:SymbolIcon Symbol="DismissCircle" IsVisible="{Binding IsFailed}" />
+                <fi:SymbolIcon Symbol="Warning" IsVisible="{Binding IsWarning}" />
+                <fi:SymbolIcon Symbol="Question" IsVisible="{Binding IsUnmatched}" />
+                <TextBlock Text="{Binding StateText}" />
+            </StackPanel>
+        </Border>
+        <Rectangle Height="22" RadiusX="11" RadiusY="11" Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1" StrokeDashArray="3,2" IsHitTestVisible="False" IsVisible="{Binding IsUnmatched}" />
+    </Panel>
+</UserControl>

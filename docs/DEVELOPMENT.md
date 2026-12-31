@@ -1100,7 +1100,8 @@ type(scope): what changes, as the user would notice it
   - Screens: `help`, `dashboard`, `alerts`, `devices`, `device-details`, `logs`,
     `graylog`, `maps`, `health`, `neighbours`, `ports`, `wireless`, `apps`,
     `routing`, `graphs`, `rules`, `groups`, `maintenance`, `search`,
-    `reports`, `catch-up`, `dependencies` (device dependencies)
+    `reports`, `catch-up`, `dependencies` (device dependencies),
+    `backups` (configuration backups)
   - Around the app: `settings`, `notifications`, `tray`, `startup`,
     `sign-in`, `updates`, `servers` (several LibreNMS servers), `users`,
     `billing`, `pollers`, `oxidized`, `diagnostics`, `accessibility`,

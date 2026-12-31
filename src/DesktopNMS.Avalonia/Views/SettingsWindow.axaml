@@ -933,7 +933,7 @@
                     <StackPanel IsVisible="{Binding IsIntegrationsSectionSelected}">
                         <TextBlock Text="Unimus" Classes="heading" Margin="0,0,0,14" />
                         <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,14"
-                                   Text="Shows config backups for a device, lets you diff two revisions, and trigger a backup on demand, from the Config tab in Device Details. Talks to Unimus directly with its own token - not through LibreNMS." />
+                                   Text="Adds a Backups page under Devices for every device's configuration, and a Unimus tab in Device Details. Compare versions or devices, and start backups. Talks to Unimus directly with its own token - not through LibreNMS." />
                         <Border Classes="card">
                             <StackPanel>
                                 <CheckBox Content="Enable Unimus integration" IsChecked="{Binding UnimusEnabled}" />
@@ -959,6 +959,14 @@
                                 <TextBox Text="{Binding UnimusMyDomain}" ToolTip.Tip="e.g. internal.example.com" AutomationProperties.Name="LibreNMS discovery domain" />
                                 <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0"
                                            Text="LibreNMS's own 'mydomain' discovery setting, if configured - used as one of the ways a device is matched to its Unimus entry. Not required; LibreNMS's API doesn't expose this, so it has to be entered here too if it's set." />
+                                <TextBlock Text="Backup overdue after" Classes="section" Margin="0,16,0,6" />
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <NumericUpDown Name="BackupOverdueDaysBox" Width="130" Minimum="1" Maximum="{Binding MaxBackupOverdueDays}" Increment="1" FormatString="0"
+                                                   Value="{Binding BackupOverdueDays}" AutomationProperties.Name="Days before a backup is overdue" />
+                                    <TextBlock Text="days" VerticalAlignment="Center" />
+                                </StackPanel>
+                                <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,4,0,0"
+                                           Text="The Backups page marks a device whose last backup is older than this. Match it to how often Unimus backs up your devices." />
                                 <Grid ColumnDefinitions="Auto,*" Margin="0,16,0,0">
                                     <Button Content="Test connection" Command="{Binding TestUnimusConnectionCommand}" Padding="10,6" VerticalAlignment="Top" />
                                     <views:IntegrationTestStatus Grid.Column="1" DataContext="{Binding UnimusTest}" Margin="12,0,0,0" />

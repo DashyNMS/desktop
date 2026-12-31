@@ -29,6 +29,7 @@ These pages cover DashyNMS 2.2 for Windows, macOS and Linux. Some controls depen
 - [Investigate and acknowledge alerts](how-to/alerts.md): find what fired, record a note and export a handover list.
 - [Choose which alerts notify you](how-to/notifications.md): reduce noise and set quiet hours.
 - [Investigate a device](how-to/devices.md): check ports, compare graphs and follow neighbours.
+- [Check and compare configuration backups](how-to/backups.md): find devices without a good backup, and see how configurations differ.
 - [Schedule maintenance and rediscover devices](how-to/maintenance.md): plan work on one device or a selection.
 - [Search and export logs](how-to/logs.md): trace events and save the entries you have loaded.
 - [Find anything with Network Search](how-to/network-search.md): see which switch port, VLAN and router an address or MAC address is on.

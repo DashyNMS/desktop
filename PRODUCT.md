@@ -36,7 +36,7 @@ DashyNMS puts a user's LibreNMS network on their desktop, without a browser tab 
 
 - **Monitoring:** dashboards with widgets, active alerts, devices, groups, locations, neighbours, network and geographical maps, custom maps, health sensors, event and alert logs, graphs, network search and firmware vulnerability checks.
 - **Actions:** acknowledge alerts, add, edit and delete devices, schedule maintenance, rediscover, and edit alert rules and templates. What a user can do follows their LibreNMS permissions.
-- **Optional integrations:** Graylog, Unimus and Intelligence.
+- **Optional integrations:** Graylog, Unimus and Intelligence. With Unimus: configuration backups for the whole network, and comparisons between devices.
 - **Platforms:** Windows 10 1809 or later, macOS 15 or later, and Linux with a desktop session. Tray, notification and update behaviour differ between them; see `docs/guide/reference/platform-differences.md`.
 - **Architecture:** view models and services live in `src/DesktopNMS.Presentation` with no UI framework. Views, themes and platform adapters live in `src/DesktopNMS.Avalonia`. Shared code comes from the `DashyNMS.Core` package.
 - **Telemetry:** error reports and usage and performance metrics are optional and off until the user turns them on. They never contain monitored network data; see `PRIVACY.md`.

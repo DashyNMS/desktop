@@ -1,0 +1,83 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:vm="using:DesktopNMS.ViewModels"
+             xmlns:dd="using:DesktopNMS.Views.DeviceDetail"
+             x:Class="DesktopNMS.Views.ConfigLinesView"
+             x:Name="Root">
+
+    <!-- A configuration, or the differences between two, line by line (#115, #870): one virtualised
+         list for both, as configs run to thousands of lines, with where the changes are beside it. -->
+    <UserControl.Styles>
+        <!-- Clickable across the whole row. A style and not set on the row, which would win over the colours below. -->
+        <Style Selector="Border.diffRow">
+            <Setter Property="Background" Value="Transparent" />
+        </Style>
+        <!-- Diff rows, the status colours faded right down under the text. -->
+        <Style Selector="Border.diffRow.removed">
+            <Setter Property="Background" Value="#2EDA3633" />
+        </Style>
+        <Style Selector="Border.diffRow.removed TextBlock.prefix">
+            <Setter Property="Foreground" Value="{DynamicResource CriticalBrush}" />
+        </Style>
+        <Style Selector="Border.diffRow.added">
+            <Setter Property="Background" Value="#2E2EA043" />
+        </Style>
+        <Style Selector="Border.diffRow.added TextBlock.prefix">
+            <Setter Property="Foreground" Value="{DynamicResource OkBrush}" />
+        </Style>
+        <!-- "N unchanged lines hidden": click to show them. -->
+        <Style Selector="Border.diffRow.hiddenRun">
+            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Border.diffRow Button.hiddenLines">
+            <Setter Property="MinHeight" Value="0" />
+            <Setter Property="Margin" Value="0,2,12,2" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style Selector="Border.diffRow Button.hiddenLines TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+            <Setter Property="FontStyle" Value="Italic" />
+        </Style>
+        <Style Selector="Border.diffRow TextBlock">
+            <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
+            <Setter Property="FontSize" Value="12" />
+        </Style>
+    </UserControl.Styles>
+
+    <Grid ColumnDefinitions="*,Auto">
+        <ScrollViewer Name="LinesScroll" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" Focusable="True"
+                      AutomationProperties.Name="{Binding #Root.LinesName}">
+            <ItemsControl ItemsSource="{Binding #Root.Lines}">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <VirtualizingStackPanel />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="vm:UnimusDiffLineViewModel">
+                        <Border Classes="diffRow" Classes.removed="{Binding IsRemoved}" Classes.added="{Binding IsAdded}" Classes.hiddenRun="{Binding IsHidden}"
+                                PointerReleased="OnLinePointerReleased">
+                            <Grid ColumnDefinitions="46,46,22,Auto">
+                                <TextBlock Text="{Binding OldNumberText}" Foreground="{DynamicResource TextSecondaryBrush}" TextAlignment="Right" Margin="0,1,8,1" />
+                                <!-- The new-side number only means anything in a comparison. -->
+                                <TextBlock Grid.Column="1" Text="{Binding NewNumberText}" Foreground="{DynamicResource TextSecondaryBrush}" TextAlignment="Right" Margin="0,1,8,1"
+                                           IsVisible="{Binding #Root.IsComparison}" />
+                                <TextBlock Grid.Column="2" Classes="prefix" Text="{Binding Prefix}" FontWeight="Bold" TextAlignment="Center" Margin="0,1" />
+                                <TextBlock Grid.Column="3" Classes="lineText" Text="{Binding Text}" TextWrapping="NoWrap" Margin="0,1,12,1" AutomationProperties.Name="{Binding AccessibleName}" IsVisible="{Binding !IsHidden}" />
+                                <!-- A button, so the keyboard reaches it; the rest of the row takes a click too. -->
+                                <Button Grid.Column="3" Classes="link hiddenLines" AutomationProperties.Name="{Binding AccessibleName}" Click="OnHiddenLinesClick" IsVisible="{Binding IsHidden}">
+                                    <TextBlock Text="{Binding Text}" />
+                                </Button>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+
+        <!-- Where the changes are in the whole comparison, and the part in view: click or drag to jump. -->
+        <dd:DiffOverviewRuler Name="DiffRuler" Grid.Column="1" Width="12" Margin="6,0,0,0" Lines="{Binding #Root.Lines}"
+                              ToolTip.Tip="Changes in this comparison - click to jump there" IsVisible="{Binding #Root.IsComparison}" />
+    </Grid>
+</UserControl>

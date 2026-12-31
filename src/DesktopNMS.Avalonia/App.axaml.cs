@@ -212,7 +212,7 @@ public partial class App : Application
             _demoResponder = new DemoResponder();
             _demoServer = new DemoServer(_demoResponder, _logger);
             _demoServer.Start();
-            DemoMode.Seed(settings, _services.GetRequiredService<ITokenProtector>(), _demoServer.Address, _demoResponder, _demo.IsRenderingScreenshots);
+            DemoMode.Seed(settings, _services.GetRequiredService<ITokenProtector>(), _services.GetRequiredService<IUnimusTokenProtector>(), _demoServer.Address, _demoResponder, _demo.IsRenderingScreenshots);
         }
 
         // "Try the demo" on the sign-in window: this copy closes and a demo one starts.
@@ -460,6 +460,7 @@ public partial class App : Application
         _mainViewModel.OnConnected();
         ScheduleWhatsNew();
         UpdateTrayStatus();
+        ConfigureUnimusIfEnabled();
 
         // Rendering the README screenshots: the tour, then close.
         if (_demo.ScreenshotFolder is { } folder && _demoResponder is not null && _logger is not null)
@@ -477,8 +478,6 @@ public partial class App : Application
             desktop.Shutdown();
             return;
         }
-
-        ConfigureUnimusIfEnabled();
     }
 
     // ----------------------------------------------------------------- tray
@@ -1054,6 +1053,7 @@ public partial class App : Application
         services.AddSingleton<PollerPerformanceViewModel>();
         services.AddSingleton<FleetPortsViewModel>();
         services.AddSingleton<FleetWirelessViewModel>();
+        services.AddSingleton<BackupsViewModel>();
         services.AddSingleton<DependenciesViewModel>();
         services.AddSingleton<DependencyMapViewModel>();
         services.AddSingleton<HealthViewModel>();

@@ -210,6 +210,7 @@
                                             <Button Content="Groups" Classes="flyoutItem" Classes.selected="{Binding IsGroupsTabSelected}" Command="{Binding SelectGroupsTabCommand}" />
                                             <Button Content="Locations" Classes="flyoutItem" Classes.selected="{Binding IsLocationsTabSelected}" Command="{Binding SelectLocationsTabCommand}" />
                                             <Button Content="Dependencies" Classes="flyoutItem" Classes.selected="{Binding IsDependenciesTabSelected}" Command="{Binding SelectDependenciesTabCommand}" />
+                                            <Button Content="Backups" Classes="flyoutItem" Classes.selected="{Binding IsBackupsTabSelected}" Command="{Binding SelectBackupsTabCommand}" IsVisible="{Binding ShowBackups}" />
                                             <Button Content="Vulnerabilities" Classes="flyoutItem" Classes.selected="{Binding IsVulnerabilitiesTabSelected}" Command="{Binding SelectVulnerabilitiesTabCommand}" />
                                         </StackPanel>
                                     </Flyout>
@@ -221,6 +222,7 @@
                                     <Button Content="Groups" Classes="railSub" Classes.selected="{Binding IsGroupsTabSelected}" Command="{Binding SelectGroupsTabCommand}" />
                                     <Button Content="Locations" Classes="railSub" Classes.selected="{Binding IsLocationsTabSelected}" Command="{Binding SelectLocationsTabCommand}" />
                                     <Button Content="Dependencies" Classes="railSub" Classes.selected="{Binding IsDependenciesTabSelected}" Command="{Binding SelectDependenciesTabCommand}" />
+                                    <Button Content="Backups" Classes="railSub" Classes.selected="{Binding IsBackupsTabSelected}" Command="{Binding SelectBackupsTabCommand}" IsVisible="{Binding ShowBackups}" />
                                     <Button Content="Vulnerabilities" Classes="railSub" Classes.selected="{Binding IsVulnerabilitiesTabSelected}" Command="{Binding SelectVulnerabilitiesTabCommand}" />
                                 </StackPanel>
                             </views:SlidingPanel>
@@ -431,6 +433,7 @@
                     <views:GroupsView Name="GroupsViewControl" DataContext="{Binding Groups}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsGroupsTabSelected}" />
                     <views:LocationsView Name="LocationsViewControl" DataContext="{Binding Locations}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsLocationsTabSelected}" />
                     <views:DependenciesView Name="DependenciesViewControl" DataContext="{Binding Dependencies}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsDependenciesTabSelected}" />
+                    <views:BackupsView Name="BackupsViewControl" DataContext="{Binding Backups}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsBackupsTabSelected}" />
                     <views:VulnerabilitiesView Name="VulnerabilitiesViewControl" DataContext="{Binding Vulnerabilities}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsVulnerabilitiesTabSelected}" />
                     <views:PollerStatusView Name="PollerStatusViewControl" DataContext="{Binding PollerStatus}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPollerStatusTabSelected}" />
                     <views:PollerPerformanceView Name="PollerPerformanceViewControl" DataContext="{Binding PollerPerformance}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPollerPerformanceTabSelected}" />
