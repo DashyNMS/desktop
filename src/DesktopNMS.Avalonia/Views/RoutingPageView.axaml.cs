@@ -88,10 +88,14 @@ public partial class RoutingPageView : UserControl
         GroupsList.UpdateLayout();
         if (!old.IsFocused)
         {
-            GroupsList.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => ReferenceEquals(b.DataContext, item) && b.Classes.Contains("link") == old.Classes.Contains("link"))
+            GroupsList.GetVisualDescendants().OfType<Button>().FirstOrDefault(b => IsSame(b.DataContext, item) && b.Classes.Contains("link") == old.Classes.Contains("link"))
                 ?.Focus(isVisible ? NavigationMethod.Tab : NavigationMethod.Unspecified);
         }
     }
+
+    /// <summary>A row whose AS, router or name changed is in another card, as another row for the same item.</summary>
+    private static bool IsSame(object? now, object? before) =>
+        ReferenceEquals(now, before) || (now is RoutingGroupRowViewModel row && before is RoutingGroupRowViewModel old && row.Item.Id == old.Item.Id);
 
     /// <summary>Picks a chip and keeps it checked, as a click on the one in use would otherwise uncheck it.</summary>
     private void OnStateChipClick(object? sender, RoutedEventArgs e)

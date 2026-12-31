@@ -204,6 +204,20 @@ public sealed class RoutingPageViewTests
             Assert.Same(item, focused.DataContext);
             Assert.Equal(what == "link", focused.Classes.Contains("link"));
             Assert.Contains(":focus-visible", focused.Classes);
+            if (what == "heading")
+            {
+                return;
+            }
+
+            // Its AS changes, so it's in the other card, which is open.
+            vm.Groups[1].IsExpanded = true;
+            _bgp = [Session(1, 64510), Session(2, 64520), Session(3, 64510, "idle")];
+            vm.RefreshCommand.Execute(null);
+            Settle(window);
+            focused = Assert.IsAssignableFrom<Button>(window.FocusManager!.GetFocusedElement());
+            Assert.Equal(3, Assert.IsType<RoutingGroupRowViewModel>(focused.DataContext).Item.Id);
+            Assert.Contains(focused.DataContext, vm.Groups.Single(g => g.Id == "64510").Rows);
+            Assert.Equal(what == "link", focused.Classes.Contains("link"));
         });
 
         static BgpSession Session(int id, long remoteAs, string state = "established") =>

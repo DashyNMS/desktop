@@ -309,6 +309,16 @@ public sealed class RoutingPagesTests
     }
 
     [Fact]
+    public void A_session_with_no_remote_as_is_not_under_a_made_up_one()
+    {
+        _bgp = [Session(1, 1, "192.0.2.10", remoteAs: 0, asName: "")];
+        var vm = Bgp();
+        vm.OnShown();
+        vm.IsGrouped = true;
+        Assert.Equal("AS not reported", Assert.Single(vm.Groups).Title);
+    }
+
+    [Fact]
     public void Neighbours_group_by_router_over_both_versions()
     {
         LoadOspf();

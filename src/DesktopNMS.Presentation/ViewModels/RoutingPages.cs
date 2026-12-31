@@ -47,7 +47,7 @@ public sealed class BgpPageViewModel : RoutingPageViewModel
 
     protected override string? HealthyWord => "established";
 
-    protected override RoutingGroupKey GroupOf(RoutingItemViewModel row) => new(row.RemoteAs.ToString(CultureInfo.InvariantCulture), row.RemoteAsText.Length > 0 ? row.RemoteAsText : "AS not reported");
+    protected override RoutingGroupKey GroupOf(RoutingItemViewModel row) => new(row.RemoteAs.ToString(CultureInfo.InvariantCulture), row.RemoteAs > 0 ? row.RemoteAsText : "AS not reported");
 
     protected override RoutingGroupedText GroupedText(RoutingItemViewModel row) => new(row.Name, row.Description, row.UpForText);
 
