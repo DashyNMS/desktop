@@ -160,6 +160,7 @@
                                             <TextBlock Text="{Binding StateText}" />
                                         </Border>
                                         <TextBlock Text="LibreNMS can't reach it, so these are its last readings." Classes="subtle" TextWrapping="Wrap" IsVisible="{Binding IsDown}" />
+                                        <TextBlock Text="The last refresh couldn't read this device, so these readings are from an earlier one." Classes="subtle" TextWrapping="Wrap" IsVisible="{Binding IsUnread}" />
                                     </StackPanel>
 
                                     <ItemsControl Name="ReadingsList" ItemsSource="{Binding Selected.Classes, FallbackValue={x:Null}}">

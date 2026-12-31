@@ -65,19 +65,22 @@ public sealed class FleetPagesViewTests
     }
 
     [AvaloniaFact]
-    public void The_table_stays_in_view_above_the_graphs_in_the_smallest_window()
+    public void The_table_and_graphs_share_the_page_however_its_window_changes()
     {
         var vm = Ports();
         var view = new FleetPortsView { DataContext = vm };
         Show(view, "Dark", window =>
         {
-            window.Height = 405;
             vm.OnShown();
             Settle(window);
             vm.Selected = (FleetPortItemViewModel)vm.PortsView[0];
             Settle(window);
-
             var graphs = view.FindControl<ScrollViewer>("GraphsArea")!;
+            Assert.True(graphs.Bounds.Height > 200);
+            Assert.Equal(graphs.Extent.Height, graphs.Viewport.Height, 1);
+
+            window.Height = 405;
+            Settle(window);
             Assert.True(graphs.Extent.Height > graphs.Viewport.Height);
             Assert.True(view.FindControl<DataGrid>("PortsGrid")!.Bounds.Height >= 149);
         });
@@ -233,7 +236,9 @@ public sealed class FleetPagesViewTests
         var ports = Proxy<IPortsApi>((method, _) => method.Name != nameof(IPortsApi.ListAllStatusAsync)
             ? Task.FromException<Port?>(new LibreNmsApiException("Not in this test", HttpStatusCode.NotFound))
             : _error is { } error ? Task.FromException<IReadOnlyList<Port>>(error) : Task.FromResult(all));
-        var devices = Proxy<IDevicesApi>((_, args) => _error is { } error ? Task.FromException<IReadOnlyList<WirelessSensor>>(error)
+        var devices = Proxy<IDevicesApi>((method, args) => method.Name == nameof(IDevicesApi.ListAsync)
+            ? _error is { } failure ? Task.FromException<IReadOnlyList<Device>>(failure) : Task.FromResult<IReadOnlyList<Device>>(Fleet)
+            : _error is { } error ? Task.FromException<IReadOnlyList<WirelessSensor>>(error)
             : Task.FromResult((int)args![0]! == 3 ? radio : []));
         var graphs = Proxy<IGraphsApi>((_, _) => throw new LibreNmsApiException("Not in this test", HttpStatusCode.NotFound));
         return Proxy<ILibreNmsClient>((method, _) => method.Name switch
@@ -245,18 +250,11 @@ public sealed class FleetPagesViewTests
         });
     }
 
-    private static IDeviceCache Cache()
-    {
-        Device[] devices = [Device(1, "sw-a", "ios"), Device(2, "sw-b", "ios"), Device(3, "ap", "arubaos")];
-        return Proxy<IDeviceCache>((method, _) => method.Name switch
-        {
-            "get_All" => devices,
-            nameof(IDeviceCache.EnsureCurrentAsync) => Task.CompletedTask,
-            _ => null,
-        });
+    private static readonly Device[] Fleet = [Device(1, "sw-a", "ios"), Device(2, "sw-b", "ios"), Device(3, "ap", "arubaos")];
 
-        static Device Device(int id, string name, string os) => new() { DeviceId = id, Hostname = name, Os = os, Status = true, Location = "Office, Leeds" };
-    }
+    private static Device Device(int id, string name, string os) => new() { DeviceId = id, Hostname = name, Os = os, Status = true, Location = "Office, Leeds" };
+
+    private static IDeviceCache Cache() => Proxy<IDeviceCache>((method, _) => method.Name == "get_All" ? Fleet : null);
 
     private static IDeviceGroupMembershipService Membership() => Proxy<IDeviceGroupMembershipService>((method, _) => method.Name switch
     {

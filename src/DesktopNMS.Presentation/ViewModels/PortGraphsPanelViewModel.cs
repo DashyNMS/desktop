@@ -42,6 +42,7 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
     private int _version;
     private (int DeviceId, string IfName)? _shown;
     private int? _portId;
+    private string? _noStatistics;
     private int _statisticsVersion;
 
     public PortGraphsPanelViewModel(ILibreNmsClient client, ISettingsStore settings, ILogger logger)
@@ -230,12 +231,14 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
     /// place of the graphs.
     /// </summary>
     /// <param name="portId">The port's LibreNMS ID, for the values under its graphs; null when it isn't known.</param>
-    public void Show(int deviceId, string? ifName, string title, string subtitle, string? problem = null, int? portId = null)
+    /// <param name="noStatistics">Why those values would mislead, shown instead of them; null to show them.</param>
+    public void Show(int deviceId, string? ifName, string title, string subtitle, string? problem = null, int? portId = null, string? noStatistics = null)
     {
         var name = string.IsNullOrWhiteSpace(ifName) ? null : ifName;
-        var samePort = HasPort && _deviceId == deviceId && _ifName == name && _portId == portId;
+        var samePort = HasPort && _deviceId == deviceId && _ifName == name && _portId == portId && _noStatistics == noStatistics;
         _deviceId = deviceId;
         _portId = portId;
+        _noStatistics = noStatistics;
         _ifName = name;
         _problem = problem;
         Title = title;
@@ -275,6 +278,12 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
         if (_portId is not { } portId)
         {
             ShowFacts(facts => facts.ShowMessage("LibreNMS doesn't know this port."));
+            return;
+        }
+
+        if (_noStatistics is { } reason)
+        {
+            ShowFacts(facts => facts.ShowMessage(reason));
             return;
         }
 

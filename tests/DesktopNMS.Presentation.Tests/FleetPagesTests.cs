@@ -36,7 +36,7 @@ public sealed class FleetPagesTests
 
         Assert.Equal(["sw-a Gi1", "sw-a Gi2", "sw-down Gi1", "sw-b Gi1", "sw-a Gi3", "sw-a Gi4"], Shown(vm));
         Assert.Equal(["Up · errors", "Down", "Device down", "Up", "Up", "Disabled"], vm.PortsView.OfItems<FleetPortItemViewModel>().Select(p => p.StatusText));
-        Assert.Equal("6 ports on 3 devices · 2 up · 2 down · 1 with errors", vm.SummaryText);
+        Assert.Equal("6 ports on 3 devices · 2 up · 2 down · 1 with errors · 1 other", vm.SummaryText);
         Assert.Equal([6, 2, 2, 1, 1], vm.States.Options.Select(o => o.Count));
         Assert.Equal("6 shown", vm.StatusBarText);
     }
@@ -150,6 +150,27 @@ public sealed class FleetPagesTests
         vm.RefreshCommand.Execute(null);
         Assert.Null(vm.Selected);
         Assert.False(vm.PortGraphs.HasPort);
+    }
+
+    [Fact]
+    public void A_device_that_goes_down_takes_its_ports_figures_with_it()
+    {
+        LoadPorts();
+        var vm = Ports();
+        vm.OnShown();
+        vm.Selected = Row(vm, "sw-a", "Gi1");
+        var values = vm.PortGraphs.Graphs[0].Facts;
+        Assert.DoesNotContain("down", values.Message ?? string.Empty);
+
+        // The page reads the device list itself, so it shows on the next refresh.
+        _devices = _devices.Select(d => d.DeviceId == vm.Selected.DeviceId ? Device(d.DeviceId, "sw-a", up: false) : d).ToList();
+        vm.RefreshCommand.Execute(null);
+
+        Assert.Equal(("Device down", "–", "–"), (vm.Selected.StatusText, vm.Selected.InText, vm.Selected.ErrorsText));
+        Assert.Equal("The device is down, so there are no current values.", values.Message);
+
+        // Even one that is switched off, whose own status stands.
+        Assert.Equal("–", Row(vm, "sw-a", "Gi4").ErrorsText);
     }
 
     [Fact]
@@ -287,17 +308,35 @@ public sealed class FleetPagesTests
         vm.OnShown();
         _refused.Add(2);
 
+        var before = vm.Devices.Single(d => d.DeviceId == 2);
+        vm.Selected = before;
         vm.RefreshCommand.Execute(null);
 
-        Assert.Equal(4, vm.Devices.Count);
+        // It keeps its last readings and stays chosen, rather than taking its clients out of the total.
+        Assert.Equal(5, vm.Devices.Count);
+        Assert.NotSame(before, vm.Selected);
+        Assert.Equal((2, before.Clients, true), (vm.Selected!.DeviceId, vm.Selected.Clients, vm.Selected.IsUnread));
         Assert.EndsWith("1 couldn't be read", vm.SummaryText);
         Assert.Equal(PageProblem.None, vm.Problem);
 
         // None at all is a failed refresh: what was there stays, under a banner.
         _refused.UnionWith([1, 2, 3, 4, 5]);
         vm.RefreshCommand.Execute(null);
-        Assert.Equal(4, vm.Devices.Count);
+        Assert.Equal(5, vm.Devices.Count);
         Assert.True(vm.ShowStaleBanner);
+    }
+
+    [Fact]
+    public void No_wireless_devices_is_never_said_when_one_could_not_be_asked()
+    {
+        _devices = [Device(1, "sw-a", os: "ios"), Device(2, "wlc", os: "arubaos")];
+        _refused.Add(2);
+        var vm = Wireless();
+
+        vm.OnShown();
+
+        Assert.True(vm.ShowFailed);
+        Assert.False(vm.ShowEmpty);
     }
 
     [Fact]
@@ -409,8 +448,13 @@ public sealed class FleetPagesTests
         var ports = Proxy<IPortsApi>((method, _) => method.Name != nameof(IPortsApi.ListAllStatusAsync)
             ? Task.FromException<Port?>(new LibreNmsApiException("Not in this test", HttpStatusCode.NotFound))
             : _error is { } error ? Task.FromException<IReadOnlyList<Port>>(error) : Task.FromResult(_ports));
-        var devices = Proxy<IDevicesApi>((_, args) =>
+        var devices = Proxy<IDevicesApi>((method, args) =>
         {
+            if (method.Name == nameof(IDevicesApi.ListAsync))
+            {
+                return _error is { } failure ? Task.FromException<IReadOnlyList<Device>>(failure) : Task.FromResult<IReadOnlyList<Device>>(_devices);
+            }
+
             var id = (int)args![0]!;
             lock (_asked)
             {
@@ -434,7 +478,6 @@ public sealed class FleetPagesTests
     private IDeviceCache Cache() => Proxy<IDeviceCache>((method, _) => method.Name switch
     {
         "get_All" => _devices,
-        nameof(IDeviceCache.EnsureCurrentAsync) => Task.CompletedTask,
         _ => null,
     });
 

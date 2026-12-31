@@ -10,9 +10,9 @@ public sealed record DeviceWireless(Device Device, IReadOnlyList<WirelessSensor>
 
 /// <summary>What a read of the network's wireless devices came back with.</summary>
 /// <param name="Devices">Every device with a reading.</param>
-/// <param name="Unread">How many devices couldn't be asked.</param>
-/// <param name="Error">Why, when not one of them could be.</param>
-public sealed record WirelessFleetResult(IReadOnlyList<DeviceWireless> Devices, int Unread, LibreNmsApiException? Error);
+/// <param name="Unread">Devices that should have readings but couldn't be asked.</param>
+/// <param name="Error">Why there are no readings at all, when a failure is the reason.</param>
+public sealed record WirelessFleetResult(IReadOnlyList<DeviceWireless> Devices, IReadOnlyList<Device> Unread, LibreNmsApiException? Error);
 
 /// <summary>
 /// Reads the whole network's wireless readings, for the dashboard widget (#55)
@@ -30,9 +30,9 @@ public sealed class WirelessReader
 
     private readonly ILibreNmsClient _client;
     private readonly ILogger _logger;
-    private readonly HashSet<string> _probedOses = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<string> _wirelessOses = new(StringComparer.OrdinalIgnoreCase);
-    private readonly HashSet<int> _withoutReadings = [];
+    private HashSet<string> _probedOses = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string> _wirelessOses = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<int> _withoutReadings = [];
 
     public WirelessReader(ILibreNmsClient client, ILogger logger)
     {
@@ -43,9 +43,10 @@ public sealed class WirelessReader
     /// <summary>Forgets which OSes and devices have readings: they were another server's.</summary>
     public void Forget()
     {
-        _probedOses.Clear();
-        _wirelessOses.Clear();
-        _withoutReadings.Clear();
+        // New sets rather than emptied ones: a read still running would add the old server's back to them.
+        _probedOses = new(StringComparer.OrdinalIgnoreCase);
+        _wirelessOses = new(StringComparer.OrdinalIgnoreCase);
+        _withoutReadings = [];
     }
 
     /// <summary>Call on the UI thread, as what it learns about the network isn't locked.</summary>
@@ -53,28 +54,30 @@ public sealed class WirelessReader
     /// <param name="includes">Which devices are wanted; null for all of them.</param>
     public async Task<WirelessFleetResult> ReadAsync(IReadOnlyList<Device> fleet, Func<Device, bool>? includes = null)
     {
+        var (probedOses, wirelessOses, withoutReadings) = (_probedOses, _wirelessOses, _withoutReadings);
+
         // Every OS the first time, then only ones that newly appear.
-        var probes = WirelessFleet.ProbeCandidates(fleet, _probedOses);
+        var probes = WirelessFleet.ProbeCandidates(fleet, probedOses);
         var probed = await FetchAsync(probes).ConfigureAwait(true);
 
         // One that couldn't be asked is asked again next time.
         foreach (var probe in probes.Where(p => probed.Readings.ContainsKey(p.DeviceId)))
         {
-            _probedOses.Add(probe.Os!);
+            probedOses.Add(probe.Os!);
             if (probed.Readings[probe.DeviceId].Count > 0)
             {
-                _wirelessOses.Add(probe.Os!);
+                wirelessOses.Add(probe.Os!);
             }
             else
             {
-                _withoutReadings.Add(probe.DeviceId);
+                withoutReadings.Add(probe.DeviceId);
             }
         }
 
         var wanted = includes is null ? fleet : fleet.Where(includes).ToList();
-        var known = WirelessFleet.DevicesToPoll(wanted, _wirelessOses);
+        var known = WirelessFleet.DevicesToPoll(wanted, wirelessOses);
         var devices = known
-            .Concat(wanted.Where(d => !d.Disabled && string.Equals(d.Type, WirelessType, StringComparison.OrdinalIgnoreCase) && !_withoutReadings.Contains(d.DeviceId)))
+            .Concat(wanted.Where(d => !d.Disabled && string.Equals(d.Type, WirelessType, StringComparison.OrdinalIgnoreCase) && !withoutReadings.Contains(d.DeviceId)))
             .DistinctBy(d => d.DeviceId)
             .ToList();
 
@@ -86,14 +89,11 @@ public sealed class WirelessReader
         var knownIds = known.Select(d => d.DeviceId).ToHashSet();
         foreach (var (device, _) in readings.Where(r => r.Readings is { Count: 0 } && !knownIds.Contains(r.Device.DeviceId)))
         {
-            _withoutReadings.Add(device.DeviceId);
+            withoutReadings.Add(device.DeviceId);
         }
 
-        var unread = readings.Count(r => r.Readings is null);
-        var error = devices.Count > 0
-            ? unread == devices.Count ? rest.Error : null
-            : probes.Count > 0 && probed.Readings.Count == 0 ? probed.Error : null;
-        return new(readings.Where(r => r.Readings is { Count: > 0 }).Select(r => new DeviceWireless(r.Device, r.Readings!)).ToList(), unread, error);
+        var found = readings.Where(r => r.Readings is { Count: > 0 }).Select(r => new DeviceWireless(r.Device, r.Readings!)).ToList();
+        return new(found, readings.Where(r => r.Readings is null).Select(r => r.Device).ToList(), found.Count == 0 ? rest.Error ?? probed.Error : null);
     }
 
     /// <summary>Each device's readings, a few requests at a time; one that fails is left out rather than failing the lot.</summary>

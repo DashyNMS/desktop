@@ -146,6 +146,11 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
                 $"{Ports.Count(p => p.Condition == PortCondition.Down):N0} down",
                 $"{Ports.Count(p => p.Condition == PortCondition.Errored):N0} with errors",
             };
+            if (Ports.Count(p => p.Condition is PortCondition.ShutDown or PortCondition.NotMonitored or PortCondition.Unknown) is > 0 and var other)
+            {
+                parts.Add($"{other:N0} other");
+            }
+
             return string.Join(" · ", parts);
         }
     }
@@ -168,10 +173,11 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
         var ports = _client.Ports.ListAllStatusAsync();
 
         // The ports only carry a device's id; the device list has its name, location and whether it's up.
-        var cache = _devices.EnsureCurrentAsync([]);
-        await Task.WhenAll(ports, cache).ConfigureAwait(true);
+        // Read afresh, as the app's own copy can be minutes old and a port is only as up as its device.
+        var devices = _client.Devices.ListAsync();
+        await Task.WhenAll(ports, devices).ConfigureAwait(true);
 
-        var known = _devices.All.ToDictionary(d => d.DeviceId);
+        var known = devices.Result.ToDictionary(d => d.DeviceId);
         var style = Settings.Current.DeviceNameStyle;
         var items = ports.Result.Where(p => !p.Deleted)
             .Select(p => new FleetPortItemViewModel(p, known.GetValueOrDefault(p.DeviceId), style))
@@ -179,7 +185,8 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
 
         return () =>
         {
-            Scope.Sync(_devices.All);
+            _devices.UpdateFrom(devices.Result);
+            Scope.Sync(devices.Result);
             Selection.Keep(() => Ports.ReplaceAll(items), Ports);
         };
     }
@@ -216,7 +223,7 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
         if (Selected is { } port)
         {
             PortGraphs.Show(port.DeviceId, port.IfName, port.Name, $" on {port.DeviceName}" + (port.Description.Length > 0 ? $" · {port.Description}" : string.Empty),
-                "LibreNMS has no name for this port, so it can't draw its graphs.", port.PortId);
+                "LibreNMS has no name for this port, so it can't draw its graphs.", port.PortId, port.NoCurrentValues);
         }
         else
         {
@@ -330,7 +337,12 @@ public sealed class FleetPortItemViewModel
 
     public bool IsDown => _status.Tone == AlertSeverity.Warning;
 
-    private bool IsPolled => !_isDeviceDown && Condition is not PortCondition.NotMonitored;
+    /// <summary>Why the values under its graphs aren't shown: LibreNMS would give the last ones it read as if they were current.</summary>
+    public string? NoCurrentValues => _device is { Disabled: true } || Condition == PortCondition.NotMonitored ? "LibreNMS isn't monitoring this port."
+        : _device is { Status: false } ? "The device is down, so there are no current values."
+        : null;
+
+    private bool IsPolled => _device is not { Status: false } && Condition is not PortCondition.NotMonitored;
 
     private bool HasTraffic => IsPolled && _port.IsUp;
 

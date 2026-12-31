@@ -18,6 +18,7 @@ public partial class FleetPortsView : UserControl
     {
         InitializeComponent();
         PortsGrid.DoubleTapped += OnRowDoubleTapped;
+        SizeChanged += OnSizeChanged;
         TableArea.SizeChanged += OnSizeChanged;
         GraphsArea.SizeChanged += OnSizeChanged;
     }

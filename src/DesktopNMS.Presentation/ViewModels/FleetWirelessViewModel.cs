@@ -225,8 +225,8 @@ public sealed class FleetWirelessViewModel : RefreshingPageViewModel
 
     protected override async Task<Action> FetchAsync()
     {
-        await _devices.EnsureCurrentAsync([]).ConfigureAwait(true);
-        var fleet = _devices.All.ToList();
+        // Read afresh: the app's own copy can be minutes old, and wouldn't say a device has just gone down.
+        var fleet = await _client.Devices.ListAsync().ConfigureAwait(true);
         var result = await _reader.ReadAsync(fleet).ConfigureAwait(true);
         if (result.Error is { } error)
         {
@@ -237,7 +237,13 @@ public sealed class FleetWirelessViewModel : RefreshingPageViewModel
         var items = result.Devices.Select(d => new WirelessDeviceItemViewModel(d.Device, d.Readings, style)).ToList();
         return () =>
         {
-            _unread = result.Unread;
+            _devices.UpdateFrom(fleet);
+            _unread = result.Unread.Count;
+
+            // One that didn't answer this time keeps its last readings, rather than vanish with its clients.
+            var shown = Devices.ToDictionary(d => d.DeviceId);
+            items.AddRange(result.Unread.Where(d => shown.ContainsKey(d.DeviceId))
+                .Select(d => new WirelessDeviceItemViewModel(d, shown[d.DeviceId].Readings, style, isUnread: true)));
             Scope.Sync(fleet);
             Selection.Keep(() => Devices.ReplaceAll(items), Devices);
         };
@@ -350,9 +356,11 @@ public sealed class WirelessDeviceItemViewModel
     private readonly WirelessControllerSummary _summary;
     private readonly WirelessSensor? _signal;
 
-    public WirelessDeviceItemViewModel(Device device, IReadOnlyList<WirelessSensor> readings, DeviceNameStyle style)
+    public WirelessDeviceItemViewModel(Device device, IReadOnlyList<WirelessSensor> readings, DeviceNameStyle style, bool isUnread = false)
     {
         _device = device;
+        Readings = readings;
+        IsUnread = isUnread && device.Status;
         _summary = WirelessFleet.Summarise(device.DeviceId, readings);
         _signal = WeakestSignal(readings);
         Name = style.Resolve(device, device.Hostname);
@@ -369,6 +377,11 @@ public sealed class WirelessDeviceItemViewModel
     }
 
     public int DeviceId => _device.DeviceId;
+
+    public IReadOnlyList<WirelessSensor> Readings { get; }
+
+    /// <summary>It's up, but its readings are from an earlier refresh as this one couldn't get them.</summary>
+    public bool IsUnread { get; }
 
     public string Name { get; }
 
