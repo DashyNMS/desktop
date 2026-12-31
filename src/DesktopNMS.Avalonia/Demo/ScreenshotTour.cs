@@ -47,12 +47,16 @@ internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowS
             await DefinitionsAsync().ConfigureAwait(true);
         }
 
-        // Ports (#129) and Wireless (#130), each with the row that needs looking at picked out.
+        // All ports (#129) and Wireless (#130), each with its first row picked out.
         if (main is { Ports: { } ports, Wireless: { } wireless })
         {
             main.SelectedTab = MainTab.Ports;
             await SettleAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(true);
+
+            // The ones that are up: what they're connected to shows too.
+            ports.States.Options.Single(o => o.Choice == PortStateChoice.Up).IsSelected = true;
             await SectionAsync(mainWindow, () => ports.Selected = ports.PortsView.OfItems<FleetPortItemViewModel>().FirstOrDefault(), "ports").ConfigureAwait(true);
+            ports.ClearFiltersCommand.Execute(null);
             main.SelectedTab = MainTab.Wireless;
             await SettleAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(true);
             await SectionAsync(mainWindow, () => wireless.Selected = wireless.DevicesView.OfItems<WirelessDeviceItemViewModel>().FirstOrDefault(), "wireless").ConfigureAwait(true);

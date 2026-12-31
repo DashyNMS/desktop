@@ -60,7 +60,7 @@ public sealed class DependenciesViewModel : ObservableObject, IDisposable
         AddParentCommand = new RelayCommand(() => Edit(SelectedIds, ParentChangeKind.Add), () => SelectedCount > 0 && !IsSaving);
         ClearParentsCommand = new AsyncRelayCommand(ClearParentsAsync, () => Devices.Any(d => d.IsSelected && d.HasParents) && !IsSaving);
         EditSelectedCommand = new RelayCommand(() => Edit([_selected!.DeviceId], ParentChangeKind.Set), () => _selected is not null);
-        ShowOnMapCommand = new RelayCommand(() => ShowOnMapRequested?.Invoke(this, _selected!.DeviceId), () => _selected is not null);
+        ShowOnMapCommand = new RelayCommand(() => ShowOnMapRequested?.Invoke(this, _selected?.DeviceId));
         SuggestParentsCommand = new RelayCommand(() => _windows.ShowSuggestParentsDialog(), () => _dependencies.HasLoaded && _dependencies.IsReported);
         OpenDeviceCommand = new RelayCommand(p =>
         {
@@ -85,8 +85,8 @@ public sealed class DependenciesViewModel : ObservableObject, IDisposable
         Sync();
     }
 
-    /// <summary>Asks for the Dependencies map with a device picked out.</summary>
-    public event EventHandler<int>? ShowOnMapRequested;
+    /// <summary>Asks for the Dependencies map, with the chosen device picked out if there is one.</summary>
+    public event EventHandler<int?>? ShowOnMapRequested;
 
     /// <summary>Asks the view to bring a row into sight, after a parent's link was followed.</summary>
     public event EventHandler<DependencyItemViewModel>? ScrollRequested;
@@ -482,7 +482,6 @@ public sealed class DependenciesViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(BehindText));
         OnPropertyChanged(nameof(MoreBehindText));
         EditSelectedCommand.RaiseCanExecuteChanged();
-        ShowOnMapCommand.RaiseCanExecuteChanged();
     }
 
     private void RaiseSelection()

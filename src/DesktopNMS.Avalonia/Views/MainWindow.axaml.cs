@@ -63,7 +63,7 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnFindKeyDown, RoutingStrategies.Tunnel);
 
         // Narrow, a section's sub-pages open in a flyout to its right on hover (#118).
-        foreach (var section in new[] { DevicesSection, NeighboursSection, MapsSection, LogsSection, HealthSection, AlertsSection, ServerSection })
+        foreach (var section in new[] { AlertsSection, DevicesSection, PortsSection, HealthSection, MapsSection, LogsSection, ServerSection })
         {
             if (FlyoutBase.GetAttachedFlyout(section) is not Flyout flyout)
             {

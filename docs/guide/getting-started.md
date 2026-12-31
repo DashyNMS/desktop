@@ -49,10 +49,11 @@ Not ready to connect to a real server? Choose **Try the demo** on the sign-in wi
 DashyNMS opens on your dashboard. Use the sidebar on the left to move between pages. When the DashyNMS window is at least 1280 pixels wide, the sidebar starts expanded with page labels and active sub-pages visible; choose **Collapse** at the top to fold it to icons (your choice is remembered), where sub-pages open on hover or with the **Right** arrow key. The status bar at the bottom shows when the current page was last updated and carries the **Refresh now** button (or press **F5**):
 
 - **Dashboard** shows your chosen widgets, or a welcome card with a starter layout on your first run.
-- **Devices** lists every device on your network, with **Groups** and **Locations** under it. Open a device to see its ports, sensors, graphs and event log.
-- **Neighbours**, **Maps** and **Health** show links between devices, network and geographical maps, and sensors, ports and wireless across the network.
-- **Logs** brings the event log, the alert log and Graylog together.
 - **Alerts** lists everything that's open right now, with **Rules** and **Templates** under it. A notification appears when an alert fires or clears.
+- **Devices** lists every device on your network, with **Groups** and **Locations** under it. Open a device to see its ports, sensors, graphs and event log.
+- **Ports** lists every port on the network, with **Neighbours**, what those ports are connected to, under it.
+- **Health** has sensor readings and wireless across the network, and **Maps** has network, geographical, dependency and custom maps.
+- **Logs** brings the event log, the alert log and Graylog together.
 - **Intelligence** (the sparkle icon) answers questions about your network using read-only tools.
 - **Network Search** (the compass icon, or **Ctrl+Shift+F** / **Cmd+Shift+F**) finds where an IP address, subnet, MAC address or device is connected.
 - **Help** (the question mark) is this guide, inside the app. Press **F1** on any page for help with it.

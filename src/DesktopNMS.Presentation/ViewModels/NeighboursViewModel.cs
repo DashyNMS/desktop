@@ -17,7 +17,7 @@ using Microsoft.Extensions.Logging;
 namespace DesktopNMS.ViewModels;
 
 /// <summary>
-/// The Neighbours tab (#55): the user's own views of what their switches
+/// Ports → Neighbours (#55): the user's own views of what their switches
 /// see over LLDP/CDP, filtered by rules on their LLDP details - each
 /// defined by rules on what the neighbour announces (see
 /// <see cref="NeighbourViewDefinition"/>), so no vendor is built in. A
@@ -44,7 +44,7 @@ public sealed class NeighboursViewModel : ObservableObject, IDisposable
     private bool _showDown = true;
     private bool _showOther = true;
     private NeighbourItemViewModel? _selected;
-    private (string Name, string? Mac)? _pendingSelection;
+    private (string Name, string? Mac, int? SwitchPortId)? _pendingSelection;
     private readonly IUiTimer _autoRefreshTimer;
     private bool _isShowing;
 
@@ -135,9 +135,12 @@ public sealed class NeighboursViewModel : ObservableObject, IDisposable
         _settings.Changed += OnSettingsChanged;
     }
 
+    /// <summary>Asks the view to bring a row into sight: one chosen from the network map or All ports.</summary>
+    public event EventHandler<NeighbourItemViewModel>? ScrollRequested;
+
     private TimeSpan AutoRefreshInterval => TimeSpan.FromSeconds(Math.Max(15, _settings.Current.PollIntervalSeconds));
 
-    /// <summary>The user's views, in the order they made them - also the Neighbours tab's hover menu.</summary>
+    /// <summary>The user's views, in the order they made them.</summary>
     public ObservableCollection<NeighbourViewDefinition> Views { get; }
 
     public bool HasViews => Views.Count > 0;
@@ -201,7 +204,7 @@ public sealed class NeighboursViewModel : ObservableObject, IDisposable
 
     public RelayCommand DeleteViewCommand { get; }
 
-    /// <summary>The hover menu's items - picks a view by the definition it's given.</summary>
+    /// <summary>The chips - picks a view by the definition it's given.</summary>
     public RelayCommand SelectViewCommand { get; }
 
     public RelayCommand OpenSwitchCommand { get; }
@@ -393,9 +396,21 @@ public sealed class NeighboursViewModel : ObservableObject, IDisposable
 
         if (name is not null)
         {
-            _pendingSelection = (name, mac);
+            _pendingSelection = (name, mac, null);
             ApplyPendingSelection();
         }
+    }
+
+    /// <summary>
+    /// Every neighbour, with the one on this switch port chosen: All ports' "Connected to" link.
+    /// Name and MAC find it where it's plugged in now if that port's link is an old one,
+    /// which the table leaves out.
+    /// </summary>
+    public void Show(Neighbour neighbour)
+    {
+        ShowAll();
+        _pendingSelection = (neighbour.Name, neighbour.Mac, neighbour.SwitchPortId);
+        ApplyPendingSelection();
     }
 
     private void LoadViewsFromSettings()
@@ -542,11 +557,14 @@ public sealed class NeighboursViewModel : ObservableObject, IDisposable
 
         _pendingSelection = null;
         var named = Items.Where(i => string.Equals(i.Name, wanted.Name, StringComparison.OrdinalIgnoreCase)).ToList();
-        if ((named.FirstOrDefault(i => wanted.Mac is not null && string.Equals(i.Neighbour.Mac, wanted.Mac, StringComparison.OrdinalIgnoreCase)) ?? named.FirstOrDefault()) is { } match)
+        var sameMac = named.Where(i => wanted.Mac is not null && string.Equals(i.Neighbour.Mac, wanted.Mac, StringComparison.OrdinalIgnoreCase)).ToList();
+        bool IsOnPort(NeighbourItemViewModel item) => item.Neighbour.SwitchPortId == wanted.SwitchPortId;
+        if ((sameMac.FirstOrDefault(IsOnPort) ?? sameMac.FirstOrDefault() ?? named.FirstOrDefault(IsOnPort) ?? named.FirstOrDefault()) is { } match)
         {
             SearchText = string.Empty;
             ShowUp = ShowDown = ShowOther = true;
             SelectedItem = match;
+            ScrollRequested?.Invoke(this, match);
         }
     }
 

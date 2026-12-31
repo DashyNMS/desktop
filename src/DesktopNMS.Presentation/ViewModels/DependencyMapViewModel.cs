@@ -95,6 +95,7 @@ public sealed class DependencyMapViewModel : ObservableObject, IDisposable
         ClearSelectionCommand = new RelayCommand(() => Selected = null);
         ClearFiltersCommand = new RelayCommand(ClearFilters);
         SuggestParentsCommand = new RelayCommand(() => _windows.ShowSuggestParentsDialog(), () => _dependencies.HasLoaded && _dependencies.IsReported);
+        ManageCommand = new RelayCommand(() => ManageRequested?.Invoke(this, _selected?.DeviceId));
         OpenSelectedCommand = new RelayCommand(() => _windows.ShowDeviceDetail(_selected!.DeviceId), () => _selected is not null);
         OpenDeviceCommand = new RelayCommand(p =>
         {
@@ -119,6 +120,9 @@ public sealed class DependencyMapViewModel : ObservableObject, IDisposable
     /// <summary>Fit the map: true for all of it whatever the zoom, false to stop where cards can still be read.</summary>
     public event EventHandler<bool>? FitToViewRequested;
 
+    /// <summary>Asks for the Dependencies page, where parents are changed, on the chosen device if there is one.</summary>
+    public event EventHandler<int?>? ManageRequested;
+
     public event EventHandler? ZoomInRequested;
 
     public event EventHandler? ZoomOutRequested;
@@ -128,6 +132,8 @@ public sealed class DependencyMapViewModel : ObservableObject, IDisposable
     public DeviceScope Scope { get; }
 
     public RelayCommand RefreshCommand { get; }
+
+    public RelayCommand ManageCommand { get; }
 
     public RelayCommand ZoomInCommand { get; }
 

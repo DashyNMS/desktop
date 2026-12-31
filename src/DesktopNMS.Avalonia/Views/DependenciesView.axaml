@@ -45,6 +45,7 @@
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                     <Button Name="SuggestButton" Classes="primary" Content="Suggest parents…" Command="{Binding SuggestParentsCommand}"
                             views:PermissionGate.Requires="EditDevices" ToolTip.Tip="Work out what depends on what from the links LibreNMS has found" />
+                    <Button Name="OpenMapButton" Content="Show map" Command="{Binding ShowOnMapCommand}" ToolTip.Tip="Open the Dependencies map, on the device chosen here" />
                     <views:CsvExportButton ShowLabel="True" Export="{Binding Csv}" ScopeHint="Export the devices shown" VerticalAlignment="Center" />
                 </StackPanel>
             </Grid>

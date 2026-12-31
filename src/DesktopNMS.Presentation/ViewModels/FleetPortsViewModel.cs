@@ -2,6 +2,7 @@ using System.Globalization;
 using DesktopNMS.Core.Api;
 using DesktopNMS.Core.Configuration;
 using DesktopNMS.Core.Models;
+using DesktopNMS.Core.Topology;
 using DesktopNMS.Core.Services;
 using DesktopNMS.Infrastructure;
 using DesktopNMS.Services;
@@ -10,7 +11,7 @@ using Microsoft.Extensions.Logging;
 namespace DesktopNMS.ViewModels;
 
 /// <summary>
-/// Health → Ports (#129): every port on every device in one table, with its
+/// Ports → All ports (#129): every port on every device in one table, with its
 /// status, traffic and errors, so "which ports are erroring, down or busy
 /// right now" takes one look rather than a visit to each device. The chosen
 /// port's graphs show underneath.
@@ -21,17 +22,24 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
     private readonly IDeviceCache _devices;
     private readonly IDeviceGroupMembershipService _membership;
     private readonly IWindowService _windows;
+    private readonly IFleetLinks _links;
+    private readonly ILogger _logger;
 
     private string _searchText = string.Empty;
 
+    /// <summary>The shared links are kept for a while, so after a change of server they could still be the old one's.</summary>
+    private bool _linksAreOld;
+
     public FleetPortsViewModel(ILibreNmsClient client, ISessionService session, ISettingsStore settings, IDeviceCache devices,
-        IDeviceGroupMembershipService membership, IWindowService windows, ILogger<FleetPortsViewModel> logger)
+        IDeviceGroupMembershipService membership, IWindowService windows, IFleetLinks links, ILogger<FleetPortsViewModel> logger)
         : base(session, settings, logger)
     {
         _client = client;
         _devices = devices;
         _membership = membership;
         _windows = windows;
+        _links = links;
+        _logger = logger;
         Scope = new DeviceScope(membership, ApplyFilter);
         States = new PortStateFilter(ApplyFilter);
 
@@ -77,8 +85,15 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
                 _windows.ShowDevicePort(port.DeviceId, port.PortId);
             }
         });
-        Csv = new CsvExport("ports", ["Status", "Device", "Port", "Description", "Speed (bps)", "In (bps)", "Out (bps)", "Used (%)", "Errors in (/s)", "Errors out (/s)", "Location"],
-            () => PortsView.OfItems<FleetPortItemViewModel>().Select(p => CsvExport.Row(p.StatusText, p.DeviceName, p.Name, p.Description,
+        OpenNeighbourCommand = new RelayCommand(parameter =>
+        {
+            if (parameter is FleetPortItemViewModel { Neighbour: { } neighbour })
+            {
+                _windows.ShowNeighbour(neighbour);
+            }
+        });
+        Csv = new CsvExport("ports", ["Status", "Device", "Port", "Description", "Connected to", "Speed (bps)", "In (bps)", "Out (bps)", "Used (%)", "Errors in (/s)", "Errors out (/s)", "Location"],
+            () => PortsView.OfItems<FleetPortItemViewModel>().Select(p => CsvExport.Row(p.StatusText, p.DeviceName, p.Name, p.Description, p.ConnectedNames,
                 p.SpeedBps, Number(p.InBps), Number(p.OutBps), Number(p.UsedPercent), Number(p.ErrorsIn), Number(p.ErrorsOut), p.Location)));
 
         _membership.Changed += OnMembershipChanged;
@@ -103,6 +118,9 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
     public RelayCommand OpenDeviceCommand { get; }
 
     public RelayCommand OpenPortCommand { get; }
+
+    /// <summary>A port's "Connected to" link: that neighbour on the Neighbours page.</summary>
+    public RelayCommand OpenNeighbourCommand { get; }
 
     public string SearchText
     {
@@ -175,12 +193,13 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
         // The ports only carry a device's id; the device list has its name, location and whether it's up.
         // Read afresh, as the app's own copy can be minutes old and a port is only as up as its device.
         var devices = _client.Devices.ListAsync();
-        await Task.WhenAll(ports, devices).ConfigureAwait(true);
+        var neighbours = ReadNeighboursAsync();
+        await Task.WhenAll(ports, devices, neighbours).ConfigureAwait(true);
 
         var known = devices.Result.ToDictionary(d => d.DeviceId);
         var style = Settings.Current.DeviceNameStyle;
         var items = ports.Result.Where(p => !p.Deleted)
-            .Select(p => new FleetPortItemViewModel(p, known.GetValueOrDefault(p.DeviceId), style))
+            .Select(p => new FleetPortItemViewModel(p, known.GetValueOrDefault(p.DeviceId), style, neighbours.Result?[p.PortId].ToList()))
             .ToList();
 
         return () =>
@@ -191,8 +210,25 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
         };
     }
 
+    /// <summary>What each port is connected to, or null if that couldn't be read: the ports are worth showing without it.</summary>
+    private async Task<ILookup<int, Neighbour>?> ReadNeighboursAsync()
+    {
+        try
+        {
+            var links = await _links.GetAsync(refresh: _linksAreOld).ConfigureAwait(true);
+            _linksAreOld = false;
+            return Neighbours.FromLinks(links).ToLookup(n => n.SwitchPortId);
+        }
+        catch (LibreNmsApiException ex)
+        {
+            _logger.LogWarning(ex, "Could not load what ports are connected to");
+            return null;
+        }
+    }
+
     protected override void Clear()
     {
+        _linksAreOld = true;
         Ports.Clear();
         Selected = null;
         ClearFilters();
@@ -265,10 +301,19 @@ public sealed class FleetPortItemViewModel
     private readonly Device? _device;
     private readonly PortStatus _status;
     private readonly bool _isDeviceDown;
+    private readonly IReadOnlyList<Neighbour> _neighbours;
+    private readonly bool _isNeighbourGone;
+    private readonly bool _areNeighboursUnknown;
 
     /// <param name="device">The port's device, or null when it isn't in the app's list yet.</param>
-    public FleetPortItemViewModel(Port port, Device? device, DeviceNameStyle style)
+    /// <param name="neighbours">What LibreNMS has seen on the port over LLDP or CDP, or null when that couldn't be read.</param>
+    public FleetPortItemViewModel(Port port, Device? device, DeviceNameStyle style, IReadOnlyList<Neighbour>? neighbours)
     {
+        // What was there before is worth knowing on a port with nothing on it now, and only noise otherwise.
+        var current = neighbours?.Where(n => n.Active).ToList() ?? [];
+        _isNeighbourGone = current.Count == 0;
+        _areNeighboursUnknown = neighbours is null;
+        _neighbours = current.Count > 0 ? current : neighbours ?? [];
         _port = port;
         _device = device;
         DeviceName = device is null ? $"Device {port.DeviceId}" : style.Resolve(device, device.Hostname);
@@ -310,6 +355,30 @@ public sealed class FleetPortItemViewModel
     /// <summary>The description set on the device, unless it only repeats the port's name.</summary>
     public string Description => _port.IfAlias?.Trim() is { Length: > 0 } alias
         && !string.Equals(alias, Name, StringComparison.OrdinalIgnoreCase) && !string.Equals(alias, _port.DisplayName, StringComparison.OrdinalIgnoreCase) ? alias : string.Empty;
+
+    /// <summary>What the "Connected to" link opens: the only neighbour, or the first of several.</summary>
+    public Neighbour? Neighbour => _neighbours.Count > 0 ? _neighbours[0] : null;
+
+    public bool HasNeighbour => Neighbour is not null;
+
+    /// <summary>"dist-sw-01", "dist-sw-01 +2" or "Was dist-sw-01"; empty when LibreNMS has seen nothing there.</summary>
+    public string ConnectedText => Neighbour is not { } first ? string.Empty
+        : (_isNeighbourGone ? "Was " : string.Empty) + first.Name + (_neighbours.Count > 1 ? $" +{_neighbours.Count - 1}" : string.Empty);
+
+    /// <summary>In place of the link when the neighbours couldn't be read, so an empty cell always means there are none.</summary>
+    public string ConnectedNote => _areNeighboursUnknown ? "Unknown" : string.Empty;
+
+    public string? ConnectedNoteToolTip => _areNeighboursUnknown ? "DashyNMS couldn't read what ports are connected to" : null;
+
+    /// <summary>Every neighbour on the port, one to a line, with the port it announces.</summary>
+    public string? ConnectedToolTip => _neighbours.Count == 0 ? null
+        : (_isNeighbourGone ? "LibreNMS no longer sees this here:\n" : string.Empty)
+            + string.Join('\n', _neighbours.Select(n => string.IsNullOrWhiteSpace(n.RemotePort) ? n.Name : $"{n.Name} · {n.RemotePort}"));
+
+    /// <summary>Every neighbour's name, for an export: only ones LibreNMS still sees.</summary>
+    public string ConnectedNames => _areNeighboursUnknown ? ConnectedNote : _isNeighbourGone ? string.Empty : string.Join("; ", _neighbours.Select(n => n.Name));
+
+    public string OpenNeighbourName => $"{(_isNeighbourGone ? "No longer connected to" : "Connected to")} {string.Join(", ", _neighbours.Select(n => n.Name))}, open in Neighbours";
 
     public PortCondition Condition => _status.Condition;
 
@@ -373,6 +442,9 @@ public sealed class FleetPortItemViewModel
 
     public double? ErrorsPerSecond => ErrorsIn is null && ErrorsOut is null ? null : (ErrorsIn ?? 0) + (ErrorsOut ?? 0);
 
+    /// <summary>The share is of the port's speed, whose own column starts hidden.</summary>
+    public string UsedToolTip => SpeedBps is null ? "LibreNMS has no speed for this port" : $"Of {SpeedText}";
+
     public string ErrorsText => PerSecond(ErrorsPerSecond);
 
     public string ErrorsToolTip => ErrorsPerSecond is null ? "No error readings" : $"In {PerSecond(ErrorsIn)}, out {PerSecond(ErrorsOut)}";
@@ -386,7 +458,8 @@ public sealed class FleetPortItemViewModel
         || (_device?.Hostname?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)
         || Name.Contains(search, StringComparison.OrdinalIgnoreCase)
         || _port.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase)
-        || Description.Contains(search, StringComparison.OrdinalIgnoreCase);
+        || Description.Contains(search, StringComparison.OrdinalIgnoreCase)
+        || _neighbours.Any(n => n.Name.Contains(search, StringComparison.OrdinalIgnoreCase));
 
     private static double? Valid(double? value) => value is { } v && double.IsFinite(v) && v >= 0 ? v : null;
 

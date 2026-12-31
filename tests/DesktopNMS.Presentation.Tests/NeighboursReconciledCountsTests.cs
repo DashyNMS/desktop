@@ -72,6 +72,31 @@ public sealed class NeighboursReconciledCountsTests
     }
 
     [Fact]
+    public async Task A_link_from_all_ports_chooses_that_ports_row_even_before_the_first_load()
+    {
+        Neighbour On(int port, bool active = true) => new("ap-lobby", null, "eth0", "aa:bb:cc:dd:ee:01", "lldp", 1, port, null, active);
+        var ports = new[] { 10, 11, 12 }.ToDictionary(id => id, id => new Port { PortId = id, DeviceId = 1, IfName = $"Gi{id}", IfOperStatus = id == 12 ? "down" : "up", IfAdminStatus = "up" });
+        var loading = new TaskCompletionSource<NeighbourSnapshot>();
+        using var vm = CreateViewModel(loading.Task);
+        vm.OnShown();
+        vm.SearchText = "nothing";
+        NeighbourItemViewModel? scrolledTo = null;
+        vm.ScrollRequested += (_, item) => scrolledTo = item;
+
+        vm.Show(On(11));
+        loading.SetResult(new NeighbourSnapshot([On(10), On(11), On(12)], ports, new Dictionary<string, string>(), DateTimeOffset.Now));
+        await Task.Delay(50);
+
+        Assert.Equal(11, vm.SelectedItem?.Neighbour.SwitchPortId);
+        Assert.Same(vm.SelectedItem, scrolledTo);
+        Assert.Equal(string.Empty, vm.SearchText);
+
+        // Port 12's link is an old one the table leaves out: the neighbour is shown where it is now.
+        vm.Show(On(12));
+        Assert.Equal(10, vm.SelectedItem?.Neighbour.SwitchPortId);
+    }
+
+    [Fact]
     public void Collapses_multiline_description_to_one_line_and_supports_inline_expansion()
     {
         var neighbour = new Neighbour(

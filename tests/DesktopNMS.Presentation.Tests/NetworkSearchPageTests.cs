@@ -586,6 +586,7 @@ public sealed class NetworkSearchPageTests
         public void ShowLicences() { }
         public void ShowHelp(DesktopNMS.Services.Help.HelpTopic topic) { }
         public void ShowNeighbour(string viewId, string? name, string? mac = null) { }
+        public void ShowNeighbour(DesktopNMS.Core.Topology.Neighbour neighbour) { }
         public DesktopNMS.Core.Configuration.NeighbourViewDefinition? ShowNeighbourViewEditor(DesktopNMS.Core.Configuration.NeighbourViewDefinition? existing) => null;
         public void CloseDeviceDetail(int deviceId) { }
         public void ShowDevicesFilteredByLocation(string location) { }

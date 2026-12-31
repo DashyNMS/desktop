@@ -415,6 +415,7 @@ public sealed class VulnerabilitiesViewTests
         public bool ShowWhatsNew() => false;
         public void ShowLicences() { }
         public void ShowNeighbour(string viewId, string? name, string? mac = null) { }
+        public void ShowNeighbour(DesktopNMS.Core.Topology.Neighbour neighbour) { }
         public NeighbourViewDefinition? ShowNeighbourViewEditor(NeighbourViewDefinition? existing) => null;
         public void CloseDeviceDetail(int deviceId) { }
         public void ShowDevicesFilteredByLocation(string location) { }

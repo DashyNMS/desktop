@@ -43,6 +43,7 @@
                     <TextBlock Name="SummaryText" Text="{Binding SummaryText}" Classes="subtle" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
                 </StackPanel>
                 <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                    <Button Name="ManageButton" Content="Manage dependencies" Command="{Binding ManageCommand}" ToolTip.Tip="Open Devices → Dependencies, on the device chosen here, to change parents" />
                     <Border Classes="segmentedTrack" IsVisible="{Binding IsMapView}">
                         <StackPanel Orientation="Horizontal" Spacing="2">
                             <RadioButton Name="DotsRadio" GroupName="DependencyMapStyle" Classes="segmentedOption" Content="Dots" IsChecked="{Binding ShowsDots}" AutomationProperties.Name="Show devices as dots" />

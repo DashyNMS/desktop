@@ -24,7 +24,7 @@ using Xunit;
 
 namespace DesktopNMS.Avalonia.Tests;
 
-/// <summary>Headless UI tests for Health → Ports (#129) and Health → Wireless (#130).</summary>
+/// <summary>Headless UI tests for Ports → All ports (#129) and Health → Wireless (#130).</summary>
 public sealed class FleetPagesViewTests
 {
     private LibreNmsApiException? _error;
@@ -89,6 +89,21 @@ public sealed class FleetPagesViewTests
             Settle(window);
             Assert.True(graphs.Extent.Height > graphs.Viewport.Height);
             Assert.True(view.FindControl<DataGrid>("PortsGrid")!.Bounds.Height >= 149);
+        });
+    }
+
+    [AvaloniaFact]
+    public void The_columns_fit_beside_the_sidebar_in_a_1280_window()
+    {
+        var vm = Ports();
+        var view = new FleetPortsView { DataContext = vm };
+        Show(view, "Dark", window =>
+        {
+            vm.OnShown();
+            Settle(window);
+            var shown = view.FindControl<DataGrid>("PortsGrid")!.Columns.Where(c => c.IsVisible).ToList();
+            Assert.Contains(shown, c => (string?)c.Header == "Connected to");
+            Assert.True(shown.Sum(c => c.ActualWidth) <= 1072, $"{shown.Sum(c => c.ActualWidth)} px");
         });
     }
 
@@ -223,7 +238,7 @@ public sealed class FleetPagesViewTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    private FleetPortsViewModel Ports() => new(Client(), Session(), Settings(), Cache(), Membership(), Proxy<IWindowService>((_, _) => null), NullLogger<FleetPortsViewModel>.Instance);
+    private FleetPortsViewModel Ports() => new(Client(), Session(), Settings(), Cache(), Membership(), Proxy<IWindowService>((_, _) => null), Proxy<IFleetLinks>((_, _) => Task.FromResult<IReadOnlyList<NetworkLink>>([])), NullLogger<FleetPortsViewModel>.Instance);
 
     private FleetWirelessViewModel Wireless() => new(Client(), Session(), Settings(), Cache(), Membership(), Proxy<IWindowService>((_, _) => null), NullLogger<FleetWirelessViewModel>.Instance);
 
