@@ -23,7 +23,7 @@
                         <TextBlock Text="Where your network starts: core switches, firewalls or routers." Classes="subtle" FontSize="12" TextWrapping="Wrap" />
                     </StackPanel>
                     <TextBox Grid.Row="1" Name="RootSearchBox" Classes="search" PlaceholderText="Find a device" AutomationProperties.Name="Find a root" Text="{Binding RootSearch, Delay=150}" Margin="0,0,10,8" />
-                    <ListBox Grid.Row="2" Name="RootsList" ItemsSource="{Binding RootsView}" Background="Transparent" AutomationProperties.Name="Roots">
+                    <ListBox Grid.Row="2" Name="RootsList" IsEnabled="{Binding CanEdit}" ItemsSource="{Binding RootsView}" Background="Transparent" AutomationProperties.Name="Roots">
                         <ListBox.Styles>
                             <Style Selector="ListBoxItem">
                                 <Setter Property="Padding" Value="0" />
@@ -51,7 +51,7 @@
                     <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
                 </Border>
                 <Panel Grid.Row="2">
-                    <DataGrid Name="SuggestionsGrid" AutomationProperties.Name="Suggested parents" RowHeight="44" ItemsSource="{Binding Suggestions}" IsReadOnly="True" SelectionMode="Single" IsVisible="{Binding HasSuggestions}">
+                    <DataGrid Name="SuggestionsGrid" IsEnabled="{Binding CanEdit}" AutomationProperties.Name="Suggested parents" RowHeight="44" ItemsSource="{Binding Suggestions}" IsReadOnly="True" SelectionMode="Single" IsVisible="{Binding HasSuggestions}">
                         <DataGrid.Columns>
                             <DataGridTemplateColumn Header="" Width="44" CanUserSort="False" CanUserReorder="False" CanUserResize="False">
                                 <DataGridTemplateColumn.CellTemplate>

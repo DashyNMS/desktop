@@ -120,6 +120,9 @@ internal sealed class DependencyTestHost : IDisposable
     /// <summary>False for a server that leaves dependencies out of its devices.</summary>
     public bool ReportsParents { get; set; } = true;
 
+    /// <summary>Every write asked for, turned down or not.</summary>
+    public int WriteAttempts { get; private set; }
+
     /// <summary>Runs once a device's parents have been read, before anything is done with them.</summary>
     public Action? ParentsRead { get; set; }
 
@@ -229,6 +232,7 @@ internal sealed class DependencyTestHost : IDisposable
 
     private Task Write(int deviceId, IReadOnlyCollection<int> parentIds)
     {
+        WriteAttempts++;
         if (WriteErrors.TryGetValue(deviceId, out var error))
         {
             Permissions.Learn(HttpMethod.Post, $"devices/{deviceId}/parents", error);

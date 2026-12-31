@@ -88,7 +88,9 @@ internal static class DependencyMapLayout
                 continue;
             }
 
-            var leaves = below.Where(c => !under.ContainsKey(c)).ToList();
+            // One with a child drawn under another parent isn't a leaf: rows further down, it could end up below that child.
+            var back = loops;
+            var leaves = below.Where(c => children[c].All(child => back.Contains((c, child)))).ToList();
             var columns = leaves.Count;
             if (leaves.Count > LeavesPerRow)
             {

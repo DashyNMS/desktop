@@ -39,6 +39,61 @@ public sealed class DependencyMapTests
         Assert.Equal(CoreA, host.WindowCalls.Single(c => c.Name == nameof(IWindowService.ShowDeviceDetail)).Arguments[0]);
     }
 
+    /// <summary>With enough beside it to be drawn in rows, one with a child of its own could end up below that child.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Every_device_is_below_all_of_its_parents(bool cards)
+    {
+        using var host = new DependencyTestHost(h =>
+        {
+            h.Settings.DependencyMapCards = cards;
+            h.Fleet.Clear();
+            h.Parents.Clear();
+            h.Fleet.Add(At(1, "root"));
+            h.Fleet.Add(At(2, "a"));
+            h.Fleet.AddRange(Enumerable.Range(1, 13).Select(n => At(100 + n, $"b{n:00}")));
+            h.Fleet.Add(At(3, "z"));
+            h.Fleet.Where(d => d.DeviceId is not 1 and not 3).ToList().ForEach(d => h.Parents[d.DeviceId] = [1]);
+            h.Parents[3] = [2, 113];
+        }).Load();
+        using var map = host.Map();
+
+        Assert.All(map.Edges, e => Assert.True(e.Parent.Y < e.Child.Y, $"{e.Child.Item.Name} is above {e.Parent.Item.Name}"));
+    }
+
+    [Fact]
+    public void Showing_a_device_leaves_the_list_and_a_search_that_hides_it()
+    {
+        using var host = new DependencyTestHost().Load();
+        using var map = host.Map();
+        map.IsListView = true;
+        map.SearchText = "lone";
+
+        map.Show(Dist);
+
+        Assert.Equal((true, "", Dist), (map.IsMapView, map.SearchText, map.SelectedNode!.DeviceId));
+    }
+
+    [Fact]
+    public void What_is_folded_away_is_counted_again_when_it_moves()
+    {
+        using var host = new DependencyTestHost(h =>
+        {
+            h.Fleet.Add(At(20, "sw-x"));
+            h.Parents[20] = [AccessA];
+            h.Parents[Dist] = [CoreA];
+        }).Load();
+        using var map = host.Map();
+        map.ToggleCollapsed(CoreA);
+        map.ToggleCollapsed(BranchRouter);
+        Assert.Equal((4, 1), (Node(map, CoreA).HiddenCount, Node(map, BranchRouter).HiddenCount));
+
+        host.Parents[20] = [BranchSwitch];
+        host.Poll();
+        Assert.Equal((3, 2), (Node(map, CoreA).HiddenCount, Node(map, BranchRouter).HiddenCount));
+    }
+
     [Fact]
     public void Folding_a_branch_hides_and_counts_it_and_finding_a_device_unfolds_it()
     {

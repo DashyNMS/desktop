@@ -57,6 +57,13 @@ public interface IDependencies
 
     DeviceDependencies Tree { get; }
 
+    /// <summary>
+    /// Stands for the server these devices are on. Kept from when a change is
+    /// put together and handed back to save it: another server can be signed
+    /// in to while a dialog is open, and its devices have other ids.
+    /// </summary>
+    object Server { get; }
+
     Device? Find(int deviceId);
 
     /// <summary>The device's name in the style chosen in Settings. A deleted parent has only its id left.</summary>
@@ -74,7 +81,8 @@ public interface IDependencies
     void Refresh();
 
     /// <summary>Saves the changes, several at a time. Never throws for what LibreNMS answers: each failure is in the result.</summary>
-    Task<ParentChangeResult> ApplyAsync(IReadOnlyList<ParentChange> changes);
+    /// <param name="server">The <see cref="Server"/> the changes were put together for. Nothing is sent to any other.</param>
+    Task<ParentChangeResult> ApplyAsync(IReadOnlyList<ParentChange> changes, object server);
 }
 
 public sealed class Dependencies : IDependencies, IDisposable
@@ -140,6 +148,8 @@ public sealed class Dependencies : IDependencies, IDisposable
 
     public DeviceDependencies Tree { get; private set; } = DeviceDependencies.Build([]);
 
+    public object Server => _source;
+
     private (Uri? Server, string? Token) CurrentSource => (_session.Connection?.WebRoot, _session.Connection?.ApiToken);
 
     public Device? Find(int deviceId) => _byId.GetValueOrDefault(deviceId);
@@ -167,9 +177,9 @@ public sealed class Dependencies : IDependencies, IDisposable
         _monitor.RequestRefresh();
     }
 
-    public async Task<ParentChangeResult> ApplyAsync(IReadOnlyList<ParentChange> changes)
+    public async Task<ParentChangeResult> ApplyAsync(IReadOnlyList<ParentChange> changes, object server)
     {
-        var source = CurrentSource;
+        var source = ((Uri? Server, string? Token))server;
         var saved = new List<int>();
         var failures = new List<(int DeviceId, string Message)>();
         using var gate = new SemaphoreSlim(MaxConcurrentWrites);

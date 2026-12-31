@@ -75,12 +75,12 @@ public sealed class DependencyScope : ObservableObject
     }
 
     /// <summary>Lists the groups and locations there are now. One that has gone stops narrowing anything.</summary>
-    internal void Sync(IEnumerable<Device> devices)
+    internal void Sync(IReadOnlyList<Device> devices)
     {
         Sync(Groups, _membership.GroupNames, ref _group, nameof(SelectedGroup), keepWhenMissing: !_membership.HasLoaded);
         var locations = devices.Select(d => d.Location?.Trim()).OfType<string>().Where(l => l.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase).ToList();
-        Sync(Locations, locations, ref _location, nameof(SelectedLocation), keepWhenMissing: locations.Count == 0);
+        Sync(Locations, locations, ref _location, nameof(SelectedLocation), keepWhenMissing: devices.Count == 0);
     }
 
     private void Sync(ObservableCollection<MapScopeOption> options, IReadOnlyList<string> names, ref MapScopeOption selected, string property, bool keepWhenMissing)

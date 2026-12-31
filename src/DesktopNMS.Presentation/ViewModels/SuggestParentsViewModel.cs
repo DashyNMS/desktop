@@ -217,6 +217,9 @@ public sealed class SuggestParentsViewModel : ObservableObject
     private IReadOnlyList<NetworkLink> _links = [];
     private IReadOnlyDictionary<int, string>? _portNames;
     private IReadOnlyList<(int DeviceId, string Name)> _everyDevice = [];
+
+    /// <summary>The server the suggestions are for.</summary>
+    private object _server = new();
     private int _unmatched;
     private int _version;
     private string _rootSearch = string.Empty;
@@ -237,7 +240,7 @@ public sealed class SuggestParentsViewModel : ObservableObject
         {
             Filter = item => item is RootOptionViewModel root && root.Name.Contains(_rootSearch.Trim(), StringComparison.OrdinalIgnoreCase),
         };
-        SelectHighCommand = new RelayCommand(SelectHigh, () => Suggestions.Any(s => IsHigh(s) && !s.IsSelected));
+        SelectHighCommand = new RelayCommand(SelectHigh, () => !IsSaving && Suggestions.Any(s => IsHigh(s) && !s.IsSelected));
         SaveCommand = new AsyncRelayCommand(SaveAsync, () => SelectedCount > 0 && !_isWorking && !IsLoading && !IsSaving);
         RetryCommand = new AsyncRelayCommand(LoadAsync, () => !IsLoading);
     }
@@ -318,10 +321,15 @@ public sealed class SuggestParentsViewModel : ObservableObject
         {
             if (SetProperty(ref _isSaving, value))
             {
+                OnPropertyChanged(nameof(CanEdit));
                 SaveCommand.RaiseCanExecuteChanged();
+                SelectHighCommand.RaiseCanExecuteChanged();
             }
         }
     }
+
+    /// <summary>Off during a save: what's changed meanwhile wouldn't be in it, and is lost as the dialog closes.</summary>
+    public bool CanEdit => !IsSaving;
 
     public string? ErrorMessage
     {
@@ -360,6 +368,7 @@ public sealed class SuggestParentsViewModel : ObservableObject
     {
         ErrorMessage = null;
         IsLoading = true;
+        _server = _dependencies.Server;
         try
         {
             var ports = LoadPortNamesAsync();
@@ -561,7 +570,7 @@ public sealed class SuggestParentsViewModel : ObservableObject
         try
         {
             var result = await _dependencies.ApplyAsync(selected
-                .Select(s => new ParentChange(s.DeviceId, ParentChangeKind.Set, [s.Choice.DeviceId], s.Source.CurrentParentIds)).ToList()).ConfigureAwait(true);
+                .Select(s => new ParentChange(s.DeviceId, ParentChangeKind.Set, [s.Choice.DeviceId], s.Source.CurrentParentIds)).ToList(), _server).ConfigureAwait(true);
             if (result.Succeeded)
             {
                 RequestClose?.Invoke(this, true);

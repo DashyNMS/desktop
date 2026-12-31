@@ -318,6 +318,10 @@ public sealed class DependenciesViewModel : ObservableObject, IDisposable
     private async Task ClearParentsAsync()
     {
         var devices = Devices.Where(d => d.IsSelected && d.HasParents).ToList();
+
+        // As they are on screen now: one added since by someone else isn't among those being agreed to.
+        var server = _dependencies.Server;
+        var changes = devices.Select(d => new ParentChange(d.DeviceId, ParentChangeKind.Set, [], _dependencies.Find(d.DeviceId)?.ParentIds)).ToList();
         var what = devices.Count == 1 ? $"\"{devices[0].Name}\"" : DependencyText.Devices(devices.Count);
         if (!_windows.Confirm("Clear parents", $"Removes every parent of {what}. LibreNMS will then send {(devices.Count == 1 ? "its" : "their")} alerts whatever else is down. {Confirmations.CannotBeUndone}", "Clear parents", destructive: true))
         {
@@ -328,7 +332,7 @@ public sealed class DependenciesViewModel : ObservableObject, IDisposable
         IsSaving = true;
         try
         {
-            var result = await _dependencies.ApplyAsync(devices.Select(d => new ParentChange(d.DeviceId, ParentChangeKind.Set, [])).ToList()).ConfigureAwait(true);
+            var result = await _dependencies.ApplyAsync(changes, server).ConfigureAwait(true);
             SelectOnly(result.Failures.Select(f => f.DeviceId).ToHashSet());
             SetSaveError(result.Succeeded ? null : DependencyText.Failures(_dependencies, result));
         }
@@ -435,7 +439,7 @@ public sealed class DependenciesViewModel : ObservableObject, IDisposable
     {
         foreach (var item in Devices)
         {
-            item.IsSelected = deviceIds.Contains(item.DeviceId);
+            item.IsSelected = deviceIds.Contains(item.DeviceId) && Matches(item);
         }
 
         RaiseSelection();

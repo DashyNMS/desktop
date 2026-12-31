@@ -68,6 +68,10 @@ public sealed class EditParentsViewModel : ObservableObject, IUnsavedChanges
     private IReadOnlyList<int> _deviceIds = [];
     private ParentChangeKind _kind;
 
+    /// <summary>The server the devices are on, and what each had when the dialog opened.</summary>
+    private object _server = new();
+    private IReadOnlyDictionary<int, IReadOnlyList<int>?> _before = new Dictionary<int, IReadOnlyList<int>?>();
+
     /// <summary>What a single device had when the dialog opened, read afresh: what's saved must not undo someone else's change.</summary>
     private IReadOnlyList<int>? _current;
     private string _searchText = string.Empty;
@@ -182,10 +186,14 @@ public sealed class EditParentsViewModel : ObservableObject, IUnsavedChanges
         {
             if (SetProperty(ref _isSaving, value))
             {
+                OnPropertyChanged(nameof(CanEdit));
                 SaveCommand.RaiseCanExecuteChanged();
             }
         }
     }
+
+    /// <summary>Off during a save: what's ticked meanwhile wouldn't be in it, and is lost as the dialog closes.</summary>
+    public bool CanEdit => !IsSaving;
 
     public string UnsavedChangesSubject => IsSingle ? Subject : string.Empty;
 
@@ -200,6 +208,8 @@ public sealed class EditParentsViewModel : ObservableObject, IUnsavedChanges
     {
         _deviceIds = deviceIds;
         _kind = kind;
+        _server = _dependencies.Server;
+        _before = deviceIds.ToDictionary(id => id, id => _dependencies.Find(id)?.ParentIds);
         _ = LoadAsync();
     }
 
@@ -272,7 +282,7 @@ public sealed class EditParentsViewModel : ObservableObject, IUnsavedChanges
         try
         {
             var chosen = ChosenIds.ToList();
-            var result = await _dependencies.ApplyAsync(_deviceIds.Select(id => new ParentChange(id, _kind, chosen, _current)).ToList()).ConfigureAwait(true);
+            var result = await _dependencies.ApplyAsync(_deviceIds.Select(id => new ParentChange(id, _kind, chosen, _kind == ParentChangeKind.Set ? _current ?? _before[id] : null)).ToList(), _server).ConfigureAwait(true);
             if (result.Succeeded)
             {
                 RequestClose?.Invoke(this, true);

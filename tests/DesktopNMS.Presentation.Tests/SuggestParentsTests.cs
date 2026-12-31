@@ -225,7 +225,32 @@ public sealed class SuggestParentsTests
 
         host.LinksError = null;
         dialog.RetryCommand.Execute(null);
-        Assert.False(dialog.ShowFailed);
+        for (var wait = 0; dialog.RetryCommand.IsRunning && wait < 500; wait++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Equal((false, false, false, true), (dialog.IsLoading, dialog.ShowFailed, dialog.ShowError, dialog.ShowNone || dialog.HasSuggestions));
+    }
+
+    [Fact]
+    public async Task Suggestions_for_one_server_are_not_saved_to_another()
+    {
+        using var host = Linked(h => h.Links.Add(Link(Dist, Lone)));
+        var dialog = host.Suggester();
+        await dialog.Work;
+        Assert.Equal(1, dialog.SelectedCount);
+
+        host.ChangeServer("other");
+        host.Poll();
+        dialog.SaveCommand.Execute(null);
+        for (var wait = 0; dialog.SaveCommand.IsRunning && wait < 500; wait++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.Empty(host.Writes);
+        Assert.Contains("another server", dialog.ErrorMessage);
     }
 
     /// <summary>Links that match what's set, so only what a test changes is suggested.</summary>

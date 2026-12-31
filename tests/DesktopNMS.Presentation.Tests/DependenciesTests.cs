@@ -20,7 +20,7 @@ public sealed class DependenciesTests
 
         // Someone else changed it since the last poll: LibreNMS's own answer counts, not the page's copy.
         host.Parents[Dist] = [CoreB];
-        var result = await host.Dependencies.ApplyAsync([new(Dist, ParentChangeKind.Add, [Edge])]);
+        var result = await host.Dependencies.ApplyAsync([new(Dist, ParentChangeKind.Add, [Edge])], host.Dependencies.Server);
 
         Assert.True(result.Succeeded);
         var (deviceId, parents) = Assert.Single(host.Writes);
@@ -34,7 +34,7 @@ public sealed class DependenciesTests
         using var host = new DependencyTestHost().Load();
         host.Parents[Dist] = [CoreB];
 
-        var result = await host.Dependencies.ApplyAsync([new(Dist, ParentChangeKind.Set, [Edge], ExpectedParentIds: [CoreA, CoreB])]);
+        var result = await host.Dependencies.ApplyAsync([new(Dist, ParentChangeKind.Set, [Edge], ExpectedParentIds: [CoreA, CoreB])], host.Dependencies.Server);
 
         Assert.Empty(host.Writes);
         Assert.Contains("changed somewhere else", Assert.Single(result.Failures).Message);
@@ -47,7 +47,7 @@ public sealed class DependenciesTests
         host.StartPoll();
         var before = host.Answer();
 
-        await host.Dependencies.ApplyAsync([new(Lone, ParentChangeKind.Set, [Dist])]);
+        await host.Dependencies.ApplyAsync([new(Lone, ParentChangeKind.Set, [Dist])], host.Dependencies.Server);
         host.FinishPoll(before);
         Assert.Equal([Dist], host.Dependencies.Tree.ParentsOf(Lone));
 
@@ -66,11 +66,12 @@ public sealed class DependenciesTests
             host.WriteErrors[id] = new LibreNmsApiException("This action is unauthorized.", HttpStatusCode.Forbidden);
         }
 
-        var result = await host.Dependencies.ApplyAsync(Enumerable.Range(20, 40).Select(id => new ParentChange(id, ParentChangeKind.Set, [Edge])).ToList());
+        var result = await host.Dependencies.ApplyAsync(Enumerable.Range(20, 40).Select(id => new ParentChange(id, ParentChangeKind.Set, [Edge])).ToList(), host.Dependencies.Server);
 
         Assert.Equal(40, result.Failures.Count);
         Assert.Empty(result.Saved);
         Assert.Empty(host.Writes);
+        Assert.InRange(host.WriteAttempts, 1, 4);
     }
 
     [Fact]
@@ -79,7 +80,7 @@ public sealed class DependenciesTests
         using var host = new DependencyTestHost().Load();
         host.WriteErrors[AccessA] = new LibreNmsApiException("Server error", HttpStatusCode.InternalServerError);
 
-        var result = await host.Dependencies.ApplyAsync([new(AccessA, ParentChangeKind.Set, [CoreA]), new(AccessB, ParentChangeKind.Set, [CoreA])]);
+        var result = await host.Dependencies.ApplyAsync([new(AccessA, ParentChangeKind.Set, [CoreA]), new(AccessB, ParentChangeKind.Set, [CoreA])], host.Dependencies.Server);
 
         Assert.Equal([AccessB], result.Saved);
         Assert.StartsWith("Saved 1 of 2. access-a: ", DependencyText.Failures(host.Dependencies, result));
@@ -105,11 +106,81 @@ public sealed class DependenciesTests
         using var host = new DependencyTestHost().Load();
         host.ParentsRead = () => host.ChangeServer("other");
 
-        var result = await host.Dependencies.ApplyAsync([new ParentChange(AccessA, ParentChangeKind.Add, [CoreA]), new ParentChange(AccessB, ParentChangeKind.Add, [CoreA])]);
+        var result = await host.Dependencies.ApplyAsync([new ParentChange(AccessA, ParentChangeKind.Add, [CoreA]), new ParentChange(AccessB, ParentChangeKind.Add, [CoreA])], host.Dependencies.Server);
 
         Assert.Empty(host.Writes);
         Assert.Empty(result.Saved);
         Assert.Equal(2, result.Failures.Count);
+    }
+
+    /// <summary>Settings can be opened, and another server signed in to, while a dialog is up on macOS.</summary>
+    [Fact]
+    public void A_dialog_opened_for_one_server_saves_nothing_to_another()
+    {
+        using var host = new DependencyTestHost().Load();
+        var editor = host.Editor(ParentChangeKind.Set, Lone);
+        editor.Options.Single(o => o.DeviceId == Edge).IsChecked = true;
+
+        host.ChangeServer("other");
+        host.Poll();
+        editor.SaveCommand.Execute(null);
+
+        Assert.Empty(host.Writes);
+        Assert.Contains("another server", editor.ErrorMessage);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Parents_added_by_someone_else_meanwhile_are_not_removed_from_many_devices(bool clear)
+    {
+        using var host = new DependencyTestHost().Load();
+        using var page = host.Page();
+        if (clear)
+        {
+            page.ToggleSelection(page.Devices.Single(d => d.DeviceId == AccessA));
+            page.ToggleSelection(page.Devices.Single(d => d.DeviceId == AccessB));
+            host.Parents[AccessA] = [Dist, CoreB];
+            page.ClearParentsCommand.Execute(null);
+        }
+        else
+        {
+            var editor = host.Editor(ParentChangeKind.Set, AccessA, AccessB);
+            host.Parents[AccessA] = [Dist, CoreB];
+            editor.Options.Single(o => o.DeviceId == CoreA).IsChecked = true;
+            editor.SaveCommand.Execute(null);
+        }
+
+        Assert.Equal([AccessB], host.Writes.Select(w => w.DeviceId));
+        Assert.Equal([Dist, CoreB], host.Parents[AccessA]);
+    }
+
+    [Fact]
+    public void A_failed_change_is_not_ticked_again_out_of_sight()
+    {
+        using var host = new DependencyTestHost().Load();
+        using var page = host.Page();
+        host.WriteErrors[AccessA] = new LibreNmsApiException("no", HttpStatusCode.InternalServerError);
+        page.ToggleSelection(page.Devices.Single(d => d.DeviceId == AccessA));
+        host.ParentsRead = () => page.SearchText = "lone";
+
+        page.ClearParentsCommand.Execute(null);
+
+        Assert.True(page.HasError);
+        Assert.Equal(0, page.SelectedCount);
+    }
+
+    [Fact]
+    public void Losing_the_last_location_shows_every_device_again()
+    {
+        using var host = new DependencyTestHost().Load();
+        using var page = host.Page();
+        page.Scope.SelectedLocation = page.Scope.Locations.Single(l => l.GroupName == "Branch");
+        host.Fleet.ForEach(d => d.Location = null);
+        host.Poll();
+
+        Assert.False(page.Scope.IsActive);
+        Assert.Equal(host.Fleet.Count, page.DevicesView.Count);
     }
 
     [Fact]

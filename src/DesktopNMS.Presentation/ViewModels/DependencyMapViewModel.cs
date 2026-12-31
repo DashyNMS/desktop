@@ -421,6 +421,12 @@ public sealed class DependencyMapViewModel : ObservableObject, IDisposable
             Rebuild(fit: false);
         }
 
+        IsListView = false;
+        if (!string.IsNullOrWhiteSpace(_searchText) && !item.Matches(_searchText.Trim()))
+        {
+            SearchText = string.Empty;
+        }
+
         Selected = item;
         if (SelectedNode is { } node)
         {
@@ -503,8 +509,9 @@ public sealed class DependencyMapViewModel : ObservableObject, IDisposable
             : members;
         var visible = Unfolded(drawn);
 
+        int HiddenBehind(int id) => _collapsed.Contains(id) ? tree.DependentsOf(id).Count(d => drawn.Contains(d) && !visible.Contains(d)) : 0;
         var cards = ShowsCards;
-        var key = string.Join(';', visible.Order().Select(id => $"{id}:{_items[id].Name}:{string.Join(',', tree.ParentsOf(id))}:{members.Contains(id)}:{_collapsed.Contains(id)}:{tree.ChildrenOf(id).Count(drawn.Contains)}"));
+        var key = string.Join(';', visible.Order().Select(id => $"{id}:{_items[id].Name}:{string.Join(',', tree.ParentsOf(id))}:{members.Contains(id)}:{_collapsed.Contains(id)}:{HiddenBehind(id)}:{tree.ChildrenOf(id).Count(drawn.Contains)}"));
         key = $"{cards}|{drawn.Count}|{key}";
         if (key != _layoutKey)
         {
@@ -524,7 +531,7 @@ public sealed class DependencyMapViewModel : ObservableObject, IDisposable
                 IsContext = !members.Contains(s.Key),
                 HasChildren = tree.ChildrenOf(s.Key).Any(c => c != s.Key && drawn.Contains(c)),
                 IsCollapsed = _collapsed.Contains(s.Key),
-                HiddenCount = _collapsed.Contains(s.Key) ? tree.DependentsOf(s.Key).Count(d => drawn.Contains(d) && !visible.Contains(d)) : 0,
+                HiddenCount = HiddenBehind(s.Key),
             });
             _nodes = nodes.Values.ToList();
             _edges = _nodes.SelectMany(child => tree.ParentsOf(child.DeviceId).Distinct().Where(nodes.ContainsKey)
