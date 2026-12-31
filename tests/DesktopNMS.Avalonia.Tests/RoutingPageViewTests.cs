@@ -1,5 +1,6 @@
 using System.Net;
 using System.Reflection;
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless.XUnit;
 using Avalonia.Markup.Xaml;
@@ -67,6 +68,21 @@ public sealed class RoutingPageViewTests
             var texts = view.FindControl<Border>("DetailPane")!.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text).ToList();
             Assert.All(expected, text => Assert.Contains(text, texts));
         });
+    }
+
+    [AvaloniaFact]
+    public void The_details_stay_inside_the_smallest_window_with_the_sidebar_open()
+    {
+        var vm = Page(MainTab.RoutingBgp);
+        var view = new RoutingPageView { DataContext = vm };
+        Show(view, "Dark", window =>
+        {
+            vm.OnShown();
+            Settle(window);
+            var pane = view.FindControl<Border>("DetailPane")!;
+            var right = pane.TranslatePoint(new Point(pane.Bounds.Width, 0), window)!.Value.X;
+            Assert.True(right <= 692, $"ends at {right} px in 692");
+        }, width: 692);
     }
 
     [AvaloniaFact]
@@ -144,10 +160,10 @@ public sealed class RoutingPageViewTests
     private Task<IReadOnlyList<T>> Read<T>(T row) =>
         _error is { } status ? Task.FromException<IReadOnlyList<T>>(new LibreNmsApiException("no", status)) : Task.FromResult<IReadOnlyList<T>>(_none ? [] : [row]);
 
-    private static void Show(Control view, string theme, Action<Window> test)
+    private static void Show(Control view, string theme, Action<Window> test, double width = 1072)
     {
         // What's left beside the sidebar in a 1280 window.
-        var window = new Window { Width = 1072, Height = 700, Content = view, RequestedThemeVariant = theme == "Light" ? ThemeVariant.Light : ThemeVariant.Dark };
+        var window = new Window { Width = width, Height = 700, Content = view, RequestedThemeVariant = theme == "Light" ? ThemeVariant.Light : ThemeVariant.Dark };
         var palette = (ResourceDictionary)AvaloniaXamlLoader.Load(new Uri("avares://DesktopNMS.Avalonia.Tests/Themes/Palette.axaml"));
         palette["BodyFont"] = FontFamily.Default;
         palette["DisplayFont"] = FontFamily.Default;

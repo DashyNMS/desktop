@@ -2732,6 +2732,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         IsBusy = false;
 
+        // Asks only every so often, whatever the refresh interval, and whether
+        // or not the alerts could be read. A rejected token can't read routing either.
+        if (!result.IsAuthenticationFailure)
+        {
+            _ = Routing?.Presence.RefreshAsync();
+        }
+
         if (!result.Succeeded)
         {
             _acceptedMidPoll.Clear();
@@ -2753,9 +2760,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         _lastUpdated = result.CompletedAt;
 
         ApplyAlerts(result.Alerts);
-
-        // Asks only every so often, whatever the refresh interval.
-        _ = Routing?.Presence.RefreshAsync();
 
         StatusMessage = TotalCount == 0
             ? VisibleTotals.Describe(SourceOutcome.Empty, 0, "alerts") + "."

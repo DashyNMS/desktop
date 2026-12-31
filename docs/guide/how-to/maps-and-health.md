@@ -155,7 +155,7 @@ The figures are from LibreNMS's last poll. The page refreshes itself while it's 
 
 ## Check routing across the network
 
-Open **Routing** to see the BGP sessions, OSPF neighbours and VRFs on every device. Each has its own page, and only the ones LibreNMS has found on your network are listed. If it has found none, **Routing** isn't in the sidebar.
+Open **Routing** to see the BGP sessions, OSPF neighbours and VRFs on every device. Each has its own page, and only the ones LibreNMS has found on your network are listed. One your API token isn't allowed to read is listed too, and its page says so. If there are none to list, **Routing** isn't in the sidebar.
 
 ![BGP sessions across the network, with the details of the one selected beside the table](../../screenshots/bgp.png)
 

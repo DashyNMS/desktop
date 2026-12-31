@@ -16,6 +16,14 @@ public sealed class RoutingPresence
     /// <summary>Routing protocols come and go with a network's design, not from one minute to the next.</summary>
     internal static readonly TimeSpan CheckEvery = TimeSpan.FromMinutes(10);
 
+    private static readonly (string What, MainTab Page)[] Reads =
+    [
+        ("bgp", MainTab.RoutingBgp),
+        ("ospf", MainTab.RoutingOspf),
+        ("ospfv3", MainTab.RoutingOspf),
+        ("vrfs", MainTab.RoutingVrfs),
+    ];
+
     private readonly ILibreNmsClient _client;
     private readonly ISessionService _session;
     private readonly ILogger<RoutingPresence> _logger;
@@ -26,6 +34,9 @@ public sealed class RoutingPresence
 
     /// <summary>What each read last answered and when, so one that keeps failing doesn't have the others read at every poll.</summary>
     private readonly Dictionary<string, (bool Any, DateTimeOffset At)> _answers = [];
+
+    /// <summary>Pages whose own read found something since the last check began, which its older answers mustn't take away.</summary>
+    private readonly HashSet<MainTab> _foundMeanwhile = [];
 
     private bool _isChecking;
 
@@ -44,9 +55,11 @@ public sealed class RoutingPresence
 
     public bool Has(MainTab page) => _pages.Contains(page);
 
-    /// <summary>A page's own read found something.</summary>
+    /// <summary>A page's own read found something, which is newer than any answer had or still awaited here.</summary>
     internal void Found(MainTab page)
     {
+        _foundMeanwhile.Add(page);
+        _answers[Reads.First(read => read.Page == page).What] = (true, _time.GetUtcNow());
         if (_pages.Add(page))
         {
             Changed?.Invoke(this, EventArgs.Empty);
@@ -72,58 +85,69 @@ public sealed class RoutingPresence
             }
         }
 
-        var now = _time.GetUtcNow();
         if (!_session.IsConnected || _isChecking)
         {
             return;
         }
 
         _isChecking = true;
+        _foundMeanwhile.Clear();
         try
         {
-            (string What, Func<Task<bool?>> Ask)[] due = new (string What, Func<Task<bool?>> Ask)[]
-            {
-                ("bgp", () => AnyAsync(() => _client.Routing.ListAllBgpSessionsAsync())),
-                ("ospf", () => AnyAsync(() => _client.Routing.ListAllOspfNeighboursAsync())),
-                ("ospfv3", () => AnyAsync(() => _client.Routing.ListAllOspfv3NeighboursAsync())),
-                ("vrfs", () => AnyAsync(() => _client.Routing.ListAllVrfsAsync())),
-            }.Where(read => !_answers.TryGetValue(read.What, out var last) || now - last.At >= CheckEvery).ToArray();
-            if (due.Length == 0)
-            {
-                return;
-            }
-
-            var answers = await Task.WhenAll(due.Select(read => read.Ask())).ConfigureAwait(true);
-            if (source != Source)
-            {
-                return;
-            }
-
-            // One that gave no answer is asked again at the next poll.
-            foreach (var (read, answer) in due.Zip(answers))
-            {
-                if (answer is { } any)
-                {
-                    _answers[read.What] = (any, now);
-                }
-                else
-                {
-                    _answers.Remove(read.What);
-                }
-            }
-
-            var (ospf, ospfv3) = (Answer("ospf"), Answer("ospfv3"));
-            var changed = Set(MainTab.RoutingBgp, Answer("bgp"))
-                | Set(MainTab.RoutingOspf, ospf == true || ospfv3 == true ? true : ospf is null || ospfv3 is null ? null : false)
-                | Set(MainTab.RoutingVrfs, Answer("vrfs"));
-            if (changed)
-            {
-                Changed?.Invoke(this, EventArgs.Empty);
-            }
+            await CheckAsync(source).ConfigureAwait(true);
         }
         finally
         {
             _isChecking = false;
+        }
+
+        if (source != Source)
+        {
+            // The server changed meanwhile, and its own check was turned away because this one was running.
+            await RefreshAsync().ConfigureAwait(true);
+        }
+    }
+
+    private async Task CheckAsync((Uri? Server, string? Token) source)
+    {
+        var now = _time.GetUtcNow();
+        var due = Reads.Where(read => !_answers.TryGetValue(read.What, out var last) || now - last.At >= CheckEvery).ToArray();
+        if (due.Length == 0)
+        {
+            return;
+        }
+
+        var answers = await Task.WhenAll(due.Select(read => AnyAsync(read.What))).ConfigureAwait(true);
+        if (source != Source)
+        {
+            return;
+        }
+
+        foreach (var ((what, page), answer) in due.Zip(answers))
+        {
+            if (_foundMeanwhile.Contains(page))
+            {
+                continue;
+            }
+
+            // One that gave no answer is asked again at the next poll.
+            if (answer is { } any)
+            {
+                _answers[what] = (any, now);
+            }
+            else
+            {
+                _answers.Remove(what);
+            }
+        }
+
+        var (ospf, ospfv3) = (Answer("ospf"), Answer("ospfv3"));
+        var changed = Set(MainTab.RoutingBgp, Answer("bgp"))
+            | Set(MainTab.RoutingOspf, ospf == true || ospfv3 == true ? true : ospf is null || ospfv3 is null ? null : false)
+            | Set(MainTab.RoutingVrfs, Answer("vrfs"));
+        if (changed)
+        {
+            Changed?.Invoke(this, EventArgs.Empty);
         }
     }
 
@@ -134,6 +158,14 @@ public sealed class RoutingPresence
         true => _pages.Add(page),
         false => _pages.Remove(page),
         null => false,
+    };
+
+    private Task<bool?> AnyAsync(string what) => what switch
+    {
+        "bgp" => AnyAsync(() => _client.Routing.ListAllBgpSessionsAsync()),
+        "ospf" => AnyAsync(() => _client.Routing.ListAllOspfNeighboursAsync()),
+        "ospfv3" => AnyAsync(() => _client.Routing.ListAllOspfv3NeighboursAsync()),
+        _ => AnyAsync(() => _client.Routing.ListAllVrfsAsync()),
     };
 
     /// <summary>

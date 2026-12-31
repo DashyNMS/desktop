@@ -19,6 +19,7 @@ public sealed class RoutingPagesTests
     private readonly Dictionary<string, HttpStatusCode> _fails = [];
     private readonly Dictionary<string, int> _reads = [];
     private readonly Clock _time = new();
+    private TaskCompletionSource? _held;
     private readonly RoutingPresence _presence;
     private readonly RoutingPageServices _services;
     private IReadOnlyList<Device> _devices = [Device(1, "edge-a"), Device(2, "edge-b"), Device(3, "edge-down", up: false)];
@@ -333,6 +334,56 @@ public sealed class RoutingPagesTests
     }
 
     [Fact]
+    public async Task A_server_changed_to_during_a_check_is_checked_as_soon_as_that_ends()
+    {
+        _bgp = [Session(1, 1, "192.0.2.1")];
+        _held = new TaskCompletionSource();
+        var first = _presence.RefreshAsync();
+
+        _connection = new(new Uri("https://other.example.net/"), "token");
+        (_bgp, _vrfs) = ([], [new Vrf { Id = 1, DeviceId = 1 }]);
+        await _presence.RefreshAsync();
+        Assert.DoesNotContain(RoutingPages.Tabs, _presence.Has);
+
+        _held.SetResult();
+        await first;
+        Assert.Equal([MainTab.RoutingVrfs], RoutingPages.Tabs.Where(_presence.Has));
+    }
+
+    [Fact]
+    public async Task A_page_that_finds_rows_during_a_check_is_not_taken_away_by_its_older_answer()
+    {
+        _held = new TaskCompletionSource();
+        var check = _presence.RefreshAsync();
+        _presence.Found(MainTab.RoutingBgp);
+        _held.SetResult();
+        await check;
+        Assert.True(_presence.Has(MainTab.RoutingBgp));
+
+        // Nor by a later check of only the others.
+        _fails["vrf"] = HttpStatusCode.InternalServerError;
+        await _presence.RefreshAsync();
+        Assert.True(_presence.Has(MainTab.RoutingBgp));
+
+        // It goes once it's asked about again and there are none.
+        _time.Advance(RoutingPresence.CheckEvery);
+        await _presence.RefreshAsync();
+        Assert.False(_presence.Has(MainTab.RoutingBgp));
+    }
+
+    [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void Routing_is_checked_when_alerts_fail_unless_the_token_was_rejected(bool rejected, bool isChecked)
+    {
+        _bgp = [Session(1, 1, "192.0.2.1")];
+        using var host = new AlertListTestHost(routing: new RoutingPages(Bgp(), Ospf(), Vrfs(), _presence));
+        typeof(MainViewModel).GetMethod("ApplyPollResult", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .Invoke(host.Main, [new AlertPollResult { Succeeded = false, IsAuthenticationFailure = rejected, ErrorMessage = "no", Alerts = [], Changes = [], CompletedAt = DateTimeOffset.UnixEpoch, IsFirstPoll = false }]);
+        Assert.Equal(isChecked, host.Main.ShowBgp);
+    }
+
+    [Fact]
     public async Task The_sidebar_lists_the_pages_and_leaves_one_that_goes()
     {
         var pages = new RoutingPages(Bgp(), Ospf(), Vrfs(), _presence);
@@ -416,7 +467,15 @@ public sealed class RoutingPagesTests
     private Task<IReadOnlyList<T>> Read<T>(string what, IReadOnlyList<T> rows)
     {
         _reads[what] = _reads.GetValueOrDefault(what) + 1;
-        return _fails.TryGetValue(what, out var status) ? Task.FromException<IReadOnlyList<T>>(new LibreNmsApiException("no", status)) : Task.FromResult(rows);
+        return _fails.TryGetValue(what, out var status) ? Task.FromException<IReadOnlyList<T>>(new LibreNmsApiException("no", status))
+            : _held is { Task.IsCompleted: false } held ? AfterAsync(held.Task, rows)
+            : Task.FromResult(rows);
+    }
+
+    private static async Task<IReadOnlyList<T>> AfterAsync<T>(Task held, IReadOnlyList<T> rows)
+    {
+        await held;
+        return rows;
     }
 
     private static T Proxy<T>(Func<MethodInfo, object?[]?, object?> handler) where T : class

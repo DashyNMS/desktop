@@ -88,7 +88,7 @@
         <Panel Grid.Row="4">
             <Grid IsVisible="{Binding LoadState.HasVisibleItems}">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="*" MinWidth="420" />
+                    <ColumnDefinition Width="*" MinWidth="380" />
                     <ColumnDefinition Width="Auto" />
                     <ColumnDefinition Width="300" MinWidth="260" />
                 </Grid.ColumnDefinitions>
