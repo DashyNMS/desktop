@@ -230,7 +230,10 @@ public sealed class SuggestParentsTests
             await Task.Delay(10);
         }
 
-        Assert.Equal((false, false, false, true), (dialog.IsLoading, dialog.ShowFailed, dialog.ShowError, dialog.ShowNone || dialog.HasSuggestions));
+        Assert.Equal((false, false, false), (dialog.IsLoading, dialog.ShowFailed, dialog.ShowError));
+
+        // The one device nothing is linked to, guessed from its location.
+        Assert.Equal((Lone, "Low", false), dialog.Suggestions.Select(s => (s.DeviceId, s.MatchText, s.IsSelected)).Single());
     }
 
     [Fact]
