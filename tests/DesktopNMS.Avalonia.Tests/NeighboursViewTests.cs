@@ -82,7 +82,7 @@ public sealed class NeighboursViewTests
             Assert.True(skeleton.IsVisible);
             Assert.False(countsPanel.IsVisible);
             Assert.False(grid.IsVisible);
-            Assert.Equal("New view", AutomationProperties.GetName(newViewButton));
+            Assert.Equal("New neighbourhood", AutomationProperties.GetName(newViewButton));
         }
         finally
         {

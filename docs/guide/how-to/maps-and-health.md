@@ -1,6 +1,6 @@
 # Use maps and health readings
 
-Maps help you follow connections and locations. Health helps you compare sensors, ports and wireless across the network.
+Maps help you follow connections and locations. Health helps you compare sensors and wireless across the network, and Ports every port.
 
 ## Follow a fault on the network map
 
@@ -48,7 +48,7 @@ Open **Maps** and choose **Dependencies**. The map draws each device below the o
 
 A down device whose parents are all down too is **Unreachable**, with a dashed outline, rather than another fault in red. Dashed amber lines close a loop. Devices with no parent are listed at the side.
 
-With the keyboard, use the arrow keys to move between devices, **Space** to fold, **Enter** to open and **Esc** to clear the selection. **List** shows the same devices as a table.
+With the keyboard, use the arrow keys to move between devices, **Space** to fold, **Enter** to open and **Esc** to clear the selection. **List** shows the same devices as a table. **Manage dependencies** opens **Devices → Dependencies**, where you can change parents.
 
 The map shows the parents set in LibreNMS, not discovered links. To fill in the gaps, see [Say what each device depends on](devices.md#say-what-each-device-depends-on).
 
@@ -136,15 +136,18 @@ In **Settings → Sensor definitions**, you can turn them off (applying that rem
 
 ## Find a busy or failing port
 
-Open **Health → Ports** to see every port on every device in one table. Ports with errors come first, then ports that are down, then the busiest.
+Open **Ports** to see every port on every device in one table. Ports with errors come first, then ports that are down, then the busiest.
 
 ![Ports across the network, with the graphs of the one selected underneath](../../screenshots/ports.png)
 
 1. Choose **Up**, **Down**, **Errors** or **Other** to list only those ports. **Other** covers ports that are disabled, not monitored or in an unknown state.
-2. Search by device, port or description, or choose **Filters** to narrow the table to a device group or location.
-3. Choose a column heading to sort by it. **Used** is the busier direction as a share of the port's speed, and **Errors** adds both directions together. Rest the pointer on a figure to see each one.
+2. Search by device, port, description or neighbour, or choose **Filters** to narrow the table to a device group or location.
+3. Choose a column heading to sort by it. **Used** is the busier direction as a share of the port's speed, and **Errors** adds both directions together. Rest the pointer on a figure to see more. **Columns** shows or hides columns, including **Speed**, which starts hidden.
 4. Select a port to see its traffic, packets and errors underneath.
 5. Choose a port or device name to open it. Double-clicking a row opens the port too.
+6. Choose a name under **Connected to** to see that neighbour on the [Neighbours](devices.md#follow-the-connection-to-another-device) page.
+
+**Connected to** is what LibreNMS sees on the port over LLDP or CDP. **+2** means there are two more, which the pointer lists. **Was** means LibreNMS no longer sees it there, and an empty cell that it has seen nothing.
 
 **Device down** means LibreNMS can't reach the device, so its ports show **–** for traffic, use and errors. **Speed** is the last one LibreNMS read. **Export** saves or copies the ports shown as CSV.
 

@@ -195,159 +195,6 @@
                                 </StackPanel>
                             </Button>
 
-                            <!-- Devices' own click goes to Devices; Groups and Locations are facets of it (#118). -->
-                            <Button x:Name="DevicesSection" Classes="rail" Classes.selected="{Binding IsDevicesFamilyTabSelected}"
-                                    Command="{Binding SelectDevicesTabCommand}" AutomationProperties.Name="Devices">
-                                <StackPanel Orientation="Horizontal">
-                                    <fi:SymbolIcon Symbol="Server" />
-                                    <TextBlock Text="Devices" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding IsNavExpanded}" />
-                                </StackPanel>
-                                <FlyoutBase.AttachedFlyout>
-                                    <Flyout Placement="RightEdgeAlignedTop" ShowMode="TransientWithDismissOnPointerMoveAway">
-                                        <StackPanel MinWidth="150">
-                                            <TextBlock Text="DEVICES" Classes="flyoutHeader" />
-                                            <Button Content="All devices" Classes="flyoutItem" Classes.selected="{Binding IsDevicesTabSelected}" Command="{Binding SelectDevicesTabCommand}" />
-                                            <Button Content="Groups" Classes="flyoutItem" Classes.selected="{Binding IsGroupsTabSelected}" Command="{Binding SelectGroupsTabCommand}" />
-                                            <Button Content="Locations" Classes="flyoutItem" Classes.selected="{Binding IsLocationsTabSelected}" Command="{Binding SelectLocationsTabCommand}" />
-                                            <Button Content="Dependencies" Classes="flyoutItem" Classes.selected="{Binding IsDependenciesTabSelected}" Command="{Binding SelectDependenciesTabCommand}" />
-                                            <Button Content="Backups" Classes="flyoutItem" Classes.selected="{Binding IsBackupsTabSelected}" Command="{Binding SelectBackupsTabCommand}" IsVisible="{Binding ShowBackups}" />
-                                            <Button Content="Vulnerabilities" Classes="flyoutItem" Classes.selected="{Binding IsVulnerabilitiesTabSelected}" Command="{Binding SelectVulnerabilitiesTabCommand}" />
-                                        </StackPanel>
-                                    </Flyout>
-                                </FlyoutBase.AttachedFlyout>
-                            </Button>
-                            <views:SlidingPanel IsVisible="{Binding IsNavExpanded}" IsOpen="{Binding IsDevicesFamilyTabSelected}">
-                                <StackPanel Margin="0,0,0,4">
-                                    <Button Content="All devices" Classes="railSub" Classes.selected="{Binding IsDevicesTabSelected}" Command="{Binding SelectDevicesTabCommand}" />
-                                    <Button Content="Groups" Classes="railSub" Classes.selected="{Binding IsGroupsTabSelected}" Command="{Binding SelectGroupsTabCommand}" />
-                                    <Button Content="Locations" Classes="railSub" Classes.selected="{Binding IsLocationsTabSelected}" Command="{Binding SelectLocationsTabCommand}" />
-                                    <Button Content="Dependencies" Classes="railSub" Classes.selected="{Binding IsDependenciesTabSelected}" Command="{Binding SelectDependenciesTabCommand}" />
-                                    <Button Content="Backups" Classes="railSub" Classes.selected="{Binding IsBackupsTabSelected}" Command="{Binding SelectBackupsTabCommand}" IsVisible="{Binding ShowBackups}" />
-                                    <Button Content="Vulnerabilities" Classes="railSub" Classes.selected="{Binding IsVulnerabilitiesTabSelected}" Command="{Binding SelectVulnerabilitiesTabCommand}" />
-                                </StackPanel>
-                            </views:SlidingPanel>
-
-                            <!-- Neighbours (#55): its own click shows every neighbour; its sub-pages are the neighbourhoods (#221). -->
-                            <Button x:Name="NeighboursSection" Classes="rail" Classes.selected="{Binding IsNeighboursTabSelected}"
-                                    Command="{Binding SelectNeighboursTabCommand}" AutomationProperties.Name="Neighbours">
-                                <StackPanel Orientation="Horizontal">
-                                    <fi:SymbolIcon Symbol="Link" />
-                                    <TextBlock Text="Neighbours" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding IsNavExpanded}" />
-                                </StackPanel>
-                                <FlyoutBase.AttachedFlyout>
-                                    <Flyout Placement="RightEdgeAlignedTop" ShowMode="TransientWithDismissOnPointerMoveAway">
-                                        <StackPanel MinWidth="170">
-                                            <TextBlock Text="NEIGHBOURS" Classes="flyoutHeader" />
-                                            <Button Content="All neighbours" Classes="flyoutItem" Command="{Binding SelectNeighboursTabCommand}" />
-                                            <ItemsControl ItemsSource="{Binding Neighbours.Views}">
-                                                <ItemsControl.ItemTemplate>
-                                                    <DataTemplate x:DataType="models:NeighbourViewDefinition">
-                                                        <Button Classes="flyoutItem"
-                                                                Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SelectNeighbourViewCommand}"
-                                                                CommandParameter="{Binding}">
-                                                            <TextBlock Text="{Binding Name}" />
-                                                        </Button>
-                                                    </DataTemplate>
-                                                </ItemsControl.ItemTemplate>
-                                            </ItemsControl>
-                                        </StackPanel>
-                                    </Flyout>
-                                </FlyoutBase.AttachedFlyout>
-                            </Button>
-                            <views:SlidingPanel IsVisible="{Binding IsNavExpanded}" IsOpen="{Binding IsNeighboursTabSelected}">
-                                <ItemsControl ItemsSource="{Binding Neighbours.Views}" Margin="0,0,0,4">
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate x:DataType="models:NeighbourViewDefinition">
-                                            <Button Classes="railSub"
-                                                    Command="{Binding $parent[Window].((vm:MainViewModel)DataContext).SelectNeighbourViewCommand}"
-                                                    CommandParameter="{Binding}">
-                                                <TextBlock Text="{Binding Name}" />
-                                            </Button>
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </views:SlidingPanel>
-
-                            <!-- Maps' own click opens the default map (Settings). -->
-                            <Button x:Name="MapsSection" Classes="rail" Classes.selected="{Binding IsMapsFamilyTabSelected}"
-                                    Command="{Binding SelectMapsTabCommand}" AutomationProperties.Name="Maps">
-                                <StackPanel Orientation="Horizontal">
-                                    <fi:SymbolIcon Symbol="Map" />
-                                    <TextBlock Text="Maps" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding IsNavExpanded}" />
-                                </StackPanel>
-                                <FlyoutBase.AttachedFlyout>
-                                    <Flyout Placement="RightEdgeAlignedTop" ShowMode="TransientWithDismissOnPointerMoveAway">
-                                        <StackPanel MinWidth="150">
-                                            <TextBlock Text="MAPS" Classes="flyoutHeader" />
-                                            <Button Content="Network" Classes="flyoutItem" Classes.selected="{Binding IsNetworkMapTabSelected}" Command="{Binding SelectNetworkMapTabCommand}" />
-                                            <Button Content="Geographical" Classes="flyoutItem" Classes.selected="{Binding IsGeoMapTabSelected}" Command="{Binding SelectGeoMapTabCommand}" />
-                                            <Button Content="Dependencies" Classes="flyoutItem" Classes.selected="{Binding IsDependencyMapTabSelected}" Command="{Binding SelectDependencyMapTabCommand}" />
-                                            <Button Content="Custom Maps" Classes="flyoutItem" Classes.selected="{Binding IsCustomMapsTabSelected}" Command="{Binding SelectCustomMapsTabCommand}" />
-                                        </StackPanel>
-                                    </Flyout>
-                                </FlyoutBase.AttachedFlyout>
-                            </Button>
-                            <views:SlidingPanel IsVisible="{Binding IsNavExpanded}" IsOpen="{Binding IsMapsFamilyTabSelected}">
-                                <StackPanel Margin="0,0,0,4">
-                                    <Button Content="Network" Classes="railSub" Classes.selected="{Binding IsNetworkMapTabSelected}" Command="{Binding SelectNetworkMapTabCommand}" />
-                                    <Button Content="Geographical" Classes="railSub" Classes.selected="{Binding IsGeoMapTabSelected}" Command="{Binding SelectGeoMapTabCommand}" />
-                                    <Button Content="Dependencies" Classes="railSub" Classes.selected="{Binding IsDependencyMapTabSelected}" Command="{Binding SelectDependencyMapTabCommand}" />
-                                    <Button Content="Custom Maps" Classes="railSub" Classes.selected="{Binding IsCustomMapsTabSelected}" Command="{Binding SelectCustomMapsTabCommand}" />
-                                </StackPanel>
-                            </views:SlidingPanel>
-
-                            <!-- Logs' own click opens the default log (#287); Graylog joins once it's set up. -->
-                            <Button x:Name="LogsSection" Classes="rail" Classes.selected="{Binding IsLogsFamilyTabSelected}"
-                                    Command="{Binding SelectLogsTabCommand}" IsVisible="{Binding ShowLogsTab}" AutomationProperties.Name="Logs">
-                                <StackPanel Orientation="Horizontal">
-                                    <fi:SymbolIcon Symbol="TextBulletList" />
-                                    <TextBlock Text="Logs" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding IsNavExpanded}" />
-                                </StackPanel>
-                                <FlyoutBase.AttachedFlyout>
-                                    <Flyout Placement="RightEdgeAlignedTop" ShowMode="TransientWithDismissOnPointerMoveAway">
-                                        <StackPanel MinWidth="150">
-                                            <TextBlock Text="LOGS" Classes="flyoutHeader" />
-                                            <Button Content="Event log" Classes="flyoutItem" Classes.selected="{Binding IsEventLogTabSelected}" Command="{Binding SelectEventLogTabCommand}" />
-                                            <Button Content="Alert log" Classes="flyoutItem" Classes.selected="{Binding IsAlertLogTabSelected}" Command="{Binding SelectAlertLogTabCommand}" />
-                                            <Button Content="Graylog" Classes="flyoutItem" Classes.selected="{Binding IsGraylogLogsTabSelected}" Command="{Binding SelectGraylogTabCommand}" IsVisible="{Binding ShowGraylogLog}" />
-                                        </StackPanel>
-                                    </Flyout>
-                                </FlyoutBase.AttachedFlyout>
-                            </Button>
-                            <views:SlidingPanel IsVisible="{Binding IsNavExpanded}" IsOpen="{Binding IsLogsFamilyTabSelected}">
-                                <StackPanel Margin="0,0,0,4">
-                                    <Button Content="Event log" Classes="railSub" Classes.selected="{Binding IsEventLogTabSelected}" Command="{Binding SelectEventLogTabCommand}" />
-                                    <Button Content="Alert log" Classes="railSub" Classes.selected="{Binding IsAlertLogTabSelected}" Command="{Binding SelectAlertLogTabCommand}" />
-                                    <Button Content="Graylog" Classes="railSub" Classes.selected="{Binding IsGraylogLogsTabSelected}" Command="{Binding SelectGraylogTabCommand}" IsVisible="{Binding ShowGraylogLog}" />
-                                </StackPanel>
-                            </views:SlidingPanel>
-
-                            <!-- How the network is doing right now. Health's own click opens its sensors; Ports (#129) and Wireless (#130) are beside them. -->
-                            <Button x:Name="HealthSection" Classes="rail" Classes.selected="{Binding IsHealthFamilyTabSelected}"
-                                    Command="{Binding SelectHealthTabCommand}" AutomationProperties.Name="Health">
-                                <StackPanel Orientation="Horizontal">
-                                    <fi:SymbolIcon Symbol="Pulse" />
-                                    <TextBlock Text="Health" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding IsNavExpanded}" />
-                                </StackPanel>
-                                <FlyoutBase.AttachedFlyout>
-                                    <Flyout Placement="RightEdgeAlignedTop" ShowMode="TransientWithDismissOnPointerMoveAway">
-                                        <StackPanel MinWidth="150">
-                                            <TextBlock Text="HEALTH" Classes="flyoutHeader" />
-                                            <Button Content="Sensors" Classes="flyoutItem" Classes.selected="{Binding IsHealthTabSelected}" Command="{Binding SelectHealthTabCommand}" />
-                                            <Button Content="Ports" Classes="flyoutItem" Classes.selected="{Binding IsPortsTabSelected}" Command="{Binding SelectPortsTabCommand}" />
-                                            <Button Content="Wireless" Classes="flyoutItem" Classes.selected="{Binding IsWirelessTabSelected}" Command="{Binding SelectWirelessTabCommand}" />
-                                        </StackPanel>
-                                    </Flyout>
-                                </FlyoutBase.AttachedFlyout>
-                            </Button>
-                            <views:SlidingPanel IsVisible="{Binding IsNavExpanded}" IsOpen="{Binding IsHealthFamilyTabSelected}">
-                                <StackPanel Margin="0,0,0,4">
-                                    <Button Content="Sensors" Classes="railSub" Classes.selected="{Binding IsHealthTabSelected}" Command="{Binding SelectHealthTabCommand}" />
-                                    <Button Content="Ports" Classes="railSub" Classes.selected="{Binding IsPortsTabSelected}" Command="{Binding SelectPortsTabCommand}" />
-                                    <Button Content="Wireless" Classes="railSub" Classes.selected="{Binding IsWirelessTabSelected}" Command="{Binding SelectWirelessTabCommand}" />
-                                </StackPanel>
-                            </views:SlidingPanel>
-
                             <!-- Alerts' own click goes to Alerts; Rules and Templates are facets of it.
                                  The count badge right-aligns in expanded mode and sits in the corner when collapsed (#669). -->
                             <Panel>
@@ -415,6 +262,140 @@
                                     <Button Content="Active alerts" Classes="railSub" Classes.selected="{Binding IsAlertsTabSelected}" Command="{Binding SelectAlertsTabCommand}" />
                                     <Button Content="Rules" Classes="railSub" Classes.selected="{Binding IsRulesTabSelected}" Command="{Binding SelectRulesTabCommand}" />
                                     <Button Content="Templates" Classes="railSub" Classes.selected="{Binding IsTemplatesTabSelected}" Command="{Binding SelectTemplatesTabCommand}" />
+                                </StackPanel>
+                            </views:SlidingPanel>
+
+                            <!-- Devices' own click goes to Devices; Groups and Locations are facets of it (#118). -->
+                            <Button x:Name="DevicesSection" Classes="rail" Classes.selected="{Binding IsDevicesFamilyTabSelected}"
+                                    Command="{Binding SelectDevicesTabCommand}" AutomationProperties.Name="Devices">
+                                <StackPanel Orientation="Horizontal">
+                                    <fi:SymbolIcon Symbol="Server" />
+                                    <TextBlock Text="Devices" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding IsNavExpanded}" />
+                                </StackPanel>
+                                <FlyoutBase.AttachedFlyout>
+                                    <Flyout Placement="RightEdgeAlignedTop" ShowMode="TransientWithDismissOnPointerMoveAway">
+                                        <StackPanel MinWidth="150">
+                                            <TextBlock Text="DEVICES" Classes="flyoutHeader" />
+                                            <Button Content="All devices" Classes="flyoutItem" Classes.selected="{Binding IsDevicesTabSelected}" Command="{Binding SelectDevicesTabCommand}" />
+                                            <Button Content="Groups" Classes="flyoutItem" Classes.selected="{Binding IsGroupsTabSelected}" Command="{Binding SelectGroupsTabCommand}" />
+                                            <Button Content="Locations" Classes="flyoutItem" Classes.selected="{Binding IsLocationsTabSelected}" Command="{Binding SelectLocationsTabCommand}" />
+                                            <Button Content="Dependencies" Classes="flyoutItem" Classes.selected="{Binding IsDependenciesTabSelected}" Command="{Binding SelectDependenciesTabCommand}" />
+                                            <Button Content="Backups" Classes="flyoutItem" Classes.selected="{Binding IsBackupsTabSelected}" Command="{Binding SelectBackupsTabCommand}" IsVisible="{Binding ShowBackups}" />
+                                            <Button Content="Vulnerabilities" Classes="flyoutItem" Classes.selected="{Binding IsVulnerabilitiesTabSelected}" Command="{Binding SelectVulnerabilitiesTabCommand}" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </FlyoutBase.AttachedFlyout>
+                            </Button>
+                            <views:SlidingPanel IsVisible="{Binding IsNavExpanded}" IsOpen="{Binding IsDevicesFamilyTabSelected}">
+                                <StackPanel Margin="0,0,0,4">
+                                    <Button Content="All devices" Classes="railSub" Classes.selected="{Binding IsDevicesTabSelected}" Command="{Binding SelectDevicesTabCommand}" />
+                                    <Button Content="Groups" Classes="railSub" Classes.selected="{Binding IsGroupsTabSelected}" Command="{Binding SelectGroupsTabCommand}" />
+                                    <Button Content="Locations" Classes="railSub" Classes.selected="{Binding IsLocationsTabSelected}" Command="{Binding SelectLocationsTabCommand}" />
+                                    <Button Content="Dependencies" Classes="railSub" Classes.selected="{Binding IsDependenciesTabSelected}" Command="{Binding SelectDependenciesTabCommand}" />
+                                    <Button Content="Backups" Classes="railSub" Classes.selected="{Binding IsBackupsTabSelected}" Command="{Binding SelectBackupsTabCommand}" IsVisible="{Binding ShowBackups}" />
+                                    <Button Content="Vulnerabilities" Classes="railSub" Classes.selected="{Binding IsVulnerabilitiesTabSelected}" Command="{Binding SelectVulnerabilitiesTabCommand}" />
+                                </StackPanel>
+                            </views:SlidingPanel>
+
+                            <!-- Ports' own click opens every port (#129); Neighbours (#55) is what those ports are connected to. Neighbourhoods are chosen on that page. -->
+                            <Button x:Name="PortsSection" Classes="rail" Classes.selected="{Binding IsPortsFamilyTabSelected}"
+                                    Command="{Binding SelectPortsTabCommand}" AutomationProperties.Name="Ports">
+                                <StackPanel Orientation="Horizontal">
+                                    <fi:SymbolIcon Symbol="PlugConnected" />
+                                    <TextBlock Text="Ports" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding IsNavExpanded}" />
+                                </StackPanel>
+                                <FlyoutBase.AttachedFlyout>
+                                    <Flyout Placement="RightEdgeAlignedTop" ShowMode="TransientWithDismissOnPointerMoveAway">
+                                        <StackPanel MinWidth="150">
+                                            <TextBlock Text="PORTS" Classes="flyoutHeader" />
+                                            <Button Content="All ports" Classes="flyoutItem" Classes.selected="{Binding IsPortsTabSelected}" Command="{Binding SelectPortsTabCommand}" />
+                                            <Button Content="Neighbours" Classes="flyoutItem" Classes.selected="{Binding IsNeighboursTabSelected}" Command="{Binding SelectNeighboursTabCommand}" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </FlyoutBase.AttachedFlyout>
+                            </Button>
+                            <views:SlidingPanel IsVisible="{Binding IsNavExpanded}" IsOpen="{Binding IsPortsFamilyTabSelected}">
+                                <StackPanel Margin="0,0,0,4">
+                                    <Button Content="All ports" Classes="railSub" Classes.selected="{Binding IsPortsTabSelected}" Command="{Binding SelectPortsTabCommand}" />
+                                    <Button Content="Neighbours" Classes="railSub" Classes.selected="{Binding IsNeighboursTabSelected}" Command="{Binding SelectNeighboursTabCommand}" />
+                                </StackPanel>
+                            </views:SlidingPanel>
+
+                            <!-- How the network is doing right now. Health's own click opens its sensors; Wireless (#130) is beside them. -->
+                            <Button x:Name="HealthSection" Classes="rail" Classes.selected="{Binding IsHealthFamilyTabSelected}"
+                                    Command="{Binding SelectHealthTabCommand}" AutomationProperties.Name="Health">
+                                <StackPanel Orientation="Horizontal">
+                                    <fi:SymbolIcon Symbol="Pulse" />
+                                    <TextBlock Text="Health" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding IsNavExpanded}" />
+                                </StackPanel>
+                                <FlyoutBase.AttachedFlyout>
+                                    <Flyout Placement="RightEdgeAlignedTop" ShowMode="TransientWithDismissOnPointerMoveAway">
+                                        <StackPanel MinWidth="150">
+                                            <TextBlock Text="HEALTH" Classes="flyoutHeader" />
+                                            <Button Content="Sensors" Classes="flyoutItem" Classes.selected="{Binding IsHealthTabSelected}" Command="{Binding SelectHealthTabCommand}" />
+                                            <Button Content="Wireless" Classes="flyoutItem" Classes.selected="{Binding IsWirelessTabSelected}" Command="{Binding SelectWirelessTabCommand}" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </FlyoutBase.AttachedFlyout>
+                            </Button>
+                            <views:SlidingPanel IsVisible="{Binding IsNavExpanded}" IsOpen="{Binding IsHealthFamilyTabSelected}">
+                                <StackPanel Margin="0,0,0,4">
+                                    <Button Content="Sensors" Classes="railSub" Classes.selected="{Binding IsHealthTabSelected}" Command="{Binding SelectHealthTabCommand}" />
+                                    <Button Content="Wireless" Classes="railSub" Classes.selected="{Binding IsWirelessTabSelected}" Command="{Binding SelectWirelessTabCommand}" />
+                                </StackPanel>
+                            </views:SlidingPanel>
+
+                            <!-- Maps' own click opens the default map (Settings). -->
+                            <Button x:Name="MapsSection" Classes="rail" Classes.selected="{Binding IsMapsFamilyTabSelected}"
+                                    Command="{Binding SelectMapsTabCommand}" AutomationProperties.Name="Maps">
+                                <StackPanel Orientation="Horizontal">
+                                    <fi:SymbolIcon Symbol="Map" />
+                                    <TextBlock Text="Maps" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding IsNavExpanded}" />
+                                </StackPanel>
+                                <FlyoutBase.AttachedFlyout>
+                                    <Flyout Placement="RightEdgeAlignedTop" ShowMode="TransientWithDismissOnPointerMoveAway">
+                                        <StackPanel MinWidth="150">
+                                            <TextBlock Text="MAPS" Classes="flyoutHeader" />
+                                            <Button Content="Network" Classes="flyoutItem" Classes.selected="{Binding IsNetworkMapTabSelected}" Command="{Binding SelectNetworkMapTabCommand}" />
+                                            <Button Content="Geographical" Classes="flyoutItem" Classes.selected="{Binding IsGeoMapTabSelected}" Command="{Binding SelectGeoMapTabCommand}" />
+                                            <Button Content="Dependencies" Classes="flyoutItem" Classes.selected="{Binding IsDependencyMapTabSelected}" Command="{Binding SelectDependencyMapTabCommand}" />
+                                            <Button Content="Custom Maps" Classes="flyoutItem" Classes.selected="{Binding IsCustomMapsTabSelected}" Command="{Binding SelectCustomMapsTabCommand}" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </FlyoutBase.AttachedFlyout>
+                            </Button>
+                            <views:SlidingPanel IsVisible="{Binding IsNavExpanded}" IsOpen="{Binding IsMapsFamilyTabSelected}">
+                                <StackPanel Margin="0,0,0,4">
+                                    <Button Content="Network" Classes="railSub" Classes.selected="{Binding IsNetworkMapTabSelected}" Command="{Binding SelectNetworkMapTabCommand}" />
+                                    <Button Content="Geographical" Classes="railSub" Classes.selected="{Binding IsGeoMapTabSelected}" Command="{Binding SelectGeoMapTabCommand}" />
+                                    <Button Content="Dependencies" Classes="railSub" Classes.selected="{Binding IsDependencyMapTabSelected}" Command="{Binding SelectDependencyMapTabCommand}" />
+                                    <Button Content="Custom Maps" Classes="railSub" Classes.selected="{Binding IsCustomMapsTabSelected}" Command="{Binding SelectCustomMapsTabCommand}" />
+                                </StackPanel>
+                            </views:SlidingPanel>
+
+                            <!-- Logs' own click opens the default log (#287); Graylog joins once it's set up. -->
+                            <Button x:Name="LogsSection" Classes="rail" Classes.selected="{Binding IsLogsFamilyTabSelected}"
+                                    Command="{Binding SelectLogsTabCommand}" IsVisible="{Binding ShowLogsTab}" AutomationProperties.Name="Logs">
+                                <StackPanel Orientation="Horizontal">
+                                    <fi:SymbolIcon Symbol="TextBulletList" />
+                                    <TextBlock Text="Logs" VerticalAlignment="Center" Margin="4,0,0,0" IsVisible="{Binding IsNavExpanded}" />
+                                </StackPanel>
+                                <FlyoutBase.AttachedFlyout>
+                                    <Flyout Placement="RightEdgeAlignedTop" ShowMode="TransientWithDismissOnPointerMoveAway">
+                                        <StackPanel MinWidth="150">
+                                            <TextBlock Text="LOGS" Classes="flyoutHeader" />
+                                            <Button Content="Event log" Classes="flyoutItem" Classes.selected="{Binding IsEventLogTabSelected}" Command="{Binding SelectEventLogTabCommand}" />
+                                            <Button Content="Alert log" Classes="flyoutItem" Classes.selected="{Binding IsAlertLogTabSelected}" Command="{Binding SelectAlertLogTabCommand}" />
+                                            <Button Content="Graylog" Classes="flyoutItem" Classes.selected="{Binding IsGraylogLogsTabSelected}" Command="{Binding SelectGraylogTabCommand}" IsVisible="{Binding ShowGraylogLog}" />
+                                        </StackPanel>
+                                    </Flyout>
+                                </FlyoutBase.AttachedFlyout>
+                            </Button>
+                            <views:SlidingPanel IsVisible="{Binding IsNavExpanded}" IsOpen="{Binding IsLogsFamilyTabSelected}">
+                                <StackPanel Margin="0,0,0,4">
+                                    <Button Content="Event log" Classes="railSub" Classes.selected="{Binding IsEventLogTabSelected}" Command="{Binding SelectEventLogTabCommand}" />
+                                    <Button Content="Alert log" Classes="railSub" Classes.selected="{Binding IsAlertLogTabSelected}" Command="{Binding SelectAlertLogTabCommand}" />
+                                    <Button Content="Graylog" Classes="railSub" Classes.selected="{Binding IsGraylogLogsTabSelected}" Command="{Binding SelectGraylogTabCommand}" IsVisible="{Binding ShowGraylogLog}" />
                                 </StackPanel>
                             </views:SlidingPanel>
                         </StackPanel>

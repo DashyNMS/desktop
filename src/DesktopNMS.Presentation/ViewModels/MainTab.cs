@@ -8,7 +8,7 @@ public enum MainTab
     /// <summary>Health → Sensors: readings against their limits.</summary>
     Health,
 
-    /// <summary>Health → Ports: every device's ports in one table (#129).</summary>
+    /// <summary>Ports → All ports: every device's ports in one table (#129).</summary>
     Ports,
 
     /// <summary>Health → Wireless: every wireless device's APs, clients and signal (#130).</summary>
@@ -27,7 +27,7 @@ public enum MainTab
     /// <summary>Devices → Vulnerabilities: opt-in firmware CVE matching (#748).</summary>
     Vulnerabilities,
 
-    /// <summary>The user's views of what the switches see over LLDP/CDP (#55) - its own tab, with a hover menu of views.</summary>
+    /// <summary>Ports → Neighbours: what the switches see over LLDP/CDP, and the user's neighbourhoods of it (#55).</summary>
     Neighbours,
     Rules,
     Templates,

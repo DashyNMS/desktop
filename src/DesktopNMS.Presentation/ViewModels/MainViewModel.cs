@@ -248,16 +248,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         SelectVulnerabilitiesTabCommand = new RelayCommand(() => SelectedTab = MainTab.Vulnerabilities, () => Vulnerabilities is not null);
         SelectPollerStatusTabCommand = new RelayCommand(() => SelectedTab = MainTab.ServerPollerStatus, () => PollerStatus is not null);
         SelectPollerPerformanceTabCommand = new RelayCommand(() => SelectedTab = MainTab.ServerPollerPerformance, () => PollerPerformance is not null);
-        // The tab itself opens on the table of every view.
+        // The page itself opens on every neighbour; a neighbourhood is chosen there.
         SelectNeighboursTabCommand = new RelayCommand(() =>
         {
             SelectedTab = MainTab.Neighbours;
             _neighbours.ShowAll();
-        });
-        SelectNeighbourViewCommand = new RelayCommand(parameter =>
-        {
-            SelectedTab = MainTab.Neighbours;
-            _neighbours.SelectViewCommand.Execute(parameter);
         });
         SelectRulesTabCommand = new RelayCommand(() => SelectedTab = MainTab.Rules);
         SelectTemplatesTabCommand = new RelayCommand(() => SelectedTab = MainTab.Templates);
@@ -329,6 +324,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (DependencyMap is not null)
         {
             DependencyMap.PropertyChanged += OnChildStatusPropertyChanged;
+            DependencyMap.ManageRequested += OnManageDependenciesRequested;
         }
 
         // Ages are relative, so they have to be nudged even when nothing polls.
@@ -466,7 +462,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public PollerPerformanceViewModel? PollerPerformance { get; }
 
-    /// <summary>Health → Ports (#129).</summary>
+    /// <summary>Ports → All ports (#129).</summary>
     public FleetPortsViewModel? Ports { get; }
 
     /// <summary>Health → Wireless (#130).</summary>
@@ -479,10 +475,6 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public DependencyMapViewModel? DependencyMap { get; }
 
     public RelayCommand SelectNeighboursTabCommand { get; }
-
-    /// <summary>The Neighbours hover menu's items - opens the tab on the view it's given.</summary>
-    public RelayCommand SelectNeighbourViewCommand { get; }
-
 
     public RelayCommand SelectRulesTabCommand { get; }
 
@@ -834,6 +826,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsDevicesFamilyTabSelected));
                 OnPropertyChanged(nameof(IsHealthTabSelected));
                 OnPropertyChanged(nameof(IsHealthFamilyTabSelected));
+                OnPropertyChanged(nameof(IsPortsFamilyTabSelected));
                 OnPropertyChanged(nameof(IsIntelligenceTabSelected));
                 OnPropertyChanged(nameof(IsNetworkSearchTabSelected));
                 OnPropertyChanged(nameof(IsHelpTabSelected));
@@ -1048,13 +1041,29 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>The Dependencies page's "Show on map": the map, with that device picked out.</summary>
-    private void OnShowOnDependencyMapRequested(object? sender, int deviceId)
+    /// <summary>The Dependencies page's "Show on map": the map, with the chosen device picked out if there is one.</summary>
+    private void OnShowOnDependencyMapRequested(object? sender, int? deviceId)
     {
         if (DependencyMap is { } map)
         {
             SelectedTab = MainTab.MapsDependencies;
-            map.Show(deviceId);
+            if (deviceId is { } id)
+            {
+                map.Show(id);
+            }
+        }
+    }
+
+    /// <summary>The Dependencies map's "Manage dependencies": the table, where parents are changed, on the same device.</summary>
+    private void OnManageDependenciesRequested(object? sender, int? deviceId)
+    {
+        if (Dependencies is { } page)
+        {
+            SelectedTab = MainTab.Dependencies;
+            if (deviceId is { } id)
+            {
+                page.Show(id);
+            }
         }
     }
 
@@ -1065,8 +1074,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>True for Devices itself or any of its hover-flyout sub-tabs (Groups, Locations, Dependencies, Backups, Vulnerabilities) - keeps the Devices nav button highlighted while browsing them.</summary>
     public bool IsDevicesFamilyTabSelected => SelectedTab is MainTab.Devices or MainTab.Groups or MainTab.Locations or MainTab.Dependencies or MainTab.Backups or MainTab.Vulnerabilities;
 
-    /// <summary>True for any Health page: its sensors, Ports or Wireless - same "family" pattern as Devices.</summary>
-    public bool IsHealthFamilyTabSelected => SelectedTab is MainTab.Health or MainTab.Ports or MainTab.Wireless;
+    /// <summary>True for either Health page: its sensors or Wireless - same "family" pattern as Devices.</summary>
+    public bool IsHealthFamilyTabSelected => SelectedTab is MainTab.Health or MainTab.Wireless;
+
+    /// <summary>True for either Ports page: every port, or Neighbours - same "family" pattern as Devices.</summary>
+    public bool IsPortsFamilyTabSelected => SelectedTab is MainTab.Ports or MainTab.Neighbours;
 
     public bool IsHealthTabSelected => SelectedTab == MainTab.Health;
 
@@ -3919,6 +3931,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (DependencyMap is not null)
         {
             DependencyMap.PropertyChanged -= OnChildStatusPropertyChanged;
+            DependencyMap.ManageRequested -= OnManageDependenciesRequested;
         }
 
         _detailCts?.Cancel();

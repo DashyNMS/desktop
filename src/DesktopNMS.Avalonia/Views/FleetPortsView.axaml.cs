@@ -4,11 +4,12 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
+using DesktopNMS.Infrastructure;
 using DesktopNMS.ViewModels;
 
 namespace DesktopNMS.Views;
 
-/// <summary>Health → Ports - see <see cref="FleetPortsViewModel"/>.</summary>
+/// <summary>Ports → All ports - see <see cref="FleetPortsViewModel"/>.</summary>
 public partial class FleetPortsView : UserControl
 {
     /// <summary>The header and three rows: enough to see the chosen port among others.</summary>
@@ -26,6 +27,8 @@ public partial class FleetPortsView : UserControl
     /// <summary>Keeps the table in view: the graphs get what is left of the height the two share.</summary>
     private void OnSizeChanged(object? sender, SizeChangedEventArgs e) =>
         GraphsArea.MaxHeight = Math.Max(0, Bounds.Height - TableArea.Bounds.Top - TableMinHeight);
+
+    private void OnColumnsButtonClick(object? sender, RoutedEventArgs e) => ColumnsMenu.Open(PortsGrid, ColumnsButton);
 
     /// <summary>Puts the caret in the search box (Ctrl+F).</summary>
     public void FocusSearch()

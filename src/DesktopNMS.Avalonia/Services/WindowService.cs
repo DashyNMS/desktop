@@ -7,6 +7,7 @@ using DesktopNMS.Core.Help;
 using DesktopNMS.Core.Models;
 using DesktopNMS.Core.Security;
 using DesktopNMS.Core.Services;
+using DesktopNMS.Core.Topology;
 using DesktopNMS.Infrastructure;
 using DesktopNMS.Demo;
 using DesktopNMS.Services.Help;
@@ -192,6 +193,13 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
         ShowMain();
         Main.SelectNeighboursTabCommand.Execute(null);
         Main.Neighbours.Show(viewId, name, mac);
+    }
+
+    public void ShowNeighbour(Neighbour neighbour)
+    {
+        ShowMain();
+        Main.SelectNeighboursTabCommand.Execute(null);
+        Main.Neighbours.Show(neighbour);
     }
 
     public void ShowGraylogMessage(GraylogMessage message)

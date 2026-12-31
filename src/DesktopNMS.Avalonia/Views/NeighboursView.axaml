@@ -10,7 +10,7 @@
 
     <!-- The Neighbours tab (#55, #221, #250, #679) - see NeighboursViewModel.
          Page header with reconciled link/neighbour counts and a labelled
-         New view action, toolbar with state filters (hidden until loaded),
+         New neighbourhood action, toolbar with state filters (hidden until loaded),
          neighbourhood chips and search, final-size table skeleton during
          initial load, equal-height single-line descriptions with inline
          expansion, non-clipping Errors and MAC columns with one-click MAC
@@ -27,11 +27,11 @@
 
                 <Button Name="NewViewButton" Grid.Column="1" Classes="primary" Padding="12,6" VerticalAlignment="Center"
                         Command="{Binding NewViewCommand}"
-                        AutomationProperties.Name="New view"
-                        ToolTip.Tip="Create a filtered neighbourhood view">
+                        AutomationProperties.Name="New neighbourhood"
+                        ToolTip.Tip="Save a filter as a neighbourhood">
                     <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                         <fi:SymbolIcon Symbol="Add" FontSize="14" VerticalAlignment="Center" />
-                        <TextBlock Text="New view" VerticalAlignment="Center" />
+                        <TextBlock Text="New neighbourhood" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
             </Grid>

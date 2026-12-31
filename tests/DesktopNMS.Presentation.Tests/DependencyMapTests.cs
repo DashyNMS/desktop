@@ -39,6 +39,26 @@ public sealed class DependencyMapTests
         Assert.Equal(CoreA, host.WindowCalls.Single(c => c.Name == nameof(IWindowService.ShowDeviceDetail)).Arguments[0]);
     }
 
+    [Fact]
+    public void The_map_and_the_table_lead_to_each_other_with_or_without_a_device_chosen()
+    {
+        using var host = new DependencyTestHost().Load();
+        using var map = host.Map();
+        using var page = host.Page();
+        List<int?> asked = [];
+        map.ManageRequested += (_, id) => asked.Add(id);
+        page.ShowOnMapRequested += (_, id) => asked.Add(id);
+
+        map.ManageCommand.Execute(null);
+        page.ShowOnMapCommand.Execute(null);
+        map.Show(Dist);
+        page.Show(CoreA);
+        map.ManageCommand.Execute(null);
+        page.ShowOnMapCommand.Execute(null);
+
+        Assert.Equal([null, null, Dist, CoreA], asked);
+    }
+
     /// <summary>With enough beside it to be drawn in rows, one with a child of its own could end up below that child.</summary>
     [Theory]
     [InlineData(false)]

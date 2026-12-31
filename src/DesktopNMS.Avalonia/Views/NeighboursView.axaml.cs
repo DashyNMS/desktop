@@ -6,15 +6,18 @@ using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using DesktopNMS.Infrastructure;
 using DesktopNMS.ViewModels;
 
 namespace DesktopNMS.Views;
 
-/// <summary>The Neighbours tab - see <see cref="NeighboursViewModel"/>.</summary>
+/// <summary>Ports → Neighbours - see <see cref="NeighboursViewModel"/>.</summary>
 public partial class NeighboursView : UserControl
 {
+    private NeighboursViewModel? _viewModel;
+
     public NeighboursView()
     {
         InitializeComponent();
@@ -26,6 +29,25 @@ public partial class NeighboursView : UserControl
         NeighboursGrid.LoadingRow += OnLoadingNeighbourRow;
         NeighboursGrid.UnloadingRow += OnUnloadingNeighbourRow;
     }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (_viewModel is not null)
+        {
+            _viewModel.ScrollRequested -= OnScrollRequested;
+        }
+
+        _viewModel = DataContext as NeighboursViewModel;
+        if (_viewModel is not null)
+        {
+            _viewModel.ScrollRequested += OnScrollRequested;
+        }
+    }
+
+    /// <summary>Once the grid has laid out, with the chosen row's graphs open under it.</summary>
+    private void OnScrollRequested(object? sender, NeighbourItemViewModel item) =>
+        Dispatcher.UIThread.Post(() => NeighboursGrid.ScrollIntoView(item, null), DispatcherPriority.Loaded);
 
     private void OnLoadingNeighbourRow(object? sender, DataGridRowEventArgs e)
     {
@@ -103,39 +125,8 @@ public partial class NeighboursView : UserControl
             && header.FindAncestorOfType<DataGrid>() == NeighboursGrid)
         {
             e.Handled = true;
-            ShowColumnsMenu(header);
+            ColumnsMenu.Open(NeighboursGrid, header);
         }
-    }
-
-    private void ShowColumnsMenu(Control header)
-    {
-        var items = new List<MenuItem>();
-        foreach (var column in NeighboursGrid.Columns.Where(c => c.Header is string { Length: > 0 }))
-        {
-            var item = new MenuItem
-            {
-                Header = new TextBlock { Text = (string)column.Header! },
-                ToggleType = MenuItemToggleType.CheckBox,
-                IsChecked = column.IsVisible,
-            };
-
-            item.Click += (_, _) =>
-            {
-                // Never hide the last column showing.
-                if (column.IsVisible && NeighboursGrid.Columns.Count(c => c.IsVisible) <= 1)
-                {
-                    item.IsChecked = true;
-                    return;
-                }
-
-                column.IsVisible = !column.IsVisible;
-                item.IsChecked = column.IsVisible;
-            };
-
-            items.Add(item);
-        }
-
-        new ContextMenu { ItemsSource = items }.Open(header);
     }
 
     /// <summary>A neighbourhood's own menu: edit, show on the map, move, delete. "All" has none.</summary>

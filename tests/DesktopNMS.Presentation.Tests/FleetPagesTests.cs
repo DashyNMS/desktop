@@ -12,7 +12,7 @@ using Xunit;
 
 namespace DesktopNMS.Presentation.Tests;
 
-/// <summary>Health → Ports (#129) and Health → Wireless (#130).</summary>
+/// <summary>Ports → All ports (#129) and Health → Wireless (#130).</summary>
 public sealed class FleetPagesTests
 {
     private readonly List<string> _opened = [];
@@ -74,7 +74,7 @@ public sealed class FleetPagesTests
     [InlineData(999_700, "1 Mbps")]
     [InlineData(45_670_000, "45.7 Mbps")]
     public void Traffic_is_three_figures(double bps, string expected) =>
-        Assert.Equal(expected, new FleetPortItemViewModel(Port(1, 1, "Gi1", bpsIn: bps), Device(1, "sw"), DeviceNameStyle.Hostname).InText);
+        Assert.Equal(expected, new FleetPortItemViewModel(Port(1, 1, "Gi1", bpsIn: bps), Device(1, "sw"), DeviceNameStyle.Hostname, []).InText);
 
     [Theory]
     [InlineData(true, false, false)]
@@ -87,7 +87,7 @@ public sealed class FleetPagesTests
         var device = Device(1, "sw", up: false);
         device.Disabled = deviceDisabled;
 
-        var row = new FleetPortItemViewModel(port, device, DeviceNameStyle.Hostname);
+        var row = new FleetPortItemViewModel(port, device, DeviceNameStyle.Hostname, []);
 
         Assert.Equal((PortCondition.NotMonitored, "Not monitored"), (row.Condition, row.StatusText));
         Assert.Equal("–", row.ErrorsText);
@@ -224,14 +224,69 @@ public sealed class FleetPagesTests
     }
 
     [Fact]
-    public void Ports_export_as_numbers()
+    public void A_port_says_what_it_is_connected_to_and_opens_it()
+    {
+        LoadPorts();
+        _neighbourLinks = [Link(1, "sw-b", "Gi1"), Link(1, "phone", "eth0"), Link(1, "old-sw", active: false), Link(2, "printer", active: false)];
+        var vm = Ports();
+        vm.OnShown();
+
+        // One that has gone is only worth naming where nothing has taken its place.
+        var uplink = Row(vm, "sw-a", "Gi1");
+        Assert.Equal(("phone +1", "phone · eth0\nsw-b · Gi1"), (uplink.ConnectedText, uplink.ConnectedToolTip));
+        var gone = Row(vm, "sw-a", "Gi2");
+        Assert.Equal(("Was printer", "LibreNMS no longer sees this here:\nprinter", ""), (gone.ConnectedText, gone.ConnectedToolTip, gone.ConnectedNames));
+        var empty = Row(vm, "sw-b", "Gi1");
+        Assert.Equal((false, "", ""), (empty.HasNeighbour, empty.ConnectedText, empty.ConnectedNote));
+
+        vm.SearchText = "PHONE";
+        Assert.Equal(["sw-a Gi1"], Shown(vm));
+
+        vm.OpenNeighbourCommand.Execute(empty);
+        Assert.Empty(_opened);
+        vm.OpenNeighbourCommand.Execute(uplink);
+        Assert.StartsWith("ShowNeighbour Neighbour { Name = phone", Assert.Single(_opened));
+    }
+
+    [Fact]
+    public void Ports_still_show_when_what_they_are_connected_to_cannot_be_read()
+    {
+        LoadPorts();
+        _neighbourLinks = null;
+        var vm = Ports();
+        vm.OnShown();
+
+        Assert.Equal(6, vm.PortsView.Count);
+        Assert.Equal(PageProblem.None, vm.Problem);
+        Assert.Equal(("Unknown", "Unknown"), (vm.Ports[0].ConnectedNote, vm.Ports[0].ConnectedNames));
+    }
+
+    [Fact]
+    public void Another_server_never_shows_the_last_ones_neighbours()
     {
         LoadPorts();
         var vm = Ports();
         vm.OnShown();
+        vm.RefreshCommand.Execute(null);
+
+        _connection = new(new Uri("https://other.example.net/"), "token");
+        _stateChanged!(this, EventArgs.Empty);
+        vm.RefreshCommand.Execute(null);
+        vm.RefreshCommand.Execute(null);
+
+        Assert.Equal([false, false, true, false], _linkReads);
+    }
+
+    [Fact]
+    public void Ports_export_as_numbers()
+    {
+        LoadPorts();
+        _neighbourLinks = [Link(1, "sw-b"), Link(1, "phone")];
+        var vm = Ports();
+        vm.OnShown();
         vm.SearchText = "uplink";
 
-        Assert.Equal("Up · errors,sw-a,Gi1,uplink,1000000000,555680000,80000000,55.568,3.5,0,Leeds", vm.Csv.ToCsv().Split('\n')[1].Trim());
+        Assert.Equal("Up · errors,sw-a,Gi1,uplink,phone; sw-b,1000000000,555680000,80000000,55.568,3.5,0,Leeds", vm.Csv.ToCsv().Split('\n')[1].Trim());
     }
 
     [Theory]
@@ -498,7 +553,23 @@ public sealed class FleetPagesTests
     private static WirelessSensor Sensor(string sensorClass, double current, string description, double? low = null) =>
         new() { SensorClass = sensorClass, Current = current, Description = description, LimitLow = low };
 
-    private FleetPortsViewModel Ports() => new(Client(), Session(), Settings(), Cache(), Membership(), Windows(), NullLogger<FleetPortsViewModel>.Instance);
+    private FleetPortsViewModel Ports() => new(Client(), Session(), Settings(), Cache(), Membership(), Windows(), Links(), NullLogger<FleetPortsViewModel>.Instance);
+
+    /// <summary>The links LibreNMS has, or null when it won't say.</summary>
+    private IReadOnlyList<NetworkLink>? _neighbourLinks = [];
+
+    /// <summary>Whether each read asked for them afresh.</summary>
+    private readonly List<bool> _linkReads = [];
+
+    private static NetworkLink Link(int port, string name, string? remotePort = null, bool active = true) =>
+        new() { LocalPortId = port, LocalDeviceId = 1, RemoteHostname = name, RemotePort = remotePort, Active = active };
+
+    private IFleetLinks Links() => Proxy<IFleetLinks>((_, args) =>
+    {
+        _linkReads.Add((bool)args![0]!);
+        return _neighbourLinks is { } links ? Task.FromResult(links)
+            : Task.FromException<IReadOnlyList<NetworkLink>>(new LibreNmsApiException("no", HttpStatusCode.InternalServerError));
+    });
 
     private FleetWirelessViewModel Wireless() => new(Client(), Session(), Settings(), Cache(), Membership(), Windows(), NullLogger<FleetWirelessViewModel>.Instance);
 

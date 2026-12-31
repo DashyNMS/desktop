@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using DesktopNMS.Core.Configuration;
 using DesktopNMS.Core.Models;
+using DesktopNMS.Core.Topology;
 
 namespace DesktopNMS.Services;
 
@@ -96,6 +97,9 @@ public interface IWindowService
 
     /// <summary>Shows the main window on a Neighbours view (#55), with this neighbour selected if one is named and listed - the MAC picks out which of several unnamed ones.</summary>
     void ShowNeighbour(string viewId, string? name, string? mac = null);
+
+    /// <summary>Shows the main window on every neighbour, with this one chosen: a "Connected to" link in All ports.</summary>
+    void ShowNeighbour(Neighbour neighbour);
 
     /// <summary>The Neighbours tab's New neighbourhood (<paramref name="existing"/> null) or Edit neighbourhood dialog - the saved neighbourhood, or null if cancelled.</summary>
     NeighbourViewDefinition? ShowNeighbourViewEditor(NeighbourViewDefinition? existing);

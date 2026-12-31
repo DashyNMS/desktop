@@ -24,7 +24,7 @@ public enum PageProblem
 
 /// <summary>
 /// What pages with a refresh of their own share: Server's two (#49), and
-/// Health's Ports (#129) and Wireless (#130), and Backups (#870). Each shows how things are now,
+/// All ports (#129), Wireless (#130) and Backups (#870). Each shows how things are now,
 /// so it loads whenever it's opened and keeps itself current at the Settings
 /// refresh interval, but only while on screen: these ask LibreNMS for a lot,
 /// and asking for a page nobody is looking at would slow it down for nothing.

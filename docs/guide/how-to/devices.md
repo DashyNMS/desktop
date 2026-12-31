@@ -136,7 +136,7 @@ On a port's graph, other ports' changes are left out. If a source couldn't be re
 
 ## Follow the connection to another device
 
-Open the device's **Neighbours** section to see the links LibreNMS knows about, or open **Neighbours** in the main sidebar for a network-wide list. Use **New view** to save a filtered neighbourhood view, expand a row's description chevron to read multi-line vendor banners in full, or copy a neighbour's MAC address directly from the table. Selecting a neighbouring device opens it in the same window; use the breadcrumbs or **Alt+Left** and **Alt+Right** to move back and forward. Switch to the network map for a wider view. Missing neighbours usually need checking in LibreNMS discovery and the devices' neighbour protocols.
+Open the device's **Neighbours** section to see the links LibreNMS knows about, or open **Ports → Neighbours** in the main sidebar for a network-wide list. Use **New neighbourhood** to save a filter, then choose it above the table whenever you need it. Right-click it to edit, move or delete it, or to show its neighbours on the network map. You can also expand a row's description chevron to read multi-line vendor banners in full, or copy a neighbour's MAC address directly from the table. Selecting a neighbouring device opens it in the same window; use the breadcrumbs or **Alt+Left** and **Alt+Right** to move back and forward. Switch to the network map for a wider view. Missing neighbours usually need checking in LibreNMS discovery and the devices' neighbour protocols.
 
 ## Open the device in another tool
 
@@ -196,7 +196,7 @@ Suggestions come from the links LibreNMS discovered over LLDP and CDP, then from
 
 A device's **Overview** has a **Dependencies** card with its parents above it and the devices that depend on it below. Choose one to move the card up or down a level, **Open this device** to open the one it's on, or **Back to** the device you started from. To change the parents, choose **Edit**, then **Edit parents…**.
 
-To see the whole network this way, use the [Dependencies map](maps-and-health.md#see-what-depends-on-what).
+To see the whole network this way, choose **Show map** on the Dependencies page to open the [Dependencies map](maps-and-health.md#see-what-depends-on-what).
 
 ## Edit or delete a device
 

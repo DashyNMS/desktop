@@ -86,6 +86,28 @@ public sealed class NavRailAndStatusBarTests : IDisposable
     }
 
     [Theory]
+    [InlineData(MainTab.Ports, "Ports")]
+    [InlineData(MainTab.Neighbours, "Ports")]
+    [InlineData(MainTab.Health, "Health")]
+    [InlineData(MainTab.Wireless, "Health")]
+    [InlineData(MainTab.Dependencies, "Devices")]
+    [InlineData(MainTab.MapsDependencies, "Maps")]
+    public void A_page_opens_exactly_one_section_of_the_sidebar(MainTab tab, string section)
+    {
+        using var host = new AlertListTestHost();
+
+        // Set underneath: the other pages here are stand-ins, which can't be shown.
+        typeof(MainViewModel).GetField("_selectedTab", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.SetValue(host.Main, tab);
+
+        var open = new (string Name, bool IsOpen)[]
+        {
+            ("Alerts", host.Main.IsAlertsFamilyTabSelected), ("Devices", host.Main.IsDevicesFamilyTabSelected), ("Ports", host.Main.IsPortsFamilyTabSelected),
+            ("Health", host.Main.IsHealthFamilyTabSelected), ("Maps", host.Main.IsMapsFamilyTabSelected), ("Logs", host.Main.IsLogsFamilyTabSelected),
+        };
+        Assert.Equal(section, Assert.Single(open, s => s.IsOpen).Name);
+    }
+
+    [Theory]
     [InlineData("Zoom 100% · all labels shown · Scroll to zoom.", "Zoom 100% · all labels shown · Scroll to zoom")]
     [InlineData("", "")]
     public void Status_bar_summary_includes_network_map_zoom_and_navigation_hint(string mapStatus, string expected)

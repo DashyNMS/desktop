@@ -90,7 +90,7 @@ public partial class DevicesView : UserControl
 
     private void OnRecentItemClick(object? sender, RoutedEventArgs e) => RecentButton.Flyout?.Hide();
 
-    private void OnColumnsButtonClick(object? sender, RoutedEventArgs e) => ShowColumnsMenu(ColumnsButton);
+    private void OnColumnsButtonClick(object? sender, RoutedEventArgs e) => ColumnsMenu.Open(DeviceGrid, ColumnsButton);
 
     private void OnAllStatesClick(object? sender, RoutedEventArgs e)
     {
@@ -180,42 +180,7 @@ public partial class DevicesView : UserControl
 
         _rightClickedHeader = null;
         e.Cancel = true;
-        ShowColumnsMenu(header);
-    }
-
-    private void ShowColumnsMenu(Control anchor)
-    {
-        var menu = new ContextMenu();
-        var items = new List<MenuItem>();
-
-        // Built fresh each time from the grid's own columns; the pin column has no name to show.
-        foreach (var column in DeviceGrid.Columns.Where(c => c.Header is string { Length: > 0 }))
-        {
-            var item = new MenuItem
-            {
-                Header = new TextBlock { Text = (string)column.Header! },
-                ToggleType = MenuItemToggleType.CheckBox,
-                IsChecked = column.IsVisible,
-            };
-
-            item.Click += (_, _) =>
-            {
-                // Never hide the last column showing.
-                if (column.IsVisible && DeviceGrid.Columns.Count(c => c.IsVisible && c.Header is string { Length: > 0 }) <= 1)
-                {
-                    item.IsChecked = true;
-                    return;
-                }
-
-                column.IsVisible = !column.IsVisible;
-                item.IsChecked = column.IsVisible;
-            };
-
-            items.Add(item);
-        }
-
-        menu.ItemsSource = items;
-        menu.Open(anchor);
+        ColumnsMenu.Open(DeviceGrid, header);
     }
 
     private void OnPreviewPointerPressed(object? sender, PointerPressedEventArgs e)
