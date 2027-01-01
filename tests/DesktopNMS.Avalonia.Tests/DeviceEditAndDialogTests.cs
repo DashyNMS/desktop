@@ -339,6 +339,34 @@ public sealed class DeviceEditAndDialogTests
         }
     }
 
+    /// <summary>A touch scroll ends without a release; leaving fields by keyboard after it still checks them (#43).</summary>
+    [AvaloniaFact]
+    public void A_press_that_never_ends_doesnt_hold_errors_back()
+    {
+        var vm = new AddDeviceViewModel(DispatchProxy.Create<ILibreNmsClient, NoClient>(), DispatchProxy.Create<IWindowService, NoClient>(), NullLogger<AddDeviceViewModel>.Instance);
+        var dialog = new AddDeviceWindow(vm);
+        ApplyTheme(dialog);
+        dialog.Show();
+
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var host = dialog.GetLogicalDescendants().OfType<TextBox>().Single(b => FieldCheck.GetField(b) == "Hostname");
+            dialog.MouseDown(new Point(5, 5), MouseButton.Left);
+            host.Focus();
+            host.Text = "core sw";
+            dialog.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(host.IsFocused);
+            Assert.True(DataValidationErrors.GetHasErrors(host));
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
     /// <summary>Answers nothing: the dialog's suggestions never arrive, and nothing should be sent.</summary>
     public class NoClient : DispatchProxy
     {

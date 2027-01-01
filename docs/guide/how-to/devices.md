@@ -17,7 +17,7 @@ Pinned devices appear at the top of the list and can appear in a [dashboard widg
 
 If your LibreNMS account has permission to add devices, use **Add device** in the page header to add one device (optional settings such as port, transport, SNMPv3 algorithms, port matching, location, poller group and force-add sit under **Advanced**), or **Bulk add…** beside it to add several devices at once. **Add several…** in the corner of the Add device dialog switches to bulk add too. In **Bulk add devices**, set shared SNMP or ping options on the left, then either **Paste a list** of hostnames or IP addresses or choose **Import a CSV** (**Save template…** exports a sample file). Only the `hostname` column is required; filled CSV cells override the shared settings. If any entries fail, fix them and choose **Retry failed**.
 
-Something that isn't right, such as a hostname with a space or a missing SNMPv3 password, is marked under its field when you leave it. Choosing **Add device** marks everything left to fix and moves to the first.
+A value that isn't right, such as a hostname with a space or a port above 65535, is marked under its field when you leave it. Choosing **Add device** marks everything left to fix, including what's missing, and moves to the first. Bulk add checks the shared settings this way, and each device's own in its row.
 
 **Match ports by** sets how LibreNMS recognises a port after the device renumbers its ports: by `ifIndex`, `ifName`, `ifDescr` or `ifAlias`. Leave it on **Server default** unless graphs have ended up on the wrong port after a restart or upgrade. `ifAlias` only works if every port has its own description. In a CSV, use the `port_association_mode` column. It can only be set while adding; afterwards, change it in LibreNMS.
 

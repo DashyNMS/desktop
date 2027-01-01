@@ -33,7 +33,10 @@ public sealed class FieldCheck
         // An error takes up a line, moving what's below it. Shown between pressing
         // and releasing Cancel, it would move the button away and lose the click.
         InputElement.PointerPressedEvent.AddClassHandler<TopLevel>((_, _) => _pressing = true, RoutingStrategies.Tunnel, handledEventsToo: true);
-        InputElement.PointerReleasedEvent.AddClassHandler<TopLevel>((_, _) => OnReleased(), RoutingStrategies.Tunnel, handledEventsToo: true);
+        InputElement.PointerReleasedEvent.AddClassHandler<TopLevel>((_, _) => OnPressEnded(), RoutingStrategies.Tunnel, handledEventsToo: true);
+
+        // Scrolling by touch takes the press over, and its release never comes.
+        InputElement.KeyDownEvent.AddClassHandler<TopLevel>((_, _) => OnPressEnded(), RoutingStrategies.Tunnel, handledEventsToo: true);
 
         FieldProperty.Changed.AddClassHandler<Control>((control, _) =>
         {
@@ -94,7 +97,7 @@ public sealed class FieldCheck
         }
     }
 
-    private static void OnReleased()
+    private static void OnPressEnded()
     {
         _pressing = false;
         if (LeftByPress.Count == 0)
