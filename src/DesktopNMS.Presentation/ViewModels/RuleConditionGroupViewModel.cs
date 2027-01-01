@@ -16,18 +16,22 @@ namespace DesktopNMS.ViewModels;
 public sealed class RuleConditionGroupViewModel : ObservableObject
 {
     private readonly RuleConditionGroupViewModel? _parent;
+    private readonly bool _forDeviceGroup;
     private string _condition = "AND";
 
-    public RuleConditionGroupViewModel(RuleConditionGroupViewModel? parent = null)
+    /// <param name="parent">The group this one sits in, null for the root.</param>
+    /// <param name="forDeviceGroup">On the root, that the tree picks a device group's members (#116) rather than raising alerts, which decides the fields on offer.</param>
+    public RuleConditionGroupViewModel(RuleConditionGroupViewModel? parent = null, bool forDeviceGroup = false)
     {
         _parent = parent;
+        _forDeviceGroup = parent?._forDeviceGroup ?? forDeviceGroup;
         Children = new ObservableCollection<object>();
 
-        AddRuleCommand = new RelayCommand(() => Children.Add(new RuleConditionRowViewModel(RemoveChild)));
+        AddRuleCommand = new RelayCommand(() => Children.Add(NewRow()));
         AddGroupCommand = new RelayCommand(() =>
         {
             var group = new RuleConditionGroupViewModel(this);
-            group.Children.Add(new RuleConditionRowViewModel(group.RemoveChild));
+            group.Children.Add(group.NewRow());
             Children.Add(group);
         });
         RemoveCommand = new RelayCommand(() => _parent?.RemoveChild(this), () => _parent is not null);
@@ -49,7 +53,7 @@ public sealed class RuleConditionGroupViewModel : ObservableObject
         if (!node.IsGroup)
         {
             Condition = "AND";
-            Children.Add(RuleConditionRowViewModel.FromNode(node, RemoveChild));
+            Children.Add(RuleConditionRowViewModel.FromNode(node, RemoveChild, _forDeviceGroup));
             return;
         }
 
@@ -59,12 +63,12 @@ public sealed class RuleConditionGroupViewModel : ObservableObject
         {
             Children.Add(child.IsGroup
                 ? FromNode(child, this)
-                : RuleConditionRowViewModel.FromNode(child, RemoveChild));
+                : RuleConditionRowViewModel.FromNode(child, RemoveChild, _forDeviceGroup));
         }
 
         if (Children.Count == 0)
         {
-            Children.Add(new RuleConditionRowViewModel(RemoveChild));
+            Children.Add(NewRow());
         }
     }
 
@@ -115,7 +119,7 @@ public sealed class RuleConditionGroupViewModel : ObservableObject
     /// </summary>
     public object Adopt(AlertConditionNode node) => node.IsGroup
         ? FromNode(node, this)
-        : RuleConditionRowViewModel.FromNode(node, RemoveChild);
+        : RuleConditionRowViewModel.FromNode(node, RemoveChild, _forDeviceGroup);
 
     /// <summary>
     /// Removes a child for a move - unlike <see cref="RemoveChild"/> there is
@@ -131,6 +135,89 @@ public sealed class RuleConditionGroupViewModel : ObservableObject
             _parent.Detach(this);
         }
     }
+
+    /// <summary>
+    /// Drag-to-reorder, called on the root: moves <paramref name="dragged"/> (a row or a group)
+    /// next to <paramref name="target"/> - after it when <paramref name="placeAfter"/>,
+    /// otherwise before - or, when <paramref name="target"/> is a group and
+    /// <paramref name="intoGroup"/> is set, to the top of that group. The
+    /// moved item is rebuilt in its new group (see
+    /// <see cref="Adopt"/>) rather than re-parented.
+    /// Returns false for a no-op or an illegal move (a group into itself, or
+    /// one that would leave the root empty).
+    /// </summary>
+    public bool Move(object dragged, object target, bool placeAfter, bool intoGroup)
+    {
+        if (ReferenceEquals(dragged, target))
+        {
+            return false;
+        }
+
+        var source = FindOwner(dragged);
+        if (source is null)
+        {
+            return false;
+        }
+
+        RuleConditionGroupViewModel destination;
+        int index;
+
+        if (intoGroup && target is RuleConditionGroupViewModel targetGroup)
+        {
+            destination = targetGroup;
+            index = 0;
+        }
+        else
+        {
+            var owner = FindOwner(target);
+            if (owner is null)
+            {
+                return false;
+            }
+
+            destination = owner;
+            index = owner.Children.IndexOf(target) + (placeAfter ? 1 : 0);
+        }
+
+        if (dragged is RuleConditionGroupViewModel draggedGroup && destination.IsWithin(draggedGroup))
+        {
+            return false;
+        }
+
+        // Moving the root's only child somewhere else would empty the root;
+        // reordering a group's only child within itself is a no-op (and
+        // Detach would prune the group out from under the insert).
+        if (source.Children.Count == 1 && (source.IsRoot || ReferenceEquals(destination, source)))
+        {
+            return false;
+        }
+
+        var node = dragged switch
+        {
+            RuleConditionRowViewModel row => row.ToNode(),
+            RuleConditionGroupViewModel group => group.ToNode(),
+            _ => null,
+        };
+
+        if (node is null)
+        {
+            return false;
+        }
+
+        // In before out: Detach prunes emptied groups, and would take the
+        // destination with it when that only held the dragged item's group.
+        destination.Children.Insert(index, destination.Adopt(node));
+        source.Detach(dragged);
+        return true;
+    }
+
+    /// <summary>Every condition in this subtree, however deeply nested.</summary>
+    public IEnumerable<RuleConditionRowViewModel> Rows() => Children.SelectMany(child => child switch
+    {
+        RuleConditionRowViewModel row => [row],
+        RuleConditionGroupViewModel group => group.Rows(),
+        _ => Enumerable.Empty<RuleConditionRowViewModel>(),
+    });
 
     /// <summary>
     /// A unique RadioButton GroupName per group, so each nested group's
@@ -184,6 +271,8 @@ public sealed class RuleConditionGroupViewModel : ObservableObject
         }).ToList(),
         Valid = true,
     };
+
+    private RuleConditionRowViewModel NewRow() => new(RemoveChild, _forDeviceGroup);
 
     private void RemoveChild(object child)
     {

@@ -8,6 +8,7 @@
 - **Ports and wireless.** The new Ports section lists every port and what it's connected to. Health lists every wireless device. {ports}
 - **Routing.** See every BGP session, OSPF neighbour and VRF in one place, with problems first, or grouped by AS, router or VRF. {routing}
 - **Configuration backups.** With Unimus connected, see which devices lack a recent backup and compare their configurations. {copy}
+- **Dynamic device groups.** Create and edit groups that LibreNMS fills by rule. {device}
 
 ## Improved
 - **Tidier sidebar.** Neighbours is now under Ports, and Alerts is straight after Dashboard. {grid}

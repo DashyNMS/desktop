@@ -148,8 +148,11 @@ Open **Groups** under **Devices** in the sidebar. The header counts your groups 
 
 - Use **All**, **Static** or **Dynamic** to show one kind, or search by name, description or pattern.
 - Choose a group's name to see its devices on the Devices page.
-- A **static** group holds the devices you choose. Choose **New static group** to make one, or the pencil (**Edit group**) to change one.
-- A **dynamic** group is managed in LibreNMS: its rules add devices automatically, so it has no Edit here. Hover over its **Dynamic** tag for a reminder. The **Pattern** column shows its rule on one line; hover over the rule to read all of it.
+- A **static** group holds the devices you choose. Tick them in the list.
+- A **dynamic** group holds every device that matches its conditions, and LibreNMS keeps it up to date. Each condition compares a field, such as `devices.hostname`, with a value. Use **Add group** to combine some with AND and others with OR, and drag the dots beside a condition to move it. The **Pattern** column shows the conditions on one line; hover over them to read them all.
+- Choose **New group** to make either kind, or the pencil (**Edit group**) to change one. A group's type can't be changed here once it's made.
+- If DashyNMS can't read all of a group's conditions, it shows them as text and leaves them alone when you save. Change those in LibreNMS.
+- If LibreNMS can't apply your conditions, for example because a regular expression isn't valid, it still saves the group. The dialog stays open so you can correct them.
 - Open **More actions** (**…**) on a group to **Rediscover devices**, **Copy pattern** (dynamic groups) or **Delete group…**. To delete, type the group's name to confirm. Its devices stay in LibreNMS.
 
 ## Work with locations

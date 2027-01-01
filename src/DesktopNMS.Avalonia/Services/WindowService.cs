@@ -731,7 +731,7 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
     {
         var window = new DeviceGroupEditorWindow(viewModel);
         Modal.Show(window, Owner());
-        return window.Saved;
+        return window.ChangedOnServer;
     }
 
     public bool ShowAddDevicesToGroupDialog(IReadOnlyList<int> deviceIds)

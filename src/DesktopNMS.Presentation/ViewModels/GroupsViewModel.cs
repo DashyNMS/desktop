@@ -14,9 +14,7 @@ namespace DesktopNMS.ViewModels;
 
 /// <summary>
 /// View model behind the Groups tab: lists every LibreNMS device group and
-/// lets static ones be created/edited/deleted - see
-/// <see cref="Core.Models.DeviceGroup.IsEditableAsStatic"/> for why dynamic
-/// groups stay read-only (view/delete only) here. Unlike
+/// lets them be created, edited and deleted, static or dynamic (#116). Unlike
 /// <see cref="DeviceListViewModel"/>, this has no background poll monitor:
 /// group membership only ever changes through this app's own actions or the
 /// LibreNMS web UI, far less often than device state, so a manual/lazy load
@@ -280,7 +278,7 @@ public sealed class GroupsViewModel : ObservableObject
 
     private void EditGroup(GroupListItemViewModel item)
     {
-        if (!item.IsEditableAsStatic)
+        if (!item.CanEdit)
         {
             return;
         }
@@ -298,9 +296,9 @@ public sealed class GroupsViewModel : ObservableObject
 
     private async Task DeleteGroupAsync(GroupListItemViewModel item)
     {
-        var message = item.IsEditableAsStatic
+        var message = item.IsStatic
             ? $"Delete the group \"{item.Name}\" from LibreNMS? Its devices stay in LibreNMS; only the group and its member list go. {Confirmations.CannotBeUndone}"
-            : $"Delete the group \"{item.Name}\" from LibreNMS? Its devices stay in LibreNMS; only the group goes. {Confirmations.CannotBeUndone} Its rules can only be recreated in LibreNMS's own web UI, not in DashyNMS.";
+            : $"Delete the group \"{item.Name}\" from LibreNMS? Its devices stay in LibreNMS; only the group and its conditions go. {Confirmations.CannotBeUndone}";
 
         // Typed, as deleting a device is: the name is what's checked, so the right group goes (#685).
         if (!_windows.ConfirmTyped("Delete group", message, "Delete group", item.Name, "Type the group's name to confirm"))

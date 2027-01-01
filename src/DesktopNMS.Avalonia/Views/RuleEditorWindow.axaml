@@ -2,8 +2,6 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:DesktopNMS.ViewModels"
         xmlns:views="using:DesktopNMS.Views"
-        xmlns:alerting="using:DesktopNMS.Core.Alerting"
-        xmlns:fi="using:FluentIcons.Avalonia"
         x:Class="DesktopNMS.Views.RuleEditorWindow"
         x:DataType="vm:RuleEditorViewModel"
         Title="{Binding Title}"
@@ -34,20 +32,6 @@
             <Setter Property="Foreground" Value="{DynamicResource AccentForegroundBrush}" />
         </Style>
 
-        <!-- A condition's or group's drag grip. -->
-        <Style Selector="fi|SymbolIcon.grip">
-            <Setter Property="FontSize" Value="14" />
-            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
-            <Setter Property="Cursor" Value="SizeAll" />
-            <Setter Property="Background" Value="Transparent" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
-
-        <!-- Where a dragged condition would land. -->
-        <Style Selector=":is(Control).dropTarget.dropHover">
-            <Setter Property="Opacity" Value="0.6" />
-        </Style>
-
         <Style Selector="Border.warningNotice">
             <Setter Property="Background" Value="#33D29922" />
             <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" />
@@ -57,78 +41,6 @@
             <Setter Property="Margin" Value="0,4,0,8" />
         </Style>
     </Window.Styles>
-
-    <Window.DataTemplates>
-        <!-- ================= One condition ================= -->
-        <DataTemplate DataType="vm:RuleConditionRowViewModel">
-            <Grid Classes="dropTarget" Margin="0,0,0,6" Background="Transparent" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,2*,1.3*,1.2*,Auto">
-                <!-- Drag to reorder, within a group or into another, as in LibreNMS's builder. -->
-                <fi:SymbolIcon Grid.Column="0" Classes="grip" Symbol="ReOrderDotsVertical" ToolTip.Tip="Drag to reorder" Margin="0,0,8,0"
-                               PointerPressed="OnGripPressed" />
-
-                <!-- Typeable, so the ~1,400 fields are found rather than scrolled through. The view model does the
-                     filtering. A picked field reads as its path (ValueMemberBinding), the same text the view model
-                     sets: as its label the two would rewrite each other's text without end. -->
-                <AutoCompleteBox Grid.Column="1" ItemsSource="{Binding Fields}" SelectedItem="{Binding SelectedField}"
-                                 Text="{Binding FieldSearchText, Delay=200}" ValueMemberBinding="{ReflectionBinding Field}"
-                                 FilterMode="None" MinimumPrefixLength="0" MaxDropDownHeight="320" AutomationProperties.Name="Condition field"
-                                 ToolTip.Tip="Type to filter, e.g. devices.uptime" Margin="0,0,4,0">
-                    <AutoCompleteBox.ItemTemplate>
-                        <DataTemplate x:DataType="alerting:AlertConditionField">
-                            <StackPanel>
-                                <TextBlock Text="{Binding Field}" />
-                                <TextBlock Text="{Binding Label}" Classes="subtle" FontSize="12" />
-                            </StackPanel>
-                        </DataTemplate>
-                    </AutoCompleteBox.ItemTemplate>
-                </AutoCompleteBox>
-
-                <ComboBox Grid.Column="2" ItemsSource="{Binding Operators}" SelectedItem="{Binding SelectedOperator}" HorizontalAlignment="Stretch" Margin="0,0,4,0" AutomationProperties.Name="Operator" />
-
-                <!-- None, one or two values, by operator: is null, equals, between. -->
-                <Grid Grid.Column="3" Margin="0,0,4,0" ColumnDefinitions="*,Auto,Auto" IsVisible="{Binding HasValue}">
-                    <TextBox Text="{Binding Value}" ToolTip.Tip="{Binding ValueHint}" AutomationProperties.Name="Value" />
-                    <TextBlock Grid.Column="1" Text="and" Classes="subtle" VerticalAlignment="Center" Margin="6,0" IsVisible="{Binding HasSecondValue}" />
-                    <TextBox Grid.Column="2" MinWidth="70" Text="{Binding SecondValue}" IsVisible="{Binding HasSecondValue}" AutomationProperties.Name="Second value" />
-                </Grid>
-
-                <Button Grid.Column="4" Classes="icon" Width="28" Height="28" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove condition" AutomationProperties.Name="Remove condition">
-                    <fi:SymbolIcon Symbol="Delete" FontSize="14" />
-                </Button>
-
-                <!-- A column the server's LibreNMS removed (#350): kept, flagged with what to use instead. -->
-                <TextBlock Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" Text="{Binding RemovedWarning}" Classes="warning" TextWrapping="Wrap"
-                           Margin="0,4,0,0" IsVisible="{Binding HasRemovedWarning}" />
-            </Grid>
-        </DataTemplate>
-
-        <!-- ================= One AND/OR group ================= -->
-        <!-- Nested groups come back through this template via Children: the tree's recursion. -->
-        <DataTemplate DataType="vm:RuleConditionGroupViewModel">
-            <Border Classes="dropTarget group" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="2,0,0,0" Padding="10,0,0,0" Margin="0,0,0,8" Background="Transparent">
-                <StackPanel>
-                    <Grid Margin="0,0,0,8" ColumnDefinitions="Auto,*,Auto">
-                        <StackPanel Orientation="Horizontal" Spacing="12">
-                            <fi:SymbolIcon Classes="grip" Symbol="ReOrderDotsVertical" ToolTip.Tip="Drag to reorder this group"
-                                           PointerPressed="OnGripPressed" IsVisible="{Binding !IsRoot}" />
-                            <RadioButton Content="AND" GroupName="{Binding RadioGroupName}" IsChecked="{Binding IsAnd}" VerticalAlignment="Center" />
-                            <RadioButton Content="OR" GroupName="{Binding RadioGroupName}" IsChecked="{Binding IsOr}" VerticalAlignment="Center" />
-                        </StackPanel>
-
-                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6">
-                            <Button Content="Add rule" Command="{Binding AddRuleCommand}" Padding="8,3" />
-                            <Button Content="Add group" Command="{Binding AddGroupCommand}" Padding="8,3" />
-                            <Button Classes="icon" Width="28" Height="28" Command="{Binding RemoveCommand}" ToolTip.Tip="Remove this group" AutomationProperties.Name="Remove group" IsVisible="{Binding !IsRoot}">
-                                <fi:SymbolIcon Symbol="Delete" FontSize="14" />
-                            </Button>
-                        </StackPanel>
-                    </Grid>
-
-                    <ItemsControl ItemsSource="{Binding Children}" />
-                </StackPanel>
-            </Border>
-        </DataTemplate>
-    </Window.DataTemplates>
 
     <Grid RowDefinitions="Auto,*,Auto,Auto">
 
@@ -178,7 +90,7 @@
                         </Border>
 
                         <!-- The condition tree; an import replaces it without touching anything else. -->
-                        <ContentControl Content="{Binding Root}" IsVisible="{Binding IsConditionEditable}" />
+                        <views:RuleConditionEditor DataContext="{Binding Root}" IsVisible="{Binding $parent[Window].((vm:RuleEditorViewModel)DataContext).IsConditionEditable}" />
 
                         <StackPanel IsVisible="{Binding !IsConditionEditable}">
                             <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,0,0,8"

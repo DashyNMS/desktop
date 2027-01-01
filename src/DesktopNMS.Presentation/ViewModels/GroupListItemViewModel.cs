@@ -19,7 +19,7 @@ public sealed class GroupListItemViewModel : ObservableObject
     {
         Group = group;
         ViewDevicesCommand = new RelayCommand(() => onViewDevices(this));
-        EditCommand = new RelayCommand(() => onEdit(this), () => IsEditableAsStatic);
+        EditCommand = new RelayCommand(() => onEdit(this), () => CanEdit);
         DeleteCommand = new RelayCommand(() => onDelete(this));
         RediscoverCommand = new RelayCommand(() => onRediscover(this));
     }
@@ -30,8 +30,8 @@ public sealed class GroupListItemViewModel : ObservableObject
 
     public string? Description => Group.Description;
 
-    /// <summary>See <see cref="DeviceGroup.IsEditableAsStatic"/> - governs whether Edit is enabled.</summary>
-    public bool IsEditableAsStatic => Group.IsEditableAsStatic;
+    /// <summary>Either type can be edited (#116), but only one the server names: see <see cref="DeviceGroup.IsEditableAsStatic"/>.</summary>
+    public bool CanEdit => Group.IsEditableAsStatic || Group.IsDynamic;
 
     public string TypeText => Group.Type switch
     {
@@ -60,10 +60,12 @@ public sealed class GroupListItemViewModel : ObservableObject
     /// <summary>There's a rule to copy - the More menu's Copy pattern.</summary>
     public bool HasPattern => !string.IsNullOrWhiteSpace(Pattern);
 
-    /// <summary>The Type tag's tooltip: why a dynamic group has no Edit here (#685).</summary>
+    /// <summary>The Type tag's tooltip: how the group gets its devices.</summary>
     public string TypeToolTip => IsDynamic
-        ? "Managed in LibreNMS: its rules add devices automatically. Change them in LibreNMS's web UI."
-        : "Static: you choose its devices. Edit it here.";
+        ? "Dynamic: LibreNMS adds every device that matches its conditions."
+        : IsStatic
+            ? "Static: you choose its devices."
+            : "LibreNMS doesn't say how this group gets its devices, so it can't be edited here.";
 
     /// <summary>Spoken names for the row's actions (#685).</summary>
     public string EditName => $"Edit {Name}";

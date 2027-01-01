@@ -30,10 +30,10 @@
                 </StackPanel>
 
                 <Button Grid.Column="1" Name="NewGroupButton" Classes="primary" Padding="12,6" VerticalAlignment="Center" Command="{Binding AddGroupCommand}"
-                        AutomationProperties.Name="New static group" ToolTip.Tip="Create a group of devices you choose" views:PermissionGate.Requires="CreateGroups">
+                        AutomationProperties.Name="New group" ToolTip.Tip="Create a group of devices you choose, or that match conditions" views:PermissionGate.Requires="CreateGroups">
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <fi:SymbolIcon Symbol="Add" FontSize="14" VerticalAlignment="Center" />
-                        <TextBlock Text="New static group" VerticalAlignment="Center" />
+                        <TextBlock Text="New group" VerticalAlignment="Center" />
                     </StackPanel>
                 </Button>
             </Grid>
@@ -107,7 +107,7 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
-                    <!-- A tag; a dynamic group's says it's managed in LibreNMS, which is why it has no Edit (#685). -->
+                    <!-- A tag; its tooltip says how the group gets its devices (#685). -->
                     <DataGridTemplateColumn Header="Type" Width="100" MinWidth="100" SortMemberPath="TypeText">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:GroupListItemViewModel">
@@ -143,13 +143,13 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
-                    <!-- Edit only where it can be used (static groups); everything else under More. -->
+                    <!-- Edit only where it can be used; everything else under More. -->
                     <DataGridTemplateColumn Header="" Width="84" CanUserSort="False" CanUserResize="False">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:GroupListItemViewModel">
                                 <StackPanel Orientation="Horizontal" Margin="6,0" Spacing="2" HorizontalAlignment="Right">
                                     <Button Classes="icon" Width="30" Height="30" Command="{Binding EditCommand}" ToolTip.Tip="Edit group"
-                                            AutomationProperties.Name="{Binding EditName}" IsVisible="{Binding IsEditableAsStatic}">
+                                            AutomationProperties.Name="{Binding EditName}" IsVisible="{Binding CanEdit}">
                                         <fi:SymbolIcon Symbol="Edit" FontSize="16" />
                                     </Button>
                                     <Button Classes="icon" Width="30" Height="30" ToolTip.Tip="More actions" AutomationProperties.Name="{Binding MoreActionsName}">
@@ -172,7 +172,7 @@
             </DataGrid>
 
             <views:LoadingOverlay Text="Loading groups…" IsVisible="{Binding LoadState.IsLoading}" />
-            <views:EmptyState Icon="Grid" Title="No device groups yet" Hint="Use New static group to create one." IsVisible="{Binding LoadState.IsEmpty}" />
+            <views:EmptyState Icon="Grid" Title="No device groups yet" Hint="Use New group to create one." IsVisible="{Binding LoadState.IsEmpty}" />
             <views:EmptyState Icon="Search" Title="No groups match" Hint="Clear the search or choose All to see every group." IsVisible="{Binding LoadState.IsNoMatches}" />
         </Panel>
     </Grid>

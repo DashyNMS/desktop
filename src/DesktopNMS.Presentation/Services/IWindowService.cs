@@ -172,10 +172,10 @@ public interface IWindowService
     /// <summary>Shows "Bulk add devices". Returns true if any device was added.</summary>
     bool ShowBulkAddDevicesDialog();
 
-    /// <summary>Shows the "Add device group" dialog. Returns true if a group was created.</summary>
+    /// <summary>Shows the "New group" dialog, for a static or dynamic group. Returns true if the groups may have changed.</summary>
     bool ShowAddDeviceGroupDialog();
 
-    /// <summary>Shows the "Edit device group" dialog for an existing static group. Returns true if it was saved.</summary>
+    /// <summary>Shows the "Edit group" dialog for an existing group of either type. Returns true if it may have changed.</summary>
     bool ShowEditDeviceGroupDialog(DeviceGroup group);
 
     /// <summary>Shows the "Add to group" dialog for a Devices-grid multi-selection (issue #39). Returns true if the devices were added.</summary>

@@ -14,8 +14,8 @@ namespace DesktopNMS.ViewModels;
 /// </summary>
 public sealed class RuleConditionRowViewModel : ObservableObject
 {
-    private static (Version? Version, IReadOnlyList<AlertConditionField> Fields) _catalog =
-        (null, AlertConditionFields.Groups.SelectMany(g => g.Fields).ToList());
+    private static (Version? Version, IReadOnlyList<AlertConditionField> Fields, IReadOnlyList<AlertConditionField> DeviceGroupFields) _catalog =
+        (null, AlertConditionFields.Groups.SelectMany(g => g.Fields).ToList(), DeviceGroupRules.FieldGroups(null).SelectMany(g => g.Fields).ToList());
 
     /// <summary>
     /// The server's LibreNMS version, set by the rule editor (#350). On 26.10
@@ -29,12 +29,15 @@ public sealed class RuleConditionRowViewModel : ObservableObject
         {
             if (value != _catalog.Version)
             {
-                _catalog = (value, AlertRuleCompatibility.FieldGroups(value).SelectMany(g => g.Fields).ToList());
+                _catalog = (value, AlertRuleCompatibility.FieldGroups(value).SelectMany(g => g.Fields).ToList(), DeviceGroupRules.FieldGroups(value).SelectMany(g => g.Fields).ToList());
             }
         }
     }
 
-    private static IReadOnlyList<AlertConditionField> AllFields => _catalog.Fields;
+    /// <summary>LibreNMS offers a device group's rules no macros (#116).</summary>
+    private IReadOnlyList<AlertConditionField> AllFields => _forDeviceGroup ? _catalog.DeviceGroupFields : _catalog.Fields;
+
+    private readonly bool _forDeviceGroup;
 
     private AlertConditionField _selectedField;
     private AlertConditionOperator? _selectedOperator;
@@ -43,13 +46,14 @@ public sealed class RuleConditionRowViewModel : ObservableObject
     private string _secondValue = string.Empty;
     private string _fieldSearchText;
 
-    public RuleConditionRowViewModel(Action<RuleConditionRowViewModel> onRemove)
-        : this(onRemove, null, null, Array.Empty<string>())
+    public RuleConditionRowViewModel(Action<RuleConditionRowViewModel> onRemove, bool forDeviceGroup = false)
+        : this(onRemove, null, null, Array.Empty<string>(), forDeviceGroup)
     {
     }
 
-    public RuleConditionRowViewModel(Action<RuleConditionRowViewModel> onRemove, AlertConditionField? field, string? operatorValue, IReadOnlyList<string> values)
+    public RuleConditionRowViewModel(Action<RuleConditionRowViewModel> onRemove, AlertConditionField? field, string? operatorValue, IReadOnlyList<string> values, bool forDeviceGroup = false)
     {
+        _forDeviceGroup = forDeviceGroup;
         RemoveCommand = new RelayCommand(() => onRemove(this));
 
         _selectedField = field ?? AlertConditionFields.Resolve("devices.hostname");
@@ -63,8 +67,8 @@ public sealed class RuleConditionRowViewModel : ObservableObject
     }
 
     /// <summary>Rebuilds this row from a leaf node, e.g. after an import.</summary>
-    public static RuleConditionRowViewModel FromNode(AlertConditionNode leaf, Action<RuleConditionRowViewModel> onRemove) =>
-        new(onRemove, AlertConditionFields.Resolve(leaf.Field ?? string.Empty), leaf.Operator, leaf.ValueList);
+    public static RuleConditionRowViewModel FromNode(AlertConditionNode leaf, Action<RuleConditionRowViewModel> onRemove, bool forDeviceGroup = false) =>
+        new(onRemove, AlertConditionFields.Resolve(leaf.Field ?? string.Empty), leaf.Operator, leaf.ValueList, forDeviceGroup);
 
     /// <summary>
     /// The field list the picker shows, narrowed by <see cref="FieldSearchText"/>.
@@ -183,6 +187,9 @@ public sealed class RuleConditionRowViewModel : ObservableObject
     public string? ValueHint => SelectedField.Values.Count == 0
         ? null
         : "Allowed values: " + string.Join(", ", SelectedField.Values);
+
+    /// <summary>The operator takes a value, or two, and one is still blank.</summary>
+    public bool IsMissingValue => (HasValue && string.IsNullOrWhiteSpace(Value)) || (HasSecondValue && string.IsNullOrWhiteSpace(SecondValue));
 
     public RelayCommand RemoveCommand { get; }
 
