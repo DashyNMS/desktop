@@ -71,6 +71,8 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/AlertTemplateEditorWindow.axaml" Link="Views/AlertTemplateEditorWindow.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceFiltersWindow.axaml.cs" Link="Views/DeviceFiltersWindow.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceFiltersWindow.axaml" Link="Views/DeviceFiltersWindow.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/RuleConditionEditor.axaml.cs" Link="Views/RuleConditionEditor.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/RuleConditionEditor.axaml" Link="Views/RuleConditionEditor.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/DeviceGroupEditorWindow.axaml.cs" Link="Views/DeviceGroupEditorWindow.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceGroupEditorWindow.axaml" Link="Views/DeviceGroupEditorWindow.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/LocationEditorWindow.axaml.cs" Link="Views/LocationEditorWindow.axaml.cs" />

@@ -5,8 +5,8 @@ using Xunit;
 namespace DesktopNMS.Presentation.Tests;
 
 /// <summary>
-/// #685: a group row never leaves Pattern blank, and a dynamic group says
-/// it's managed in LibreNMS - which is why it has no Edit.
+/// #685: a group row never leaves Pattern blank. Either type can be edited
+/// (#116), and the type's tooltip says how the group gets its devices.
 /// </summary>
 public sealed class GroupListItemTests
 {
@@ -22,23 +22,27 @@ public sealed class GroupListItemTests
         var item = Item("static", members: 9);
 
         Assert.True(item.IsStatic);
-        Assert.True(item.IsEditableAsStatic);
+        Assert.True(item.CanEdit);
         Assert.Equal("Chosen manually (9 devices)", item.PatternText);
         Assert.False(item.HasPattern);
         Assert.Equal("Chosen manually (1 device)", Item("static", members: 1).PatternText);
     }
 
     [Fact]
-    public void A_dynamic_group_is_managed_in_librenms_and_cannot_be_edited_here()
+    public void A_dynamic_group_can_be_edited_and_says_how_it_gets_its_devices()
     {
         var item = Item("dynamic");
 
         Assert.True(item.IsDynamic);
-        Assert.False(item.IsEditableAsStatic);
-        Assert.False(item.EditCommand.CanExecute(null));
-        Assert.StartsWith("Managed in LibreNMS", item.TypeToolTip);
+        Assert.True(item.CanEdit);
+        Assert.True(item.EditCommand.CanExecute(null));
+        Assert.Contains("matches its conditions", item.TypeToolTip);
         Assert.Equal("No rule", item.PatternText);
     }
+
+    [Fact]
+    public void A_group_of_no_known_type_cannot_be_edited()
+        => Assert.False(Item("").CanEdit);
 
     [Fact]
     public void Row_actions_are_named_after_the_group()

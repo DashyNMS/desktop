@@ -28,6 +28,9 @@ public partial class DeviceGroupEditorWindow : Window
     /// <summary>True once the group was saved.</summary>
     public bool Saved { get; private set; }
 
+    /// <summary>LibreNMS's groups may differ from before the dialog opened, even when a save failed.</summary>
+    public bool ChangedOnServer => Saved || _viewModel?.ChangedOnServer == true;
+
     private void OnCancel(object? sender, RoutedEventArgs e) => Close();
 
     private void OnRequestClose(object? sender, bool saved)

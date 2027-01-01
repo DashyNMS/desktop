@@ -20,8 +20,8 @@ namespace DesktopNMS.Avalonia.Tests;
 
 /// <summary>
 /// Headless UI tests for #685: Groups has the shared page header and
-/// All / Static / Dynamic chips, room for every column header, and dynamic
-/// rows with no disabled Edit.
+/// All / Static / Dynamic chips, room for every column header, and an Edit
+/// only on the rows that can use it (either type since #116).
 /// </summary>
 public sealed class GroupsViewTests
 {
@@ -46,7 +46,7 @@ public sealed class GroupsViewTests
         Assert.Equal("Groups", view.GetLogicalDescendants().OfType<TextBlock>().First(t => t.Classes.Contains("pageTitle")).Text);
         var add = view.FindControl<Button>("NewGroupButton")!;
         Assert.Contains("primary", add.Classes);
-        Assert.Equal("New static group", AutomationProperties.GetName(add));
+        Assert.Equal("New group", AutomationProperties.GetName(add));
         Assert.Equal(3, view.GetLogicalDescendants().OfType<ToggleButton>().Count(t => t.Classes.Contains("statusFilter")));
     }
 
@@ -62,11 +62,11 @@ public sealed class GroupsViewTests
     }
 
     [AvaloniaFact]
-    public void Dynamic_rows_show_no_edit_and_static_rows_do()
+    public void Rows_show_edit_only_when_the_group_can_be_edited()
     {
         var grid = Grid(new GroupsView());
 
-        foreach (var (type, expectEdit) in new[] { ("dynamic", false), ("static", true) })
+        foreach (var (type, expectEdit) in new[] { ("dynamic", true), ("static", true), ("", false) })
         {
             var item = Item(type);
             var actions = Cell(grid, "", item);
