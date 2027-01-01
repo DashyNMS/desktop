@@ -41,6 +41,9 @@ public sealed class DeviceGroupEditorViewModel : ObservableObject, IUnsavedChang
     /// <summary>The conditions LibreNMS holds, or null when they have to be sent.</summary>
     private string? _savedConditions;
 
+    /// <summary>The name of a new group LibreNMS may have kept although it answered with a failure, until the list says.</summary>
+    private string? _unconfirmedName;
+
     private string _name = string.Empty;
     private string _description = string.Empty;
     private string _deviceSearchText = string.Empty;
@@ -344,6 +347,11 @@ public sealed class DeviceGroupEditorViewModel : ObservableObject, IUnsavedChang
 
     private async Task SaveDynamicAsync()
     {
+        if (_unconfirmedName is not null)
+        {
+            await FindSavedGroupAsync().ConfigureAwait(true);
+        }
+
         var description = string.IsNullOrWhiteSpace(Description) ? null : Description;
         if (_original is { } group)
         {
@@ -353,7 +361,17 @@ public sealed class DeviceGroupEditorViewModel : ObservableObject, IUnsavedChang
         }
         else
         {
-            await _client.DeviceGroups.CreateDynamicAsync(Name, description, Root.ToNode()).ConfigureAwait(true);
+            // The name as sent: the box stays editable while this waits.
+            var name = Name;
+            try
+            {
+                await _client.DeviceGroups.CreateDynamicAsync(name, description, Root.ToNode()).ConfigureAwait(true);
+            }
+            catch (LibreNmsApiException ex) when (ex.StatusCode == HttpStatusCode.InternalServerError)
+            {
+                _unconfirmedName = name;
+                throw;
+            }
         }
     }
 
@@ -369,17 +387,8 @@ public sealed class DeviceGroupEditorViewModel : ObservableObject, IUnsavedChang
         _savedConditions = null;
         try
         {
-            var groups = await _client.DeviceGroups.ListAsync().ConfigureAwait(true);
-            var saved = _original is { } original
-                ? groups.FirstOrDefault(g => g.Id == original.Id)
-                : groups.FirstOrDefault(g => g.IsDynamic && string.Equals(g.Name, Name, StringComparison.Ordinal));
-            if (saved is not null)
+            if (await FindSavedGroupAsync().ConfigureAwait(true))
             {
-                _original = saved;
-                OnPropertyChanged(nameof(IsEditMode));
-                OnPropertyChanged(nameof(CanChooseType));
-                OnPropertyChanged(nameof(SavePermission));
-                OnPropertyChanged(nameof(Title));
                 return "LibreNMS has the group but couldn't apply its conditions, so its devices may be wrong. Check the conditions, such as any regular expressions, and save again.";
             }
         }
@@ -389,6 +398,27 @@ public sealed class DeviceGroupEditorViewModel : ObservableObject, IUnsavedChang
         }
 
         return "LibreNMS couldn't save these conditions. Check them, such as any regular expressions, and save again.";
+    }
+
+    /// <summary>Reads back the group a failed save left, and edits that from now on. False when there isn't one.</summary>
+    private async Task<bool> FindSavedGroupAsync()
+    {
+        var groups = await _client.DeviceGroups.ListAsync().ConfigureAwait(true);
+        var saved = _original is { } original
+            ? groups.FirstOrDefault(g => g.Id == original.Id)
+            : groups.FirstOrDefault(g => g.IsDynamic && string.Equals(g.Name, _unconfirmedName, StringComparison.Ordinal));
+        _unconfirmedName = null;
+        if (saved is null)
+        {
+            return false;
+        }
+
+        _original = saved;
+        OnPropertyChanged(nameof(IsEditMode));
+        OnPropertyChanged(nameof(CanChooseType));
+        OnPropertyChanged(nameof(SavePermission));
+        OnPropertyChanged(nameof(Title));
+        return true;
     }
 
     private bool FilterDevicePickerItem(object item)

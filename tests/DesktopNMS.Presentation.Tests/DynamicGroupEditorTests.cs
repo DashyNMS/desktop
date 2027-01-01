@@ -22,15 +22,22 @@ public sealed class DynamicGroupEditorTests
     private readonly List<(string Method, object?[] Args)> _calls = [];
     private IReadOnlyList<DeviceGroup> _groups = [];
     private LibreNmsApiException? _failure;
+    private LibreNmsApiException? _listFailure;
+    private Action? _onCreate;
 
     private DeviceGroupEditorViewModel Editor(DeviceGroup? group = null)
     {
         var groupsApi = Stub.Of<IDeviceGroupsApi>((method, args) =>
         {
             _calls.Add((method.Name, args ?? []));
+            if (method.Name == nameof(IDeviceGroupsApi.CreateDynamicAsync))
+            {
+                _onCreate?.Invoke();
+            }
+
             return method.Name switch
             {
-                nameof(IDeviceGroupsApi.ListAsync) => Task.FromResult(_groups),
+                nameof(IDeviceGroupsApi.ListAsync) => _listFailure is null ? Task.FromResult(_groups) : Task.FromException<IReadOnlyList<DeviceGroup>>(_listFailure),
                 nameof(IDeviceGroupsApi.CreateDynamicAsync) => _failure is null ? Task.FromResult<int?>(9) : Task.FromException<int?>(_failure),
                 nameof(IDeviceGroupsApi.UpdateDynamicAsync) => _failure is null ? Task.CompletedTask : Task.FromException(_failure),
                 _ => null,
@@ -196,6 +203,45 @@ public sealed class DynamicGroupEditorTests
     }
 
     [Fact]
+    public void A_group_that_could_not_be_looked_up_is_found_before_saving_again()
+    {
+        var editor = Editor();
+        editor.IsDynamic = true;
+        editor.Name = "Core";
+        Row(editor).Value = "(";
+        _failure = new LibreNmsApiException("Server Error", HttpStatusCode.InternalServerError);
+        _listFailure = new LibreNmsApiException("Timed out");
+        _groups = [Dynamic()];
+
+        Save(editor);
+        Assert.False(editor.IsEditMode);
+
+        (_failure, _listFailure) = (null, null);
+        Save(editor);
+
+        Assert.Equal(4, Assert.IsType<DeviceGroup>(Call(nameof(IDeviceGroupsApi.UpdateDynamicAsync))[0]).Id);
+        Assert.Single(_calls, c => c.Method == nameof(IDeviceGroupsApi.CreateDynamicAsync));
+    }
+
+    [Fact]
+    public void The_group_left_behind_is_found_by_the_name_that_was_sent()
+    {
+        var editor = Editor();
+        editor.IsDynamic = true;
+        editor.Name = "Core";
+        Row(editor).Value = "(";
+        _failure = new LibreNmsApiException("Server Error", HttpStatusCode.InternalServerError);
+        _groups = [new() { Id = 7, Name = "Edge", Type = "dynamic", Rules = Rules }, Dynamic()];
+        _onCreate = () => editor.Name = "Edge";
+
+        Save(editor);
+        _failure = null;
+        Save(editor);
+
+        Assert.Equal(4, Assert.IsType<DeviceGroup>(Call(nameof(IDeviceGroupsApi.UpdateDynamicAsync))[0]).Id);
+    }
+
+    [Fact]
     public void A_refusal_shows_what_librenms_said_and_changes_nothing()
     {
         var editor = Editor();
@@ -260,6 +306,24 @@ public sealed class DynamicGroupEditorTests
 
         Assert.Contains(outer, root.Children);
         Assert.Equal("core-", Assert.IsType<RuleConditionRowViewModel>(Assert.Single(outer.Children)).Value);
+    }
+
+    [Fact]
+    public void Dragging_out_of_a_group_that_then_goes_still_lands_beside_the_target()
+    {
+        var root = new RuleConditionGroupViewModel(forDeviceGroup: true);
+        root.AddGroupCommand.Execute(null);
+        root.AddRuleCommand.Execute(null);
+        root.AddRuleCommand.Execute(null);
+        foreach (var (row, value) in root.Rows().Zip(["x", "y", "z"]))
+        {
+            row.Value = value;
+        }
+
+        Assert.True(root.Move(root.Rows().First(), root.Children[1], placeAfter: false, intoGroup: false));
+
+        Assert.All(root.Children, c => Assert.IsType<RuleConditionRowViewModel>(c));
+        Assert.Equal(["x", "y", "z"], root.Rows().Select(r => r.Value));
     }
 
     [Theory]
