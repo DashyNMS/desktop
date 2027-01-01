@@ -204,22 +204,10 @@ public sealed class RuleConditionGroupViewModel : ObservableObject
             return false;
         }
 
-        // Removing first shifts later indexes in the same group down by one.
-        if (ReferenceEquals(source, destination) && source.Children.IndexOf(dragged) < index)
-        {
-            index--;
-        }
-
-        source.Detach(dragged);
-
-        // Detach may have pruned an emptied sub-group that was the destination.
-        if (!destination.IsRoot && FindOwner(destination) is null)
-        {
-            return false;
-        }
-
-        index = Math.Clamp(index, 0, destination.Children.Count);
+        // In before out: Detach prunes emptied groups, and would take the
+        // destination with it when that only held the dragged item's group.
         destination.Children.Insert(index, destination.Adopt(node));
+        source.Detach(dragged);
         return true;
     }
 

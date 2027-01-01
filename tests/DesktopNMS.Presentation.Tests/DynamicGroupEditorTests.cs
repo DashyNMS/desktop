@@ -192,6 +192,7 @@ public sealed class DynamicGroupEditorTests
         Save(editor);
 
         Assert.NotNull(Call(nameof(IDeviceGroupsApi.UpdateDynamicAsync))[3]);
+        Assert.Single(_calls, c => c.Method == nameof(IDeviceGroupsApi.CreateDynamicAsync));
     }
 
     [Fact]
@@ -224,7 +225,7 @@ public sealed class DynamicGroupEditorTests
     }
 
     [Fact]
-    public void A_dragged_condition_moves_into_a_group_and_an_emptied_group_goes()
+    public void A_dragged_condition_moves_into_a_group_but_a_group_not_into_itself()
     {
         var root = new RuleConditionGroupViewModel(forDeviceGroup: true);
         root.AddRuleCommand.Execute(null);
@@ -238,6 +239,46 @@ public sealed class DynamicGroupEditorTests
         Assert.Same(nested, Assert.Single(root.Children));
         Assert.Equal("core-", Assert.IsType<RuleConditionRowViewModel>(nested.Children[0]).Value);
         Assert.False(root.Move(nested, nested.Children[0], placeAfter: false, intoGroup: false));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Dragging_a_nested_groups_only_condition_out_keeps_it_and_drops_the_emptied_group(bool intoOuter)
+    {
+        // A condition, then a group holding only a group holding only the dragged condition.
+        var root = new RuleConditionGroupViewModel(forDeviceGroup: true);
+        root.AddRuleCommand.Execute(null);
+        root.AddGroupCommand.Execute(null);
+        var outer = root.Children.OfType<RuleConditionGroupViewModel>().Single();
+        outer.AddGroupCommand.Execute(null);
+        outer.Children.RemoveAt(0);
+        var inner = outer.Children.OfType<RuleConditionGroupViewModel>().Single();
+        inner.Rows().Single().Value = "core-";
+
+        Assert.True(root.Move(inner.Children[0], intoOuter ? outer : inner, placeAfter: false, intoGroup: intoOuter));
+
+        Assert.Contains(outer, root.Children);
+        Assert.Equal("core-", Assert.IsType<RuleConditionRowViewModel>(Assert.Single(outer.Children)).Value);
+    }
+
+    [Theory]
+    [InlineData(0, 2, true, "b,c,a")]
+    [InlineData(0, 1, true, "b,a,c")]
+    [InlineData(2, 0, false, "c,a,b")]
+    [InlineData(1, 2, false, "a,b,c")]
+    public void A_condition_dragged_within_its_group_lands_beside_the_target(int from, int to, bool after, string expected)
+    {
+        var root = new RuleConditionGroupViewModel(forDeviceGroup: true);
+        foreach (var value in new[] { "a", "b", "c" })
+        {
+            root.AddRuleCommand.Execute(null);
+            root.Rows().Last().Value = value;
+        }
+
+        Assert.True(root.Move(root.Children[from], root.Children[to], after, intoGroup: false));
+
+        Assert.Equal(expected, string.Join(",", root.Rows().Select(r => r.Value)));
     }
 
     public class Stub : DispatchProxy

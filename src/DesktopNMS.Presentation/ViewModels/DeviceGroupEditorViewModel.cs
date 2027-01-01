@@ -172,7 +172,7 @@ public sealed class DeviceGroupEditorViewModel : ObservableObject, IUnsavedChang
     /// <summary>The conditions as LibreNMS sent them, for when <see cref="CanEditConditions"/> is false.</summary>
     public string? RawConditions => _original?.Rules;
 
-    /// <summary>LibreNMS may hold something new even though the save failed, so the list needs reading again however the dialog closes.</summary>
+    /// <summary>LibreNMS saved a dynamic group but failed to apply its conditions, so the list needs reading again even if the dialog is then cancelled. Its other refusals change nothing.</summary>
     public bool ChangedOnServer { get; private set; }
 
     public event EventHandler<bool>? RequestClose;
