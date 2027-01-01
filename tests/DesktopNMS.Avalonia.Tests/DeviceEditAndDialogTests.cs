@@ -1,18 +1,27 @@
 using System;
 using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless.XUnit;
+using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
+using DesktopNMS.Core.Api;
 using DesktopNMS.Infrastructure;
+using DesktopNMS.Services;
 using DesktopNMS.ViewModels;
 using DesktopNMS.Views;
 using DesktopNMS.Views.DeviceDetail;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace DesktopNMS.Avalonia.Tests;
@@ -236,6 +245,148 @@ public sealed class DeviceEditAndDialogTests
         finally
         {
             host.Close();
+        }
+    }
+
+    /// <summary>Pressing Add marks a bad port folded away in Advanced, opens it and moves there (#43).</summary>
+    [AvaloniaFact]
+    public void Add_device_shows_errors_under_their_fields_and_moves_to_the_first()
+    {
+        var vm = new AddDeviceViewModel(DispatchProxy.Create<ILibreNmsClient, NoClient>(), DispatchProxy.Create<IWindowService, NoClient>(), NullLogger<AddDeviceViewModel>.Instance);
+        var dialog = new AddDeviceWindow(vm);
+        ApplyTheme(dialog);
+        dialog.Show();
+
+        try
+        {
+            TextBox Box(string field) => dialog.GetLogicalDescendants().OfType<TextBox>().Single(b => FieldCheck.GetField(b) == field);
+            var host = Box("Hostname");
+            var advanced = dialog.GetLogicalDescendants().OfType<Expander>().Single();
+            Dispatcher.UIThread.RunJobs();
+
+            host.Text = "core sw";
+            Assert.False(DataValidationErrors.GetHasErrors(host));
+            dialog.GetLogicalDescendants().OfType<TextBox>().First(b => FieldCheck.GetField(b) == "Community").Focus();
+            Assert.True(DataValidationErrors.GetHasErrors(host));
+            Assert.Contains("spaces", AutomationProperties.GetHelpText(host));
+            Dispatcher.UIThread.RunJobs();
+            Assert.Contains(host.GetVisualDescendants().OfType<TextBlock>(), t => t.IsEffectivelyVisible && t.Text?.Contains("spaces") == true);
+
+            host.Text = "core-sw";
+            Assert.False(DataValidationErrors.GetHasErrors(host));
+            Assert.True(string.IsNullOrEmpty(AutomationProperties.GetHelpText(host)));
+
+            vm.Options.Port = "70000";
+            Assert.False(advanced.IsExpanded);
+            vm.AddCommand.Execute(null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(advanced.IsExpanded);
+            Assert.True(DataValidationErrors.GetHasErrors(Box("Port")));
+            Assert.True(Box("Port").IsFocused);
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    /// <summary>The error a click makes appear mustn't move the button away before the click lands (#43).</summary>
+    [AvaloniaTheory]
+    [InlineData("Cancel")]
+    [InlineData("Add device")]
+    [InlineData(null)]
+    public void Clicking_away_from_a_bad_field_still_clicks(string? button)
+    {
+        var vm = new AddDeviceViewModel(DispatchProxy.Create<ILibreNmsClient, NoClient>(), DispatchProxy.Create<IWindowService, NoClient>(), NullLogger<AddDeviceViewModel>.Instance);
+        var dialog = new AddDeviceWindow(vm);
+        ApplyTheme(dialog);
+        var closed = false;
+        var corrections = 0;
+        dialog.Closed += (_, _) => closed = true;
+        vm.NeedsCorrection += (_, _) => corrections++;
+        dialog.Show();
+
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var host = dialog.GetLogicalDescendants().OfType<TextBox>().Single(b => FieldCheck.GetField(b) == "Hostname");
+            host.Focus();
+            host.Text = "core sw";
+            Dispatcher.UIThread.RunJobs();
+
+            Control target = button is null
+                ? dialog.GetLogicalDescendants().OfType<TextBox>().First(b => FieldCheck.GetField(b) == "Community")
+                : dialog.GetLogicalDescendants().OfType<Button>().Single(b => b.Content as string == button);
+            var at = target.TranslatePoint(new Point(target.Bounds.Width / 2, target.Bounds.Height / 2), dialog)!.Value;
+            dialog.MouseDown(at, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+            Assert.False(host.IsFocused);
+            Assert.False(DataValidationErrors.GetHasErrors(host));
+            dialog.MouseUp(at, MouseButton.Left);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.Equal(button == "Cancel", closed);
+            Assert.Equal(button == "Add device" ? 1 : 0, corrections);
+            if (button != "Cancel")
+            {
+                Assert.True(DataValidationErrors.GetHasErrors(host));
+            }
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    /// <summary>A touch scroll ends without a release; leaving fields by keyboard after it still checks them (#43).</summary>
+    [AvaloniaFact]
+    public void A_press_that_never_ends_doesnt_hold_errors_back()
+    {
+        var vm = new AddDeviceViewModel(DispatchProxy.Create<ILibreNmsClient, NoClient>(), DispatchProxy.Create<IWindowService, NoClient>(), NullLogger<AddDeviceViewModel>.Instance);
+        var dialog = new AddDeviceWindow(vm);
+        ApplyTheme(dialog);
+        dialog.Show();
+
+        try
+        {
+            Dispatcher.UIThread.RunJobs();
+            var host = dialog.GetLogicalDescendants().OfType<TextBox>().Single(b => FieldCheck.GetField(b) == "Hostname");
+            dialog.MouseDown(new Point(5, 5), MouseButton.Left);
+            host.Focus();
+            host.Text = "core sw";
+            dialog.KeyPress(Key.Tab, RawInputModifiers.None, PhysicalKey.Tab, null);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.False(host.IsFocused);
+            Assert.True(DataValidationErrors.GetHasErrors(host));
+        }
+        finally
+        {
+            dialog.Close();
+        }
+    }
+
+    /// <summary>Answers nothing: the dialog's suggestions never arrive, and nothing should be sent.</summary>
+    public class NoClient : DispatchProxy
+    {
+        protected override object? Invoke(MethodInfo? method, object?[]? args)
+        {
+            var type = method!.ReturnType;
+            if (type == typeof(void))
+            {
+                return null;
+            }
+
+            if (type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Task<>))
+            {
+                var pending = Activator.CreateInstance(typeof(TaskCompletionSource<>).MakeGenericType(type.GetGenericArguments()))!;
+                return pending.GetType().GetProperty("Task")!.GetValue(pending);
+            }
+
+            return type.IsInterface
+                ? typeof(DispatchProxy).GetMethods().Single(m => m.Name == nameof(Create) && m.GetGenericArguments().Length == 2).MakeGenericMethod(type, typeof(NoClient)).Invoke(null, null)
+                : type.IsValueType ? Activator.CreateInstance(type) : null;
         }
     }
 

@@ -1,5 +1,6 @@
 using DesktopNMS.Diagnostics;
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -31,7 +32,7 @@ namespace DesktopNMS.ViewModels;
 /// device id. Alert history (<c>/api/v0/logs/alertlog</c>) is genuinely
 /// per-device already, so it is fetched once when the window opens.
 /// </summary>
-public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
+public sealed class DeviceDetailViewModel : ObservableObject, IChecksFields, IDisposable
 {
     private readonly ScreenLoadTiming _screenLoad;
 
@@ -379,6 +380,18 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         ExportConfigCommand = new RelayCommand(ExportConfig);
         SelectEditCommand = new RelayCommand(SelectEdit);
 
+        Errors = new FieldErrors(
+            (nameof(EditHostname), () => IfChanged(EditHostname, _device?.Hostname, DeviceFieldRules.Hostname)),
+            (nameof(EditDisplayName), () => IfChanged(EditDisplayName, _device?.DisplayTemplate, v => DeviceFieldRules.MaxLength(v, DeviceFieldRules.MaxName))),
+            (nameof(EditType), () => IfChanged(EditType, _device?.Type, v => DeviceFieldRules.MaxLength(v, DeviceFieldRules.MaxType))),
+            (nameof(EditLocation), () => IfChanged(EditLocation, _device?.Location, v => DeviceFieldRules.MaxLength(v, DeviceFieldRules.MaxLocation))),
+            (nameof(EditCommunity), () => ChecksEditSnmp && ShowEditCommunity && string.IsNullOrWhiteSpace(EditCommunity) ? "Enter the SNMP community." : null),
+            (nameof(EditAuthName), () => ChecksEditSnmp && EditIsSnmpV3 && string.IsNullOrWhiteSpace(EditAuthName) ? "Enter the SNMPv3 username." : null),
+            (nameof(EditAuthPass), () => ChecksEditSnmp && EditIsSnmpV3 ? DeviceFieldRules.AuthPassword(EditAuthLevel, EditAuthPass) : null),
+            (nameof(EditCryptoPass), () => ChecksEditSnmp && EditIsSnmpV3 ? DeviceFieldRules.PrivacyPassword(EditAuthLevel, EditCryptoPass) : null),
+            (nameof(EditPort), () => ChecksEditSnmp ? DeviceFieldRules.Port(EditPort) : null),
+            (nameof(EditSysNameOverride), () => EditChangeSnmp && EditIsPingOnly ? DeviceFieldRules.MaxLength(EditSysNameOverride, DeviceFieldRules.MaxName) : null),
+            (nameof(EditSnmpOs), () => EditChangeSnmp && EditIsPingOnly ? DeviceFieldRules.MaxLength(EditSnmpOs, DeviceFieldRules.MaxOs) : null));
         SaveEditCommand = new AsyncRelayCommand(SaveEditAsync, () => !IsSavingEdit && HasUnsavedEditChanges);
         DiscardEditCommand = new RelayCommand(DiscardEdit, () => !IsSavingEdit && HasUnsavedEditChanges);
 
@@ -1767,6 +1780,41 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
     // -------------------------------------------------------------------- edit
 
+    /// <summary>What's wrong in the Edit form (#43).</summary>
+    public FieldErrors Errors { get; }
+
+    /// <summary>Raised when Save found something to correct, for the Edit form to move to it.</summary>
+    public event EventHandler? EditNeedsCorrection;
+
+    bool INotifyDataErrorInfo.HasErrors => Errors.Any;
+
+    IEnumerable INotifyDataErrorInfo.GetErrors(string? propertyName) => Errors.Get(propertyName);
+
+    event EventHandler<DataErrorsChangedEventArgs>? INotifyDataErrorInfo.ErrorsChanged
+    {
+        add => Errors.Changed += value;
+        remove => Errors.Changed -= value;
+    }
+
+    /// <summary>LibreNMS doesn't say what it has, so changed credentials have to be complete.</summary>
+    private bool ChecksEditSnmp => EditChangeSnmp && EditIsSnmpEnabled;
+
+    /// <summary>A value LibreNMS already has isn't sent, so it never stops the rest being saved.</summary>
+    private static string? IfChanged(string value, string? saved, Func<string, string?> check)
+        => value.Trim() == (saved ?? string.Empty) ? null : check(value);
+
+    private void SetSnmpField(ref string field, string value, [System.Runtime.CompilerServices.CallerMemberName] string propertyName = "")
+    {
+        if (SetProperty(ref field, value, propertyName))
+        {
+            Errors.Edited(propertyName);
+        }
+    }
+
+    public IReadOnlyList<string> AuthAlgorithms => DeviceFieldRules.AuthAlgorithms;
+
+    public IReadOnlyList<string> PrivacyAlgorithms => DeviceFieldRules.PrivacyAlgorithms;
+
     /// <summary>
     /// A draft copy of the fields LibreNMS lets you change via update_device_field
     /// (plus a rename, a distinct operation - see <see cref="SaveEditAsync"/>),
@@ -1782,6 +1830,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _editHostname, value))
             {
+                Errors.Edited(nameof(EditHostname));
                 OnEditFieldChanged();
             }
         }
@@ -1807,6 +1856,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
                     EditOverrideSysLocation = true;
                 }
 
+                Errors.Edited(nameof(EditLocation));
                 OnEditFieldChanged();
             }
         }
@@ -1826,6 +1876,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _editDisplayName, value))
             {
+                Errors.Edited(nameof(EditDisplayName));
                 OnEditFieldChanged();
             }
         }
@@ -1838,6 +1889,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         {
             if (SetProperty(ref _editType, value))
             {
+                Errors.Edited(nameof(EditType));
                 OnEditFieldChanged();
             }
         }
@@ -1999,6 +2051,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
             if (SetProperty(ref _editChangeSnmp, value))
             {
                 OnPropertyChanged(nameof(ShowSnmpEditFields));
+                Errors.Edited(nameof(EditChangeSnmp));
                 OnEditFieldChanged();
             }
         }
@@ -2034,6 +2087,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(EditIsPingOnly));
         OnPropertyChanged(nameof(ShowEditSnmpFields));
         OnPropertyChanged(nameof(ShowEditPingOnlyFields));
+        Errors.Edited(nameof(EditIsPingOnly));
     }
 
     public bool EditIsSnmpV2c
@@ -2069,30 +2123,31 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(EditIsSnmpV3));
         OnPropertyChanged(nameof(ShowEditCommunity));
         OnPropertyChanged(nameof(ShowEditV3Fields));
+        Errors.Edited(nameof(EditIsSnmpV3));
     }
 
     public string EditCommunity
     {
         get => _editCommunity;
-        set => SetProperty(ref _editCommunity, value);
+        set => SetSnmpField(ref _editCommunity, value);
     }
 
     public string EditAuthLevel
     {
         get => _editAuthLevel;
-        set => SetProperty(ref _editAuthLevel, value);
+        set => SetSnmpField(ref _editAuthLevel, value);
     }
 
     public string EditAuthName
     {
         get => _editAuthName;
-        set => SetProperty(ref _editAuthName, value);
+        set => SetSnmpField(ref _editAuthName, value);
     }
 
     public string EditAuthPass
     {
         get => _editAuthPass;
-        set => SetProperty(ref _editAuthPass, value);
+        set => SetSnmpField(ref _editAuthPass, value);
     }
 
     public string EditAuthAlgo
@@ -2104,7 +2159,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     public string EditCryptoPass
     {
         get => _editCryptoPass;
-        set => SetProperty(ref _editCryptoPass, value);
+        set => SetSnmpField(ref _editCryptoPass, value);
     }
 
     public string EditCryptoAlgo
@@ -2117,13 +2172,13 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     public string EditSnmpOs
     {
         get => _editSnmpOs;
-        set => SetProperty(ref _editSnmpOs, value);
+        set => SetSnmpField(ref _editSnmpOs, value);
     }
 
     public string EditSysNameOverride
     {
         get => _editSysNameOverride;
-        set => SetProperty(ref _editSysNameOverride, value);
+        set => SetSnmpField(ref _editSysNameOverride, value);
     }
 
     public string EditHardwareOverride
@@ -2135,7 +2190,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     public string EditPort
     {
         get => _editPort;
-        set => SetProperty(ref _editPort, value);
+        set => SetSnmpField(ref _editPort, value);
     }
 
     public string EditTransport
@@ -4788,6 +4843,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
         EditPort = string.Empty;
         EditTransport = string.Empty;
 
+        Errors.Clear();
         EditErrorMessage = null;
         EditSuccessMessage = null;
         NotifyEditChangesStateChanged();
@@ -4822,7 +4878,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     {
         var changed = new List<string>();
         var newHostname = EditHostname.Trim();
-        if (newHostname.Length > 0 && newHostname != (_device?.Hostname ?? string.Empty))
+        if (newHostname != (_device?.Hostname ?? string.Empty))
         {
             changed.Add("Hostname");
         }
@@ -4966,6 +5022,12 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
     /// </summary>
     private async Task SaveEditAsync()
     {
+        if (!Errors.Submit())
+        {
+            EditNeedsCorrection?.Invoke(this, EventArgs.Empty);
+            return;
+        }
+
         var fields = new Dictionary<string, string?>();
         var newHostname = EditHostname.Trim();
         var hostnameChanged = newHostname.Length > 0 && newHostname != (_device?.Hostname ?? string.Empty);
@@ -4982,7 +5044,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
 
         if (EditType.Trim() != (_device?.Type ?? string.Empty))
         {
-            fields["type"] = string.IsNullOrWhiteSpace(EditType) ? null : EditType.Trim();
+            // LibreNMS's column takes a blank type but not a missing one.
+            fields["type"] = EditType.Trim();
         }
 
         if (EditPurpose.Trim() != (_device?.Purpose ?? string.Empty))
@@ -5062,7 +5125,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IDisposable
                 }
             }
 
-            if (int.TryParse(EditPort, out var port) && port > 0)
+            if (DeviceFieldRules.ParsePort(EditPort) is { } port)
             {
                 fields["port"] = port.ToString(CultureInfo.InvariantCulture);
             }

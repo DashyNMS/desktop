@@ -1,5 +1,8 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Linq;
 using System.Threading.Tasks;
 using DesktopNMS.Core.Api;
@@ -17,10 +20,13 @@ namespace DesktopNMS.ViewModels;
 /// settings every listed device gets unless its CSV row says otherwise).
 /// See <see cref="Views.DeviceAddOptionsView"/>.
 /// </summary>
-public sealed class DeviceAddOptionsViewModel : ObservableObject
+public sealed class DeviceAddOptionsViewModel : ObservableObject, IChecksFields
 {
     /// <summary>Always present regardless of what (if anything) the server returns - represents "don't set poller_group at all", which LibreNMS itself defaults to group 0.</summary>
     private static readonly PollerGroup DefaultPollerGroup = new() { Id = 0, GroupName = "Default (poller 0)" };
+
+    /// <summary>"Don't set it" among the port matching choices: LibreNMS then uses its own setting.</summary>
+    public const string ServerDefault = "Server default";
 
     private readonly ILibreNmsClient _client;
     private readonly ILogger _logger;
@@ -38,6 +44,7 @@ public sealed class DeviceAddOptionsViewModel : ObservableObject
     private string _cryptoAlgo = "AES";
     private string _port = string.Empty;
     private string _transport = string.Empty;
+    private string _portAssociationMode = ServerDefault;
     private string _sysName = string.Empty;
     private string _hardware = string.Empty;
     private string _os = "ping";
@@ -56,9 +63,69 @@ public sealed class DeviceAddOptionsViewModel : ObservableObject
         KnownOperatingSystems = new ObservableCollection<string> { "ping" };
         KnownLocations = new ObservableCollection<string>();
 
+        Errors = new FieldErrors(
+            (nameof(Community), CommunityError),
+            (nameof(AuthName), AuthNameError),
+            (nameof(AuthPass), () => HasV3Credentials ? DeviceFieldRules.AuthPassword(AuthLevel, AuthPass) : null),
+            (nameof(CryptoPass), () => HasV3Credentials ? DeviceFieldRules.PrivacyPassword(AuthLevel, CryptoPass) : null),
+            (nameof(Port), () => IsSnmpEnabled ? DeviceFieldRules.Port(Port) : null),
+            (nameof(Os), () => IsPingOnly ? DeviceFieldRules.MaxLength(Os, DeviceFieldRules.MaxOs) : null),
+            (nameof(SysName), () => ShowPerDevicePingOnlyFields ? DeviceFieldRules.MaxLength(SysName, DeviceFieldRules.MaxName) : null),
+            (nameof(Location), () => DeviceFieldRules.MaxLength(Location, DeviceFieldRules.MaxLocation)));
+
         _ = LoadPollerGroupsAsync();
         _ = LoadKnownOperatingSystemsAsync();
         _ = LoadKnownLocationsAsync();
+    }
+
+    // ---------------------------------------------------------------- checks
+
+    public FieldErrors Errors { get; }
+
+    bool INotifyDataErrorInfo.HasErrors => Errors.Any;
+
+    IEnumerable INotifyDataErrorInfo.GetErrors(string? propertyName) => Errors.Get(propertyName);
+
+    event EventHandler<DataErrorsChangedEventArgs>? INotifyDataErrorInfo.ErrorsChanged
+    {
+        add => Errors.Changed += value;
+        remove => Errors.Changed -= value;
+    }
+
+    /// <summary>
+    /// Whether v3 credentials were typed, and so have to be complete. With
+    /// none, LibreNMS tries the ones it's configured with. Bulk add's may be
+    /// completed by each CSV row, so they aren't checked here.
+    /// </summary>
+    private bool HasV3Credentials => !IsBulk && IsSnmpEnabled && IsSnmpV3 && AnyV3Credentials;
+
+    private bool AnyV3Credentials => !string.IsNullOrWhiteSpace(AuthName) || !string.IsNullOrWhiteSpace(AuthPass) || !string.IsNullOrWhiteSpace(CryptoPass);
+
+    /// <summary>Force add skips the checks that would find working credentials (see <see cref="Core.Devices.BulkDeviceImport.RequestError"/>).</summary>
+    private bool NeedsCredentials => !IsBulk && IsSnmpEnabled && ForceAdd;
+
+    private string? CommunityError()
+        => NeedsCredentials && ShowCommunity && string.IsNullOrWhiteSpace(Community) ? "Force add needs a community. Enter one, or turn force add off." : null;
+
+    private string? AuthNameError()
+    {
+        if (!string.IsNullOrWhiteSpace(AuthName))
+        {
+            return null;
+        }
+
+        return HasV3Credentials ? "Enter the SNMPv3 username."
+            : NeedsCredentials && IsSnmpV3 ? "Force add needs v3 credentials. Enter them, or turn force add off."
+            : null;
+    }
+
+    /// <summary>Assigns a field and lets what's already marked catch up with it.</summary>
+    private void SetField<T>(ref T field, T value, [System.Runtime.CompilerServices.CallerMemberName] string propertyName = "")
+    {
+        if (SetProperty(ref field, value, propertyName))
+        {
+            Errors.Edited(propertyName);
+        }
     }
 
     /// <summary>Bulk add: sysName and hardware are per device, so the shared ping-only settings leave them to the CSV.</summary>
@@ -201,6 +268,7 @@ public sealed class DeviceAddOptionsViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowSnmpFields));
         OnPropertyChanged(nameof(ShowPingOnlyFields));
         OnPropertyChanged(nameof(ShowPerDevicePingOnlyFields));
+        Errors.Edited(nameof(IsPingOnly));
     }
 
     // ---------------------------------------------------------- SNMP version
@@ -239,6 +307,7 @@ public sealed class DeviceAddOptionsViewModel : ObservableObject
         OnPropertyChanged(nameof(IsSnmpV3));
         OnPropertyChanged(nameof(ShowCommunity));
         OnPropertyChanged(nameof(ShowV3Fields));
+        Errors.Edited(nameof(IsSnmpV3));
     }
 
     // ----------------------------------------------------------- credentials
@@ -246,29 +315,33 @@ public sealed class DeviceAddOptionsViewModel : ObservableObject
     public string Community
     {
         get => _community;
-        set => SetProperty(ref _community, value);
+        set => SetField(ref _community, value);
     }
 
     /// <summary>noAuthNoPriv, authNoPriv or authPriv.</summary>
     public string AuthLevel
     {
         get => _authLevel;
-        set => SetProperty(ref _authLevel, value);
+        set => SetField(ref _authLevel, value);
     }
 
     public string AuthName
     {
         get => _authName;
-        set => SetProperty(ref _authName, value);
+        set => SetField(ref _authName, value);
     }
 
     public string AuthPass
     {
         get => _authPass;
-        set => SetProperty(ref _authPass, value);
+        set => SetField(ref _authPass, value);
     }
 
-    /// <summary>MD5 or SHA.</summary>
+    public IReadOnlyList<string> AuthAlgorithms => DeviceFieldRules.AuthAlgorithms;
+
+    public IReadOnlyList<string> PrivacyAlgorithms => DeviceFieldRules.PrivacyAlgorithms;
+
+    /// <summary>One of <see cref="AuthAlgorithms"/>.</summary>
     public string AuthAlgo
     {
         get => _authAlgo;
@@ -278,10 +351,10 @@ public sealed class DeviceAddOptionsViewModel : ObservableObject
     public string CryptoPass
     {
         get => _cryptoPass;
-        set => SetProperty(ref _cryptoPass, value);
+        set => SetField(ref _cryptoPass, value);
     }
 
-    /// <summary>AES or DES.</summary>
+    /// <summary>One of <see cref="PrivacyAlgorithms"/>.</summary>
     public string CryptoAlgo
     {
         get => _cryptoAlgo;
@@ -294,7 +367,7 @@ public sealed class DeviceAddOptionsViewModel : ObservableObject
     public string SysName
     {
         get => _sysName;
-        set => SetProperty(ref _sysName, value);
+        set => SetField(ref _sysName, value);
     }
 
     public string Hardware
@@ -312,7 +385,7 @@ public sealed class DeviceAddOptionsViewModel : ObservableObject
     public string Os
     {
         get => _os;
-        set => SetProperty(ref _os, value);
+        set => SetField(ref _os, value);
     }
 
     // --------------------------------------------------------------- options
@@ -321,7 +394,7 @@ public sealed class DeviceAddOptionsViewModel : ObservableObject
     public string Port
     {
         get => _port;
-        set => SetProperty(ref _port, value);
+        set => SetField(ref _port, value);
     }
 
     /// <summary>udp, tcp, udp6 or tcp6 - blank leaves it to LibreNMS's own default (udp).</summary>
@@ -329,6 +402,15 @@ public sealed class DeviceAddOptionsViewModel : ObservableObject
     {
         get => _transport;
         set => SetProperty(ref _transport, value);
+    }
+
+    public IReadOnlyList<string> PortAssociationChoices { get; } = [ServerDefault, .. PortAssociationModes.All];
+
+    /// <summary>How LibreNMS recognises a port after the device renumbers it: one of <see cref="PortAssociationChoices"/>.</summary>
+    public string PortAssociationMode
+    {
+        get => _portAssociationMode;
+        set => SetProperty(ref _portAssociationMode, value);
     }
 
     /// <summary>
@@ -339,7 +421,7 @@ public sealed class DeviceAddOptionsViewModel : ObservableObject
     public string Location
     {
         get => _location;
-        set => SetProperty(ref _location, value);
+        set => SetField(ref _location, value);
     }
 
     /// <summary>
@@ -360,7 +442,7 @@ public sealed class DeviceAddOptionsViewModel : ObservableObject
     public bool ForceAdd
     {
         get => _forceAdd;
-        set => SetProperty(ref _forceAdd, value);
+        set => SetField(ref _forceAdd, value);
     }
 
     /// <summary>Falls back to ICMP-only if the SNMP checks fail, instead of failing the add outright.</summary>
@@ -392,24 +474,30 @@ public sealed class DeviceAddOptionsViewModel : ObservableObject
             };
         }
 
-        var port = int.TryParse(Port, out var parsedPort) && parsedPort > 0 ? parsedPort : (int?)null;
+        var port = DeviceFieldRules.ParsePort(Port);
         var transport = string.IsNullOrWhiteSpace(Transport) ? null : Transport.Trim();
+        var portAssociationMode = PortAssociationModes.Parse(PortAssociationMode);
         var pingFallback = PingFallback ? true : (bool?)null;
 
         if (IsSnmpV3)
         {
+            // A level or algorithm on its own counts as credentials to LibreNMS,
+            // which then wouldn't try the ones it's configured with. Bulk add
+            // keeps them for the rows that bring their own.
+            var send = IsBulk || AnyV3Credentials;
             return new AddDeviceRequest
             {
                 Hostname = hostname.Trim(),
                 SnmpVersion = "v3",
-                AuthLevel = AuthLevel,
+                AuthLevel = send ? AuthLevel : null,
                 AuthName = string.IsNullOrWhiteSpace(AuthName) ? null : AuthName.Trim(),
                 AuthPass = string.IsNullOrWhiteSpace(AuthPass) ? null : AuthPass,
-                AuthAlgo = AuthAlgo,
+                AuthAlgo = send ? AuthAlgo : null,
                 CryptoPass = string.IsNullOrWhiteSpace(CryptoPass) ? null : CryptoPass,
-                CryptoAlgo = CryptoAlgo,
+                CryptoAlgo = send ? CryptoAlgo : null,
                 Port = port,
                 Transport = transport,
+                PortAssociationMode = portAssociationMode,
                 PollerGroup = pollerGroup,
                 ForceAdd = forceAdd,
                 PingFallback = pingFallback,
@@ -424,6 +512,7 @@ public sealed class DeviceAddOptionsViewModel : ObservableObject
             Community = string.IsNullOrWhiteSpace(Community) ? null : Community.Trim(),
             Port = port,
             Transport = transport,
+            PortAssociationMode = portAssociationMode,
             PollerGroup = pollerGroup,
             ForceAdd = forceAdd,
             PingFallback = pingFallback,

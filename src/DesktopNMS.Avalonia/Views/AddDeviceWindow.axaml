@@ -23,7 +23,7 @@
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" MaxHeight="560">
             <StackPanel Margin="24,18">
                 <TextBlock Text="HOSTNAME OR IP" Classes="section" Margin="0,0,0,6" />
-                <TextBox Name="HostnameBox" Text="{Binding Hostname}" AutomationProperties.Name="Hostname or IP" Margin="0,0,0,14" />
+                <TextBox Name="HostnameBox" Text="{Binding Hostname}" views:FieldCheck.Field="Hostname" AutomationProperties.Name="Hostname or IP" Margin="0,0,0,14" />
 
                 <views:DeviceAddOptionsView DataContext="{Binding Options}" />
 

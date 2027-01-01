@@ -356,6 +356,8 @@ Compact and quiet, with one obvious choice.
 
 Raised Navy, one-pixel border, 5 px corners, at least 30 px high. The border takes the accent on focus. Labels sit above in SemiBold 12 px. Search boxes have a magnifier inside and a placeholder that says what can be searched.
 
+An input with a problem has a Fault Red border, and underneath an icon and a short line saying how to put it right. It appears when the field is left, not while typing, and goes as soon as the value is right. The form's main button stays available: pressing it marks every problem and moves to the first. Use `FieldErrors` in the view model and `FieldCheck.Field` on the input.
+
 ### Tables
 
 Horizontal lines only, with 12 px SemiBold headers on Panel Navy. Hover is Raised Navy and selection is the accent tint, with secondary text raised to primary so it stays readable. Numbers and times align right. Tables with two-line cells put the name first and metadata below in Quiet Grey.

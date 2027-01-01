@@ -21,6 +21,7 @@ public partial class AddDeviceWindow : Window
         DataContext = viewModel;
         viewModel.RequestClose += OnRequestClose;
         viewModel.RequestBulkAdd += OnRequestBulkAdd;
+        viewModel.NeedsCorrection += OnNeedsCorrection;
         Opened += (_, _) => HostnameBox.Focus();
         Closed += (_, _) => Unsubscribe();
     }
@@ -45,12 +46,15 @@ public partial class AddDeviceWindow : Window
         Close();
     }
 
+    private void OnNeedsCorrection(object? sender, EventArgs e) => FieldCheck.FocusFirst(this);
+
     private void Unsubscribe()
     {
         if (_viewModel is not null)
         {
             _viewModel.RequestClose -= OnRequestClose;
             _viewModel.RequestBulkAdd -= OnRequestBulkAdd;
+            _viewModel.NeedsCorrection -= OnNeedsCorrection;
         }
     }
 }

@@ -20,6 +20,7 @@ public partial class BulkAddDevicesWindow : Window
         _viewModel = viewModel;
         InitializeComponent();
         DataContext = viewModel;
+        viewModel.NeedsCorrection += (_, _) => FieldCheck.FocusFirst(this);
         Opened += (_, _) => PasteBox.Focus();
     }
 

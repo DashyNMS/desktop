@@ -11,6 +11,7 @@
 - **Dynamic device groups.** Create and edit groups that LibreNMS fills by rule. {device}
 
 ## Improved
+- **Adding and editing devices.** Mistakes are marked under the field, and you can choose how ports are matched and stronger SNMPv3. {device}
 - **Tidier sidebar.** Neighbours is now under Ports, and Alerts is straight after Dashboard. {grid}
 - **Settings.** Saved Unimus and Graylog credentials now show as saved, and Sign out is under Server. {settings}
 - **macOS menu bar.** The DashyNMS menu now has About, Settings and Check for Updates. {desktop}

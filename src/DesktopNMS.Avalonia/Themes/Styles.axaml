@@ -441,6 +441,28 @@
         <Setter Property="SelectionForegroundBrush" Value="{DynamicResource AccentForegroundBrush}" />
         <Setter Property="VerticalContentAlignment" Value="Center" />
     </Style>
+    <!-- What's wrong with a field, underneath it (#43): an icon and our error
+         text colour, which Fluent's own red doesn't match in the light theme. -->
+    <Style Selector="TextBox:error /template/ Border#PART_BorderElement">
+        <Setter Property="BorderBrush" Value="{DynamicResource CriticalBrush}" />
+    </Style>
+    <Style Selector="DataValidationErrors">
+        <Setter Property="ErrorTemplate">
+            <DataTemplate x:DataType="x:Object">
+                <ItemsControl ItemsSource="{ReflectionBinding}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate x:DataType="x:Object">
+                            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6" AutomationProperties.LiveSetting="Polite">
+                                <fi:SymbolIcon Symbol="ErrorCircle" FontSize="14" VerticalAlignment="Top" Margin="0,1,0,0"
+                                               Foreground="{DynamicResource CriticalTagForegroundBrush}" />
+                                <TextBlock Grid.Column="1" Text="{Binding}" Classes="error" FontSize="12" TextWrapping="Wrap" />
+                            </Grid>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </DataTemplate>
+        </Setter>
+    </Style>
     <Style Selector="ComboBox">
         <Setter Property="CornerRadius" Value="5" />
         <Setter Property="Padding" Value="10,5" />

@@ -50,6 +50,7 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/DeviceAddOptionsView.axaml" Link="Views/DeviceAddOptionsView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Infrastructure/Modal.cs" Link="Infrastructure/Modal.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/PermissionGate.cs" Link="Views/PermissionGate.cs" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/FieldCheck.cs" Link="Views/FieldCheck.cs" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/CaveatNotes.axaml.cs" Link="Views/CaveatNotes.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/CaveatNotes.axaml" Link="Views/CaveatNotes.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/VulnerabilityDefinitionBrowser.axaml.cs" Link="Views/VulnerabilityDefinitionBrowser.axaml.cs" />
