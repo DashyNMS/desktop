@@ -15,7 +15,11 @@ When a device goes down, recovers, or enters or leaves maintenance, its state fa
 
 Pinned devices appear at the top of the list and can appear in a [dashboard widget](dashboard.md). To remove a pin, click the star again or choose **Unpin**.
 
-If your LibreNMS account has permission to add devices, use **Add device** in the page header to add one device (optional settings such as port, transport, location, poller group and force-add sit under **Advanced**), or **Bulk add…** beside it to add several devices at once. **Add several…** in the corner of the Add device dialog switches to bulk add too. In **Bulk add devices**, set shared SNMP or ping options on the left, then either **Paste a list** of hostnames or IP addresses or choose **Import a CSV** (**Save template…** exports a sample file). Only the `hostname` column is required; filled CSV cells override the shared settings. If any entries fail, fix them and choose **Retry failed**.
+If your LibreNMS account has permission to add devices, use **Add device** in the page header to add one device (optional settings such as port, transport, SNMPv3 algorithms, port matching, location, poller group and force-add sit under **Advanced**), or **Bulk add…** beside it to add several devices at once. **Add several…** in the corner of the Add device dialog switches to bulk add too. In **Bulk add devices**, set shared SNMP or ping options on the left, then either **Paste a list** of hostnames or IP addresses or choose **Import a CSV** (**Save template…** exports a sample file). Only the `hostname` column is required; filled CSV cells override the shared settings. If any entries fail, fix them and choose **Retry failed**.
+
+Something that isn't right, such as a hostname with a space or a missing SNMPv3 password, is marked under its field when you leave it. Choosing **Add device** marks everything left to fix and moves to the first.
+
+**Match ports by** sets how LibreNMS recognises a port after the device renumbers its ports: by `ifIndex`, `ifName`, `ifDescr` or `ifAlias`. Leave it on **Server default** unless graphs have ended up on the wrong port after a restart or upgrade. `ifAlias` only works if every port has its own description. In a CSV, use the `port_association_mode` column. It can only be set while adding; afterwards, change it in LibreNMS.
 
 A device's **Overview** opens with four tiles: availability, uptime, ports up and active alerts. For a device that's down, the uptime tile shows how long it's been down and since when, plus its last uptime. **Active alerts** comes first among the cards. Choose **Acknowledge** on an alert to acknowledge it until it clears, or **View alert history** for the rest. **Sensors** lists the readings worth a look first, worst first. Each sensor shows its full name over what it measures and its reading, and a tag marks any that aren't OK.
 
@@ -203,7 +207,7 @@ To see the whole network this way, choose **Show map** on the Dependencies page 
 
 ## Edit or delete a device
 
-Open the device and choose **Edit** in its header to update its hostname, display name, type, description, location, contact, poller group, polling status, notes or SNMP settings. A sticky footer at the bottom of the form tracks unsaved changes and provides **Discard** and **Save changes** at any scroll position.
+Open the device and choose **Edit** in its header to update its hostname, display name, type, description, location, contact, poller group, polling status, notes or SNMP settings. A sticky footer at the bottom of the form tracks unsaved changes and provides **Discard** and **Save changes** at any scroll position. Anything LibreNMS wouldn't accept is marked under its field, and nothing is saved until it's fixed.
 
 **Rediscover** is in the device's header, whichever section is open. **Rediscover** and **Schedule maintenance…** also sit at the top of the Edit view. To permanently remove a device from LibreNMS, scroll to the **Danger zone** card at the bottom, choose **Delete device…**, and type the exact device name to confirm. Removing a device deletes its history and graphs and cannot be undone.
 

@@ -81,13 +81,13 @@
                                 <Grid ColumnDefinitions="*,16,*,16,*">
                                     <StackPanel>
                                         <TextBlock Text="Hostname / IP" Classes="fieldLabel" />
-                                        <TextBox Text="{Binding EditHostname}"
+                                        <TextBox Text="{Binding EditHostname}" views:FieldCheck.Field="EditHostname"
                                                  AutomationProperties.Name="Hostname or IP"
                                                  ToolTip.Tip="The address LibreNMS actually polls - changing this renames the device rather than just relabelling it." />
                                     </StackPanel>
                                     <StackPanel Grid.Column="2">
                                         <TextBlock Text="Display name" Classes="fieldLabel" />
-                                        <TextBox Text="{Binding EditDisplayName}"
+                                        <TextBox Text="{Binding EditDisplayName}" views:FieldCheck.Field="EditDisplayName"
                                                  AutomationProperties.Name="Display name"
                                                  ToolTip.Tip="A literal name, or a LibreNMS {{ $hostname }}-style template - blank uses LibreNMS's own default naming" />
                                         <TextBlock Text="Optional. Shown instead of the hostname."
@@ -95,7 +95,7 @@
                                     </StackPanel>
                                     <StackPanel Grid.Column="4">
                                         <TextBlock Text="Type" Classes="fieldLabel" />
-                                        <TextBox Text="{Binding EditType}"
+                                        <TextBox Text="{Binding EditType}" views:FieldCheck.Field="EditType"
                                                  AutomationProperties.Name="Type" />
                                     </StackPanel>
                                 </Grid>
@@ -120,7 +120,7 @@
                                 <StackPanel Spacing="14">
                                     <StackPanel>
                                         <TextBlock Text="Location" Classes="fieldLabel" />
-                                        <TextBox Text="{Binding EditLocation}"
+                                        <TextBox Text="{Binding EditLocation}" views:FieldCheck.Field="EditLocation"
                                                  AutomationProperties.Name="Location" />
                                         <CheckBox IsChecked="{Binding EditOverrideSysLocation}" Margin="0,8,0,0">
                                             <TextBlock Text="Override sysLocation" />
@@ -251,7 +251,7 @@
 
                                         <StackPanel IsVisible="{Binding ShowEditCommunity}">
                                             <TextBlock Text="Community" Classes="fieldLabel" Margin="0,14,0,6" />
-                                            <TextBox Text="{Binding EditCommunity}" AutomationProperties.Name="SNMP community" />
+                                            <TextBox Text="{Binding EditCommunity}" views:FieldCheck.Field="EditCommunity" AutomationProperties.Name="SNMP community" />
                                         </StackPanel>
 
                                         <StackPanel IsVisible="{Binding ShowEditV3Fields}">
@@ -268,39 +268,35 @@
                                                 <StackPanel Grid.Column="2">
                                                     <TextBlock Text="Auth algorithm" Classes="fieldLabel" />
                                                     <ComboBox HorizontalAlignment="Stretch" AutomationProperties.Name="Auth algorithm"
-                                                              SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding EditAuthAlgo}">
-                                                        <ComboBoxItem Content="MD5" />
-                                                        <ComboBoxItem Content="SHA" />
-                                                    </ComboBox>
+                                                              ItemsSource="{Binding AuthAlgorithms}" SelectedItem="{Binding EditAuthAlgo}" />
                                                 </StackPanel>
                                             </Grid>
 
                                             <TextBlock Text="Auth username" Classes="fieldLabel" Margin="0,10,0,6" />
-                                            <TextBox Text="{Binding EditAuthName}" AutomationProperties.Name="Auth username" />
+                                            <TextBox Text="{Binding EditAuthName}" views:FieldCheck.Field="EditAuthName" AutomationProperties.Name="Auth username" />
 
                                             <TextBlock Text="Auth password" Classes="fieldLabel" Margin="0,10,0,6" />
-                                            <TextBox Text="{Binding EditAuthPass}" PasswordChar="•" AutomationProperties.Name="Auth password" />
+                                            <TextBox Text="{Binding EditAuthPass}" views:FieldCheck.Field="EditAuthPass" PasswordChar="•" AutomationProperties.Name="Auth password" />
 
                                             <Grid Margin="0,10,0,0" ColumnDefinitions="*,16,*">
                                                 <StackPanel>
                                                     <TextBlock Text="Privacy algorithm" Classes="fieldLabel" />
                                                     <ComboBox HorizontalAlignment="Stretch" AutomationProperties.Name="Privacy algorithm"
-                                                              SelectedValueBinding="{ReflectionBinding Content}" SelectedValue="{Binding EditCryptoAlgo}">
-                                                        <ComboBoxItem Content="AES" />
-                                                        <ComboBoxItem Content="DES" />
-                                                    </ComboBox>
+                                                              ItemsSource="{Binding PrivacyAlgorithms}" SelectedItem="{Binding EditCryptoAlgo}" />
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2">
                                                     <TextBlock Text="Privacy password" Classes="fieldLabel" />
-                                                    <TextBox Text="{Binding EditCryptoPass}" PasswordChar="•" AutomationProperties.Name="Privacy password" />
+                                                    <TextBox Text="{Binding EditCryptoPass}" views:FieldCheck.Field="EditCryptoPass" PasswordChar="•" AutomationProperties.Name="Privacy password" />
                                                 </StackPanel>
                                             </Grid>
+                                            <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,5,0,0"
+                                                       Text="SHA-224 and above, and AES-192 and above, only work if your LibreNMS server supports them." />
                                         </StackPanel>
 
                                         <Grid Margin="0,14,0,0" ColumnDefinitions="*,16,*">
                                             <StackPanel>
                                                 <TextBlock Text="Port (optional)" Classes="fieldLabel" />
-                                                <TextBox Text="{Binding EditPort}" AutomationProperties.Name="SNMP port" />
+                                                <TextBox Text="{Binding EditPort}" views:FieldCheck.Field="EditPort" AutomationProperties.Name="SNMP port" />
                                             </StackPanel>
                                             <StackPanel Grid.Column="2">
                                                 <TextBlock Text="Transport (optional)" Classes="fieldLabel" />
@@ -319,11 +315,11 @@
                                     <!-- Ping only -->
                                     <StackPanel IsVisible="{Binding ShowEditPingOnlyFields}">
                                         <TextBlock Text="sysName" Classes="fieldLabel" Margin="0,14,0,6" />
-                                        <TextBox Text="{Binding EditSysNameOverride}" AutomationProperties.Name="sysName override" />
+                                        <TextBox Text="{Binding EditSysNameOverride}" views:FieldCheck.Field="EditSysNameOverride" AutomationProperties.Name="sysName override" />
                                         <TextBlock Text="Hardware" Classes="fieldLabel" Margin="0,10,0,6" />
                                         <TextBox Text="{Binding EditHardwareOverride}" AutomationProperties.Name="Hardware override" />
                                         <TextBlock Text="OS" Classes="fieldLabel" Margin="0,10,0,6" />
-                                        <AutoCompleteBox Text="{Binding EditSnmpOs}" ItemsSource="{Binding KnownOperatingSystems}"
+                                        <AutoCompleteBox Text="{Binding EditSnmpOs}" views:FieldCheck.Field="EditSnmpOs" ItemsSource="{Binding KnownOperatingSystems}"
                                                          AutomationProperties.Name="Operating system"
                                                          FilterMode="Contains" MinimumPrefixLength="0" />
                                     </StackPanel>

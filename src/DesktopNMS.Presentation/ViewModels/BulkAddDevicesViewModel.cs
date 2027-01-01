@@ -83,6 +83,9 @@ public sealed class BulkAddDevicesViewModel : ObservableObject
         _ = LoadExistingDevicesAsync();
     }
 
+    /// <summary>Raised when a shared setting needs correcting before anything is added, for the dialog to move to it.</summary>
+    public event EventHandler? NeedsCorrection;
+
     /// <summary>The settings every device gets, unless its CSV row says otherwise.</summary>
     public DeviceAddOptionsViewModel Options { get; }
 
@@ -371,6 +374,11 @@ public sealed class BulkAddDevicesViewModel : ObservableObject
 
     private Task RetryFailedAsync()
     {
+        if (!CheckOptions())
+        {
+            return Task.CompletedTask;
+        }
+
         var failed = Items.Where(i => i.Status == BulkDeviceStatus.Failed).ToList();
         foreach (var item in failed)
         {
@@ -380,9 +388,20 @@ public sealed class BulkAddDevicesViewModel : ObservableObject
         return RunAsync(failed);
     }
 
+    private bool CheckOptions()
+    {
+        if (Options.Errors.Submit())
+        {
+            return true;
+        }
+
+        NeedsCorrection?.Invoke(this, EventArgs.Empty);
+        return false;
+    }
+
     private async Task RunAsync(IReadOnlyList<BulkDeviceItemViewModel> items)
     {
-        if (items.Count == 0)
+        if (items.Count == 0 || !CheckOptions())
         {
             return;
         }

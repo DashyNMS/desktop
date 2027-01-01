@@ -189,14 +189,22 @@ public sealed class DeviceEditAndDeleteTests
         bool answersPolls = true,
         IDependencies? dependencies = null,
         IUnimusApi? unimus = null,
-        IUnimusDeviceResolver? unimusDevices = null)
+        IUnimusDeviceResolver? unimusDevices = null,
+        Action<IReadOnlyDictionary<string, string?>>? onUpdate = null)
     {
-        var devicesApi = Proxy<IDevicesApi>((method, _) => method.Name switch
+        var devicesApi = Proxy<IDevicesApi>((method, args) => method.Name switch
         {
+            nameof(IDevicesApi.UpdateFieldsAsync) => Update((IReadOnlyDictionary<string, string?>)args![1]!),
             nameof(IDevicesApi.DeleteAsync) => DeleteTask(),
             nameof(IDevicesApi.ListAsync) => !answersPolls ? new TaskCompletionSource<IReadOnlyList<Device>>().Task : Task.FromResult<IReadOnlyList<Device>>([device]),
             _ => null,
         });
+
+        Task Update(IReadOnlyDictionary<string, string?> fields)
+        {
+            onUpdate?.Invoke(fields);
+            return Task.CompletedTask;
+        }
 
         Task<string> DeleteTask()
         {

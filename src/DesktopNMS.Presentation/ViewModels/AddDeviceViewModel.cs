@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using System.ComponentModel;
 using System.Threading.Tasks;
 using DesktopNMS.Core.Api;
 using DesktopNMS.Core.Devices;
@@ -17,7 +19,7 @@ namespace DesktopNMS.ViewModels;
 /// wrong community string or similar can be fixed and retried without
 /// re-entering everything.
 /// </summary>
-public sealed class AddDeviceViewModel : ObservableObject
+public sealed class AddDeviceViewModel : ObservableObject, IChecksFields
 {
     private readonly ILibreNmsClient _client;
     private readonly IWindowService _windows;
@@ -32,7 +34,8 @@ public sealed class AddDeviceViewModel : ObservableObject
         _windows = windows;
 
         Options = new DeviceAddOptionsViewModel(client, logger, isBulk: false);
-        AddCommand = new AsyncRelayCommand(AddAsync, () => !IsBusy && !string.IsNullOrWhiteSpace(Hostname));
+        AddCommand = new AsyncRelayCommand(AddAsync, () => !IsBusy);
+        Errors = new FieldErrors((nameof(Hostname), () => DeviceFieldRules.Hostname(Hostname)));
         BulkAddCommand = new RelayCommand(() => RequestBulkAdd?.Invoke(this, EventArgs.Empty));
     }
 
@@ -42,7 +45,22 @@ public sealed class AddDeviceViewModel : ObservableObject
     /// <summary>"Adding several?" - closes this dialog so the bulk one can open in its place.</summary>
     public event EventHandler? RequestBulkAdd;
 
+    /// <summary>Raised when Add found something to correct, for the dialog to move to it.</summary>
+    public event EventHandler? NeedsCorrection;
+
     public DeviceAddOptionsViewModel Options { get; }
+
+    public FieldErrors Errors { get; }
+
+    bool INotifyDataErrorInfo.HasErrors => Errors.Any;
+
+    IEnumerable INotifyDataErrorInfo.GetErrors(string? propertyName) => Errors.Get(propertyName);
+
+    event EventHandler<DataErrorsChangedEventArgs>? INotifyDataErrorInfo.ErrorsChanged
+    {
+        add => Errors.Changed += value;
+        remove => Errors.Changed -= value;
+    }
 
     public AsyncRelayCommand AddCommand { get; }
 
@@ -55,7 +73,7 @@ public sealed class AddDeviceViewModel : ObservableObject
         {
             if (SetProperty(ref _hostname, value))
             {
-                AddCommand.RaiseCanExecuteChanged();
+                Errors.Edited(nameof(Hostname));
             }
         }
     }
@@ -89,6 +107,13 @@ public sealed class AddDeviceViewModel : ObservableObject
     private async Task AddAsync()
     {
         ErrorMessage = null;
+
+        // Both, so everything wrong is marked at once.
+        if (!Errors.Submit() | !Options.Errors.Submit())
+        {
+            NeedsCorrection?.Invoke(this, EventArgs.Empty);
+            return;
+        }
 
         var request = Options.BuildRequest(Hostname);
         if (BulkDeviceImport.RequestError(request) is { } problem)

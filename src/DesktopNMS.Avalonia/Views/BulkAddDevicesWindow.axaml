@@ -82,7 +82,7 @@
                     </StackPanel>
                     <TextBlock Text="{Binding CsvMessage}" TextWrapping="Wrap" Classes="warning" Margin="0,8,0,0" IsVisible="{Binding HasCsvMessage}" />
                     <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,8,0,0"
-                               Text="The first row names the columns - LibreNMS's own add device fields: hostname (the only one needed), snmpver, community, authlevel, authname, authpass, authalgo, cryptopass, cryptoalgo, port, transport, poller_group, location, display_template, overwrite_ip, force_add, ping_fallback, snmp_disable, os, sysName, hardware. A blank cell uses the shared setting. The template has an example of each kind of device." />
+                               Text="The first row names the columns - LibreNMS's own add device fields: hostname (the only one needed), snmpver, community, authlevel, authname, authpass, authalgo, cryptopass, cryptoalgo, port, transport, port_association_mode, poller_group, location, display_template, overwrite_ip, force_add, ping_fallback, snmp_disable, os, sysName, hardware. A blank cell uses the shared setting. The template has an example of each kind of device." />
                 </StackPanel>
 
                 <!-- The list -->
