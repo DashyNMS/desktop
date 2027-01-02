@@ -177,7 +177,7 @@
                             <Grid RowDefinitions="Auto,*" DataContext="{Binding Traffic}" x:DataType="vm:PortGroupTrafficViewModel">
                                 <StackPanel Margin="0,0,0,6">
                                     <TextBlock Text="Combined traffic" Classes="section" Margin="0" />
-                                    <TextBlock Name="TotalsText" Text="{Binding TotalsText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding TotalsToolTip}" />
+                                    <TextBlock Name="TotalsText" Text="{Binding TotalsText}" FontFamily="{DynamicResource MonoFont}" FontSize="12" TextWrapping="Wrap" ToolTip.Tip="{Binding TotalsToolTip}" />
                                 </StackPanel>
                                 <Panel Grid.Row="1">
                                     <views:GraphGestureSurface SizeChanged="OnCanvasSizeChanged" TimeRange="{Binding TimeRange}" PlotArea="{Binding PlotArea}"
