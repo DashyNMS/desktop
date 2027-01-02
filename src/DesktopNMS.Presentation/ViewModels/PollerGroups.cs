@@ -13,10 +13,10 @@ public enum PollerGroupState
 
     SomeSilent,
 
-    /// <summary>Its pollers report, but have missed devices.</summary>
+    /// <summary>None of its pollers is silent, but devices are overdue. That includes a group no poller says it serves.</summary>
     Overdue,
 
-    /// <summary>No poller says it serves the group, so there's nothing to judge it by.</summary>
+    /// <summary>No poller says it serves the group and no device is overdue, so there's nothing to judge it by.</summary>
     Unknown,
 
     Reporting,

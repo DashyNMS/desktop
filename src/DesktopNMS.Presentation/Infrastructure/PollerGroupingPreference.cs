@@ -32,7 +32,9 @@ public static class PollerGroupingPreference
     {
         try
         {
-            File.WriteAllText(path ?? FilePath, grouped ? Grouped : "flat");
+            var file = path ?? FilePath;
+            Directory.CreateDirectory(Path.GetDirectoryName(file)!);
+            File.WriteAllText(file, grouped ? Grouped : "flat");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

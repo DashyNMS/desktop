@@ -207,6 +207,18 @@ public sealed class PollerPagesTests
         }
 
         Assert.False(PollerGroupingPreference.Load(file));
+
+        // The data folder needn't be there yet.
+        var folder = Path.Combine(Path.GetTempPath(), Path.GetRandomFileName());
+        try
+        {
+            PollerGroupingPreference.Save(true, Path.Combine(folder, "view.txt"));
+            Assert.True(PollerGroupingPreference.Load(Path.Combine(folder, "view.txt")));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
     }
 
     [Theory]

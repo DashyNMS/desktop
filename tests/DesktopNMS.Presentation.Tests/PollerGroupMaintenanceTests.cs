@@ -203,7 +203,7 @@ public sealed class PollerGroupMaintenanceTests : IDisposable
         Assert.Empty(_selfActions);
 
         message = await Schedule(d => d.Initialize(targets[0].DeviceId, targets[0].Name), acknowledge: true);
-        Assert.EndsWith("\n\nAcknowledged 1 alert.", message.Replace("fault", "alert", StringComparison.Ordinal));
+        Assert.EndsWith("\n\nAcknowledged 1 alert.", message);
         Assert.Contains(await Bristols(), a => a.Note?.EndsWith($"maintenance window \"{targets[0].Name}\": device {targets[0].Name}, 1 h, Skip alerts", StringComparison.Ordinal) == true);
         Assert.Equal(AlertChangeKind.Acknowledged, Assert.Single(_selfActions).Kind);
 
