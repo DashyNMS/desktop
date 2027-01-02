@@ -1,0 +1,41 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DesktopNMS.ViewModels"
+        xmlns:views="using:DesktopNMS.Views"
+        x:Class="DesktopNMS.Views.NewPortGroupWindow"
+        x:DataType="vm:NewPortGroupViewModel"
+        Title="New port group"
+        Classes="dialog sm"
+        SizeToContent="Height"
+        Icon="/Assets/app.ico">
+
+    <!-- Names a new port group (#837). Its ports are added once it's there. -->
+    <Grid RowDefinitions="Auto,Auto,Auto">
+        <Border Grid.Row="0" Classes="dialogHeader">
+            <StackPanel Spacing="4">
+                <TextBlock Text="New port group" Classes="heading" />
+                <TextBlock Classes="subtle" TextWrapping="Wrap" Text="It starts empty, ready for you to add ports. Renaming or deleting it later is done in LibreNMS." />
+            </StackPanel>
+        </Border>
+
+        <StackPanel Grid.Row="1" Margin="24,18" IsEnabled="{Binding CanEdit}">
+            <TextBlock Text="Name" Classes="section" Margin="0,0,0,6" />
+            <TextBox Name="NameBox" Text="{Binding Name}" views:FieldCheck.Field="Name" AutomationProperties.Name="Name" />
+            <TextBlock Text="Description (optional)" Classes="section" Margin="0,14,0,6" />
+            <TextBox Text="{Binding Description}" AutomationProperties.Name="Description, optional" />
+            <Border Classes="errorNotice" Margin="0,14,0,0" IsVisible="{Binding HasError}">
+                <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" />
+            </Border>
+        </StackPanel>
+
+        <Border Grid.Row="2" Classes="dialogFooter">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="Creating…" Classes="subtle" VerticalAlignment="Center" IsVisible="{Binding IsSaving}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
+                    <Button Content="Create group" Command="{Binding SaveCommand}" Classes="primary" IsDefault="True" views:PermissionGate.Requires="CreatePortGroups" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

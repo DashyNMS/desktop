@@ -297,7 +297,7 @@
                                 </StackPanel>
                             </views:SlidingPanel>
 
-                            <!-- Ports' own click opens every port (#129); Neighbours (#55) is what those ports are connected to. Neighbourhoods are chosen on that page. -->
+                            <!-- Ports' own click opens every port (#129); Port groups (#837) are LibreNMS's groups of them, and Neighbours (#55) is what those ports are connected to. Neighbourhoods are chosen on that page. -->
                             <Button x:Name="PortsSection" Classes="rail" Classes.selected="{Binding IsPortsFamilyTabSelected}"
                                     Command="{Binding SelectPortsTabCommand}" AutomationProperties.Name="Ports">
                                 <StackPanel Orientation="Horizontal">
@@ -309,6 +309,7 @@
                                         <StackPanel MinWidth="150">
                                             <TextBlock Text="PORTS" Classes="flyoutHeader" />
                                             <Button Content="All ports" Classes="flyoutItem" Classes.selected="{Binding IsPortsTabSelected}" Command="{Binding SelectPortsTabCommand}" />
+                                            <Button Content="Port groups" Classes="flyoutItem" Classes.selected="{Binding IsPortGroupsTabSelected}" Command="{Binding SelectPortGroupsTabCommand}" />
                                             <Button Content="Neighbours" Classes="flyoutItem" Classes.selected="{Binding IsNeighboursTabSelected}" Command="{Binding SelectNeighboursTabCommand}" />
                                         </StackPanel>
                                     </Flyout>
@@ -317,6 +318,7 @@
                             <views:SlidingPanel IsVisible="{Binding IsNavExpanded}" IsOpen="{Binding IsPortsFamilyTabSelected}">
                                 <StackPanel Margin="0,0,0,4">
                                     <Button Content="All ports" Classes="railSub" Classes.selected="{Binding IsPortsTabSelected}" Command="{Binding SelectPortsTabCommand}" />
+                                    <Button Content="Port groups" Classes="railSub" Classes.selected="{Binding IsPortGroupsTabSelected}" Command="{Binding SelectPortGroupsTabCommand}" />
                                     <Button Content="Neighbours" Classes="railSub" Classes.selected="{Binding IsNeighboursTabSelected}" Command="{Binding SelectNeighboursTabCommand}" />
                                 </StackPanel>
                             </views:SlidingPanel>
@@ -446,6 +448,7 @@
                     <views:PollerPerformanceView Name="PollerPerformanceViewControl" DataContext="{Binding PollerPerformance}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPollerPerformanceTabSelected}" />
                     <views:HealthView Name="HealthViewControl" DataContext="{Binding Health}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsHealthTabSelected}" />
                     <views:FleetPortsView Name="PortsViewControl" DataContext="{Binding Ports}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPortsTabSelected}" />
+                    <views:PortGroupsView Name="PortGroupsViewControl" DataContext="{Binding PortGroups}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsPortGroupsTabSelected}" />
                     <views:RoutingPageView Name="BgpViewControl" DataContext="{Binding Routing.Bgp}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsBgpTabSelected}" />
                     <views:RoutingPageView Name="OspfViewControl" DataContext="{Binding Routing.Ospf}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsOspfTabSelected}" />
                     <views:RoutingPageView Name="VrfsViewControl" DataContext="{Binding Routing.Vrfs}" IsVisible="{Binding $parent[Window].((vm:MainViewModel)DataContext).IsVrfsTabSelected}" />

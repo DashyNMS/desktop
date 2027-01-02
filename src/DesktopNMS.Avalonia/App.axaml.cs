@@ -1052,6 +1052,7 @@ public partial class App : Application
         services.AddSingleton<PollerStatusViewModel>();
         services.AddSingleton<PollerPerformanceViewModel>();
         services.AddSingleton<FleetPortsViewModel>();
+        services.AddSingleton<PortGroupsViewModel>();
         services.AddSingleton<RoutingPresence>();
         services.AddSingleton<RoutingPageServices>();
         services.AddSingleton<BgpPageViewModel>();
@@ -1091,6 +1092,8 @@ public partial class App : Application
         services.AddTransient<BulkAddDevicesViewModel>();
         services.AddTransient<DeviceGroupEditorViewModel>();
         services.AddTransient<AddDevicesToGroupViewModel>();
+        services.AddTransient<NewPortGroupViewModel>();
+        services.AddTransient<AddPortsToGroupViewModel>();
         services.AddTransient<EditParentsViewModel>();
         services.AddTransient<SuggestParentsViewModel>();
         services.AddTransient<LocationEditorViewModel>();

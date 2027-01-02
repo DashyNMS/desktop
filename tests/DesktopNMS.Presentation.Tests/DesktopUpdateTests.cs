@@ -36,6 +36,38 @@ public sealed class DesktopUpdateTests : IDisposable
         Assert.True(await service.InstallAsync()); Assert.Equal(1, exits); Assert.Equal(1, _installation.Calls);
     }
 
+    /// <summary>Release numbers went from counting features to counting years (#885), so the jump is a big one.</summary>
+    [Theory]
+    [InlineData("win-x64", "27.1.0", UpdateChannel.Stable)]
+    [InlineData("osx-arm64", "27.1.0", UpdateChannel.Stable)]
+    [InlineData("linux-x64", "27.1.0", UpdateChannel.Stable)]
+    [InlineData("win-x64", "27.1.0-nightly.110", UpdateChannel.Nightly)]
+    public async Task A_2_1_install_is_offered_and_installs_the_first_release_numbered_by_year(string runtime, string version, UpdateChannel channel)
+    {
+        _installation.Runtime = runtime;
+        var release = Release(version, runtime);
+        release.Prerelease = channel != UpdateChannel.Stable;
+        _releases.Latest = release.Prerelease ? Release("2.1.0", runtime) : release;
+        _releases.All = [release, Release("2.1.0", runtime)];
+        using var service = Create(currentVersion: "2.1.0");
+
+        Assert.True((await service.CheckAsync(false, channel)).IsNewerVersionAvailable);
+        await service.WhenIdle.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal("v" + version, service.ReadyUpdate!.Version);
+        Assert.True(await service.InstallAsync());
+        Assert.Equal(1, _installation.Calls);
+    }
+
+    [Fact]
+    public async Task A_2_x_release_is_never_offered_to_one_numbered_by_year()
+    {
+        _releases.Latest = Release("2.9.0");
+        using var service = Create(currentVersion: "27.1.0");
+        Assert.False((await service.CheckAsync(false)).IsNewerVersionAvailable);
+        await service.WhenIdle.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Null(service.ReadyUpdate);
+    }
+
     [Fact]
     public async Task A_package_manager_install_announces_without_downloading_or_installing()
     {

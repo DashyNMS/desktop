@@ -11,6 +11,9 @@ public enum MainTab
     /// <summary>Ports → All ports: every device's ports in one table (#129).</summary>
     Ports,
 
+    /// <summary>Ports → Port groups: LibreNMS's groups of ports, and what each carries (#837).</summary>
+    PortGroups,
+
     /// <summary>Routing → BGP: every BGP session on the network (#132).</summary>
     RoutingBgp,
 

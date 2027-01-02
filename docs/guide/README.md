@@ -12,7 +12,7 @@ Find an alert, check a device, follow its traffic and keep the information you n
 
 You can read this guide in DashyNMS too: choose **Help** in the sidebar, or press **F1** for help with the page you're on.
 
-These pages cover DashyNMS 2.2 for Windows, macOS and Linux. Some controls depend on your LibreNMS permissions and the data your server collects.
+These pages cover DashyNMS 27.1 for Windows, macOS and Linux. Some controls depend on your LibreNMS permissions and the data your server collects.
 
 ## Start here
 

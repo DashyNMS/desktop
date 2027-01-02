@@ -30,6 +30,7 @@ public sealed class DialogConsistencyTests
     {
         typeof(AddDeviceWindow),
         typeof(AddDevicesToGroupWindow),
+        typeof(AddPortsToGroupWindow),
         typeof(AlertTemplateEditorWindow),
         typeof(ConfirmDialog),
         typeof(DeviceFiltersWindow),
@@ -40,6 +41,7 @@ public sealed class DialogConsistencyTests
         typeof(MaintenanceScheduleWindow),
         typeof(NeighbourViewEditorWindow),
         typeof(NetworkSearchFiltersWindow),
+        typeof(NewPortGroupWindow),
         typeof(UpdateProgressWindow),
     };
 
