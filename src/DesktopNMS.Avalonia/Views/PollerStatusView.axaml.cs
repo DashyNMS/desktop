@@ -15,7 +15,7 @@ public partial class PollerStatusView : UserControl
     private const double MinCardWidth = 520;
 
     private PollerStatusViewModel? _viewModel;
-    private (Button Button, object? Item, bool IsVisible)? _focused;
+    private (Button Button, object? Item, object? Group, bool IsVisible)? _focused;
     private (Button Button, PollerGroupViewModel Group)? _left;
     private Window? _window;
 
@@ -110,13 +110,17 @@ public partial class PollerStatusView : UserControl
     /// <summary>Notes which button has the keyboard focus before the cards move, as on Routing's grouped pages (#876).</summary>
     private void RememberFocus()
         => _focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement() is Button button && GroupsList.IsVisualAncestorOf(button)
-            ? (button, button.DataContext, button.Classes.Contains(":focus-visible"))
+            ? (button, button.DataContext, button.GetVisualAncestors().OfType<Control>().FirstOrDefault(c => c.DataContext is PollerGroupViewModel)?.DataContext, button.Classes.Contains(":focus-visible"))
             : null;
 
-    /// <summary>Gives it to the button that took the place of one that was built afresh.</summary>
+    /// <summary>
+    /// Gives it to the button that took the place of one that was built afresh. A
+    /// device that's been polled has no row any more, so its card's heading takes
+    /// it, or the first one if the card went too.
+    /// </summary>
     private void RestoreFocus()
     {
-        if (_focused is not var (old, item, isVisible))
+        if (_focused is not var (old, item, group, isVisible))
         {
             return;
         }
@@ -127,8 +131,11 @@ public partial class PollerStatusView : UserControl
         {
             // A card has several buttons, which differ by what they're classed as.
             var classes = old.Classes.Where(c => !c.StartsWith(':')).ToHashSet();
-            GroupsList.GetVisualDescendants().OfType<Button>()
-                .FirstOrDefault(b => ReferenceEquals(b.DataContext, item) && classes.SetEquals(b.Classes.Where(c => !c.StartsWith(':'))))
+            var buttons = GroupsList.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).ToList();
+            var headings = buttons.Where(b => b.Classes.Contains("groupHeader")).ToList();
+            (buttons.FirstOrDefault(b => ReferenceEquals(b.DataContext, item) && classes.SetEquals(b.Classes.Where(c => !c.StartsWith(':'))))
+                ?? headings.FirstOrDefault(b => ReferenceEquals(b.DataContext, group))
+                ?? headings.FirstOrDefault())
                 ?.Focus(isVisible ? NavigationMethod.Tab : NavigationMethod.Unspecified);
         }
     }

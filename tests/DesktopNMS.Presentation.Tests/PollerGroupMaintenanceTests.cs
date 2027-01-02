@@ -276,6 +276,33 @@ public sealed class PollerGroupMaintenanceTests : IDisposable
         Assert.Contains("\n\nTheir alerts couldn't be acknowledged. ", message);
     }
 
+    /// <summary>The form stays usable while LibreNMS answers, but what was sent is what counts.</summary>
+    [Fact]
+    public async Task Changing_the_form_while_it_schedules_doesnt_acknowledge_a_later_window()
+    {
+        var alert = (await Bristols())[0];
+        var dialog = Dialog();
+        dialog.Initialize(alert.DeviceId, "bristol");
+        dialog.IsScheduledForLater = true;
+        _refuse = (method, _) =>
+        {
+            if (method == "POST")
+            {
+                dialog.StartNow = true;
+                dialog.AcknowledgeAlerts = true;
+            }
+
+            return false;
+        };
+
+        dialog.SaveCommand.Execute(null);
+        await Until(() => !dialog.SaveCommand.IsRunning);
+
+        Assert.True(dialog.AcknowledgeAlerts);
+        Assert.NotNull(dialog.ConfirmationMessage);
+        Assert.All(await Bristols(), a => Assert.False(a.IsAcknowledged));
+    }
+
     private async Task<string> Schedule(Action<MaintenanceScheduleViewModel> initialize, bool acknowledge)
     {
         var dialog = Dialog();

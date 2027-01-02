@@ -395,6 +395,9 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
                 Behavior = (int)SelectedBehavior.Value,
             };
 
+            // Taken with the request: the form can still be changed while LibreNMS answers.
+            var acknowledge = AcknowledgeAlerts && StartNow;
+
             if (_scope is { Kind: MaintenanceScopeKind.PollerGroup } pollerGroup)
             {
                 await StartPollerGroupAsync(pollerGroup, request).ConfigureAwait(true);
@@ -407,7 +410,7 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
                     ? _client.DeviceGroups.ScheduleMaintenanceAsync(scope.Id, request)
                     : _client.Locations.ScheduleMaintenanceAsync(scope.Id, request)).ConfigureAwait(true);
                 var covers = $"{(scope.Kind == MaintenanceScopeKind.Group ? "device group" : "location")} {scope.Name}";
-                ConfirmationMessage = message + await AcknowledgeAsync(() => DeviceIdsAsync(scope), request, covers, scope.Name).ConfigureAwait(true);
+                ConfirmationMessage = message + await AcknowledgeAsync(acknowledge, () => DeviceIdsAsync(scope), request, covers, scope.Name).ConfigureAwait(true);
                 RequestClose?.Invoke(this, true);
                 return;
             }
@@ -416,7 +419,7 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
             {
                 var device = _devices[0];
                 var message = await _client.Devices.ScheduleMaintenanceAsync(device.DeviceId, request).ConfigureAwait(true);
-                ConfirmationMessage = message + await AcknowledgeAsync(() => Task.FromResult<IReadOnlyList<int>>([device.DeviceId]), request, $"device {device.Name}", device.Name).ConfigureAwait(true);
+                ConfirmationMessage = message + await AcknowledgeAsync(acknowledge, () => Task.FromResult<IReadOnlyList<int>>([device.DeviceId]), request, $"device {device.Name}", device.Name).ConfigureAwait(true);
                 RequestClose?.Invoke(this, true);
                 return;
             }
@@ -458,6 +461,7 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
             // Only those in maintenance: the note would be wrong on the rest.
             var names = scheduled == 1 ? "1 device" : $"{scheduled} devices";
             var acknowledged = await AcknowledgeAsync(
+                acknowledge,
                 () => Task.FromResult<IReadOnlyList<int>>(_devices.Select(d => d.DeviceId).Where(id => !failedIds.Contains(id)).ToList()),
                 request, names, names).ConfigureAwait(true);
             ConfirmationMessage = failures.Count == 0
@@ -511,9 +515,9 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
     /// it. The window is made by now, so a failure is reported beside it
     /// rather than as if nothing had been scheduled.
     /// </summary>
-    private async Task<string> AcknowledgeAsync(Func<Task<IReadOnlyList<int>>> deviceIds, DeviceMaintenanceRequest request, string covers, string name)
+    private async Task<string> AcknowledgeAsync(bool acknowledge, Func<Task<IReadOnlyList<int>>> deviceIds, DeviceMaintenanceRequest request, string covers, string name)
     {
-        if (!AcknowledgeAlerts || IsScheduledForLater)
+        if (!acknowledge)
         {
             return string.Empty;
         }

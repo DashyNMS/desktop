@@ -27,6 +27,7 @@ namespace DesktopNMS.Avalonia.Tests;
 public sealed class PollerPagesViewTests
 {
     private LibreNmsApiException? _error;
+    private bool _noneOverdue;
 
     [AvaloniaTheory]
     [InlineData("Dark")]
@@ -170,6 +171,15 @@ public sealed class PollerPagesViewTests
             Settle(window);
             var focused = Assert.IsType<Button>(window.FocusManager!.GetFocusedElement());
             Assert.Equal("Put Branch's devices into maintenance", AutomationProperties.GetName(focused));
+
+            // A device that's been polled leaves the card, whose heading takes over.
+            var device = view.FindControl<ItemsControl>("GroupsList")!.GetVisualDescendants().OfType<Button>().Single(b => b.DataContext is PollerGroupDeviceViewModel);
+            Assert.True(device.Focus(global::Avalonia.Input.NavigationMethod.Tab));
+            _noneOverdue = true;
+            vm.RefreshCommand.Execute(null);
+            Settle(window);
+            focused = Assert.IsType<Button>(window.FocusManager!.GetFocusedElement());
+            Assert.StartsWith("Collapse Branch", AutomationProperties.GetName(focused));
         });
     }
 
@@ -205,7 +215,7 @@ public sealed class PollerPagesViewTests
     {
         var cache = Proxy<IDeviceCache>((method, _) => method.Name switch
         {
-            "get_All" => Array.Empty<Device>(),
+            "get_All" => new[] { new Device { DeviceId = 1, Hostname = "b-sw-01.example.net" } },
             nameof(IDeviceCache.EnsureCurrentAsync) => Task.CompletedTask,
             _ => null,
         });
@@ -234,7 +244,7 @@ public sealed class PollerPagesViewTests
         var api = Proxy<IPollersApi>((method, args) => _error is { } error
             ? method.Name == nameof(IPollersApi.ListAsync) ? Task.FromException<IReadOnlyList<Poller>>(error) : Task.FromException<IReadOnlyList<DevicePoll>>(error)
             : method.Name == nameof(IPollersApi.ListAsync) ? Task.FromResult(pollers)
-            : Task.FromResult<IReadOnlyList<DevicePoll>>((bool)args![0]! ? [late] : [late, onTime]));
+            : Task.FromResult<IReadOnlyList<DevicePoll>>((bool)args![0]! ? (_noneOverdue ? [] : [late]) : [late, onTime]));
         var groups = Proxy<IPollerGroupsApi>((_, _) => Task.FromResult<IReadOnlyList<PollerGroup>>([new PollerGroup { Id = 2, GroupName = "Branch" }]));
         return Proxy<ILibreNmsClient>((method, _) => method.Name switch
         {
