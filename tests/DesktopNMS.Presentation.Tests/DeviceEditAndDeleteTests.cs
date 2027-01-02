@@ -28,9 +28,9 @@ public sealed class DeviceEditAndDeleteTests
             return answer;
         });
         using var _ = vm;
-        vm.Ports.ReplaceAll(PortItemViewModel.ForDevice([new Port { PortId = 7, DeviceId = 1, IfName = "Gi1", IfAlias = "uplink" }],
+        vm.Ports.ReplaceAll(PortItemViewModel.ForDevice([new Port { PortId = 7, DeviceId = 1, IfName = "Gi1", IfAlias = "uplink" }, new Port { PortId = 8, DeviceId = 1, IfName = "Gi2", IfAlias = "link 2" }],
             new Dictionary<int, NetworkLink>(), new Dictionary<int, IReadOnlyList<DeviceIpAddress>>(), new Dictionary<int, NeighbourMatch>(), _ => { }));
-        var row = vm.Ports.Single();
+        var (row, other) = (vm.Ports[0], vm.Ports[1]);
         vm.SelectedPort = row;
         Assert.Equal(" - uplink", vm.PortGraphs.Subtitle);
         var changed = new List<string?>();
@@ -41,13 +41,17 @@ public sealed class DeviceEditAndDeleteTests
         Assert.Equal(("Link to core", " - Link to core"), (row.SecondaryName, vm.PortGraphs.Subtitle));
         Assert.Contains(nameof(row.CardAutomationName), changed);
 
-        // One that no longer matches the search goes.
+        // One that no longer matches the search goes, but stays the picked one: the
+        // grid picks another row by itself, and the pencil mustn't move to that.
         vm.PortSearchText = "link";
-        Assert.Equal(1, vm.PortsView.Count);
+        Assert.Equal(2, vm.PortsView.Count);
+        vm.PortsView.CollectionChanged += (_, _) => vm.PortSelection.Row = other;
         answer = new("Spare");
         vm.PortGraphs.EditDescriptionCommand.Execute(null);
-        Assert.Equal(0, vm.PortsView.Count);
+        Assert.Equal([other], vm.PortsView.OfType<PortItemViewModel>());
+        Assert.Equal((row, null, " - Spare"), (vm.SelectedPort, vm.PortSelection.Row, vm.PortGraphs.Subtitle));
         vm.PortSearchText = string.Empty;
+        Assert.Same(row, vm.PortSelection.Row);
 
         answer = new((string?)null);
         vm.PortGraphs.EditDescriptionCommand.Execute(null);

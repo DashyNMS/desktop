@@ -308,6 +308,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IChecksFields, IDi
         PortStates = new PortStateFilter(OnPortFilterChanged);
         PortsView = new FilteredView(Ports);
         PortsView.Filter = FilterPortEntry;
+        PortSelection = new KeptSelection<PortItemViewModel>(PortsView, p => p.Model.PortId, OnSelectedPortChanged);
 
         // Cards follow the same filtered view as the table (#569), so search,
         // a reload and Group by all reach them; rebuilt only while shown.
@@ -761,7 +762,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IChecksFields, IDi
 
     private void OnPortFilterChanged()
     {
-        PortsView.Refresh();
+        PortSelection.Keep(PortsView.Refresh, Ports);
         OnPropertyChanged(nameof(HasVisiblePorts));
         OnPropertyChanged(nameof(ShowPortsNoMatchesMessage));
         OnPropertyChanged(nameof(PortsNoMatchesHint));
@@ -2282,27 +2283,28 @@ public sealed class DeviceDetailViewModel : ObservableObject, IChecksFields, IDi
     /// <summary>The picked port's graphs - traffic, packets and errors - under the Ports table.</summary>
     public PortGraphsPanelViewModel PortGraphs { get; }
 
-    /// <summary>The port picked in the Ports table - its graphs show underneath.</summary>
+    /// <summary>The port picked in the Ports table - its graphs show underneath. A search that hides its row leaves them up until another is picked.</summary>
     public PortItemViewModel? SelectedPort
     {
-        get => _selectedPort;
-        set
+        get => PortSelection.Chosen;
+        set => PortSelection.Chosen = value;
+    }
+
+    /// <summary>What the Ports table's selection binds to.</summary>
+    public KeptSelection<PortItemViewModel> PortSelection { get; }
+
+    private void OnSelectedPortChanged()
+    {
+        OnPropertyChanged(nameof(SelectedPort));
+        PortCards.MarkSelected(SelectedPort);
+
+        if (SelectedPort is not { } port)
         {
-            if (!SetProperty(ref _selectedPort, value))
-            {
-                return;
-            }
-
-            PortCards.MarkSelected(value);
-
-            if (value is null)
-            {
-                PortGraphs.Clear();
-                return;
-            }
-
-            PortGraphs.Show(_deviceId, value.Model.IfName, value.DisplayName, PortSubtitle(value), portId: value.Model.PortId);
+            PortGraphs.Clear();
+            return;
         }
+
+        PortGraphs.Show(_deviceId, port.Model.IfName, port.DisplayName, PortSubtitle(port), portId: port.Model.PortId);
     }
 
     private static string PortSubtitle(PortItemViewModel port) => port.SecondaryName is { } alias ? " - " + alias : string.Empty;
@@ -2334,8 +2336,6 @@ public sealed class DeviceDetailViewModel : ObservableObject, IChecksFields, IDi
             }
         }
     }
-
-    private PortItemViewModel? _selectedPort;
 
     /// <summary>A port asked for (from a Top widget) before the ports had loaded - picked once they do.</summary>
     private int? _portToSelect;
@@ -3766,10 +3766,10 @@ public sealed class DeviceDetailViewModel : ObservableObject, IChecksFields, IDi
                 PortStates.ShowAll();
             }
 
-            var selectedPortId = _portToSelect ?? _selectedPort?.Model.PortId;
+            var selectedPortId = _portToSelect ?? SelectedPort?.Model.PortId;
             _portToSelect = null;
             PortStates.Count(portItems);
-            Ports.ReplaceAll(portItems);
+            PortSelection.Keep(() => Ports.ReplaceAll(portItems), Ports);
 
             // A refresh keeps the port that was picked, and its graphs.
             if (selectedPortId is { } keepId)
