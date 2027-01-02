@@ -142,6 +142,7 @@
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
 
+                    <!-- Edit, and everything else under More, as on Groups (#838). -->
                     <DataGridTemplateColumn Header="" Width="84" CanUserSort="False" CanUserResize="False">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:LocationListItemViewModel">
@@ -150,10 +151,21 @@
                                             AutomationProperties.Name="{Binding EditName}">
                                         <fi:SymbolIcon Symbol="Edit" FontSize="16" />
                                     </Button>
-                                    <!-- Asks first, saying how many devices use the location (#686). -->
-                                    <Button Classes="icon" Width="30" Height="30" Command="{Binding DeleteCommand}" ToolTip.Tip="Delete location…"
-                                            AutomationProperties.Name="{Binding DeleteName}" views:PermissionGate.Requires="DeleteLocations">
-                                        <fi:SymbolIcon Symbol="Delete" FontSize="16" />
+                                    <Button Classes="icon" Width="30" Height="30" ToolTip.Tip="More actions" AutomationProperties.Name="{Binding MoreActionsName}">
+                                        <fi:SymbolIcon Symbol="MoreHorizontal" FontSize="16" />
+                                        <Button.Flyout>
+                                            <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                <!-- One window for the whole location (#838). Off, with the reason, when it has no devices or the token can't. -->
+                                                <MenuItem Header="Schedule maintenance…" Command="{Binding ScheduleMaintenanceCommand}"
+                                                          ToolTip.Tip="{Binding MaintenanceUnavailableReason}" ToolTip.ShowOnDisabled="True"
+                                                          AutomationProperties.HelpText="{Binding MaintenanceUnavailableReason}"
+                                                          views:PermissionGate.Requires="EditLocations" />
+                                                <Separator />
+                                                <!-- Asks first, saying how many devices use the location (#686). -->
+                                                <MenuItem Header="Delete location…" Command="{Binding DeleteCommand}" Foreground="{DynamicResource CriticalTagForegroundBrush}"
+                                                          views:PermissionGate.Requires="DeleteLocations" />
+                                            </MenuFlyout>
+                                        </Button.Flyout>
                                     </Button>
                                 </StackPanel>
                             </DataTemplate>

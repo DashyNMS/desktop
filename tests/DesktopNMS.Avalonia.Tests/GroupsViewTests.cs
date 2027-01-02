@@ -36,7 +36,7 @@ public sealed class GroupsViewTests
     }
 
     private static GroupListItemViewModel Item(string type) =>
-        new(new DeviceGroup { Id = 1, Name = "Core switches", Type = type }, _ => { }, _ => { }, _ => { }, _ => { });
+        new(new DeviceGroup { Id = 1, Name = "Core switches", Type = type }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { });
 
     [AvaloniaFact]
     public void The_page_has_the_shared_header_and_type_chips()
@@ -85,5 +85,15 @@ public sealed class GroupsViewTests
                 window.Close();
             }
         }
+    }
+
+    [AvaloniaFact]
+    public void Maintenance_is_in_the_more_menu_and_off_with_the_reason_when_the_group_is_empty()
+    {
+        var item = Item("static");
+        var actions = Cell(Grid(new GroupsView()), "", item);
+        MaintenanceMenu.Check(actions, item, "More actions for Core switches", DesktopNMS.Core.Api.ApiPermission.EditGroups,
+            count => item.MemberCount = count, "This group has no devices to put into maintenance.",
+            ["Schedule maintenance…", "Rediscover devices", "Copy pattern", "Delete group…"]);
     }
 }

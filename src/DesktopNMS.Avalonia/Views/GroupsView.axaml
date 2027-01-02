@@ -156,6 +156,11 @@
                                         <fi:SymbolIcon Symbol="MoreHorizontal" FontSize="16" />
                                         <Button.Flyout>
                                             <MenuFlyout Placement="BottomEdgeAlignedRight">
+                                                <!-- One window for the whole group (#838). Off, with the reason, when it has no devices or the token can't. -->
+                                                <MenuItem Header="Schedule maintenance…" Command="{Binding ScheduleMaintenanceCommand}"
+                                                          ToolTip.Tip="{Binding MaintenanceUnavailableReason}" ToolTip.ShowOnDisabled="True"
+                                                          AutomationProperties.HelpText="{Binding MaintenanceUnavailableReason}"
+                                                          views:PermissionGate.Requires="EditGroups" />
                                                 <MenuItem Header="Rediscover devices" Command="{Binding RediscoverCommand}" />
                                                 <MenuItem Header="Copy pattern" Click="OnCopyPattern" IsVisible="{Binding HasPattern}" />
                                                 <Separator />

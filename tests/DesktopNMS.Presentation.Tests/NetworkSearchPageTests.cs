@@ -612,6 +612,7 @@ public sealed class NetworkSearchPageTests
         public bool ShowDuplicateRuleDialog(AlertRule rule) => false;
         public string? ShowScheduleMaintenanceDialog(int deviceId, string deviceName) => null;
         public string? ShowScheduleMaintenanceDialog(IReadOnlyList<MaintenanceTarget> devices) => null;
+        public string? ShowScheduleMaintenanceDialog(MaintenanceScope scope) => null;
         public bool ShowAddAlertTemplateDialog() => false;
         public bool ShowEditAlertTemplateDialog(AlertTemplate template) => false;
         public void OpenUrl(Uri url) { }

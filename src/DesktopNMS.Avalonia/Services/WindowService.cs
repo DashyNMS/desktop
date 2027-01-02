@@ -804,10 +804,14 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
     public string? ShowScheduleMaintenanceDialog(int deviceId, string deviceName) => ShowScheduleMaintenanceDialog([new MaintenanceTarget(deviceId, deviceName)]);
 
     /// <summary>What was scheduled, to confirm, or nothing if it was cancelled.</summary>
-    public string? ShowScheduleMaintenanceDialog(IReadOnlyList<MaintenanceTarget> devices)
+    public string? ShowScheduleMaintenanceDialog(IReadOnlyList<MaintenanceTarget> devices) => ShowScheduleMaintenance(viewModel => viewModel.Initialize(devices));
+
+    public string? ShowScheduleMaintenanceDialog(MaintenanceScope scope) => ShowScheduleMaintenance(viewModel => viewModel.Initialize(scope));
+
+    private string? ShowScheduleMaintenance(Action<MaintenanceScheduleViewModel> initialize)
     {
         var viewModel = services.GetRequiredService<MaintenanceScheduleViewModel>();
-        viewModel.Initialize(devices);
+        initialize(viewModel);
         var window = new MaintenanceScheduleWindow(viewModel);
         Modal.Show(window, Owner());
         return window.Saved ? viewModel.ConfirmationMessage : null;

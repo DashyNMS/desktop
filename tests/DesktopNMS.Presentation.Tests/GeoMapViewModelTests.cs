@@ -139,7 +139,7 @@ public sealed class GeoMapViewModelTests
         host.Locations[0] = new Location { Id = 1, Name = "HQ-DC1", Latitude = latitude, Longitude = longitude };
         host.Load();
 
-        var row = new LocationListItemViewModel(host.Locations[0], _ => { }, _ => { }, _ => { });
+        var row = new LocationListItemViewModel(host.Locations[0], _ => { }, _ => { }, _ => { }, _ => { });
         Assert.Equal(expected, row.HasCoordinates);
         Assert.Equal(!expected, row.NeedsAttention);
         Assert.Equal(expected, host.Map.Pins.Any(p => p.Name == "HQ-DC1"));

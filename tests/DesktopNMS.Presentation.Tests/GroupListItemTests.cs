@@ -11,7 +11,7 @@ namespace DesktopNMS.Presentation.Tests;
 public sealed class GroupListItemTests
 {
     private static GroupListItemViewModel Item(string type, string? rules = null, int? members = null) =>
-        new(new DeviceGroup { Id = 1, Name = "Core switches", Type = type, Rules = rules }, _ => { }, _ => { }, _ => { }, _ => { })
+        new(new DeviceGroup { Id = 1, Name = "Core switches", Type = type, Rules = rules }, _ => { }, _ => { }, _ => { }, _ => { }, _ => { })
         {
             MemberCount = members,
         };

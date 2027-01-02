@@ -23,6 +23,28 @@ public sealed class MaintenanceBehaviorOption
 /// <summary>A device the maintenance dialog schedules.</summary>
 public sealed record MaintenanceTarget(int DeviceId, string Name);
 
+/// <summary>What one maintenance window can cover as a whole (#838).</summary>
+public enum MaintenanceScopeKind
+{
+    Group,
+    Location,
+}
+
+/// <summary>A device group or location the maintenance dialog schedules one window for, whatever devices it holds.</summary>
+public sealed record MaintenanceScope(MaintenanceScopeKind Kind, int Id, string Name)
+{
+    /// <summary>
+    /// Why a group's or location's row can't schedule maintenance, or null when
+    /// it can. A count that isn't known yet, or couldn't be read, doesn't stop
+    /// it: the dialog counts again.
+    /// </summary>
+    public static string? UnavailableReason(MaintenanceScopeKind kind, int? deviceCount) => deviceCount != 0
+        ? null
+        : kind == MaintenanceScopeKind.Group
+            ? "This group has no devices to put into maintenance."
+            : "This location has no devices to put into maintenance.";
+}
+
 /// <summary>
 /// Backs the "Schedule maintenance" dialog (issue #38) - create-only, since
 /// LibreNMS's versioned API has no route to list, edit or cancel a
@@ -44,6 +66,9 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
     private readonly ILogger<MaintenanceScheduleViewModel> _logger;
 
     private IReadOnlyList<MaintenanceTarget> _devices = Array.Empty<MaintenanceTarget>();
+    private MaintenanceScope? _scope;
+    private string? _coverageText;
+    private bool _canSchedule = true;
     private string? _title;
     private string? _notes;
     private bool _startNow = true;
@@ -69,16 +94,82 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
     /// <summary>Several devices at once (#271): each is scheduled with the same window.</summary>
     public void Initialize(IReadOnlyList<MaintenanceTarget> devices) => _devices = devices;
 
+    /// <summary>
+    /// A whole device group or location (#838): one window in LibreNMS. Its
+    /// devices are counted afresh, as the list behind the dialog may be old.
+    /// </summary>
+    public void Initialize(MaintenanceScope scope)
+    {
+        _scope = scope;
+        CoverageLoad = LoadCoverageAsync(scope);
+    }
+
+    /// <summary>The count in progress, for tests to wait on.</summary>
+    public Task CoverageLoad { get; private set; } = Task.CompletedTask;
+
+    /// <summary>How many devices a group's or location's window covers. Null for devices chosen one by one, which the title counts.</summary>
+    public string? CoverageText
+    {
+        get => _coverageText;
+        private set
+        {
+            if (SetProperty(ref _coverageText, value))
+            {
+                OnPropertyChanged(nameof(HasCoverage));
+            }
+        }
+    }
+
+    public bool HasCoverage => !string.IsNullOrEmpty(_coverageText);
+
+    private async Task LoadCoverageAsync(MaintenanceScope scope)
+    {
+        SetCoverage("Counting devices…", canSchedule: false);
+        try
+        {
+            var count = scope.Kind == MaintenanceScopeKind.Group
+                ? (await _client.DeviceGroups.GetMemberDeviceIdsAsync(scope.Id).ConfigureAwait(true)).Count
+                : (await _client.Devices.ListAsync().ConfigureAwait(true))
+                    .Count(d => string.Equals(d.Location, scope.Name, StringComparison.OrdinalIgnoreCase));
+
+            if (MaintenanceScope.UnavailableReason(scope.Kind, count) is { } reason)
+            {
+                SetCoverage(reason, canSchedule: false);
+                return;
+            }
+
+            var devices = count == 1 ? "1 device" : $"{count} devices";
+            SetCoverage(scope.Kind == MaintenanceScopeKind.Group
+                ? $"Covers {devices} in this group, and any that join it during the window."
+                : $"Covers {devices} at this location, and any that move there during the window.", canSchedule: true);
+        }
+        catch (LibreNmsApiException ex)
+        {
+            // The window doesn't need the count, so not knowing it doesn't stop urgent work.
+            _logger.LogWarning(ex, "Could not count the devices a maintenance window covers");
+            SetCoverage($"DashyNMS couldn't count the devices this covers. {ex.ToUserMessage()}", canSchedule: true);
+        }
+    }
+
+    private void SetCoverage(string text, bool canSchedule)
+    {
+        CoverageText = text;
+        _canSchedule = canSchedule;
+        SaveCommand.RaiseCanExecuteChanged();
+    }
+
     public bool IsSeveral => _devices.Count > 1;
 
-    public string Title => IsSeveral
-        ? $"Schedule maintenance - {_devices.Count} devices"
-        : $"Schedule maintenance - {_devices.FirstOrDefault()?.Name}";
+    public string Title => _scope is { } scope
+        ? $"Schedule maintenance - {scope.Name}"
+        : IsSeveral
+            ? $"Schedule maintenance - {_devices.Count} devices"
+            : $"Schedule maintenance - {_devices.FirstOrDefault()?.Name}";
 
     public event EventHandler<bool>? RequestClose;
 
-    /// <summary>Placeholder text for the name field - blank sends nothing, and LibreNMS falls back to each device's own display name.</summary>
-    public string TitlePlaceholder => IsSeveral ? "Each device's own name" : _devices.FirstOrDefault()?.Name ?? string.Empty;
+    /// <summary>Placeholder text for the name field - blank sends nothing, and LibreNMS falls back to each device's own display name, or the group's or location's name.</summary>
+    public string TitlePlaceholder => _scope is { } scope ? scope.Name : IsSeveral ? "Each device's own name" : _devices.FirstOrDefault()?.Name ?? string.Empty;
 
     public string? MaintenanceTitle
     {
@@ -186,6 +277,7 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
 
     private bool CanSave() =>
         !IsBusy
+        && _canSchedule
         && int.TryParse(DurationHoursText, out var hours) && hours >= 0
         && int.TryParse(DurationMinutesText, out var minutes) && minutes is >= 0 and < 60
         && (hours > 0 || minutes > 0);
@@ -229,6 +321,15 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
                 Duration = $"{hours}:{minutes:D2}",
                 Behavior = (int)SelectedBehavior.Value,
             };
+
+            if (_scope is { } scope)
+            {
+                ConfirmationMessage = await (scope.Kind == MaintenanceScopeKind.Group
+                    ? _client.DeviceGroups.ScheduleMaintenanceAsync(scope.Id, request)
+                    : _client.Locations.ScheduleMaintenanceAsync(scope.Id, request)).ConfigureAwait(true);
+                RequestClose?.Invoke(this, true);
+                return;
+            }
 
             if (!IsSeveral)
             {
@@ -277,7 +378,7 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
         }
         catch (LibreNmsApiException ex)
         {
-            _logger.LogWarning(ex, "Could not schedule maintenance for device {DeviceId}", _devices.FirstOrDefault()?.DeviceId);
+            _logger.LogWarning(ex, "Could not schedule maintenance for {Kind} {Id}", _scope?.Kind.ToString() ?? "Device", _scope?.Id ?? _devices.FirstOrDefault()?.DeviceId);
             ErrorMessage = ex.ToUserMessage();
         }
         finally
