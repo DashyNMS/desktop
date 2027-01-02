@@ -61,6 +61,18 @@ public sealed class PortGroupsTests
     }
 
     [Fact]
+    public void Each_direction_says_which_ports_its_own_total_leaves_out()
+    {
+        var oneWay = new Port { PortId = 9, DeviceId = 1, IfName = "Gi9", IfOperStatus = "up", IfAdminStatus = "up", IfOutOctetsRate = 1e6 };
+        var group = new PortGroupItemViewModel(new PortGroup { Id = 1, Name = "Uplinks" },
+            [.. new[] { Ports[0], oneWay }.Select(p => new FleetPortItemViewModel(p, Devices[0], DeviceNameStyle.Hostname, []))]);
+
+        Assert.Equal("Added up across 1 of 2 ports. The rest are down or have no readings.", group.InToolTip);
+        Assert.Equal("Added up across 2 ports", group.OutToolTip);
+        Assert.Equal($"In: {group.InToolTip}\nOut: {group.OutToolTip}", group.TrafficToolTip);
+    }
+
+    [Fact]
     public void A_group_LibreNMS_wont_open_is_unknown_rather_than_empty()
     {
         _members.Remove(2);

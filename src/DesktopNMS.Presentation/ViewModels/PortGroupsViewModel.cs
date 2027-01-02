@@ -365,7 +365,12 @@ public sealed class PortGroupItemViewModel
     public string ErrorsText => FleetPortItemViewModel.PerSecond(ErrorsPerSecond);
 
     /// <summary>Which ports the totals leave out, so a total is never taken for more than it is.</summary>
-    public string? TrafficToolTip => AddedUp(p => p.InBps is not null || p.OutBps is not null);
+    public string? InToolTip => AddedUp(p => p.InBps is not null);
+
+    public string? OutToolTip => AddedUp(p => p.OutBps is not null);
+
+    /// <summary>For the two together: said once, unless they leave out different ports.</summary>
+    public string? TrafficToolTip => InToolTip == OutToolTip ? InToolTip : $"In: {InToolTip}\nOut: {OutToolTip}";
 
     public string? ErrorsToolTip => AddedUp(p => p.ErrorsPerSecond is not null);
 

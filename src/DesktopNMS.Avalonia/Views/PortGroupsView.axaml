@@ -104,14 +104,14 @@
                     <DataGridTemplateColumn Header="In" Width="118" MinWidth="116" SortMemberPath="InBps" HeaderTemplate="{StaticResource RightHeader}">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:PortGroupItemViewModel">
-                                <TextBlock Classes="number" Text="{Binding InText}" ToolTip.Tip="{Binding TrafficToolTip}" />
+                                <TextBlock Classes="number" Text="{Binding InText}" ToolTip.Tip="{Binding InToolTip}" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
                     <DataGridTemplateColumn Header="Out" Width="118" MinWidth="116" SortMemberPath="OutBps" HeaderTemplate="{StaticResource RightHeader}">
                         <DataGridTemplateColumn.CellTemplate>
                             <DataTemplate x:DataType="vm:PortGroupItemViewModel">
-                                <TextBlock Classes="number" Text="{Binding OutText}" ToolTip.Tip="{Binding TrafficToolTip}" />
+                                <TextBlock Classes="number" Text="{Binding OutText}" ToolTip.Tip="{Binding OutToolTip}" />
                             </DataTemplate>
                         </DataGridTemplateColumn.CellTemplate>
                     </DataGridTemplateColumn>
