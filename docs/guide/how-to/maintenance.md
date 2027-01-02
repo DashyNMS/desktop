@@ -9,9 +9,16 @@ These actions change your LibreNMS server. Your account needs permission for the
 3. Choose **Now**, or **At a scheduled time** for work later.
 4. Check the start date, time and duration in the dialog. Scheduled times use a 24-hour clock, such as `17:30`.
 5. Add a title or notes for your team, and choose **Alert behaviour**: skip alerts (the default, so rules are not evaluated during the window), mute alerts (rules still run, without notifications), or run alerts normally.
-6. Choose **Schedule** and check the result before starting work. Once active, the device shows as in maintenance on the **Devices** list.
+6. Tick **Acknowledge existing alerts** if you also want the alerts already open on the device acknowledged.
+7. Choose **Schedule** and check the result before starting work. Once active, the device shows as in maintenance on the **Devices** list.
 
 For several devices, select them together first. The menu shows how many devices the maintenance action covers. Check that count and your selection before submitting.
+
+### Acknowledge the alerts already open
+
+Maintenance doesn't change alerts that are already open. **Acknowledge existing alerts** acknowledges them when you schedule the window. Each gets a note saying the maintenance did it, with the window's title, length, alert behaviour and notes. It's off unless you tick it, and only available for maintenance that starts now. If you select several devices and leave the title blank, their windows share the title shown in the box.
+
+The alerts stay acknowledged until they clear, or until you remove the acknowledgement in **Alerts**.
 
 ### Cover a whole group or location
 
@@ -20,7 +27,9 @@ One window can cover everything in a device group or at a location:
 1. Open **Devices → Groups** or **Devices → Locations**.
 2. Open **More actions** (**…**) on its row and choose **Schedule maintenance…**.
 3. Check how many devices it covers. That's the number LibreNMS reports now. Devices that join the group or move to the location during the window are covered too, and ones that leave no longer are.
-4. Set the start, duration and alert behaviour as you would for a device, then choose **Schedule**.
+4. Set the start, duration, alert behaviour and **Acknowledge existing alerts** as you would for a device, then choose **Schedule**.
+
+To cover the devices of a poller group whose pollers are all off, see [Quiet a group whose pollers are off](polling.md#quiet-a-group-whose-pollers-are-off).
 
 Locations need LibreNMS 25.10 or later. The action is off for a group or location with no devices, and if LibreNMS has refused your API token permission. Hover over it to see which.
 

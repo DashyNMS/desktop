@@ -4,6 +4,7 @@ using DesktopNMS.Core.Api;
 using DesktopNMS.Core.Configuration;
 using DesktopNMS.Core.Models;
 using DesktopNMS.Core.Services;
+using DesktopNMS.Infrastructure;
 using DesktopNMS.Services;
 using DesktopNMS.ViewModels;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -16,6 +17,7 @@ public sealed class PollerPagesTests
 {
     private readonly FakePollers _api = new();
     private readonly List<int> _opened = [];
+    private readonly List<bool> _savedGrouped = [];
     private LibreNmsConnection _connection = new(new Uri("https://librenms.example.net/"), "token");
     private EventHandler? _stateChanged;
 
@@ -100,6 +102,111 @@ public sealed class PollerPagesTests
 
         Assert.Same(vm.Pollers[1], vm.Selected);
         Assert.Equal("7", vm.Selected!.DevicesText);
+    }
+
+    [Fact]
+    public void Grouped_puts_a_poller_under_every_group_it_serves_with_problems_first()
+    {
+        _api.Pollers =
+        [
+            Node(1, "poller-a", "0,2", secondsAgo: 30, devices: 12, load: 0.4),
+            Node(2, "poller-b", "2", secondsAgo: 19 * 60, devices: 3, load: 0.1),
+            Node(3, "poller-c", "5", secondsAgo: 19 * 60, devices: 1, load: 0.1),
+        ];
+        _api.Overdue = [Poll("b-sw-02", 2, minutesAgo: 20), Poll("B-SW-01", 2, minutesAgo: 20)];
+        var vm = Status(grouped: true);
+
+        vm.OnShown();
+
+        // LibreNMS lists no group 5, but a poller says it serves it.
+        Assert.Equal(["Group 5", "Branch", "General"], vm.Groups.Select(g => g.Title));
+        Assert.Equal(["All pollers off", "1 not reporting", "All reporting"], vm.Groups.Select(g => g.StateText));
+        Assert.Equal(["0 of 1 poller reporting · no devices overdue", "1 of 2 pollers reporting · 2 devices overdue", "1 of 1 poller reporting · no devices overdue"], vm.Groups.Select(g => g.SummaryText));
+        Assert.Equal([true, true, false], vm.Groups.Select(g => g.IsExpanded));
+        Assert.Equal([true, false, false], vm.Groups.Select(g => g.CanStartMaintenance));
+        Assert.Equal(["poller-b", "poller-a"], vm.Groups[1].Rows.Select(r => r.Item.Name));
+
+        // Its overdue devices, named and opened as elsewhere; one the app doesn't know yet can't be opened.
+        Assert.Equal(["b-sw-01.example.net", "b-sw-02"], vm.Groups[1].OverdueDevices.Select(d => d.Item.Name));
+        vm.Groups[1].OverdueDevices[0].Item.OpenCommand.Execute(null);
+        Assert.Equal([9], _opened);
+        Assert.False(vm.Groups[1].OverdueDevices[1].Item.OpenCommand.CanExecute(null));
+
+        // Choosing it in one group marks it in both, and the details are its.
+        vm.Selected = vm.Groups[2].Rows[0].Item;
+        Assert.Equal(2, vm.Groups.SelectMany(g => g.Rows).Count(r => r.IsSelected && r.Item.Name == "poller-a" && r.AccessibleName.EndsWith(", selected", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void Pollers_that_dont_say_what_they_serve_are_still_listed_when_grouped()
+    {
+        _api.Pollers = [new Poller { Id = 1, Name = "nms", LastPolled = DateTime.UtcNow.AddMinutes(-30), Devices = 20 }];
+        var vm = Status(grouped: true);
+
+        vm.OnShown();
+
+        // Branch is listed by LibreNMS; General, with nothing in it, isn't shown. Neither can be said to be off.
+        Assert.Equal(["Poller group not reported", "Branch"], vm.Groups.Select(g => g.Title));
+        Assert.Equal(["1 not reporting", ""], vm.Groups.Select(g => g.StateText));
+        Assert.Equal("No poller says it serves this group · no devices overdue", vm.Groups[1].SummaryText);
+        Assert.DoesNotContain(vm.Groups, g => g.CanStartMaintenance);
+    }
+
+    [Fact]
+    public void One_group_without_the_poller_log_leaves_overdue_out()
+    {
+        _api.Pollers = [Node(1, "poller-a", "2", secondsAgo: 30, devices: 12, load: 0.4)];
+        _api.LogError = new LibreNmsApiException("no", HttpStatusCode.Forbidden);
+        var vm = Status(grouped: true);
+
+        vm.OnShown();
+
+        Assert.Equal(("Branch", "1 of 1 poller reporting"), (Assert.Single(vm.Groups).Title, vm.Groups[0].SummaryText));
+    }
+
+    [Fact]
+    public void Grouping_is_remembered_and_a_refresh_keeps_cards_and_rows_as_they_were_left()
+    {
+        _api.Pollers = [Node(1, "poller-a", "0", 30, 1, 0.1), Node(2, "poller-b", "2", 30, 1, 0.1)];
+        var vm = Status();
+        vm.OnShown();
+        Assert.Empty(vm.Groups);
+
+        vm.IsGrouped = true;
+        Assert.Equal([true], _savedGrouped);
+        Assert.Equal(["Branch", "General"], vm.Groups.Select(g => g.Title));
+        var (general, row) = (vm.Groups[1], vm.Groups[1].Rows[0]);
+        general.ToggleExpandedCommand.Execute(null);
+
+        _api.Pollers = [Node(1, "poller-a", "0", 19 * 60, 7, 0.1), Node(2, "poller-b", "2", 30, 1, 0.1)];
+        vm.RefreshCommand.Execute(null);
+
+        Assert.Same(general, vm.Groups[0]);
+        Assert.Same(row, general.Rows[0]);
+        Assert.Equal((true, "All pollers off", "7 devices"), (general.IsExpanded, general.StateText, row.DevicesText));
+
+        vm.IsFlat = true;
+        Assert.Equal([true, false], _savedGrouped);
+        Assert.Empty(vm.Groups);
+    }
+
+    [Fact]
+    public void The_grouping_choice_reads_back_and_a_broken_file_is_the_flat_list()
+    {
+        var file = Path.GetTempFileName();
+        try
+        {
+            PollerGroupingPreference.Save(true, file);
+            Assert.True(PollerGroupingPreference.Load(file));
+            File.WriteAllText(file, "{");
+            Assert.False(PollerGroupingPreference.Load(file));
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+
+        Assert.False(PollerGroupingPreference.Load(file));
     }
 
     [Theory]
@@ -359,7 +466,28 @@ public sealed class PollerPagesTests
         TimeTakenSeconds = seconds,
     };
 
-    private PollerStatusViewModel Status() => new(Client(), Session(), Settings(), NullLogger<PollerStatusViewModel>.Instance);
+    private PollerStatusViewModel Status(bool grouped = false)
+    {
+        var client = Client();
+        var cache = Proxy<IDeviceCache>((method, _) => method.Name switch
+        {
+            "get_All" => new[] { new Device { DeviceId = 9, Hostname = "b-sw-01", SysName = "b-sw-01.example.net" } },
+            nameof(IDeviceCache.EnsureCurrentAsync) => Task.CompletedTask,
+            _ => null,
+        });
+        var windows = Proxy<IWindowService>((method, args) =>
+        {
+            if (method.Name == nameof(IWindowService.ShowDeviceDetail))
+            {
+                _opened.Add((int)args![0]!);
+            }
+
+            return null;
+        });
+        var store = Proxy<IPollerGroupMaintenanceStore>((method, _) => method.Name == nameof(IPollerGroupMaintenanceStore.Load) ? Array.Empty<PollerGroupMaintenanceRun>() : null);
+        var maintenance = new PollerGroupMaintenance(client, Settings(), store, NullLogger<PollerGroupMaintenance>.Instance);
+        return new(client, Session(), Settings(), cache, windows, maintenance, NullLogger<PollerStatusViewModel>.Instance, loadGrouped: () => grouped, saveGrouped: _savedGrouped.Add);
+    }
 
     private PollerPerformanceViewModel Performance(params Device[] devices)
     {

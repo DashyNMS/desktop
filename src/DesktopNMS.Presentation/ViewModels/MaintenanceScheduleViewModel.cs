@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using DesktopNMS.Core.Alerting;
 using DesktopNMS.Core.Api;
 using DesktopNMS.Core.Models;
+using DesktopNMS.Core.Services;
 using DesktopNMS.Infrastructure;
 using Microsoft.Extensions.Logging;
 
@@ -28,9 +30,12 @@ public enum MaintenanceScopeKind
 {
     Group,
     Location,
+
+    /// <summary>A poller group whose pollers are all off (#881). LibreNMS has no window for one, so each of its devices gets its own.</summary>
+    PollerGroup,
 }
 
-/// <summary>A device group or location the maintenance dialog schedules one window for, whatever devices it holds.</summary>
+/// <summary>What the maintenance dialog schedules for as a whole: a device group or location, with one window whatever devices it holds, or a poller group's devices.</summary>
 public sealed record MaintenanceScope(MaintenanceScopeKind Kind, int Id, string Name)
 {
     /// <summary>
@@ -40,9 +45,12 @@ public sealed record MaintenanceScope(MaintenanceScopeKind Kind, int Id, string 
     /// </summary>
     public static string? UnavailableReason(MaintenanceScopeKind kind, int? deviceCount) => deviceCount != 0
         ? null
-        : kind == MaintenanceScopeKind.Group
-            ? "This group has no devices to put into maintenance."
-            : "This location has no devices to put into maintenance.";
+        : kind switch
+        {
+            MaintenanceScopeKind.Group => "This group has no devices to put into maintenance.",
+            MaintenanceScopeKind.Location => "This location has no devices to put into maintenance.",
+            _ => "This poller group has no devices to put into maintenance.",
+        };
 }
 
 /// <summary>
@@ -63,6 +71,9 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
     };
 
     private readonly ILibreNmsClient _client;
+    private readonly PollerGroupMaintenance? _pollerGroups;
+    private readonly ISelfActionTracker? _selfActions;
+    private readonly AlertMonitor? _alertMonitor;
     private readonly ILogger<MaintenanceScheduleViewModel> _logger;
 
     private IReadOnlyList<MaintenanceTarget> _devices = Array.Empty<MaintenanceTarget>();
@@ -72,6 +83,7 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
     private string? _title;
     private string? _notes;
     private bool _startNow = true;
+    private bool _acknowledgeAlerts;
     private DateTime _scheduledDate = DateTime.Today;
     private string _scheduledTime = "09:00";
     private string _durationHoursText = "1";
@@ -80,9 +92,16 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
     private bool _isBusy;
     private string? _errorMessage;
 
-    public MaintenanceScheduleViewModel(ILibreNmsClient client, ILogger<MaintenanceScheduleViewModel> logger)
+    /// <param name="pollerGroups">Needed only for a poller group.</param>
+    /// <param name="selfActions">Told what was acknowledged here, so the app doesn't announce it back.</param>
+    /// <param name="alertMonitor">Asked to read the alerts again once some are acknowledged.</param>
+    public MaintenanceScheduleViewModel(ILibreNmsClient client, ILogger<MaintenanceScheduleViewModel> logger,
+        PollerGroupMaintenance? pollerGroups = null, ISelfActionTracker? selfActions = null, AlertMonitor? alertMonitor = null)
     {
         _client = client;
+        _pollerGroups = pollerGroups;
+        _selfActions = selfActions;
+        _alertMonitor = alertMonitor;
         _logger = logger;
 
         SaveCommand = new AsyncRelayCommand(SaveAsync, CanSave);
@@ -95,12 +114,16 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
     public void Initialize(IReadOnlyList<MaintenanceTarget> devices) => _devices = devices;
 
     /// <summary>
-    /// A whole device group or location (#838): one window in LibreNMS. Its
-    /// devices are counted afresh, as the list behind the dialog may be old.
+    /// A whole device group or location (#838): one window in LibreNMS. Or a
+    /// poller group (#881), which has to start now. Its devices are counted
+    /// afresh, as the list behind the dialog may be old.
     /// </summary>
     public void Initialize(MaintenanceScope scope)
     {
         _scope = scope;
+
+        // Its devices aren't being polled, so their alerts are about the pollers: here acknowledging is the likely answer.
+        _acknowledgeAlerts = IsPollerGroup && !_client.Permissions.IsRefused(ApiPermission.AcknowledgeAlerts);
         CoverageLoad = LoadCoverageAsync(scope);
     }
 
@@ -127,6 +150,12 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
         SetCoverage("Counting devices…", canSchedule: false);
         try
         {
+            if (scope.Kind == MaintenanceScopeKind.PollerGroup)
+            {
+                ShowPollerGroupCoverage(await _pollerGroups!.PreviewAsync(scope.Id).ConfigureAwait(true));
+                return;
+            }
+
             var count = scope.Kind == MaintenanceScopeKind.Group
                 ? (await _client.DeviceGroups.GetMemberDeviceIdsAsync(scope.Id).ConfigureAwait(true)).Count
                 : (await _client.Devices.ListAsync().ConfigureAwait(true))
@@ -151,6 +180,24 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
         }
     }
 
+    private void ShowPollerGroupCoverage(PollerGroupPreview preview)
+    {
+        if (MaintenanceScope.UnavailableReason(MaintenanceScopeKind.PollerGroup, preview.Devices.Count) is { } reason)
+        {
+            SetCoverage(reason, canSchedule: false);
+            return;
+        }
+
+        var devices = preview.Devices.Count == 1 ? "the 1 device" : $"the {preview.Devices.Count} devices";
+        SetCoverage($"Covers {devices} in this poller group, one window each. " + preview.UnacknowledgedAlerts switch
+        {
+            null => "DashyNMS couldn't count their alerts.",
+            0 => "They have no unacknowledged alerts.",
+            1 => "They have 1 unacknowledged alert.",
+            { } alerts => $"They have {alerts} unacknowledged alerts.",
+        }, canSchedule: true);
+    }
+
     private void SetCoverage(string text, bool canSchedule)
     {
         CoverageText = text;
@@ -160,6 +207,11 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
 
     public bool IsSeveral => _devices.Count > 1;
 
+    public bool IsPollerGroup => _scope?.Kind == MaintenanceScopeKind.PollerGroup;
+
+    /// <summary>A poller group is put into maintenance because it's off now, so there's nothing to choose.</summary>
+    public bool CanChooseStart => !IsPollerGroup;
+
     public string Title => _scope is { } scope
         ? $"Schedule maintenance - {scope.Name}"
         : IsSeveral
@@ -168,8 +220,8 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
 
     public event EventHandler<bool>? RequestClose;
 
-    /// <summary>Placeholder text for the name field - blank sends nothing, and LibreNMS falls back to each device's own display name, or the group's or location's name.</summary>
-    public string TitlePlaceholder => _scope is { } scope ? scope.Name : IsSeveral ? "Each device's own name" : _devices.FirstOrDefault()?.Name ?? string.Empty;
+    /// <summary>Placeholder text for the name field - blank sends nothing, and LibreNMS falls back to each device's own display name, or the group's or location's name. The exception is <see cref="SharedTitle"/>.</summary>
+    public string TitlePlaceholder => _scope is { } scope ? scope.Name : SharedTitle ?? (IsSeveral ? "Each device's own name" : _devices.FirstOrDefault()?.Name ?? string.Empty);
 
     public string? MaintenanceTitle
     {
@@ -191,9 +243,30 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
             if (SetProperty(ref _startNow, value))
             {
                 OnPropertyChanged(nameof(IsScheduledForLater));
+                OnPropertyChanged(nameof(AcknowledgeHint));
+                OnPropertyChanged(nameof(TitlePlaceholder));
             }
         }
     }
+
+    /// <summary>Acknowledge the devices' open alerts too, with a note naming this window. Off unless someone asks, except for a poller group.</summary>
+    public bool AcknowledgeAlerts
+    {
+        get => _acknowledgeAlerts;
+        set
+        {
+            if (SetProperty(ref _acknowledgeAlerts, value))
+            {
+                OnPropertyChanged(nameof(TitlePlaceholder));
+            }
+        }
+    }
+
+    public string AcknowledgeHint => IsScheduledForLater
+        ? "Only for maintenance that starts now."
+        : IsPollerGroup
+            ? "And new ones until the window ends, while DashyNMS is open. Any still open then return to active."
+            : "Each gets a note naming this maintenance, and stays acknowledged until it clears.";
 
     public bool IsScheduledForLater
     {
@@ -315,18 +388,26 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
         {
             var request = new DeviceMaintenanceRequest
             {
-                Title = string.IsNullOrWhiteSpace(MaintenanceTitle) ? null : MaintenanceTitle,
+                Title = string.IsNullOrWhiteSpace(MaintenanceTitle) ? SharedTitle : MaintenanceTitle,
                 Notes = string.IsNullOrWhiteSpace(Notes) ? null : Notes,
                 Start = start,
                 Duration = $"{hours}:{minutes:D2}",
                 Behavior = (int)SelectedBehavior.Value,
             };
 
+            if (_scope is { Kind: MaintenanceScopeKind.PollerGroup } pollerGroup)
+            {
+                await StartPollerGroupAsync(pollerGroup, request).ConfigureAwait(true);
+                return;
+            }
+
             if (_scope is { } scope)
             {
-                ConfirmationMessage = await (scope.Kind == MaintenanceScopeKind.Group
+                var message = await (scope.Kind == MaintenanceScopeKind.Group
                     ? _client.DeviceGroups.ScheduleMaintenanceAsync(scope.Id, request)
                     : _client.Locations.ScheduleMaintenanceAsync(scope.Id, request)).ConfigureAwait(true);
+                var covers = $"{(scope.Kind == MaintenanceScopeKind.Group ? "device group" : "location")} {scope.Name}";
+                ConfirmationMessage = message + await AcknowledgeAsync(() => DeviceIdsAsync(scope), request, covers, scope.Name).ConfigureAwait(true);
                 RequestClose?.Invoke(this, true);
                 return;
             }
@@ -334,7 +415,8 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
             if (!IsSeveral)
             {
                 var device = _devices[0];
-                ConfirmationMessage = await _client.Devices.ScheduleMaintenanceAsync(device.DeviceId, request).ConfigureAwait(true);
+                var message = await _client.Devices.ScheduleMaintenanceAsync(device.DeviceId, request).ConfigureAwait(true);
+                ConfirmationMessage = message + await AcknowledgeAsync(() => Task.FromResult<IReadOnlyList<int>>([device.DeviceId]), request, $"device {device.Name}", device.Name).ConfigureAwait(true);
                 RequestClose?.Invoke(this, true);
                 return;
             }
@@ -342,6 +424,7 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
             // Several (#271): the same call for each, four at a time; one
             // failing doesn't stop the rest, and the failures are listed.
             var failures = new List<string>();
+            var failedIds = new HashSet<int>();
             using var gate = new SemaphoreSlim(4);
             await Task.WhenAll(_devices.Select(async device =>
             {
@@ -356,6 +439,7 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
                     lock (failures)
                     {
                         failures.Add($"{device.Name}: {ex.ToUserMessage()}");
+                        failedIds.Add(device.DeviceId);
                     }
                 }
                 finally
@@ -371,9 +455,14 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
                 return;
             }
 
+            // Only those in maintenance: the note would be wrong on the rest.
+            var names = scheduled == 1 ? "1 device" : $"{scheduled} devices";
+            var acknowledged = await AcknowledgeAsync(
+                () => Task.FromResult<IReadOnlyList<int>>(_devices.Select(d => d.DeviceId).Where(id => !failedIds.Contains(id)).ToList()),
+                request, names, names).ConfigureAwait(true);
             ConfirmationMessage = failures.Count == 0
-                ? $"Maintenance scheduled for all {_devices.Count} devices."
-                : $"Maintenance scheduled for {scheduled} of {_devices.Count} devices. Not scheduled:\n" + string.Join("\n", failures);
+                ? $"Maintenance scheduled for all {_devices.Count} devices.{acknowledged}"
+                : $"Maintenance scheduled for {scheduled} of {_devices.Count} devices.{acknowledged}\n\nNot scheduled:\n" + string.Join("\n", failures);
             RequestClose?.Invoke(this, true);
         }
         catch (LibreNmsApiException ex)
@@ -384,6 +473,71 @@ public sealed class MaintenanceScheduleViewModel : ObservableObject
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// LibreNMS names a window with no title after its device. An alert's note
+    /// names the window, so several devices whose alerts are acknowledged
+    /// together need one name that LibreNMS shows too.
+    /// </summary>
+    private string? SharedTitle => IsSeveral && AcknowledgeAlerts && StartNow ? $"Maintenance for {_devices.Count} devices" : null;
+
+    /// <summary>Its progress, and any devices that failed, show on the group's card afterwards.</summary>
+    private async Task StartPollerGroupAsync(MaintenanceScope scope, DeviceMaintenanceRequest request)
+    {
+        var run = await _pollerGroups!.StartAsync(scope.Id, scope.Name, request, AcknowledgeAlerts).ConfigureAwait(true);
+        if (run.Failed.Count == run.DeviceIds.Count)
+        {
+            ErrorMessage = run.Failed.Count == 0
+                ? MaintenanceScope.UnavailableReason(MaintenanceScopeKind.PollerGroup, 0)
+                : "Maintenance couldn't be scheduled for any of them:\n" + string.Join("\n", run.Failed.Select(f => $"{f.Name}: {f.Reason}"));
+            return;
+        }
+
+        ConfirmationMessage = $"Maintenance scheduled for {scope.Name}.";
+        RequestClose?.Invoke(this, true);
+    }
+
+    private async Task<IReadOnlyList<int>> DeviceIdsAsync(MaintenanceScope scope) => scope.Kind == MaintenanceScopeKind.Group
+        ? await _client.DeviceGroups.GetMemberDeviceIdsAsync(scope.Id).ConfigureAwait(true)
+        : (await _client.Devices.ListAsync().ConfigureAwait(true))
+            .Where(d => string.Equals(d.Location, scope.Name, StringComparison.OrdinalIgnoreCase))
+            .Select(d => d.DeviceId)
+            .ToList();
+
+    /// <summary>
+    /// Acknowledges the devices' open alerts if asked to, and says what came of
+    /// it. The window is made by now, so a failure is reported beside it
+    /// rather than as if nothing had been scheduled.
+    /// </summary>
+    private async Task<string> AcknowledgeAsync(Func<Task<IReadOnlyList<int>>> deviceIds, DeviceMaintenanceRequest request, string covers, string name)
+    {
+        if (!AcknowledgeAlerts || IsScheduledForLater)
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            var result = await new AlertActions(_client.Alerts, _client.Rules)
+                .AcknowledgeDevicesAsync(await deviceIds().ConfigureAwait(true), MaintenanceNote.For(request, covers, name)).ConfigureAwait(true);
+            foreach (var alert in result.Changed)
+            {
+                _selfActions?.Record(alert.Id, AlertChangeKind.Acknowledged);
+            }
+
+            if (result.Changed.Count > 0)
+            {
+                _alertMonitor?.RequestRefresh();
+            }
+
+            return "\n\n" + (result.Changed.Count + result.Unchanged.Count == 0 && result.Error is null ? "There were no alerts to acknowledge." : $"{result.Summary.TrimEnd('.')}.");
+        }
+        catch (LibreNmsApiException ex)
+        {
+            _logger.LogWarning(ex, "Could not acknowledge the alerts of devices put into maintenance");
+            return $"\n\nTheir alerts couldn't be acknowledged. {ex.ToUserMessage()}";
         }
     }
 

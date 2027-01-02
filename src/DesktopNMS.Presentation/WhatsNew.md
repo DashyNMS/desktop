@@ -9,7 +9,8 @@
 - **Routing.** See every BGP session, OSPF neighbour and VRF in one place, with problems first, or grouped by AS, router or VRF. {routing}
 - **Configuration backups.** With Unimus connected, see which devices lack a recent backup and compare their configurations. {copy}
 - **Dynamic device groups.** Create and edit groups that LibreNMS fills by rule. {device}
-- **Maintenance for a group or location.** Schedule one window for every device in it. {clock}
+- **Maintenance for a group or location.** Schedule one window for every device in it, and acknowledge the alerts already open. {clock}
+- **Poller groups.** See which groups have lost their pollers, and put their devices into maintenance while they're off. {clock}
 
 ## Improved
 - **Adding and editing devices.** Mistakes are marked under the field, and you can choose how ports are matched and stronger SNMPv3. {device}

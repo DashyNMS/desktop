@@ -2739,6 +2739,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             _ = Routing?.Presence.RefreshAsync();
         }
 
+        // Poller groups in maintenance (#881): their new alerts are acknowledged as they arrive.
+        if (result.Succeeded)
+        {
+            _ = PollerStatus?.CheckMaintenanceAsync();
+        }
+
         if (!result.Succeeded)
         {
             _acceptedMidPoll.Clear();
