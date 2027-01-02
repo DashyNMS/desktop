@@ -76,6 +76,8 @@ public sealed class DeviceDetailViewModel : ObservableObject, IChecksFields, IDi
     /// </summary>
     private readonly Dictionary<int, string> _portNamesByPortId = new();
 
+    private readonly PortDescriptionEdits _portEdits = new();
+
     /// <summary>
     /// How the FDB tab's rows read their VLAN, replaced whenever
     /// <see cref="LoadVlansAsync"/> loads. FdbItemViewModel holds this same
@@ -265,6 +267,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IChecksFields, IDi
 
             ShowPortGraph(request.IfName, request.GraphType);
         };
+        PortGraphs.EditDescriptionRequested += (_, portId) => EditPortDescription(portId);
         PortGraphs.AddToDashboardRequested += (_, request) => _windows.AddPortGraphToDashboard(request.DeviceId, request.IfName, request.GraphType, request.Title);
         // The cached device until this window's own copy loads, so opening
         // straight onto Graylog (from the dashboard widget, #304) can search at once.
@@ -2297,8 +2300,31 @@ public sealed class DeviceDetailViewModel : ObservableObject, IChecksFields, IDi
                 return;
             }
 
-            var subtitle = value.SecondaryName is { } alias ? " - " + alias : string.Empty;
-            PortGraphs.Show(_deviceId, value.Model.IfName, value.DisplayName, subtitle, portId: value.Model.PortId);
+            PortGraphs.Show(_deviceId, value.Model.IfName, value.DisplayName, PortSubtitle(value), portId: value.Model.PortId);
+        }
+    }
+
+    private static string PortSubtitle(PortItemViewModel port) => port.SecondaryName is { } alias ? " - " + alias : string.Empty;
+
+    /// <summary>Changes the picked port's description, then shows it without reading every port again (#839).</summary>
+    private void EditPortDescription(int portId)
+    {
+        if (Ports.FirstOrDefault(p => p.Model.PortId == portId) is not { } port
+            || _windows.ShowEditPortDescriptionDialog(portId, port.DisplayName, Name) is not { } edit)
+        {
+            return;
+        }
+
+        _portEdits.Add(portId, edit);
+
+        // The ports may have been loaded again while the dialog was open.
+        if (Ports.FirstOrDefault(p => p.Model.PortId == portId) is { } current)
+        {
+            current.SetDescription(edit.Text);
+            if (ReferenceEquals(current, SelectedPort))
+            {
+                PortGraphs.Subtitle = PortSubtitle(current);
+            }
         }
     }
 
@@ -3669,6 +3695,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IChecksFields, IDi
             // neighbours below - other devices' links can name this one even
             // when it has no ports of its own (#309).
             IReadOnlyList<Port> ports;
+            _portEdits.LoadStarted();
             try
             {
                 ports = await _client.Ports.ListForDeviceAsync(_deviceId, _loadCts.Token).ConfigureAwait(true);
@@ -3720,6 +3747,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IChecksFields, IDi
                 .ToDictionary(kv => kv.Key, kv => linkMatches[kv.Value.Id]);
 
             _portNamesByPortId.Clear();
+            _portEdits.ApplyTo(ports);
             var portItems = PortItemViewModel.ForDevice(ports, linksByPort, addressesByPort, neighbourMatches, OpenRelatedDevice);
             foreach (var item in portItems)
             {
@@ -5500,7 +5528,7 @@ public sealed record PortGroupingOption(PortGrouping Value, string Label)
     public override string ToString() => Label;
 }
 
-public sealed class PortItemViewModel
+public sealed class PortItemViewModel : ObservableObject
 {
     private readonly Port _port;
     private readonly NetworkLink? _link;
@@ -5597,6 +5625,15 @@ public sealed class PortItemViewModel
         : null;
 
     public bool HasSecondaryName => SecondaryName is not null;
+
+    /// <summary>Shows a description that was just changed in LibreNMS, or null for one that was cleared (#839).</summary>
+    public void SetDescription(string? description)
+    {
+        _port.IfAlias = description;
+        OnPropertyChanged(nameof(SecondaryName));
+        OnPropertyChanged(nameof(HasSecondaryName));
+        OnPropertyChanged(nameof(CardAutomationName));
+    }
 
     public bool IsUp => _port.IsUp;
 

@@ -184,6 +184,9 @@ public interface IWindowService
     /// <summary>Shows the "New port group" dialog (#837). Returns the new group's name, or null if none was created.</summary>
     string? ShowNewPortGroupDialog() => null;
 
+    /// <summary>Shows the dialog that changes or clears a port's description in LibreNMS (#839). Returns what it is now, or null if it wasn't changed.</summary>
+    DesktopNMS.ViewModels.PortDescriptionEdit? ShowEditPortDescriptionDialog(int portId, string portName, string deviceName) => null;
+
     /// <summary>Shows the dialog that adds some of these ports to a port group (#837). Returns true if any were added.</summary>
     bool ShowAddPortsToGroupDialog(PortGroup group, IReadOnlyList<DesktopNMS.ViewModels.FleetPortItemViewModel> ports) => false;
 

@@ -1094,6 +1094,7 @@ public partial class App : Application
         services.AddTransient<AddDevicesToGroupViewModel>();
         services.AddTransient<NewPortGroupViewModel>();
         services.AddTransient<AddPortsToGroupViewModel>();
+        services.AddTransient<EditPortDescriptionViewModel>();
         services.AddTransient<EditParentsViewModel>();
         services.AddTransient<SuggestParentsViewModel>();
         services.AddTransient<LocationEditorViewModel>();

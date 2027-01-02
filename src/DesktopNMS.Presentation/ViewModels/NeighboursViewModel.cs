@@ -46,6 +46,7 @@ public sealed class NeighboursViewModel : ObservableObject, IDisposable
     private NeighbourItemViewModel? _selected;
     private (string Name, string? Mac, int? SwitchPortId)? _pendingSelection;
     private readonly IUiTimer _autoRefreshTimer;
+    private readonly PortDescriptionEdits _edits = new();
     private bool _isShowing;
 
     public NeighboursViewModel(
@@ -83,6 +84,7 @@ public sealed class NeighboursViewModel : ObservableObject, IDisposable
                 _windows.ShowDevicePortGraph(request.DeviceId, request.IfName, request.GraphType);
             }
         };
+        PortGraphs.EditDescriptionRequested += (_, portId) => EditPortDescription(portId);
         PortGraphs.AddToDashboardRequested += (_, request) => _windows.AddPortGraphToDashboard(request.DeviceId, request.IfName, request.GraphType, request.Title);
 
         RefreshCommand = new AsyncRelayCommand(() => LoadAsync(refresh: true), () => _session.IsConnected && !IsBusy);
@@ -338,7 +340,28 @@ public sealed class NeighboursViewModel : ObservableObject, IDisposable
             return;
         }
 
-        PortGraphs.Show(item.SwitchDeviceId, item.PortIfName, item.Name, $" - port {item.PortText} on {item.SwitchName}", "LibreNMS doesn't know this neighbour's switch port.", item.Port?.PortId);
+        // Many devices describe a port by its own name, which is already there.
+        var description = item.PortDescriptionText is { Length: > 0 } text && text != item.PortText && text != item.PortIfName ? " · " + text : string.Empty;
+        PortGraphs.Show(item.SwitchDeviceId, item.PortIfName, item.Name, $" - port {item.PortText} on {item.SwitchName}{description}", "LibreNMS doesn't know this neighbour's switch port.", item.Port?.PortId);
+    }
+
+    /// <summary>Changes the description of the switch port the chosen neighbour is on (#839).</summary>
+    private void EditPortDescription(int portId)
+    {
+        if (_selected is not { } item || _windows.ShowEditPortDescriptionDialog(portId, item.PortText, item.SwitchName) is not { } edit)
+        {
+            return;
+        }
+
+        _edits.Add(portId, edit);
+
+        // Every neighbour on the port shows it, and a neighbourhood's rules can test it, so the rows are made again.
+        if (_snapshot?.Ports.GetValueOrDefault(portId) is { } port)
+        {
+            port.IfAlias = edit.Text;
+            RebuildItems();
+            RebuildNeighbourhoods();
+        }
     }
 
     /// <summary>
@@ -468,7 +491,9 @@ public sealed class NeighboursViewModel : ObservableObject, IDisposable
 
         try
         {
+            _edits.LoadStarted();
             _snapshot = await _directory.GetAsync(refresh).ConfigureAwait(true);
+            _edits.ApplyTo(_snapshot.Ports.Values);
             RebuildItems();
             RebuildNeighbourhoods();
         }

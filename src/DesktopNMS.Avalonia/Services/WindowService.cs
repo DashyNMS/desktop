@@ -750,6 +750,15 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
         return window.CreatedName;
     }
 
+    public PortDescriptionEdit? ShowEditPortDescriptionDialog(int portId, string portName, string deviceName)
+    {
+        var viewModel = services.GetRequiredService<EditPortDescriptionViewModel>();
+        viewModel.Initialize(portId, portName, deviceName);
+        var window = new EditPortDescriptionWindow(viewModel);
+        Modal.Show(window, Owner());
+        return window.Edit;
+    }
+
     public bool ShowAddPortsToGroupDialog(PortGroup group, IReadOnlyList<FleetPortItemViewModel> ports)
     {
         var viewModel = services.GetRequiredService<AddPortsToGroupViewModel>();

@@ -60,6 +60,15 @@ Under each graph are its values as of LibreNMS's last poll, in and out: traffic,
 
 A fifth graph, **PoE draw**, appears where the switch keeps Power over Ethernet history for the port: consumption, peak, allocated and available watts. Most switches don't, so most ports show four graphs. A switch's own PoE budget is under **Resources**, and the **PoE budgets** dashboard widget compares switches.
 
+### Change a port's description
+
+1. Select the port, then choose the pencil beside its name, above the graphs. It's also on **Ports → All ports** and **Ports → Neighbours**, where it changes the switch port the neighbour is on.
+2. Enter a description of up to 255 characters and choose **Save**. To go back to the device's own description, leave it empty.
+
+This changes LibreNMS, not the device. LibreNMS keeps your description and stops updating it from the device until you clear it. After that, the port has no description until LibreNMS next polls the device and fills it in. LibreNMS can't store `0` or `repoll` as a description.
+
+If your API token isn't allowed to change descriptions, the pencil is turned off once LibreNMS has refused it, and says why. Many LibreNMS versions, including 26.12, allow it only for admins. Notes on a port can't be changed here, because LibreNMS doesn't let other apps read them.
+
 ## Check resources and hardware
 
 Open **Resources** under **Hardware** to see how much of its processors, memory, storage and Power over Ethernet budget a device is using. **Storage** lists the three fullest file systems first. Select **Show all** to see the rest, and **View graph** on a card for its history.

@@ -1,0 +1,47 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="using:DesktopNMS.ViewModels"
+        xmlns:views="using:DesktopNMS.Views"
+        x:Class="DesktopNMS.Views.EditPortDescriptionWindow"
+        x:DataType="vm:EditPortDescriptionViewModel"
+        Title="Edit port description"
+        Classes="dialog sm"
+        SizeToContent="Height"
+        Icon="/Assets/app.ico">
+
+    <!-- Changes or clears what LibreNMS calls a port (#839). -->
+    <Grid RowDefinitions="Auto,Auto,Auto">
+        <Border Grid.Row="0" Classes="dialogHeader">
+            <StackPanel Spacing="4">
+                <TextBlock Text="Edit port description" Classes="heading" />
+                <TextBlock Classes="subtle" TextWrapping="Wrap" Text="{Binding PortText}" />
+            </StackPanel>
+        </Border>
+
+        <StackPanel Grid.Row="1" Margin="24,18">
+            <TextBlock Text="Description" Classes="section" Margin="0,0,0,6" />
+            <TextBox Name="DescriptionBox" Text="{Binding Description}" IsEnabled="{Binding CanEdit}" views:FieldCheck.Field="Description"
+                     AutomationProperties.Name="Description" AutomationProperties.HelpText="{Binding Explanation}" />
+            <TextBlock Classes="subtle" TextWrapping="Wrap" Margin="0,10,0,0" Text="{Binding Explanation}" />
+            <TextBlock Name="AwaitingPoll" Classes="subtle" TextWrapping="Wrap" Margin="0,10,0,0" IsVisible="{Binding IsAwaitingPoll}"
+                       AutomationProperties.LiveSetting="Polite"
+                       Text="The description was cleared. The device's own comes back at the next poll." />
+            <Border Classes="errorNotice" Margin="0,14,0,0" IsVisible="{Binding HasError}">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="{Binding ErrorMessage}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Assertive" />
+                    <Button Name="RetryButton" Content="Try again" Command="{Binding LoadCommand}" IsVisible="{Binding CanRetry}" HorizontalAlignment="Left" />
+                </StackPanel>
+            </Border>
+        </StackPanel>
+
+        <Border Grid.Row="2" Classes="dialogFooter">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding ProgressText}" Classes="subtle" VerticalAlignment="Center" AutomationProperties.LiveSetting="Polite" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                    <Button Content="Cancel" IsCancel="True" Click="OnCancel" />
+                    <Button Name="SaveButton" Content="Save" Command="{Binding SaveCommand}" Classes="primary" IsDefault="True" views:PermissionGate.Requires="EditPorts" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

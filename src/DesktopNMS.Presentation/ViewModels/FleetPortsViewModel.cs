@@ -24,6 +24,7 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
     private readonly IWindowService _windows;
     private readonly IFleetLinks _links;
     private readonly ILogger _logger;
+    private readonly PortDescriptionEdits _edits = new();
 
     private string _searchText = string.Empty;
 
@@ -68,6 +69,7 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
                 _windows.ShowDevicePortGraph(request.DeviceId, request.IfName, request.GraphType);
             }
         };
+        PortGraphs.EditDescriptionRequested += (_, portId) => EditDescription(portId);
         PortGraphs.AddToDashboardRequested += (_, request) => _windows.AddPortGraphToDashboard(request.DeviceId, request.IfName, request.GraphType, request.Title);
 
         ClearFiltersCommand = new RelayCommand(ClearFilters);
@@ -188,6 +190,7 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
 
     protected override async Task<Action> FetchAsync()
     {
+        _edits.LoadStarted();
         var ports = _client.Ports.ListAllStatusAsync();
 
         // The ports only carry a device's id; the device list has its name, location and whether it's up.
@@ -204,6 +207,7 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
 
         return () =>
         {
+            _edits.ApplyTo(ports.Result);
             _devices.UpdateFrom(devices.Result);
             Scope.Sync(devices.Result);
             Selection.Keep(() => Ports.ReplaceAll(items), Ports);
@@ -258,12 +262,37 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
         OnPropertyChanged(nameof(Selected));
         if (Selected is { } port)
         {
-            PortGraphs.Show(port.DeviceId, port.IfName, port.Name, $" on {port.DeviceName}" + (port.Description.Length > 0 ? $" · {port.Description}" : string.Empty),
+            PortGraphs.Show(port.DeviceId, port.IfName, port.Name, Subtitle(port),
                 "LibreNMS has no name for this port, so it can't draw its graphs.", port.PortId, port.NoCurrentValues, port);
         }
         else
         {
             PortGraphs.Clear();
+        }
+    }
+
+    private static string Subtitle(FleetPortItemViewModel port)
+        => $" on {port.DeviceName}" + (port.Description.Length > 0 ? $" · {port.Description}" : string.Empty);
+
+    /// <summary>Changes the chosen port's description, then shows it without reading every port again (#839).</summary>
+    private void EditDescription(int portId)
+    {
+        if (Selected is not { } port || port.PortId != portId
+            || _windows.ShowEditPortDescriptionDialog(portId, port.Name, port.DeviceName) is not { } edit)
+        {
+            return;
+        }
+
+        _edits.Add(portId, edit);
+
+        // A refresh may have replaced the row while the dialog was open.
+        if (Ports.FirstOrDefault(p => p.PortId == portId) is { } current)
+        {
+            current.SetDescription(edit.Text);
+            if (Selected?.PortId == portId)
+            {
+                PortGraphs.Subtitle = Subtitle(current);
+            }
         }
     }
 
@@ -293,7 +322,7 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
 }
 
 /// <summary>One port in the network-wide table, as it was at the last refresh.</summary>
-public sealed class FleetPortItemViewModel
+public sealed class FleetPortItemViewModel : ObservableObject
 {
     internal const string None = "–";
 
@@ -355,6 +384,13 @@ public sealed class FleetPortItemViewModel
     /// <summary>The description set on the device, unless it only repeats the port's name.</summary>
     public string Description => _port.IfAlias?.Trim() is { Length: > 0 } alias
         && !string.Equals(alias, Name, StringComparison.OrdinalIgnoreCase) && !string.Equals(alias, _port.DisplayName, StringComparison.OrdinalIgnoreCase) ? alias : string.Empty;
+
+    /// <summary>Shows a description that was just changed in LibreNMS, or null for one that was cleared (#839).</summary>
+    public void SetDescription(string? description)
+    {
+        _port.IfAlias = description;
+        OnPropertyChanged(nameof(Description));
+    }
 
     /// <summary>What the "Connected to" link opens: the only neighbour, or the first of several.</summary>
     public Neighbour? Neighbour => _neighbours.Count > 0 ? _neighbours[0] : null;
