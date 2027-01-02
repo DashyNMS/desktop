@@ -41,6 +41,14 @@ public sealed class DeviceEditAndDeleteTests
         Assert.Equal(("Link to core", " - Link to core"), (row.SecondaryName, vm.PortGraphs.Subtitle));
         Assert.Contains(nameof(row.CardAutomationName), changed);
 
+        // One that no longer matches the search goes.
+        vm.PortSearchText = "link";
+        Assert.Equal(1, vm.PortsView.Count);
+        answer = new("Spare");
+        vm.PortGraphs.EditDescriptionCommand.Execute(null);
+        Assert.Equal(0, vm.PortsView.Count);
+        vm.PortSearchText = string.Empty;
+
         answer = new((string?)null);
         vm.PortGraphs.EditDescriptionCommand.Execute(null);
         Assert.Equal((null, false, string.Empty), (row.SecondaryName, row.HasSecondaryName, vm.PortGraphs.Subtitle));

@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using DesktopNMS.Diagnostics;
 using System;
 using System.Collections;
@@ -2325,6 +2326,12 @@ public sealed class DeviceDetailViewModel : ObservableObject, IChecksFields, IDi
             {
                 PortGraphs.Subtitle = PortSubtitle(current);
             }
+
+            // The search looks at descriptions.
+            if (!string.IsNullOrWhiteSpace(PortSearchText))
+            {
+                OnPortFilterChanged();
+            }
         }
     }
 
@@ -3695,7 +3702,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IChecksFields, IDi
             // neighbours below - other devices' links can name this one even
             // when it has no ports of its own (#309).
             IReadOnlyList<Port> ports;
-            _portEdits.LoadStarted();
+            var started = Stopwatch.GetTimestamp();
             try
             {
                 ports = await _client.Ports.ListForDeviceAsync(_deviceId, _loadCts.Token).ConfigureAwait(true);
@@ -3747,7 +3754,7 @@ public sealed class DeviceDetailViewModel : ObservableObject, IChecksFields, IDi
                 .ToDictionary(kv => kv.Key, kv => linkMatches[kv.Value.Id]);
 
             _portNamesByPortId.Clear();
-            _portEdits.ApplyTo(ports);
+            _portEdits.ApplyTo(ports, started);
             var portItems = PortItemViewModel.ForDevice(ports, linksByPort, addressesByPort, neighbourMatches, OpenRelatedDevice);
             foreach (var item in portItems)
             {

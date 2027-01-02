@@ -45,7 +45,16 @@ public sealed class EditPortDescriptionViewTests
             Assert.Contains("not the device", AutomationProperties.GetHelpText(box));
             Assert.Contains("next poll", AutomationProperties.GetHelpText(box));
 
+            // An error is read out instead, until it's put right.
+            box.Text = "repoll";
+            window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            Settle(window);
+            Assert.Contains("can't store", AutomationProperties.GetHelpText(box));
+            Assert.Empty(_sent);
+
             box.Text = "Link to core";
+            Settle(window);
+            Assert.Contains("not the device", AutomationProperties.GetHelpText(box));
             window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
             Settle(window);
 

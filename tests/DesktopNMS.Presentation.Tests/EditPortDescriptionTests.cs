@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Net;
 using System.Reflection;
 using DesktopNMS.Core.Api;
@@ -196,6 +197,16 @@ public sealed class EditPortDescriptionTests
         vm.RefreshCommand.Execute(null);
         Assert.Equal("core uplink", vm.Ports.Single().Description);
 
+        // One that no longer matches the search goes.
+        vm.SearchText = "uplink";
+        Assert.Equal(1, vm.PortsView.Count);
+        _answer = new("Spare");
+        vm.PortGraphs.EditDescriptionCommand.Execute(null);
+        Assert.Equal(0, vm.PortsView.Count);
+        vm.SearchText = string.Empty;
+        _answer = new("core uplink");
+        vm.PortGraphs.EditDescriptionCommand.Execute(null);
+
         // Cancelled.
         _answer = null;
         vm.PortGraphs.EditDescriptionCommand.Execute(null);
@@ -224,6 +235,16 @@ public sealed class EditPortDescriptionTests
         Assert.Equal(["Desk 4", "Desk 4"], vm.Items.Where(i => i.Name != "ap").Select(i => i.PortDescriptionText));
         Assert.Equal("phone", vm.SelectedItem?.Name);
         Assert.EndsWith(" · Desk 4", vm.PortGraphs.Subtitle);
+
+        // Refresh joins a fetch the map began before the change, which read the old text.
+        snapshot = snapshot with { Ports = new Dictionary<int, Port> { [7] = Port() } };
+        vm.RefreshCommand.Execute(null);
+        Assert.EndsWith(" · Desk 4", vm.PortGraphs.Subtitle);
+
+        // One that began since shows what LibreNMS has.
+        snapshot = snapshot with { Ports = new Dictionary<int, Port> { [7] = Port() }, FetchStarted = Stopwatch.GetTimestamp() };
+        vm.RefreshCommand.Execute(null);
+        Assert.EndsWith(" · core uplink", vm.PortGraphs.Subtitle);
     }
 
     private (EditPortDescriptionViewModel Vm, List<PortDescriptionEdit?> Finished) Loaded()

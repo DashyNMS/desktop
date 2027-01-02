@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Globalization;
 using DesktopNMS.Core.Api;
 using DesktopNMS.Core.Configuration;
@@ -190,7 +191,7 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
 
     protected override async Task<Action> FetchAsync()
     {
-        _edits.LoadStarted();
+        var started = Stopwatch.GetTimestamp();
         var ports = _client.Ports.ListAllStatusAsync();
 
         // The ports only carry a device's id; the device list has its name, location and whether it's up.
@@ -207,7 +208,7 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
 
         return () =>
         {
-            _edits.ApplyTo(ports.Result);
+            _edits.ApplyTo(ports.Result, started);
             _devices.UpdateFrom(devices.Result);
             Scope.Sync(devices.Result);
             Selection.Keep(() => Ports.ReplaceAll(items), Ports);
@@ -293,6 +294,9 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
             {
                 PortGraphs.Subtitle = Subtitle(current);
             }
+
+            // The search looks at descriptions.
+            ApplyFilter();
         }
     }
 

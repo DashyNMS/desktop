@@ -491,9 +491,8 @@ public sealed class NeighboursViewModel : ObservableObject, IDisposable
 
         try
         {
-            _edits.LoadStarted();
             _snapshot = await _directory.GetAsync(refresh).ConfigureAwait(true);
-            _edits.ApplyTo(_snapshot.Ports.Values);
+            _edits.ApplyTo(_snapshot.Ports.Values, _snapshot.FetchStarted);
             RebuildItems();
             RebuildNeighbourhoods();
         }
