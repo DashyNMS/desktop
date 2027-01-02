@@ -82,6 +82,13 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
         TimeRange.Changed += (_, _) => _ = LoadAsync();
         TimeRange.Moved += (_, _) => _version++;
         ToggleCommand = new RelayCommand(() => IsCollapsed = !IsCollapsed);
+        EditDescriptionCommand = new RelayCommand(() =>
+        {
+            if (_portId is { } portId)
+            {
+                EditDescriptionRequested?.Invoke(this, portId);
+            }
+        });
     }
 
     /// <summary>The port graphs LibreNMS draws for any port (checked live - the rest, like PAgP or FDB count, only exist on some).</summary>
@@ -181,6 +188,15 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
 
     public RelayCommand ToggleCommand { get; }
 
+    /// <summary>The pencil beside the port's name (#839).</summary>
+    public RelayCommand EditDescriptionCommand { get; }
+
+    /// <summary>The pencil was pressed, for the port with this LibreNMS ID. Whoever shows the panel opens the editor, then updates its own row.</summary>
+    public event EventHandler<int>? EditDescriptionRequested;
+
+    /// <summary>Only a port LibreNMS knows has a description to change.</summary>
+    public bool CanEditDescription => _portId is not null;
+
     /// <summary>A port to show - the panel's hidden until one is picked.</summary>
     public bool HasPort
     {
@@ -199,7 +215,7 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
     public string Subtitle
     {
         get => _subtitle;
-        private set => SetProperty(ref _subtitle, value);
+        set => SetProperty(ref _subtitle, value);
     }
 
     /// <summary>Folded down to its header line - remembered, quietly (nothing else cares).</summary>
@@ -251,6 +267,7 @@ public sealed class PortGraphsPanelViewModel : ObservableObject
         Title = title;
         Subtitle = subtitle;
         HasPort = true;
+        OnPropertyChanged(nameof(CanEditDescription));
         _ = LoadAsync();
         if (!samePort)
         {

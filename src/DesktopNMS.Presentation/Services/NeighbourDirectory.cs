@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,6 +18,9 @@ public sealed record NeighbourSnapshot(
     IReadOnlyDictionary<string, string> IpByMac,
     DateTimeOffset LoadedAt)
 {
+    /// <summary>The <see cref="Stopwatch.GetTimestamp"/> when the fetch began, which can be before whoever shares it asked.</summary>
+    public long FetchStarted { get; init; }
+
     public Port? PortOf(Neighbour neighbour) => Ports.GetValueOrDefault(neighbour.SwitchPortId);
 
     /// <summary>The IP the fleet's ARP tables have for the neighbour's MAC, if any.</summary>
@@ -110,6 +114,8 @@ public sealed class NeighbourDirectory : INeighbourDirectory
 
     private async Task<NeighbourSnapshot> LoadAsync(bool refresh)
     {
+        var started = Stopwatch.GetTimestamp();
+
         // Not cancelled with any one caller - another may be sharing it.
         var linksTask = _links.GetAsync(refresh);
         var portsTask = _client.Ports.ListAllStatusAsync();
@@ -129,7 +135,7 @@ public sealed class NeighbourDirectory : INeighbourDirectory
             .Distinct();
         await _devices.EnsureCurrentAsync(deviceIds).ConfigureAwait(false);
 
-        var snapshot = new NeighbourSnapshot(neighbours, ports, arpTask.Result, DateTimeOffset.Now);
+        var snapshot = new NeighbourSnapshot(neighbours, ports, arpTask.Result, DateTimeOffset.Now) { FetchStarted = started };
         lock (_gate)
         {
             _latest = snapshot;

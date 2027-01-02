@@ -56,6 +56,7 @@ internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowS
             // The ones that are up: what they're connected to shows too.
             ports.States.Options.Single(o => o.Choice == PortStateChoice.Up).IsSelected = true;
             await SectionAsync(mainWindow, () => ports.Selected = ports.PortsView.OfItems<FleetPortItemViewModel>().FirstOrDefault(), "ports").ConfigureAwait(true);
+            await DialogAsync<EditPortDescriptionWindow>(() => ports.PortGraphs.EditDescriptionCommand.Execute(null), "edit-port-description").ConfigureAwait(true);
             ports.ClearFiltersCommand.Execute(null);
             main.SelectedTab = MainTab.Wireless;
             await SettleAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(true);

@@ -34,6 +34,7 @@ public sealed class DialogConsistencyTests
         typeof(AlertTemplateEditorWindow),
         typeof(ConfirmDialog),
         typeof(DeviceFiltersWindow),
+        typeof(EditPortDescriptionWindow),
         typeof(DeviceGroupEditorWindow),
         typeof(DiagnosticsSharingWindow),
         typeof(LicencesWindow),

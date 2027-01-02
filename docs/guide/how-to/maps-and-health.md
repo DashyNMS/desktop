@@ -143,7 +143,7 @@ Open **Ports** to see every port on every device in one table. Ports with errors
 1. Choose **Up**, **Down**, **Errors** or **Other** to list only those ports. **Other** covers ports that are disabled, not monitored or in an unknown state.
 2. Search by device, port, description or neighbour, or choose **Filters** to narrow the table to a device group or location.
 3. Choose a column heading to sort by it. **Used** is the busier direction as a share of the port's speed, and **Errors** adds both directions together. Rest the pointer on a figure to see more. **Columns** shows or hides columns, including **Speed**, which starts hidden.
-4. Select a port to see its traffic, packets and errors underneath.
+4. Select a port to see its traffic, packets and errors underneath. The pencil beside its name [changes its description](devices.md#change-a-ports-description) in LibreNMS.
 5. Choose a port or device name to open it. Double-clicking a row opens the port too.
 6. Choose a name under **Connected to** to see that neighbour on the [Neighbours](devices.md#follow-the-connection-to-another-device) page.
 

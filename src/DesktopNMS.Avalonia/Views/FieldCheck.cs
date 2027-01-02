@@ -1,8 +1,10 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
+using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
@@ -21,6 +23,10 @@ public sealed class FieldCheck
 {
     public static readonly AttachedProperty<string?> FieldProperty =
         AvaloniaProperty.RegisterAttached<FieldCheck, Control, string?>("Field");
+
+    /// <summary>Takes the error out of the input's help text.</summary>
+    private static readonly AttachedProperty<IDisposable?> ErrorHelpProperty =
+        AvaloniaProperty.RegisterAttached<FieldCheck, Control, IDisposable?>("ErrorHelp");
 
     /// <summary>The mouse button is down, or a finger is, somewhere in the app.</summary>
     private static bool _pressing;
@@ -48,7 +54,11 @@ public sealed class FieldCheck
         {
             if (GetField(control) is not null)
             {
-                AutomationProperties.SetHelpText(control, DataValidationErrors.GetErrors(control)?.FirstOrDefault()?.ToString());
+                // Over the input's own help text rather than in place of it, so that comes back once the error is gone.
+                control.GetValue(ErrorHelpProperty)?.Dispose();
+                control.SetValue(ErrorHelpProperty, DataValidationErrors.GetErrors(control)?.FirstOrDefault()?.ToString() is { } error
+                    ? control.SetValue(AutomationProperties.HelpTextProperty, error, BindingPriority.Animation)
+                    : null);
             }
         });
     }

@@ -112,7 +112,7 @@
         </DockPanel>
 
         <Panel Grid.Row="1" Margin="24,0">
-            <DataGrid infra:GridLayoutMemory.Key="DeviceDetail.Ports" Name="PortsGrid" ItemsSource="{Binding PortsView}" SelectedItem="{Binding SelectedPort}">
+            <DataGrid infra:GridLayoutMemory.Key="DeviceDetail.Ports" Name="PortsGrid" ItemsSource="{Binding PortsView}" SelectedItem="{Binding PortSelection.Row}">
                 <DataGrid.IsVisible>
                     <MultiBinding Converter="{x:Static BoolConverters.And}">
                         <Binding Path="HasVisiblePorts" />

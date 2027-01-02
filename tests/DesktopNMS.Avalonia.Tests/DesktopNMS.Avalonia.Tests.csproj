@@ -72,6 +72,8 @@
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/PortGroupsView.axaml" Link="Views/PortGroupsView.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/NewPortGroupWindow.axaml.cs" Link="Views/NewPortGroupWindow.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/NewPortGroupWindow.axaml" Link="Views/NewPortGroupWindow.axaml" />
+    <Compile Include="../../src/DesktopNMS.Avalonia/Views/EditPortDescriptionWindow.axaml.cs" Link="Views/EditPortDescriptionWindow.axaml.cs" />
+    <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/EditPortDescriptionWindow.axaml" Link="Views/EditPortDescriptionWindow.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/AddPortsToGroupWindow.axaml.cs" Link="Views/AddPortsToGroupWindow.axaml.cs" />
     <AvaloniaXaml Include="../../src/DesktopNMS.Avalonia/Views/AddPortsToGroupWindow.axaml" Link="Views/AddPortsToGroupWindow.axaml" />
     <Compile Include="../../src/DesktopNMS.Avalonia/Views/AlertTemplateEditorWindow.axaml.cs" Link="Views/AlertTemplateEditorWindow.axaml.cs" />

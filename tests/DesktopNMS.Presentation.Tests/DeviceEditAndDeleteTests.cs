@@ -18,6 +18,47 @@ namespace DesktopNMS.Presentation.Tests;
 public sealed class DeviceEditAndDeleteTests
 {
     [Fact]
+    public void A_ports_new_description_shows_in_its_row_and_above_its_graphs()
+    {
+        var asked = new List<string>();
+        PortDescriptionEdit? answer = new("Link to core");
+        var (vm, _, _) = CreateDeviceDetail(new Device { DeviceId = 1, Hostname = "sw-a" }, onDescribePort: port =>
+        {
+            asked.Add(port);
+            return answer;
+        });
+        using var _ = vm;
+        vm.Ports.ReplaceAll(PortItemViewModel.ForDevice([new Port { PortId = 7, DeviceId = 1, IfName = "Gi1", IfAlias = "uplink" }, new Port { PortId = 8, DeviceId = 1, IfName = "Gi2", IfAlias = "link 2" }],
+            new Dictionary<int, NetworkLink>(), new Dictionary<int, IReadOnlyList<DeviceIpAddress>>(), new Dictionary<int, NeighbourMatch>(), _ => { }));
+        var (row, other) = (vm.Ports[0], vm.Ports[1]);
+        vm.SelectedPort = row;
+        Assert.Equal(" - uplink", vm.PortGraphs.Subtitle);
+        var changed = new List<string?>();
+        row.PropertyChanged += (_, e) => changed.Add(e.PropertyName);
+
+        vm.PortGraphs.EditDescriptionCommand.Execute(null);
+        Assert.Equal(["7 Gi1 sw-a"], asked);
+        Assert.Equal(("Link to core", " - Link to core"), (row.SecondaryName, vm.PortGraphs.Subtitle));
+        Assert.Contains(nameof(row.CardAutomationName), changed);
+
+        // One that no longer matches the search goes, but stays the picked one: the
+        // grid picks another row by itself, and the pencil mustn't move to that.
+        vm.PortSearchText = "link";
+        Assert.Equal(2, vm.PortsView.Count);
+        vm.PortsView.CollectionChanged += (_, _) => vm.PortSelection.Row = other;
+        answer = new("Spare");
+        vm.PortGraphs.EditDescriptionCommand.Execute(null);
+        Assert.Equal([other], vm.PortsView.OfType<PortItemViewModel>());
+        Assert.Equal((row, null, " - Spare"), (vm.SelectedPort, vm.PortSelection.Row, vm.PortGraphs.Subtitle));
+        vm.PortSearchText = string.Empty;
+        Assert.Same(row, vm.PortSelection.Row);
+
+        answer = new((string?)null);
+        vm.PortGraphs.EditDescriptionCommand.Execute(null);
+        Assert.Equal((null, false, string.Empty), (row.SecondaryName, row.HasSecondaryName, vm.PortGraphs.Subtitle));
+    }
+
+    [Fact]
     public void ConfirmDialogViewModel_without_required_text_allows_confirm_immediately()
     {
         var vm = new ConfirmDialogViewModel("Confirm", "Proceed?", false, string.Empty, confirmLabel: "Continue");
@@ -190,7 +231,8 @@ public sealed class DeviceEditAndDeleteTests
         IDependencies? dependencies = null,
         IUnimusApi? unimus = null,
         IUnimusDeviceResolver? unimusDevices = null,
-        Action<IReadOnlyDictionary<string, string?>>? onUpdate = null)
+        Action<IReadOnlyDictionary<string, string?>>? onUpdate = null,
+        Func<string, PortDescriptionEdit?>? onDescribePort = null)
     {
         var devicesApi = Proxy<IDevicesApi>((method, args) => method.Name switch
         {
@@ -239,6 +281,7 @@ public sealed class DeviceEditAndDeleteTests
             nameof(IWindowService.ConfirmTyped) => onConfirmTyped?.Invoke(
                 (string)args![0]!, (string)args[1]!, (string)args[2]!, (string)args[3]!, (string)args[4]!) ?? false,
             nameof(IWindowService.CloseDeviceDetail) => InvokeClose((int)args![0]!),
+            nameof(IWindowService.ShowEditPortDescriptionDialog) => onDescribePort?.Invoke(string.Join(' ', args!)),
             _ => null,
         });
 
