@@ -1,5 +1,5 @@
 param(
-    [Parameter(Mandatory)][ValidateSet('1.0.0','1.1.0')][string]$FromVersion,
+    [Parameter(Mandatory)][ValidateSet('1.0.0','1.1.0','2.1.0')][string]$FromVersion,
     [Parameter(Mandatory)][string]$Version,
     [Parameter(Mandatory)][string]$PackageDirectory
 )
@@ -40,7 +40,7 @@ try {
     $oldTarget=$shell.CreateShortcut($shortcut).TargetPath
     if($oldTarget -ne $env:DASHYNMS_UPGRADE_EXE) { throw 'The shipped shortcut did not target the installed app.' }
     $candidate=Join-Path (Resolve-Path $PackageDirectory) "DashyNMS-Setup-$Version.exe"
-    # No /DIR: the unchanged AppId must discover and reuse the 1.x install.
+    # No /DIR: the unchanged AppId must discover and reuse the earlier install.
     $process=Start-Process $candidate -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER' -WindowStyle Hidden -Wait -PassThru
     if($process.ExitCode -ne 0) { throw 'Upgrading the shipped app failed.' }
     foreach($file in $hashes.Keys) { if((Get-FileHash $file).Hash -ne $hashes[$file]) { throw "The installer changed profile file $file" } }

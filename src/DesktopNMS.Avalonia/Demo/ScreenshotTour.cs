@@ -62,6 +62,16 @@ internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowS
             await SectionAsync(mainWindow, () => wireless.Selected = wireless.DevicesView.OfItems<WirelessDeviceItemViewModel>().FirstOrDefault(), "wireless").ConfigureAwait(true);
         }
 
+        // Port groups (#837), with the uplinks picked out, and its two dialogs.
+        if (main.PortGroups is { } portGroups)
+        {
+            main.SelectedTab = MainTab.PortGroups;
+            await SettleAsync(TimeSpan.FromSeconds(1)).ConfigureAwait(true);
+            await SectionAsync(mainWindow, () => portGroups.Selected = portGroups.Groups.FirstOrDefault(g => g.HasDown && g.Name == "Uplinks"), "port-groups").ConfigureAwait(true);
+            await DialogAsync<NewPortGroupWindow>(() => portGroups.NewGroupCommand.Execute(null), "new-port-group").ConfigureAwait(true);
+            await DialogAsync<AddPortsToGroupWindow>(() => portGroups.AddPortsCommand.Execute(portGroups.Selected), "add-ports").ConfigureAwait(true);
+        }
+
         // Routing (#132), each page with its first row picked out.
         foreach (var (tab, name) in new[] { (MainTab.RoutingBgp, "bgp"), (MainTab.RoutingOspf, "ospf"), (MainTab.RoutingVrfs, "vrfs") })
         {

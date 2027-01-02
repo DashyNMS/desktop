@@ -143,6 +143,7 @@ public partial class MainWindow : Window
             { IsGroupsTabSelected: true } => GroupsViewControl.FocusSearch,
             { IsLocationsTabSelected: true } => LocationsViewControl.FocusSearch,
             { IsPortsTabSelected: true } => PortsViewControl.FocusSearch,
+            { IsPortGroupsTabSelected: true } => PortGroupsViewControl.FocusSearch,
             { IsBgpTabSelected: true } => BgpViewControl.FocusSearch,
             { IsOspfTabSelected: true } => OspfViewControl.FocusSearch,
             { IsVrfsTabSelected: true } => VrfsViewControl.FocusSearch,

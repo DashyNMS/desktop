@@ -73,14 +73,16 @@ notifications and the login item aren't available. Build a `.dmg` with
 
 ### Builds and releases
 
-Every DashyNMS repository builds the same way.
+Every DashyNMS repository builds the same way, and numbers its releases by year:
+`27.1.0` is the first of 2027, `27.2.0` the second, and `27.1.1` a fix to the
+first. Releases up to 2.1.0 were numbered in order, and 27.1.0 follows 2.1.0.
 
 | Workflow | When | Version | Publishes |
 | --- | --- | --- | --- |
 | **CI** (`ci.yml`) | every pull request, and first in each build below | none | nothing |
-| **Edge build** (`edge-build.yml`) | every commit to `main` | `2.0.0-edge.<build>` | a prerelease |
-| **Nightly build** (`nightly-build.yml`) | 00:00 UTC (GitHub may start it late) if `main` changed since the last nightly, or by hand | `2.0.0-nightly.<build>` | a prerelease |
-| **Release build** (`release-build.yml`) | a tag `v2.0.0` is pushed | `2.0.0` | that release's installers |
+| **Edge build** (`edge-build.yml`) | every commit to `main` | `27.1.0-edge.<build>` | a prerelease |
+| **Nightly build** (`nightly-build.yml`) | 00:00 UTC (GitHub may start it late) if `main` changed since the last nightly, or by hand | `27.1.0-nightly.<build>` | a prerelease |
+| **Release build** (`release-build.yml`) | a tag `v27.1.0` is pushed | `27.1.0` | that release's installers |
 | **CodeQL**, **Dependency submission** and **Wiki** | as their names say | none | nothing, nothing and the wiki |
 
 The three builds call `packages.yml` ([Packages](#packages)) and sign the macOS
@@ -98,7 +100,7 @@ an edge build first. From there they're on Nightly.
 **Releasing:** check that `docs/releases/<version>.md` reads well, then tag `main`'s newest commit and push only the tag:
 
 ```bash
-git tag v2.0.0 origin/main && git push origin v2.0.0
+git tag v27.1.0 origin/main && git push origin v27.1.0
 ```
 
 The tag has to match `<Version>` in `Directory.Build.props`. Don't create the
@@ -115,7 +117,7 @@ being released. It allows that version only, so it ends when `<Version>` is rais
 If it fails there's no release:
 
 - **Nothing on `main` has to change:** run **Release build** by hand with the tag.
-- **It needs a fix:** the tag has to be on `main`'s newest commit, so merge the fix, then move the tag: `git push --delete origin v2.0.0`, `git fetch origin`, `git tag -f v2.0.0 origin/main` and `git push origin v2.0.0`.
+- **It needs a fix:** the tag has to be on `main`'s newest commit, so merge the fix, then move the tag: `git push --delete origin v27.1.0`, `git fetch origin`, `git tag -f v27.1.0 origin/main` and `git push origin v27.1.0`.
 
 A release that was partly attached keeps the files it has, and is only finished
 with files that match: otherwise re-run the failed job of the run that started it.
@@ -1119,8 +1121,9 @@ type(scope): what changes, as the user would notice it
 - **No issue numbers in the title.** Put `Closes #NN` in the PR description
   instead. GitHub adds the PR number to the squash commit itself.
 - **A breaking change** (to the settings format, or to Core's public API that
-  DashyNMS Mobile uses) gets a `!` after the scope, `feat(core)!: …`, and a
-  sentence in the description saying what breaks.
+  DashyNMS Mobile uses) gets a `!` after the scope, `feat(core)!: …`, a
+  sentence in the description saying what breaks, and a line under `## Breaking`
+  in the release notes. Any release can have one except a fix such as `27.1.1`.
 
 Examples:
 
@@ -1130,7 +1133,7 @@ fix(logs): device and type filters show "All devices" and "Any type"
 feat(intelligence): choose how much detail answers give
 refactor(intelligence): split the chat list and composer out of the view model
 test(core): run the locked-file reset test on Windows only
-build: bump the version to 2.0.0
+build: bump the version to 27.1.0
 ci: build the bundled MCP server in nightly and release builds
 docs: the user guide covers update channels
 ```
@@ -1164,7 +1167,7 @@ Larger pieces of work have an epic issue that lists its parts in order:
 - [2.0.0](https://github.com/DashyNMS/desktop/milestone/3): one Avalonia app
   for Windows, macOS and Linux, plus Intelligence and LibreNMS 26.10 compatibility. The work is in eight batches,
   listed in the epic [#259](https://github.com/DashyNMS/desktop/issues/259).
-- 2.1.0 to 2.4.0: features again, including Intelligence across the app
+- 2.1.0, [27.1](https://github.com/DashyNMS/desktop/milestone/6), 2.3.0 and 2.4.0: features again, including Intelligence across the app
   ([#337](https://github.com/DashyNMS/desktop/issues/337)) and device
   dependencies ([#305](https://github.com/DashyNMS/desktop/issues/305)).
 - [2.5.0](https://github.com/DashyNMS/desktop/milestone/9): multiple LibreNMS

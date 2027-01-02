@@ -743,6 +743,22 @@ public sealed class WindowService(IServiceProvider services, ILogger<WindowServi
         return window.Saved;
     }
 
+    public string? ShowNewPortGroupDialog()
+    {
+        var window = new NewPortGroupWindow(services.GetRequiredService<NewPortGroupViewModel>());
+        Modal.Show(window, Owner());
+        return window.CreatedName;
+    }
+
+    public bool ShowAddPortsToGroupDialog(PortGroup group, IReadOnlyList<FleetPortItemViewModel> ports)
+    {
+        var viewModel = services.GetRequiredService<AddPortsToGroupViewModel>();
+        viewModel.Initialize(group, ports);
+        var window = new AddPortsToGroupWindow(viewModel);
+        Modal.Show(window, Owner());
+        return window.Saved;
+    }
+
     public bool ShowEditParentsDialog(IReadOnlyList<int> deviceIds, ParentChangeKind kind)
     {
         var viewModel = services.GetRequiredService<EditParentsViewModel>();

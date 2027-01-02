@@ -1,6 +1,6 @@
 # Use maps and health readings
 
-Maps help you follow connections and locations. Health helps you compare sensors and wireless across the network, Ports every port, and Routing every BGP session, OSPF neighbour and VRF.
+Maps help you follow connections and locations. Health helps you compare sensors and wireless across the network, Ports every port and port group, and Routing every BGP session, OSPF neighbour and VRF.
 
 ## Follow a fault on the network map
 
@@ -152,6 +152,26 @@ Open **Ports** to see every port on every device in one table. Ports with errors
 **Device down** means LibreNMS can't reach the device, so its ports show **–** for traffic, use and errors. **Speed** is the last one LibreNMS read. **Export** saves or copies the ports shown as CSV.
 
 The figures are from LibreNMS's last poll. The page refreshes itself while it's open.
+
+## Group ports together
+
+Open **Ports → Port groups** to see the port groups in LibreNMS, such as every uplink or every WAN circuit. Each row gives the group's ports, how many are down, and the traffic and errors they add up to.
+
+![Port groups, with the combined traffic and ports of the one selected underneath](../../screenshots/port-groups.png)
+
+1. Select a group to see its combined traffic and its ports underneath. Ports with errors come first, then ports that are down, then the busiest.
+2. Choose a time range, or drag across the graph to zoom in.
+3. Choose a port or device name to open it.
+
+To make a group, choose **New group** and give it a name. Then choose **Add ports…** on its row, search by device, port or description, tick the ports and choose **Add**. To take a port out, choose the **X** on its row. A port can be in more than one group.
+
+LibreNMS lets other apps create port groups and change their ports, but not rename or delete a group. Select the group and choose **Rename or delete in LibreNMS** to do that in your browser.
+
+Ports that are down aren't counted in a group's traffic. Rest the pointer on a figure to see how many were. **–** means LibreNMS has no reading, or didn't say which ports are in the group. You see only the ports your account is allowed to see, so a group can look empty when it isn't.
+
+LibreNMS draws the graph. Depending on its version, it shows the group's total in and out, or each port stacked on the next.
+
+If your API token isn't allowed to make a change, its button is turned off once LibreNMS has refused it, and says why.
 
 ## Check routing across the network
 

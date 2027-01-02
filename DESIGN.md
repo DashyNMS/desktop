@@ -435,7 +435,7 @@ The shared rules S-01 to S-12 come from [#666](https://github.com/DashyNMS/deskt
 | S-05 Alert count never covers its label | Shipped. |
 | S-06 One dialog pattern | Shipped with a fourth width, 1080 px, for side-by-side editors. |
 | S-07 Settings content stops at 760 px | Shipped. |
-| S-08 Page header and toolbar | Partly. Health, Network Search, Intelligence and Help have no page title, and Devices, Groups, Locations and Neighbours have no export. |
+| S-08 Page header and toolbar | Partly. Health, Network Search, Intelligence and Help have no page title, and Devices, Groups, Locations, Neighbours and Port groups have no export. |
 | S-09 Skeletons, and no stale rows | Partly. Health, Neighbours, device sensors and graphs have skeletons. Devices, Groups, Rules, Templates, the logs and Graylog use the loading card. |
 | S-10 Nothing saved before **Save** | Shipped for custom maps. |
 | S-11 Counts add up | Shipped for Neighbours and Network Search. |

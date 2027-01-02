@@ -181,6 +181,12 @@ public interface IWindowService
     /// <summary>Shows the "Add to group" dialog for a Devices-grid multi-selection (issue #39). Returns true if the devices were added.</summary>
     bool ShowAddDevicesToGroupDialog(IReadOnlyList<int> deviceIds);
 
+    /// <summary>Shows the "New port group" dialog (#837). Returns the new group's name, or null if none was created.</summary>
+    string? ShowNewPortGroupDialog() => null;
+
+    /// <summary>Shows the dialog that adds some of these ports to a port group (#837). Returns true if any were added.</summary>
+    bool ShowAddPortsToGroupDialog(PortGroup group, IReadOnlyList<DesktopNMS.ViewModels.FleetPortItemViewModel> ports) => false;
+
     /// <summary>Shows the dialog that sets or adds to what these devices depend on (#306). Returns true if it was saved.</summary>
     bool ShowEditParentsDialog(IReadOnlyList<int> deviceIds, ParentChangeKind kind) => false;
 

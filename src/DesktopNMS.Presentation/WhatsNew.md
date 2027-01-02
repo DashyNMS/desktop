@@ -1,4 +1,4 @@
-# 2.2.0
+# 27.1.0
 
 ## New
 - **See what changed.** New alerts, acknowledgements, device status and dashboard counts now animate briefly when LibreNMS updates them. {bell}
@@ -6,6 +6,7 @@
 - **Polling health.** The new Server section shows pollers that have gone silent and devices overdue a poll. {clock}
 - **Device dependencies.** Set what each device depends on, get suggestions, and see it all on a map. {map}
 - **Ports and wireless.** The new Ports section lists every port and what it's connected to. Health lists every wireless device. {ports}
+- **Port groups.** See what a group of ports, such as every uplink, carries in total, and choose what's in it. {ports}
 - **Routing.** See every BGP session, OSPF neighbour and VRF in one place, with problems first, or grouped by AS, router or VRF. {routing}
 - **Configuration backups.** With Unimus connected, see which devices lack a recent backup and compare their configurations. {copy}
 - **Dynamic device groups.** Create and edit groups that LibreNMS fills by rule. {device}

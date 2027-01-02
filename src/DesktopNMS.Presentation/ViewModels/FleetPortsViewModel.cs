@@ -295,7 +295,7 @@ public sealed class FleetPortsViewModel : RefreshingPageViewModel
 /// <summary>One port in the network-wide table, as it was at the last refresh.</summary>
 public sealed class FleetPortItemViewModel
 {
-    private const string None = "–";
+    internal const string None = "–";
 
     private readonly Port _port;
     private readonly Device? _device;
@@ -453,6 +453,8 @@ public sealed class FleetPortItemViewModel
 
     public string OpenPortName => $"Open port {Name} on {DeviceName}";
 
+    public string RemoveName => $"Remove {Name} on {DeviceName} from the group";
+
     public bool Matches(string search) =>
         DeviceName.Contains(search, StringComparison.OrdinalIgnoreCase)
         || (_device?.Hostname?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)
@@ -466,7 +468,7 @@ public sealed class FleetPortItemViewModel
     private static double? Bits(double? octets) => Valid(octets) * 8;
 
     /// <summary>"556 Mbps", "4.21 Gbps": three figures, so a column of them reads down at a glance.</summary>
-    private static string Rate(double? bps)
+    internal static string Rate(double? bps)
     {
         if (bps is not { } value)
         {
@@ -485,7 +487,7 @@ public sealed class FleetPortItemViewModel
         return value.ToString(format, CultureInfo.CurrentCulture) + " " + units[unit];
     }
 
-    private static string PerSecond(double? value) => value switch
+    internal static string PerSecond(double? value) => value switch
     {
         null => None,
         0 => "0",

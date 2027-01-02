@@ -87,6 +87,7 @@ public sealed class NavRailAndStatusBarTests : IDisposable
 
     [Theory]
     [InlineData(MainTab.Ports, "Ports")]
+    [InlineData(MainTab.PortGroups, "Ports")]
     [InlineData(MainTab.Neighbours, "Ports")]
     [InlineData(MainTab.RoutingBgp, "Routing")]
     [InlineData(MainTab.RoutingOspf, "Routing")]

@@ -133,7 +133,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         PollerStatusViewModel? pollerStatus = null, PollerPerformanceViewModel? pollerPerformance = null,
         DependenciesViewModel? dependencies = null, DependencyMapViewModel? dependencyMap = null,
         FleetPortsViewModel? ports = null, FleetWirelessViewModel? wireless = null, BackupsViewModel? backups = null,
-        DesktopNMS.Core.Backups.IConfigBackupSource? backupSource = null, RoutingPages? routing = null)
+        DesktopNMS.Core.Backups.IConfigBackupSource? backupSource = null, RoutingPages? routing = null, PortGroupsViewModel? portGroups = null)
     {
         _loadNavPreference = loadNavPreference ?? (() => NavRailPreference.Load());
         _saveNavPreference = saveNavPreference ?? (expanded => NavRailPreference.Save(expanded));
@@ -159,6 +159,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Dependencies = dependencies;
         DependencyMap = dependencyMap;
         Ports = ports;
+        PortGroups = portGroups;
         Wireless = wireless;
         Backups = backups;
         _backupSource = backupSource;
@@ -243,6 +244,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         SelectGroupsTabCommand = new RelayCommand(() => SelectedTab = MainTab.Groups);
         SelectLocationsTabCommand = new RelayCommand(() => SelectedTab = MainTab.Locations);
         SelectPortsTabCommand = new RelayCommand(() => SelectedTab = MainTab.Ports, () => Ports is not null);
+        SelectPortGroupsTabCommand = new RelayCommand(() => SelectedTab = MainTab.PortGroups, () => PortGroups is not null);
         SelectRoutingTabCommand = new RelayCommand(() => SelectedTab = RoutingPages.Tabs.First(HasRoutingPage), () => ShowRouting);
         SelectBgpTabCommand = new RelayCommand(() => SelectedTab = MainTab.RoutingBgp, () => ShowBgp);
         SelectOspfTabCommand = new RelayCommand(() => SelectedTab = MainTab.RoutingOspf, () => ShowOspf);
@@ -303,6 +305,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (Ports is not null)
         {
             Ports.PropertyChanged += OnChildStatusPropertyChanged;
+        }
+
+        if (PortGroups is not null)
+        {
+            PortGroups.PropertyChanged += OnChildStatusPropertyChanged;
         }
 
         if (Wireless is not null)
@@ -448,6 +455,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public RelayCommand SelectPortsTabCommand { get; }
 
+    public RelayCommand SelectPortGroupsTabCommand { get; }
+
     /// <summary>The rail's Routing section opens on the first of its pages the network has (#132).</summary>
     public RelayCommand SelectRoutingTabCommand { get; }
 
@@ -486,6 +495,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     /// <summary>Ports → All ports (#129).</summary>
     public FleetPortsViewModel? Ports { get; }
+
+    /// <summary>Ports → Port groups (#837).</summary>
+    public PortGroupsViewModel? PortGroups { get; }
 
     /// <summary>Routing's pages (#132).</summary>
     public RoutingPages? Routing { get; }
@@ -871,6 +883,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 OnPropertyChanged(nameof(IsGroupsTabSelected));
                 OnPropertyChanged(nameof(IsLocationsTabSelected));
                 OnPropertyChanged(nameof(IsPortsTabSelected));
+                OnPropertyChanged(nameof(IsPortGroupsTabSelected));
                 OnPropertyChanged(nameof(IsRoutingFamilyTabSelected));
                 OnPropertyChanged(nameof(IsBgpTabSelected));
                 OnPropertyChanged(nameof(IsOspfTabSelected));
@@ -1041,7 +1054,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>
     /// The main window was shown or hidden (to the tray, or minimised) -
     /// pauses or resumes anything that only runs while it's on screen (the
-    /// Neighbours, Logs, poller, Ports, Routing, Wireless and Backups tabs' auto-update).
+    /// Neighbours, Logs, poller, Ports, Port groups, Routing, Wireless and Backups tabs' auto-update).
     /// </summary>
     public void OnWindowVisibilityChanged(bool isVisible)
     {
@@ -1076,6 +1089,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Update(PollerStatus, IsPollerStatusTabSelected);
         Update(PollerPerformance, IsPollerPerformanceTabSelected);
         Update(Ports, IsPortsTabSelected);
+        Update(PortGroups, IsPortGroupsTabSelected);
         Update(Routing?.Bgp, IsBgpTabSelected);
         Update(Routing?.Ospf, IsOspfTabSelected);
         Update(Routing?.Vrfs, IsVrfsTabSelected);
@@ -1141,8 +1155,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>True for either Health page: its sensors or Wireless - same "family" pattern as Devices.</summary>
     public bool IsHealthFamilyTabSelected => SelectedTab is MainTab.Health or MainTab.Wireless;
 
-    /// <summary>True for either Ports page: every port, or Neighbours - same "family" pattern as Devices.</summary>
-    public bool IsPortsFamilyTabSelected => SelectedTab is MainTab.Ports or MainTab.Neighbours;
+    /// <summary>True for any Ports page: every port, Port groups or Neighbours - same "family" pattern as Devices.</summary>
+    public bool IsPortsFamilyTabSelected => SelectedTab is MainTab.Ports or MainTab.PortGroups or MainTab.Neighbours;
 
     /// <summary>True for any Routing page - same "family" pattern as Devices.</summary>
     public bool IsRoutingFamilyTabSelected => SelectedTab is MainTab.RoutingBgp or MainTab.RoutingOspf or MainTab.RoutingVrfs;
@@ -1165,6 +1179,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     public bool IsLocationsTabSelected => SelectedTab == MainTab.Locations;
 
     public bool IsPortsTabSelected => SelectedTab == MainTab.Ports;
+
+    public bool IsPortGroupsTabSelected => SelectedTab == MainTab.PortGroups;
 
     public bool IsBgpTabSelected => SelectedTab == MainTab.RoutingBgp;
 
@@ -1840,6 +1856,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         MainTab.Health => _health.IsBusy,
         MainTab.Alerts => _isBusy,
         MainTab.Ports => Ports?.IsBusy == true,
+        MainTab.PortGroups => PortGroups?.IsBusy == true,
         MainTab.RoutingBgp or MainTab.RoutingOspf or MainTab.RoutingVrfs => Routing?.For(SelectedTab)?.IsBusy == true,
         MainTab.Wireless => Wireless?.IsBusy == true,
         MainTab.Backups => Backups?.IsBusy == true,
@@ -1868,6 +1885,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         SelectedTab switch
         {
             MainTab.Ports => Ports?.StatusBarText,
+            MainTab.PortGroups => PortGroups?.StatusBarText,
             MainTab.RoutingBgp or MainTab.RoutingOspf or MainTab.RoutingVrfs => Routing?.For(SelectedTab)?.StatusBarText,
             MainTab.Wireless => Wireless?.StatusBarText,
             MainTab.Backups => Backups?.StatusBarText,
@@ -1894,7 +1912,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             MainTab.Alerts => alertsVisibleCount == alertsTotalCount
                 ? $"{alertsVisibleCount} shown"
                 : $"{alertsVisibleCount} of {alertsTotalCount} shown",
-            MainTab.MapsNetwork or MainTab.Ports or MainTab.RoutingBgp or MainTab.RoutingOspf or MainTab.RoutingVrfs or MainTab.Wireless or MainTab.Backups or MainTab.Dependencies or MainTab.MapsDependencies => TrimTrailingPeriod(pageStatus),
+            MainTab.MapsNetwork or MainTab.Ports or MainTab.PortGroups or MainTab.RoutingBgp or MainTab.RoutingOspf or MainTab.RoutingVrfs or MainTab.Wireless or MainTab.Backups or MainTab.Dependencies or MainTab.MapsDependencies => TrimTrailingPeriod(pageStatus),
             MainTab.MapsGeographical => GeoMapViewModel.StatusBarHint,
             _ => string.Empty,
         };
@@ -1910,6 +1928,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         MainTab.Health => FormatFreshness(_health.LastUpdatedText, _health.NextRefreshText),
         MainTab.Alerts => FormatFreshness(LastUpdatedText, NextRefreshText),
         MainTab.Ports when Ports is { } page => FormatFreshness(page.LastUpdatedText, page.NextRefreshText),
+        MainTab.PortGroups when PortGroups is { } page => FormatFreshness(page.LastUpdatedText, page.NextRefreshText),
         MainTab.RoutingBgp or MainTab.RoutingOspf or MainTab.RoutingVrfs when Routing?.For(SelectedTab) is { } page => FormatFreshness(page.LastUpdatedText, page.NextRefreshText),
         MainTab.Wireless when Wireless is { } page => FormatFreshness(page.LastUpdatedText, page.NextRefreshText),
         MainTab.Backups when Backups is { } page => FormatFreshness(page.LastUpdatedText, page.NextRefreshText),
@@ -2099,7 +2118,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             Vulnerabilities?.EnsureLoaded();
         }
-        else if (IsServerFamilyTabSelected || IsPortsTabSelected || IsRoutingFamilyTabSelected || IsWirelessTabSelected || IsBackupsTabSelected)
+        else if (IsServerFamilyTabSelected || IsPortsTabSelected || IsPortGroupsTabSelected || IsRoutingFamilyTabSelected || IsWirelessTabSelected || IsBackupsTabSelected)
         {
             UpdateRefreshingPages();
         }
@@ -3421,6 +3440,14 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
                 break;
 
+            case MainTab.PortGroups:
+                if (PortGroups?.RefreshCommand.CanExecute(null) == true)
+                {
+                    PortGroups.RefreshCommand.Execute(null);
+                }
+
+                break;
+
             case MainTab.RoutingBgp or MainTab.RoutingOspf or MainTab.RoutingVrfs:
                 if (Routing?.For(SelectedTab) is { } routing && routing.RefreshCommand.CanExecute(null))
                 {
@@ -3574,6 +3601,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
             case MainTab.Ports:
                 Ports?.ClearFiltersCommand.Execute(null);
+                break;
+
+            case MainTab.PortGroups:
+                PortGroups?.ClearFiltersCommand.Execute(null);
                 break;
 
             case MainTab.RoutingBgp or MainTab.RoutingOspf or MainTab.RoutingVrfs:
@@ -4007,6 +4038,11 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (Ports is not null)
         {
             Ports.PropertyChanged -= OnChildStatusPropertyChanged;
+        }
+
+        if (PortGroups is not null)
+        {
+            PortGroups.PropertyChanged -= OnChildStatusPropertyChanged;
         }
 
         if (Wireless is not null)
