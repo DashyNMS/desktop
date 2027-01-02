@@ -1,6 +1,7 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:vm="using:DesktopNMS.ViewModels"
+        xmlns:views="using:DesktopNMS.Views"
         xmlns:fi="using:FluentIcons.Avalonia"
         x:Class="DesktopNMS.Views.MaintenanceScheduleWindow"
         x:DataType="vm:MaintenanceScheduleViewModel"
@@ -36,8 +37,8 @@
                          AutomationProperties.Name="Maintenance notes"
                          Margin="0,0,0,14" />
 
-                <TextBlock Text="Start" Classes="fieldLabel" />
-                <StackPanel Orientation="Horizontal" Spacing="16" Margin="0,0,0,8">
+                <TextBlock Text="Start" Classes="fieldLabel" IsVisible="{Binding CanChooseStart}" />
+                <StackPanel Name="StartChoice" Orientation="Horizontal" Spacing="16" Margin="0,0,0,8" IsVisible="{Binding CanChooseStart}">
                     <RadioButton Content="Now" GroupName="Start" IsChecked="{Binding StartNow}" VerticalAlignment="Center" />
                     <RadioButton Content="At a scheduled time" GroupName="Start" IsChecked="{Binding IsScheduledForLater}" VerticalAlignment="Center" />
                 </StackPanel>
@@ -64,6 +65,11 @@
                           SelectedItem="{Binding SelectedBehavior}"
                           AutomationProperties.Name="Alert behaviour"
                           HorizontalAlignment="Stretch" />
+
+                <!-- Asked every time (#881): never done by itself. -->
+                <CheckBox Name="AcknowledgeCheck" Content="Acknowledge existing alerts" IsChecked="{Binding AcknowledgeAlerts}" IsEnabled="{Binding StartNow}"
+                          AutomationProperties.HelpText="{Binding AcknowledgeHint}" views:PermissionGate.Requires="AcknowledgeAlerts" Margin="0,14,0,0" />
+                <TextBlock Name="AcknowledgeHint" Text="{Binding AcknowledgeHint}" Classes="subtle" FontSize="12" TextWrapping="Wrap" Margin="28,0,0,0" />
 
                 <!-- Warning banner directly above the action (#668) so the irreversibility
                      is unmistakable before clicking Schedule. -->

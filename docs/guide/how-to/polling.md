@@ -22,6 +22,32 @@ If LibreNMS polls from cron rather than with its dispatcher service, it doesn't 
 
 When a poller's groups have overdue devices, **Show its overdue devices** lists them in Poller Performance.
 
+### See them by poller group
+
+Choose **Group by poller group** to see which sites are affected. Each group shows how many of its pollers are reporting and how many devices are overdue, and groups with problems come first. **All pollers off** means nothing is polling that group. DashyNMS remembers which view you chose.
+
+![Poller Status grouped, with every poller in one group off](../../screenshots/poller-status-grouped.png)
+
+Select a group's heading to open or close it. Open, it lists the group's pollers and overdue devices. A poller that serves several groups is listed under each.
+
+## Quiet a group whose pollers are off
+
+When a site loses power or its connection, every device its pollers look after can raise an alert. You can put them all into maintenance from the group's card. DashyNMS never does this by itself.
+
+1. Open **Server → Poller Status** and choose **Group by poller group**.
+2. On a group marked **All pollers off**, choose **Put into maintenance…**. The button isn't there while any of its pollers is still reporting.
+3. Check how many devices and alerts are affected, then set the duration and alert behaviour.
+4. Leave **Acknowledge existing alerts** ticked to acknowledge the group's open alerts, and new ones until the window ends. Each gets a note naming the maintenance.
+5. Choose **Schedule**.
+
+The card then shows when the window ends and how many devices are covered. If some devices couldn't be put into maintenance, it names them. Choose **Try again** for those.
+
+- **Keep DashyNMS open:** New alerts are only acknowledged while DashyNMS is running. It catches up when you open it again.
+- **When the window ends:** DashyNMS removes its acknowledgements, so alerts that are still open become active again. If it isn't opened within a day of the end, they stay acknowledged until they clear or you remove them.
+- **If the pollers come back early:** The devices stay in maintenance until the window ends. Only LibreNMS's web interface can end it sooner.
+- **Stop acknowledging:** This leaves new alerts active. Alerts already acknowledged stay that way until the window ends, and so does the maintenance.
+- **Devices added later:** Each device gets its own window, so one that joins the group afterwards isn't covered.
+
 ## Find overdue and slow devices
 
 Open **Server → Poller Performance** for every device LibreNMS polls, with when it was last polled and how long that took. Overdue devices come first, then the slowest.

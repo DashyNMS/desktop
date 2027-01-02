@@ -195,6 +195,15 @@ public sealed class DeviceEditAndDialogTests
                     Assert.Equal("Covers 6 devices in this group, and any that join it during the window.", coverage.Text);
                     Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(coverage));
                 }
+
+                // #881: asked, never assumed, and only for a window that starts now.
+                var acknowledge = dialog.FindControl<CheckBox>("AcknowledgeCheck")!;
+                Assert.False(acknowledge.IsChecked);
+                Assert.True(acknowledge.IsEffectivelyEnabled);
+                viewModel.IsScheduledForLater = true;
+                Dispatcher.UIThread.RunJobs();
+                Assert.False(acknowledge.IsEffectivelyEnabled);
+                Assert.Equal("Only for maintenance that starts now.", AutomationProperties.GetHelpText(acknowledge));
             }
             finally
             {

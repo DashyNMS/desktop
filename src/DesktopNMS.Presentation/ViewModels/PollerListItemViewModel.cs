@@ -130,7 +130,7 @@ public sealed class PollerListItemViewModel
 
     public string AccessibleName => $"{Name}, {StatusText}, last contact {LastContactText}";
 
-    private static string GroupName(int id, IReadOnlyDictionary<int, string> names)
+    internal static string GroupName(int id, IReadOnlyDictionary<int, string> names)
         => names.TryGetValue(id, out var name) ? name : id == 0 ? "General" : $"Group {id}";
 
     /// <summary>"48.2 s", or "2 min 5 s" from a minute up.</summary>

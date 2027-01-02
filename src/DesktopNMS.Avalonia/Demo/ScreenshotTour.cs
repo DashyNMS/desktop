@@ -127,6 +127,13 @@ internal sealed class ScreenshotTour(string folder, MainViewModel main, IWindowS
         }
 
         await TabAsync(mainWindow, MainTab.ServerPollerStatus, "poller-status", 3).ConfigureAwait(true);
+        if (main.PollerStatus is { } pollers)
+        {
+            // By poller group (#882), with the one whose pollers are all off open.
+            await SectionAsync(mainWindow, () => pollers.IsGrouped = true, "poller-status-grouped").ConfigureAwait(true);
+            pollers.IsGrouped = false;
+        }
+
         await TabAsync(mainWindow, MainTab.ServerPollerPerformance, "poller-performance", 3).ConfigureAwait(true);
 
         await CustomMapsAsync(mainWindow).ConfigureAwait(true);

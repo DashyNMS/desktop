@@ -27,13 +27,14 @@ namespace DesktopNMS.Avalonia.Tests;
 public sealed class PollerPagesViewTests
 {
     private LibreNmsApiException? _error;
+    private bool _noneOverdue;
 
     [AvaloniaTheory]
     [InlineData("Dark")]
     [InlineData("Light")]
     public void Poller_status_opens_on_the_silent_poller_with_its_explanation(string theme)
     {
-        var vm = new PollerStatusViewModel(Client(), Session(), Settings(), NullLogger<PollerStatusViewModel>.Instance);
+        var vm = Status();
         var view = new PollerStatusView { DataContext = vm };
         Show(view, theme, window =>
         {
@@ -137,6 +138,93 @@ public sealed class PollerPagesViewTests
         Dispatcher.UIThread.RunJobs();
     }
 
+    /// <summary>#882, #881: the cards' controls work from the keyboard and say what they're for, and a refresh doesn't lose the place.</summary>
+    [AvaloniaTheory]
+    [InlineData("Dark")]
+    [InlineData("Light")]
+    public void Grouped_cards_say_what_is_wrong_and_keep_the_keyboard_focus(string theme)
+    {
+        var vm = Status();
+        var view = new PollerStatusView { DataContext = vm };
+        Show(view, theme, window =>
+        {
+            vm.OnShown();
+            Settle(window);
+            view.FindControl<RadioButton>("GroupedRadio")!.IsChecked = true;
+            Settle(window);
+
+            Assert.False(view.FindControl<DataGrid>("PollersGrid")!.IsVisible);
+            var buttons = view.FindControl<ItemsControl>("GroupsList")!.GetVisualDescendants().OfType<Button>().Where(b => b.IsEffectivelyVisible).ToList();
+            Assert.Equal(
+                [
+                    "Collapse Branch, All pollers off, 0 of 1 poller reporting · 1 device overdue",
+                    "Put Branch's devices into maintenance",
+                    "poller-b, Not reporting, last contact 20m ago, selected",
+                    "Open b-sw-01.example.net, overdue, last polled 20m ago",
+                    "Expand General, All reporting, 1 of 1 poller reporting · no devices overdue",
+                ],
+                buttons.Select(AutomationProperties.GetName));
+            Assert.All(buttons.Where(b => b.IsEffectivelyEnabled), b => Assert.True(b.Focusable));
+
+            buttons[1].Focus(global::Avalonia.Input.NavigationMethod.Tab);
+            vm.RefreshCommand.Execute(null);
+            Settle(window);
+            var focused = Assert.IsType<Button>(window.FocusManager!.GetFocusedElement());
+            Assert.Equal("Put Branch's devices into maintenance", AutomationProperties.GetName(focused));
+
+            // A device that's been polled leaves the card, whose heading takes over.
+            var device = view.FindControl<ItemsControl>("GroupsList")!.GetVisualDescendants().OfType<Button>().Single(b => b.DataContext is PollerGroupDeviceViewModel);
+            Assert.True(device.Focus(global::Avalonia.Input.NavigationMethod.Tab));
+            _noneOverdue = true;
+            vm.RefreshCommand.Execute(null);
+            Settle(window);
+            focused = Assert.IsType<Button>(window.FocusManager!.GetFocusedElement());
+            Assert.StartsWith("Collapse Branch", AutomationProperties.GetName(focused));
+        });
+    }
+
+    /// <summary>#881: Stop acknowledging goes once it's chosen, so the keyboard moves on to the card's heading.</summary>
+    [AvaloniaFact]
+    public void Stopping_moves_the_keyboard_focus_to_the_cards_heading()
+    {
+        var run = new PollerGroupMaintenanceRun
+        {
+            Server = string.Empty, GroupId = 2, GroupName = "Branch", EndsAt = DateTimeOffset.Now.AddHours(1),
+            Request = new DeviceMaintenanceRequest { Duration = "1:00" }, Note = "Example", IsAcknowledging = true, DeviceIds = [1],
+        };
+        var vm = Status(run);
+        var view = new PollerStatusView { DataContext = vm };
+        Show(view, "Dark", window =>
+        {
+            vm.OnShown();
+            Settle(window);
+            view.FindControl<RadioButton>("GroupedRadio")!.IsChecked = true;
+            Settle(window);
+
+            var stop = view.FindControl<ItemsControl>("GroupsList")!.GetVisualDescendants().OfType<Button>().Single(b => b.IsEffectivelyVisible && b.Classes.Contains("stopAcknowledging"));
+            stop.Focus(global::Avalonia.Input.NavigationMethod.Tab);
+            stop.Command!.Execute(null);
+            Settle(window);
+
+            Assert.False(stop.IsEffectivelyVisible);
+            Assert.StartsWith("Collapse Branch", AutomationProperties.GetName(Assert.IsType<Button>(window.FocusManager!.GetFocusedElement())));
+        });
+    }
+
+    private PollerStatusViewModel Status(params PollerGroupMaintenanceRun[] runs)
+    {
+        var cache = Proxy<IDeviceCache>((method, _) => method.Name switch
+        {
+            "get_All" => new[] { new Device { DeviceId = 1, Hostname = "b-sw-01.example.net" } },
+            nameof(IDeviceCache.EnsureCurrentAsync) => Task.CompletedTask,
+            _ => null,
+        });
+        var store = Proxy<IPollerGroupMaintenanceStore>((method, _) => method.Name == nameof(IPollerGroupMaintenanceStore.Load) ? runs : null);
+        return new(Client(), Session(), Settings(), cache, Proxy<IWindowService>((_, _) => null),
+            new PollerGroupMaintenance(Client(), Settings(), store, NullLogger<PollerGroupMaintenance>.Instance),
+            NullLogger<PollerStatusViewModel>.Instance, loadGrouped: () => false, saveGrouped: _ => { });
+    }
+
     private PollerPerformanceViewModel Performance()
     {
         var cache = Proxy<IDeviceCache>((method, _) => method.Name switch
@@ -156,7 +244,7 @@ public sealed class PollerPagesViewTests
         var api = Proxy<IPollersApi>((method, args) => _error is { } error
             ? method.Name == nameof(IPollersApi.ListAsync) ? Task.FromException<IReadOnlyList<Poller>>(error) : Task.FromException<IReadOnlyList<DevicePoll>>(error)
             : method.Name == nameof(IPollersApi.ListAsync) ? Task.FromResult(pollers)
-            : Task.FromResult<IReadOnlyList<DevicePoll>>((bool)args![0]! ? [late] : [late, onTime]));
+            : Task.FromResult<IReadOnlyList<DevicePoll>>((bool)args![0]! ? (_noneOverdue ? [] : [late]) : [late, onTime]));
         var groups = Proxy<IPollerGroupsApi>((_, _) => Task.FromResult<IReadOnlyList<PollerGroup>>([new PollerGroup { Id = 2, GroupName = "Branch" }]));
         return Proxy<ILibreNmsClient>((method, _) => method.Name switch
         {

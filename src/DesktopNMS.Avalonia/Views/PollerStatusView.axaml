@@ -14,6 +14,15 @@
         <Style Selector="DataGrid DataGridColumnHeader">
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
         </Style>
+        <Style Selector="Button.bare.groupHeader:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+        </Style>
+        <Style Selector="TextBlock.number">
+            <Setter Property="FontFamily" Value="{DynamicResource MonoFont}" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="HorizontalAlignment" Value="Right" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+        </Style>
     </UserControl.Styles>
 
     <UserControl.Resources>
@@ -25,12 +34,19 @@
     <Grid RowDefinitions="Auto,Auto,*">
 
         <Border Grid.Row="0" Background="{DynamicResource BackgroundBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Padding="20,14,20,12">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+            <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12">
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="Poller Status" Classes="pageTitle" />
                     <TextBlock Name="SummaryText" Text="{Binding SummaryText}" Classes="subtle" TextTrimming="CharacterEllipsis" Margin="0,2,0,0" />
                 </StackPanel>
                 <views:CsvExportButton Grid.Column="1" ShowLabel="True" Export="{Binding Csv}" ScopeHint="Export every poller" VerticalAlignment="Center" />
+                <!-- As in Alerts (#671), but remembered (#882). -->
+                <Border Grid.Row="1" Classes="segmentedTrack" HorizontalAlignment="Left" Margin="0,10,0,0" IsVisible="{Binding LoadState.HasVisibleItems}">
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <RadioButton Name="FlatRadio" Classes="segmentedOption" Content="Flat list" IsChecked="{Binding IsFlat}" AutomationProperties.Name="Flat list view" />
+                        <RadioButton Name="GroupedRadio" Classes="segmentedOption" Content="Group by poller group" IsChecked="{Binding IsGrouped}" AutomationProperties.Name="Group by poller group view" />
+                    </StackPanel>
+                </Border>
             </Grid>
         </Border>
 
@@ -48,7 +64,7 @@
                 </Grid.ColumnDefinitions>
 
                 <DataGrid Name="PollersGrid" AutomationProperties.Name="Pollers" RowHeight="44" infra:GridLayoutMemory.Key="Pollers"
-                          ItemsSource="{Binding Pollers}" SelectedItem="{Binding Selected}" SelectionMode="Single" IsReadOnly="True">
+                          ItemsSource="{Binding Pollers}" SelectedItem="{Binding Selected}" SelectionMode="Single" IsReadOnly="True" IsVisible="{Binding IsFlat}">
                 <DataGrid.Columns>
                     <DataGridTemplateColumn Header="Status" Width="128" MinWidth="128" SortMemberPath="IsReporting">
                         <DataGridTemplateColumn.CellTemplate>
@@ -114,6 +130,110 @@
                     </DataGridTemplateColumn>
                 </DataGrid.Columns>
                 </DataGrid>
+
+                <!-- Grouped (#882): a card for each poller group, like Alerts' Group by rule. -->
+                <ScrollViewer Name="GroupsScroller" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto" Padding="16,12" IsVisible="{Binding IsGrouped}">
+                    <ItemsControl Name="GroupsList" ItemsSource="{Binding Groups}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="vm:PollerGroupViewModel">
+                                <Border Classes="ruleGroupCard">
+                                    <StackPanel>
+                                        <Grid ColumnDefinitions="*,Auto">
+                                            <Button Classes="bare groupHeader" HorizontalAlignment="Stretch" Command="{Binding ToggleExpandedCommand}" AutomationProperties.Name="{Binding ExpandAccessibleName}">
+                                                <Grid ColumnDefinitions="Auto,Auto,*" Margin="12,10">
+                                                    <Panel Width="28" VerticalAlignment="Center">
+                                                        <fi:SymbolIcon Symbol="ChevronRight" FontSize="13" IsVisible="{Binding !IsExpanded}" />
+                                                        <fi:SymbolIcon Symbol="ChevronDown" FontSize="13" IsVisible="{Binding IsExpanded}" />
+                                                    </Panel>
+                                                    <Border Grid.Column="1" Classes="stateTag" Margin="8,0,2,0" Classes.up="{Binding IsUp}" Classes.down="{Binding IsOff}" Classes.warn="{Binding IsWarning}" IsVisible="{Binding HasState}">
+                                                        <StackPanel Orientation="Horizontal" Spacing="5">
+                                                            <fi:SymbolIcon Symbol="ErrorCircle" IsVisible="{Binding IsOff}" />
+                                                            <TextBlock Text="{Binding StateText}" />
+                                                        </StackPanel>
+                                                    </Border>
+                                                    <StackPanel Grid.Column="2" Margin="8,0,0,0" Spacing="2" VerticalAlignment="Center">
+                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Title}" />
+                                                        <TextBlock Text="{Binding SummaryText}" Classes="subtle" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding SummaryText}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Button>
+                                            <Button Grid.Column="1" Classes="startMaintenance" Content="Put into maintenance…" Padding="10,5" Margin="8,0,12,0" VerticalAlignment="Center"
+                                                    Command="{Binding StartMaintenanceCommand}" IsVisible="{Binding CanStartMaintenance}"
+                                                    ToolTip.Tip="Put this group's devices into maintenance for a time you choose" AutomationProperties.Name="{Binding StartMaintenanceName}"
+                                                    views:PermissionGate.Requires="EditDevices" />
+                                        </Grid>
+
+                                        <!-- Shown while the card is closed too: it's why the devices are quiet. -->
+                                        <Border Classes="ruleAlertRow maintenance" Background="{DynamicResource SurfaceAltBrush}" Padding="48,10,12,10" IsVisible="{Binding IsInMaintenance}">
+                                            <StackPanel Spacing="8">
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                                                    <StackPanel Spacing="2">
+                                                        <TextBlock Text="{Binding MaintenanceTitle}" FontWeight="SemiBold" AutomationProperties.LiveSetting="Polite" />
+                                                        <TextBlock Text="{Binding MaintenanceText}" Classes="subtle" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite" />
+                                                        <TextBlock Text="{Binding MaintenanceProblem}" TextWrapping="Wrap" Foreground="{DynamicResource WarningTagForegroundBrush}" IsVisible="{Binding HasMaintenanceProblem}" AutomationProperties.LiveSetting="Polite" />
+                                                        <TextBlock Text="Only LibreNMS can end the maintenance itself early." Classes="subtle" FontSize="12" TextWrapping="Wrap" />
+                                                    </StackPanel>
+                                                    <Button Grid.Column="1" Classes="link stopAcknowledging" MinHeight="24" VerticalAlignment="Center" Command="{Binding StopAcknowledgingCommand}" IsVisible="{Binding IsAcknowledging}"
+                                                            ToolTip.Tip="Leave new alerts active. Those already acknowledged stay so until the window ends." AutomationProperties.Name="{Binding StopAcknowledgingName}">
+                                                        <TextBlock Text="Stop acknowledging" />
+                                                    </Button>
+                                                </Grid>
+                                                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12" IsVisible="{Binding HasFailed}">
+                                                    <TextBlock Text="{Binding FailedText}" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource WarningTagForegroundBrush}" />
+                                                    <Button Grid.Column="1" Classes="retry" Content="Try again" Padding="10,5" VerticalAlignment="Center" Command="{Binding RetryCommand}" AutomationProperties.Name="{Binding RetryName}" />
+                                                </Grid>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <StackPanel IsVisible="{Binding IsExpanded}">
+                                            <ItemsControl ItemsSource="{Binding Rows}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:PollerGroupRowViewModel">
+                                                        <Border Classes="ruleAlertRow" Classes.selected="{Binding IsSelected}" Padding="0">
+                                                            <Button Classes="bare" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" MinHeight="36" Click="OnGroupedRowClick" AutomationProperties.Name="{Binding AccessibleName}">
+                                                                <Grid ColumnDefinitions="128,*,90,90" Margin="48,6,12,6">
+                                                                    <Border Classes="stateTag" HorizontalAlignment="Left" VerticalAlignment="Center" Classes.up="{Binding Item.IsReporting}" Classes.down="{Binding !Item.IsReporting}">
+                                                                        <TextBlock Text="{Binding Item.StatusText}" />
+                                                                    </Border>
+                                                                    <TextBlock Grid.Column="1" Text="{Binding Item.Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" ToolTip.Tip="{Binding Item.Name}" />
+                                                                    <TextBlock Grid.Column="2" Text="{Binding Item.LastContactText}" Classes="number" ToolTip.Tip="{Binding Item.LastContactToolTip}" />
+                                                                    <TextBlock Grid.Column="3" Text="{Binding DevicesText}" Classes="number" />
+                                                                </Grid>
+                                                            </Button>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+
+                                            <Border Classes="ruleAlertRow" Background="Transparent" Padding="48,8,12,6" IsVisible="{Binding HasOverdueDevices}">
+                                                <TextBlock Text="Overdue devices" Classes="subtle" FontSize="12" />
+                                            </Border>
+                                            <ItemsControl ItemsSource="{Binding OverdueDevices}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate x:DataType="vm:PollerGroupDeviceViewModel">
+                                                        <Border Classes="ruleAlertRow" Padding="0">
+                                                            <Grid ColumnDefinitions="128,*,90,90" Margin="48,4,12,4" MinHeight="28">
+                                                                <Border Classes="stateTag" HorizontalAlignment="Left" VerticalAlignment="Center" Classes.down="{Binding Item.IsOverdue}" Classes.warn="{Binding Item.IsNeverPolled}">
+                                                                    <TextBlock Text="{Binding Item.StatusText}" />
+                                                                </Border>
+                                                                <Button Grid.Column="1" Classes="link" Margin="0,0,10,0" MinHeight="24" HorizontalAlignment="Left" VerticalAlignment="Center" VerticalContentAlignment="Center"
+                                                                        Command="{Binding Item.OpenCommand}" ToolTip.Tip="{Binding Item.Hostname}" AutomationProperties.Name="{Binding AccessibleName}">
+                                                                    <TextBlock Text="{Binding Item.Name}" TextTrimming="CharacterEllipsis" />
+                                                                </Button>
+                                                                <TextBlock Grid.Column="2" Text="{Binding Item.LastPolledText}" Classes="number" ToolTip.Tip="{Binding Item.LastPolledToolTip}" />
+                                                                <TextBlock Grid.Column="3" Text="{Binding Item.TimeTakenText}" Classes="number" ToolTip.Tip="How long its last poll took" />
+                                                            </Grid>
+                                                        </Border>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
 
                 <GridSplitter Grid.Column="1" Width="4" Background="Transparent" ResizeDirection="Columns" AutomationProperties.Name="Resize the details pane" />
 
