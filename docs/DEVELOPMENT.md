@@ -988,6 +988,7 @@ every OS (#154):
 | Return to active | `PUT /api/v0/alerts/unmute/{id}` |
 | Fetch sensors (fleet-wide) | `GET /api/v0/resources/sensors` |
 | Fetch ports for a device | `GET /api/v0/devices/{id}/ports?columns=...` |
+| Fetch/write a port's description | `GET/PATCH /api/v0/ports/{id}/description` with `{"description":"..."}` (empty clears it) |
 | Fetch neighbours (LLDP/CDP) | `GET /api/v0/devices/{id}/links` |
 | Fetch IP addresses | `GET /api/v0/devices/{id}/ip` |
 | Fetch CPU/memory/disk | `GET /api/v0/devices/{id}/health/{processor,mempool,storage}(/{id})` |
