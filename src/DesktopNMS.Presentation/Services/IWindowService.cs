@@ -212,6 +212,9 @@ public interface IWindowService
     /// <summary>The same dialog for several devices at once (#271) - each gets the same window; returns a summary, failures included, or null if cancelled.</summary>
     string? ShowScheduleMaintenanceDialog(IReadOnlyList<ViewModels.MaintenanceTarget> devices);
 
+    /// <summary>The same dialog for a whole device group or location (#838): one window in LibreNMS, after saying how many devices it covers.</summary>
+    string? ShowScheduleMaintenanceDialog(ViewModels.MaintenanceScope scope);
+
     /// <summary>Shows the "Add alert template" dialog. Returns true if a template was created.</summary>
     bool ShowAddAlertTemplateDialog();
 

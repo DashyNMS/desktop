@@ -1,3 +1,4 @@
+using DesktopNMS.Core.Demo;
 using System;
 using System.Linq;
 using System.Reflection;
@@ -157,6 +158,48 @@ public sealed class DeviceEditAndDialogTests
         finally
         {
             dialog.Close();
+        }
+    }
+
+    /// <summary>#838: a group's or location's dialog says how many devices it covers, and reads it out; a device's has no such line.</summary>
+    [AvaloniaFact]
+    public async Task Maintenance_for_a_group_says_what_it_covers()
+    {
+        using var transport = new LibreNmsTransport(NullLogger<LibreNmsTransport>.Instance);
+        using var client = new LibreNmsClient(transport, NullLogger<LibreNmsClient>.Instance);
+        client.Connect(new DemoResponder().Connection());
+
+        foreach (var forGroup in new[] { true, false })
+        {
+            var viewModel = new MaintenanceScheduleViewModel(client, NullLogger<MaintenanceScheduleViewModel>.Instance);
+            if (forGroup)
+            {
+                viewModel.Initialize(new MaintenanceScope(MaintenanceScopeKind.Group, 1, "Core network"));
+            }
+            else
+            {
+                viewModel.Initialize(1, "core-sw-01");
+            }
+
+            await viewModel.CoverageLoad;
+            var dialog = new MaintenanceScheduleWindow(viewModel);
+            ApplyTheme(dialog);
+            dialog.Show();
+            Dispatcher.UIThread.RunJobs();
+            try
+            {
+                var coverage = dialog.FindControl<TextBlock>("CoverageText")!;
+                Assert.Equal(forGroup, coverage.IsEffectivelyVisible);
+                if (forGroup)
+                {
+                    Assert.Equal("Covers 6 devices in this group, and any that join it during the window.", coverage.Text);
+                    Assert.Equal(AutomationLiveSetting.Polite, AutomationProperties.GetLiveSetting(coverage));
+                }
+            }
+            finally
+            {
+                dialog.Close();
+            }
         }
     }
 

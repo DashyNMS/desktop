@@ -13,6 +13,17 @@ These actions change your LibreNMS server. Your account needs permission for the
 
 For several devices, select them together first. The menu shows how many devices the maintenance action covers. Check that count and your selection before submitting.
 
+### Cover a whole group or location
+
+One window can cover everything in a device group or at a location:
+
+1. Open **Devices → Groups** or **Devices → Locations**.
+2. Open **More actions** (**…**) on its row and choose **Schedule maintenance…**.
+3. Check how many devices it covers. That's the number LibreNMS reports now. Devices that join the group or move to the location during the window are covered too, and ones that leave no longer are.
+4. Set the start, duration and alert behaviour as you would for a device, then choose **Schedule**.
+
+Locations need LibreNMS 25.10 or later. The action is off for a group or location with no devices, and if LibreNMS has refused your API token permission. Hover over it to see which.
+
 Maintenance changes how LibreNMS handles the selected devices during the window. Confirm the window covers the expected work, including recovery checks. Your local [quiet hours](notifications.md#set-quiet-hours) are a separate setting and do not put devices into maintenance.
 
 You cannot cancel a scheduled window through DashyNMS. To end one early, use LibreNMS's web interface.

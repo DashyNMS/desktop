@@ -15,12 +15,14 @@ public sealed class GroupListItemViewModel : ObservableObject
         Action<GroupListItemViewModel> onViewDevices,
         Action<GroupListItemViewModel> onEdit,
         Action<GroupListItemViewModel> onDelete,
-        Action<GroupListItemViewModel> onRediscover)
+        Action<GroupListItemViewModel> onRediscover,
+        Action<GroupListItemViewModel> onScheduleMaintenance)
     {
         Group = group;
         ViewDevicesCommand = new RelayCommand(() => onViewDevices(this));
         EditCommand = new RelayCommand(() => onEdit(this), () => CanEdit);
         DeleteCommand = new RelayCommand(() => onDelete(this));
+        ScheduleMaintenanceCommand = new RelayCommand(() => onScheduleMaintenance(this), () => MaintenanceUnavailableReason is null);
         RediscoverCommand = new RelayCommand(() => onRediscover(this));
     }
 
@@ -81,6 +83,8 @@ public sealed class GroupListItemViewModel : ObservableObject
             if (SetProperty(ref _memberCount, value))
             {
                 OnPropertyChanged(nameof(MemberCountText));
+                OnPropertyChanged(nameof(MaintenanceUnavailableReason));
+                ScheduleMaintenanceCommand.RaiseCanExecuteChanged();
                 OnPropertyChanged(nameof(PatternText));
             }
         }
@@ -93,6 +97,12 @@ public sealed class GroupListItemViewModel : ObservableObject
     public RelayCommand EditCommand { get; }
 
     public RelayCommand DeleteCommand { get; }
+
+    /// <summary>One maintenance window for the whole group (#838).</summary>
+    public RelayCommand ScheduleMaintenanceCommand { get; }
+
+    /// <summary>Why <see cref="ScheduleMaintenanceCommand"/> is off, as its tooltip and for a screen reader; null when it's on.</summary>
+    public string? MaintenanceUnavailableReason => MaintenanceScope.UnavailableReason(MaintenanceScopeKind.Group, MemberCount);
 
     /// <summary>Rediscovers every device currently in this group - works for either group type, since it only needs the member device ids, not the rules.</summary>
     public RelayCommand RediscoverCommand { get; }

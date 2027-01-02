@@ -58,7 +58,7 @@ public sealed class LocationsViewTests
         var grid = new LocationsView().FindControl<DataGrid>("LocationsGrid")!;
         var column = grid.Columns.OfType<DataGridTemplateColumn>().Single(c => (string?)c.Header == "Coordinates");
         var item = new LocationListItemViewModel(
-            new DesktopNMS.Core.Models.Location { Id = 1, Name = "Annex", Latitude = 51.5079, Longitude = -0.0877, FixedCoordinates = false }, _ => { }, _ => { }, _ => { })
+            new DesktopNMS.Core.Models.Location { Id = 1, Name = "Annex", Latitude = 51.5079, Longitude = -0.0877, FixedCoordinates = false }, _ => { }, _ => { }, _ => { }, _ => { })
         {
             SharedWith = ["DC1, London"],
         };
@@ -85,5 +85,17 @@ public sealed class LocationsViewTests
         {
             window.Close();
         }
+    }
+
+    [AvaloniaFact]
+    public void Maintenance_and_delete_are_in_the_more_menu()
+    {
+        var grid = new LocationsView().FindControl<DataGrid>("LocationsGrid")!;
+        var item = new LocationListItemViewModel(new DesktopNMS.Core.Models.Location { Id = 1, Name = "Annex" }, _ => { }, _ => { }, _ => { }, _ => { });
+        var actions = grid.Columns.OfType<DataGridTemplateColumn>().Single(c => (string?)c.Header == "").CellTemplate!.Build(item)!;
+        actions.DataContext = item;
+        MaintenanceMenu.Check(actions, item, "More actions for Annex", DesktopNMS.Core.Api.ApiPermission.EditLocations,
+            count => item.MemberCount = count, "This location has no devices to put into maintenance.",
+            ["Schedule maintenance…", "Delete location…"]);
     }
 }

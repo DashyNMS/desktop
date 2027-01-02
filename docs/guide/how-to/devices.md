@@ -157,7 +157,7 @@ Open **Groups** under **Devices** in the sidebar. The header counts your groups 
 - Choose **New group** to make either kind, or the pencil (**Edit group**) to change one. A group's type can't be changed here once it's made.
 - If DashyNMS can't read all of a group's conditions, it shows them as text and leaves them alone when you save. Change those in LibreNMS.
 - If LibreNMS can't apply your conditions, for example because a regular expression isn't valid, it still saves the group. The dialog stays open so you can correct them.
-- Open **More actions** (**…**) on a group to **Rediscover devices**, **Copy pattern** (dynamic groups) or **Delete group…**. To delete, type the group's name to confirm. Its devices stay in LibreNMS.
+- Open **More actions** (**…**) on a group to **[Schedule maintenance…](maintenance.md#cover-a-whole-group-or-location)** for all its devices, **Rediscover devices**, **Copy pattern** (dynamic groups) or **Delete group…**. To delete, type the group's name to confirm. Its devices stay in LibreNMS.
 
 ## Work with locations
 
@@ -169,7 +169,8 @@ Open **Locations** under **Devices** in the sidebar. The header counts your loca
   - **No coordinates** means it has no pin.
 - **Shared** marks a location with the same coordinates as another. Their pins stack on the map, which usually means coordinates were copied by mistake. Hover over the tag to see which locations they are.
 - Choose **Missing or shared coordinates** to list only the locations that need attention, then use the pencil (**Edit location**) to fix them. Choose **New location** to add one.
-- Choose a location's name to see its devices. Deleting a location says how many devices use it first. The devices stay in LibreNMS without a location.
+- Choose a location's name to see its devices.
+- Open **More actions** (**…**) on a location to **[Schedule maintenance…](maintenance.md#cover-a-whole-group-or-location)** for all its devices, or **Delete location…**. Deleting says how many devices use it first. The devices stay in LibreNMS without a location.
 
 ## Say what each device depends on
 

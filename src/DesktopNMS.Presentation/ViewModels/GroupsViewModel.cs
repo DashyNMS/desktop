@@ -29,6 +29,7 @@ public sealed class GroupsViewModel : ObservableObject
     private readonly ISessionService _session;
     private readonly IWindowService _windows;
     private readonly DeviceListViewModel _deviceList;
+    private readonly DeviceMonitor _deviceMonitor;
     private readonly ILogger<GroupsViewModel> _logger;
 
     private bool _hasLoadedOnce;
@@ -43,12 +44,14 @@ public sealed class GroupsViewModel : ObservableObject
         ISessionService session,
         IWindowService windows,
         DeviceListViewModel deviceList,
+        DeviceMonitor deviceMonitor,
         ILogger<GroupsViewModel> logger)
     {
         _client = client;
         _session = session;
         _windows = windows;
         _deviceList = deviceList;
+        _deviceMonitor = deviceMonitor;
         _logger = logger;
 
         Groups = new BatchObservableCollection<GroupListItemViewModel>();
@@ -226,7 +229,7 @@ public sealed class GroupsViewModel : ObservableObject
                 Groups.Clear();
                 foreach (var group in groups.OrderBy(g => g.Name, StringComparer.OrdinalIgnoreCase))
                 {
-                    Groups.Add(new GroupListItemViewModel(group, ViewDevices, EditGroup, DeleteGroup, RediscoverGroup));
+                    Groups.Add(new GroupListItemViewModel(group, ViewDevices, EditGroup, DeleteGroup, RediscoverGroup, ScheduleMaintenance));
                 }
             }
 
@@ -317,6 +320,21 @@ public sealed class GroupsViewModel : ObservableObject
             _logger.LogWarning(ex, "Could not delete device group {GroupName}", item.Name);
             _windows.ShowError("Delete failed", ex.ToUserMessage());
         }
+    }
+
+    /// <summary>
+    /// Schedules one window for the whole group (#838), then polls so its
+    /// devices show as in maintenance as soon as LibreNMS reports it.
+    /// </summary>
+    private void ScheduleMaintenance(GroupListItemViewModel item)
+    {
+        if (_windows.ShowScheduleMaintenanceDialog(new MaintenanceScope(MaintenanceScopeKind.Group, item.Group.Id, item.Name)) is not { } message)
+        {
+            return;
+        }
+
+        _windows.ShowInformation("Maintenance scheduled", message);
+        _deviceMonitor.RequestMaintenanceRefresh();
     }
 
     private void RediscoverGroup(GroupListItemViewModel item) => _ = RediscoverGroupAsync(item);

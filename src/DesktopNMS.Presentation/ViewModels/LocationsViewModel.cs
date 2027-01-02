@@ -25,6 +25,7 @@ public sealed class LocationsViewModel : ObservableObject
     private readonly ILibreNmsClient _client;
     private readonly ISessionService _session;
     private readonly IWindowService _windows;
+    private readonly DeviceMonitor _deviceMonitor;
     private readonly ILogger<LocationsViewModel> _logger;
 
     private bool _hasLoadedOnce;
@@ -37,11 +38,13 @@ public sealed class LocationsViewModel : ObservableObject
         ILibreNmsClient client,
         ISessionService session,
         IWindowService windows,
+        DeviceMonitor deviceMonitor,
         ILogger<LocationsViewModel> logger)
     {
         _client = client;
         _session = session;
         _windows = windows;
+        _deviceMonitor = deviceMonitor;
         _logger = logger;
 
         Locations = new BatchObservableCollection<LocationListItemViewModel>();
@@ -187,7 +190,7 @@ public sealed class LocationsViewModel : ObservableObject
                 Locations.Clear();
                 foreach (var location in locations.OrderBy(l => l.Name, StringComparer.OrdinalIgnoreCase))
                 {
-                    Locations.Add(new LocationListItemViewModel(location, ViewDevices, EditLocation, DeleteLocation));
+                    Locations.Add(new LocationListItemViewModel(location, ViewDevices, EditLocation, DeleteLocation, ScheduleMaintenance));
                 }
             }
 
@@ -281,6 +284,21 @@ public sealed class LocationsViewModel : ObservableObject
     }
 
     private void ViewDevices(LocationListItemViewModel item) => _windows.ShowDevicesFilteredByLocation(item.Name);
+
+    /// <summary>
+    /// Schedules one window for the whole location (#838), then polls so its
+    /// devices show as in maintenance as soon as LibreNMS reports it.
+    /// </summary>
+    private void ScheduleMaintenance(LocationListItemViewModel item)
+    {
+        if (_windows.ShowScheduleMaintenanceDialog(new MaintenanceScope(MaintenanceScopeKind.Location, item.Location.Id, item.Name)) is not { } message)
+        {
+            return;
+        }
+
+        _windows.ShowInformation("Maintenance scheduled", message);
+        _deviceMonitor.RequestMaintenanceRefresh();
+    }
 
     private void DeleteLocation(LocationListItemViewModel item) => _ = DeleteLocationAsync(item);
 

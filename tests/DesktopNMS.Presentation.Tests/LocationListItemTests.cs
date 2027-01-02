@@ -1,6 +1,8 @@
 using System.Reflection;
 using DesktopNMS.Core.Api;
+using DesktopNMS.Core.Configuration;
 using DesktopNMS.Core.Models;
+using DesktopNMS.Core.Services;
 using DesktopNMS.Services;
 using DesktopNMS.ViewModels;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -15,7 +17,7 @@ namespace DesktopNMS.Presentation.Tests;
 public sealed class LocationListItemTests
 {
     private static LocationListItemViewModel Item(double? lat, double? lon, bool locked = true) =>
-        new(new Location { Id = 1, Name = "HQ-DC1", Latitude = lat, Longitude = lon, FixedCoordinates = locked }, _ => { }, _ => { }, _ => { });
+        new(new Location { Id = 1, Name = "HQ-DC1", Latitude = lat, Longitude = lon, FixedCoordinates = locked }, _ => { }, _ => { }, _ => { }, _ => { });
 
     [Theory]
     [InlineData(51.5007, -0.1246, true, "Locked")]
@@ -47,7 +49,7 @@ public sealed class LocationListItemTests
         var item = Item(1, 1);
 
         Assert.Equal("Edit HQ-DC1", item.EditName);
-        Assert.Equal("Delete HQ-DC1", item.DeleteName);
+        Assert.Equal("More actions for HQ-DC1", item.MoreActionsName);
     }
 
     [Fact]
@@ -73,7 +75,11 @@ public sealed class LocationListItemTests
             _ => null,
         });
         var session = Proxy<ISessionService>((method, _) => method.Name == "get_IsConnected" ? true : null);
-        var vm = new LocationsViewModel(client, session, Proxy<IWindowService>((_, _) => null), NullLogger<LocationsViewModel>.Instance)
+        var store = Proxy<ISettingsStore>((_, _) => null);
+        var cache = Proxy<IDeviceCache>((_, _) => null);
+        using var alerts = new AlertMonitor(client, session, store, Proxy<INotificationStateStore>((_, _) => null), cache, NullLogger<AlertMonitor>.Instance);
+        using var monitor = new DeviceMonitor(client, session, store, cache, alerts, Proxy<IAppActivity>((_, _) => null), NullLogger<DeviceMonitor>.Instance);
+        var vm = new LocationsViewModel(client, session, Proxy<IWindowService>((_, _) => null), monitor, NullLogger<LocationsViewModel>.Instance)
         {
             ShowOnlyNeedingAttention = true, // filtered before the load, as after an edit or refresh
         };

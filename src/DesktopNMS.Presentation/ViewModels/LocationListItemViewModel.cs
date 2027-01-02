@@ -17,12 +17,14 @@ public sealed class LocationListItemViewModel : ObservableObject
         Location location,
         Action<LocationListItemViewModel> onViewDevices,
         Action<LocationListItemViewModel> onEdit,
-        Action<LocationListItemViewModel> onDelete)
+        Action<LocationListItemViewModel> onDelete,
+        Action<LocationListItemViewModel> onScheduleMaintenance)
     {
         Location = location;
         ViewDevicesCommand = new RelayCommand(() => onViewDevices(this));
         EditCommand = new RelayCommand(() => onEdit(this));
         DeleteCommand = new RelayCommand(() => onDelete(this));
+        ScheduleMaintenanceCommand = new RelayCommand(() => onScheduleMaintenance(this), () => MaintenanceUnavailableReason is null);
     }
 
     public Location Location { get; }
@@ -91,7 +93,7 @@ public sealed class LocationListItemViewModel : ObservableObject
     /// <summary>Spoken names for the row's actions (#686).</summary>
     public string EditName => $"Edit {Name}";
 
-    public string DeleteName => $"Delete {Name}";
+    public string MoreActionsName => $"More actions for {Name}";
 
     /// <summary>Null until <see cref="LocationsViewModel"/> resolves it via a separate pass over the device list (not part of the initial location list load).</summary>
     public int? MemberCount
@@ -102,6 +104,8 @@ public sealed class LocationListItemViewModel : ObservableObject
             if (SetProperty(ref _memberCount, value))
             {
                 OnPropertyChanged(nameof(MemberCountText));
+                OnPropertyChanged(nameof(MaintenanceUnavailableReason));
+                ScheduleMaintenanceCommand.RaiseCanExecuteChanged();
             }
         }
     }
@@ -113,4 +117,10 @@ public sealed class LocationListItemViewModel : ObservableObject
     public RelayCommand EditCommand { get; }
 
     public RelayCommand DeleteCommand { get; }
+
+    /// <summary>One maintenance window for the whole location (#838).</summary>
+    public RelayCommand ScheduleMaintenanceCommand { get; }
+
+    /// <summary>Why <see cref="ScheduleMaintenanceCommand"/> is off, as its tooltip and for a screen reader; null when it's on.</summary>
+    public string? MaintenanceUnavailableReason => MaintenanceScope.UnavailableReason(MaintenanceScopeKind.Location, MemberCount);
 }

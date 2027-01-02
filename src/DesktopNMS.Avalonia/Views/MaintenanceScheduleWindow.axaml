@@ -20,6 +20,10 @@
             </Border>
 
             <StackPanel Grid.Row="1" Margin="24,16,24,18">
+                <!-- A whole group or location (#838): how many devices it covers, read out once counted. -->
+                <TextBlock Name="CoverageText" Text="{Binding CoverageText}" Classes="subtle" FontSize="13" TextWrapping="Wrap" Margin="0,0,0,14"
+                           IsVisible="{Binding HasCoverage}" AutomationProperties.LiveSetting="Polite" />
+
                 <TextBlock Text="Title (optional)" Classes="fieldLabel" />
                 <TextBox Name="TitleBox"
                          Text="{Binding MaintenanceTitle}"
